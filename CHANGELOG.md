@@ -33,6 +33,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error now logs one line instead of a full traceback per search.
 - **Advanced settings count** — Search & Scan said "9 advanced settings" while
   it showed more; the count now follows the rows actually shown.
+- **Hosted LLMs sent the whole glossary with every batch** (#258) — Claude,
+  ChatGPT, Gemini, Mistral and DeepSeek now get only the glossary terms that
+  occur in the batch, at most 15, like Ollama already did. That saves input
+  tokens on every batch and keeps unrelated terms out of the prompt.
+- **Cut-off LLM answers were accepted** (#258) — An answer that stopped at the
+  output-token limit could still have the right line count, so its last line,
+  ending mid-sentence, was written to the subtitle and the translation memory.
+  Sublarr now retries such an answer once with twice the limit and, if it is
+  still cut off, translates the batch in halves.
+- **Retired default models** (#258) — The Claude Haiku preset used
+  `claude-3-haiku-20240307`, which Anthropic shut down, and the Gemini Flash
+  preset `gemini-1.5-flash`; they now use `claude-haiku-5-5` and
+  `gemini-3.5-flash-lite`. The Gemini backend defaults to `gemini-3.8-flash`
+  instead of `gemini-2.5-pro`, which Google deprecated and reroutes from
+  December 1, 2026. A model you set yourself is kept. Cost estimates for these
+  models and for Claude Haiku 4.5 and Opus 4.7 now use the current prices.
 
 ## [1.21.3] - 2026-11-26
 

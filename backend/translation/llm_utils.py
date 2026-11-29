@@ -388,6 +388,36 @@ def _escape_subtitle_line(line: str) -> str:
     return escape_for_prompt(line, max_chars=_MAX_LINE_LENGTH)
 
 
+# Glossary terms per batch. Only terms that occur in the batch are sent, so
+# this cap is rarely reached; it keeps a dense line from flooding the prompt.
+MAX_GLOSSARY_TERMS_PER_BATCH = 15
+
+
+def select_glossary_for_lines(entries: list[dict] | None, lines: list[str]) -> list[dict]:
+    """Return the entries whose source term occurs in ``lines``, at most
+    :data:`MAX_GLOSSARY_TERMS_PER_BATCH`.
+
+    A term that does not occur cannot change the output but costs tokens on
+    every batch, and it measurably harms small models (see
+    :func:`build_prompt_with_glossary`). Matching is case-insensitive so
+    lower-cased or inflected mentions count. ``lines`` must already be
+    escaped with ``escape_for_prompt``. Accepts both key styles
+    (``source``/``source_term``).
+    """
+    if not entries:
+        return []
+    haystack = "\n".join(lines).lower()
+    selected = []
+    for e in entries:
+        # Escaped like the lines, so a term matches exactly what the model sees.
+        term = escape_for_prompt(e.get("source", e.get("source_term", "")) or "", max_chars=100)
+        if term and term.lower() in haystack:
+            selected.append(e)
+            if len(selected) >= MAX_GLOSSARY_TERMS_PER_BATCH:
+                break
+    return selected
+
+
 def _is_valid_glossary_entry(term: str) -> bool:
     """Validate a glossary term before including it in a prompt.
 
@@ -470,7 +500,7 @@ def build_prompt_with_glossary(
             f"{escape_for_prompt(e['source_term'], max_chars=100)} "
             f"\u2192 "
             f"{escape_for_prompt(e['target_term'], max_chars=100)}"
-            for e in approved_entries[:15]
+            for e in approved_entries[:MAX_GLOSSARY_TERMS_PER_BATCH]
         )
         glossary_str = f"Glossary: {pairs}\n\n"
 

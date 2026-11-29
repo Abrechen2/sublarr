@@ -29,7 +29,7 @@ def reset_conc():
     reset_for_tests()
 
 
-def _gemini(api_key="AIza-test", model="gemini-2.5-pro"):
+def _gemini(api_key="AIza-test", model=None):
     from translation.gemini import GeminiBackend
 
     return GeminiBackend(api_key=api_key, model=model)
@@ -45,9 +45,10 @@ def test_construction_requires_api_key():
 def test_default_model_and_prices():
     b = _gemini()
     assert b.name == "gemini"
-    assert b.default_model == "gemini-2.5-pro"
-    assert b.cost_per_1m_tokens_in == Decimal("1.25")
-    assert b.cost_per_1m_tokens_out == Decimal("5.00")
+    # gemini-2.5-pro is deprecated and auto-routed away on 2026-12-01 (#258)
+    assert b.default_model == "gemini-3.8-flash"
+    assert b.cost_per_1m_tokens_in == Decimal("1.50")
+    assert b.cost_per_1m_tokens_out == Decimal("7.50")
     assert b.supports_glossary is True
     assert b.supports_batch is True
 
@@ -155,7 +156,7 @@ def test_call_api_uses_api_key_in_query():
     call_args = mock_post.call_args
     url = call_args.args[0] if call_args.args else call_args.kwargs.get("url", "")
     # URL must include the model + ?key=
-    assert "gemini-2.5-pro" in url
+    assert "gemini-3.8-flash" in url
     assert "key=AIza-test" in url
     # Headers should NOT include Authorization
     headers = call_args.kwargs.get("headers") or {}
@@ -166,14 +167,14 @@ def test_cost_calculation_matches_price_sheet():
     from translation.cost_tracker import calculate_llm_cost_micro_usd
 
     b = _gemini()
-    # 1000 * 1.25/1M + 500 * 5/1M = 0.00125 + 0.0025 = 0.00375 = 3750 micro_usd
+    # 1000 * 1.50/1M + 500 * 7.50/1M = 0.0015 + 0.00375 = 0.00525 = 5250 micro_usd
     cost = calculate_llm_cost_micro_usd(
         tokens_in=1000,
         tokens_out=500,
         price_in_per_1m=b.cost_per_1m_tokens_in,
         price_out_per_1m=b.cost_per_1m_tokens_out,
     )
-    assert cost == 3750
+    assert cost == 5250
 
 
 def test_end_to_end_with_mock(app, reset_conc):

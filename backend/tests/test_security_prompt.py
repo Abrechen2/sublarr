@@ -308,7 +308,7 @@ class TestLlmBaseAssembleMessages:
     def test_assemble_messages_escapes_glossary_terms(self):
         backend = self._make_backend()
         messages = backend._assemble_messages(
-            ["hello"],
+            ["hello term\nbreak"],
             "en",
             "de",
             glossary_entries=[{"source": "term\nbreak", "target": "ziel\nbruch"}],

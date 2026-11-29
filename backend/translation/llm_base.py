@@ -20,7 +20,12 @@ from decimal import Decimal
 from translation.base import TranslationBackend, TranslationContentError, TranslationResult
 from translation.concurrency import ConcurrencyTimeoutError, get_concurrency
 from translation.cost_tracker import calculate_llm_cost_micro_usd
-from translation.llm_utils import find_line_shift, repair_line_mapping, strip_invented_hard_breaks
+from translation.llm_utils import (
+    find_line_shift,
+    repair_line_mapping,
+    select_glossary_for_lines,
+    strip_invented_hard_breaks,
+)
 from translation.prompt_safety import enforce_batch_size, escape_for_prompt
 from translator.events import write_translation_event
 
@@ -37,6 +42,20 @@ class LineMisalignmentError(TranslationContentError, ValueError):
 
 class ContentFilterError(TranslationContentError, RuntimeError):
     """LLM refused the request (finish_reason == 'content_filter')."""
+
+
+class TruncatedResponseError(TranslationContentError, RuntimeError):
+    """LLM stopped at the output-token cap, even after a retry with a larger cap.
+
+    A content error, so the manager halves the batch instead of counting it
+    against the backend's circuit breaker.
+    """
+
+
+# finish/stop reasons that mean "cut off at the output-token cap":
+# OpenAI-style APIs, Ollama and Mistral say "length" (Mistral also
+# "model_length"), Anthropic "max_tokens", Gemini "MAX_TOKENS".
+_LENGTH_STOP_REASONS = frozenset({"length", "model_length", "max_tokens", "MAX_TOKENS"})
 
 
 class JobCancelledError(RuntimeError):
@@ -291,9 +310,31 @@ class LLMBackend(TranslationBackend):
             lookback=lookback,
             lookahead=lookahead,
         )
-        payload = self._build_request(messages, max_tokens=self._estimate_max_tokens(lines))
-        raw = self._call_api(payload, timeout_s=self.timeout_s)
-        resp = self._parse_response(raw)
+        max_tokens = self._estimate_max_tokens(lines)
+        resp = self._call_once(messages, max_tokens)
+        if resp.finish_reason in _LENGTH_STOP_REASONS:
+            # A cut-off answer can still have the right line count — the last
+            # line just ends mid-sentence — and would then be accepted and
+            # cached. Retrying with the same cap stops at the same place, so
+            # the retry doubles it.
+            logger.warning(
+                "%s stopped at the output cap (%s, max_tokens=%d) — retrying with %d",
+                self.name,
+                resp.finish_reason,
+                max_tokens,
+                max_tokens * 2,
+            )
+            retry = self._call_once(messages, max_tokens * 2)
+            retry.tokens_in += resp.tokens_in
+            retry.tokens_out += resp.tokens_out
+            retry.cache_read_tokens += resp.cache_read_tokens
+            retry.cache_write_tokens += resp.cache_write_tokens
+            if retry.finish_reason in _LENGTH_STOP_REASONS:
+                raise TruncatedResponseError(
+                    f"{self.name} stopped at the output cap twice "
+                    f"(finish_reason={retry.finish_reason}, max_tokens={max_tokens * 2})"
+                )
+            resp = retry
         # Every LLM backend passes through here, which is why the repair lives
         # at this level rather than in each ``_parse_response``: ChatGPT and
         # Claude never stripped output numbering at all, so a prompt that asks
@@ -307,6 +348,11 @@ class LLMBackend(TranslationBackend):
         if resp.finish_reason == "content_filter":
             raise ContentFilterError(f"{self.name} refused with finish_reason=content_filter")
         return resp
+
+    def _call_once(self, messages: list[dict], max_tokens: int) -> LLMResponse:
+        payload = self._build_request(messages, max_tokens=max_tokens)
+        raw = self._call_api(payload, timeout_s=self.timeout_s)
+        return self._parse_response(raw)
 
     def _verify_line_count(
         self,
@@ -478,6 +524,7 @@ class LLMBackend(TranslationBackend):
                 f"{len(safe_lines)} lines — no more, no fewer. "
                 "Do NOT add commentary or numbering."
             )
+        glossary_entries = select_glossary_for_lines(glossary_entries, safe_lines)
         if glossary_entries:
             terms = ", ".join(
                 f"{escape_for_prompt(e.get('source', e.get('source_term', '')), max_chars=100)}"

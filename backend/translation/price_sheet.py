@@ -15,11 +15,16 @@ logger = logging.getLogger(__name__)
 PRICE_SHEET_LLM: dict[tuple[str, str], tuple[Decimal, Decimal]] = {
     # Anthropic Claude
     ("claude", "claude-sonnet-4-6"): (Decimal("3.00"), Decimal("15.00")),
-    ("claude", "claude-opus-4-7"): (Decimal("15.00"), Decimal("75.00")),
-    ("claude", "claude-haiku-4-5"): (Decimal("0.25"), Decimal("1.25")),
+    ("claude", "claude-opus-4-7"): (Decimal("5.00"), Decimal("25.00")),
+    ("claude", "claude-haiku-4-5"): (Decimal("1.00"), Decimal("5.00")),
+    ("claude", "claude-haiku-5-5"): (Decimal("0.10"), Decimal("0.50")),
     # Google Gemini
-    ("gemini", "gemini-2.5-pro"): (Decimal("1.25"), Decimal("5.00")),
-    ("gemini", "gemini-2.5-flash"): (Decimal("0.075"), Decimal("0.30")),
+    # gemini-3.8-flash: list price from 2027-01-01 (half price until then).
+    ("gemini", "gemini-3.8-flash"): (Decimal("1.50"), Decimal("7.50")),
+    ("gemini", "gemini-3.5-flash-lite"): (Decimal("0.30"), Decimal("2.50")),
+    # Deprecated; Google routes them to 3.x models from 2026-12-01.
+    ("gemini", "gemini-2.5-pro"): (Decimal("1.25"), Decimal("10.00")),
+    ("gemini", "gemini-2.5-flash"): (Decimal("0.30"), Decimal("2.50")),
     # DeepSeek
     ("deepseek", "deepseek-chat"): (Decimal("0.14"), Decimal("0.28")),
     ("deepseek", "deepseek-coder"): (Decimal("0.14"), Decimal("0.28")),

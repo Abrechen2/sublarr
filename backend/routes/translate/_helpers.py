@@ -25,23 +25,23 @@ BACKEND_TEMPLATES = [
     },
     {
         "name": "gemini_flash",
-        "display_name": "Gemini 1.5 Flash",
+        "display_name": "Gemini 3.5 Flash-Lite",
         "backend_type": "openai_compat",
         "description": "Fast, cheap Google model with huge context window. Requires API key.",
         "config_defaults": {
             "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-            "model": "gemini-1.5-flash",
+            "model": "gemini-3.5-flash-lite",
             "context_window": 128000,
         },
     },
     {
         "name": "claude_haiku",
-        "display_name": "Claude 3 Haiku",
+        "display_name": "Claude Haiku 5.5",
         "backend_type": "openai_compat",
         "description": "Fast Anthropic model, good quality/cost ratio. Requires API key.",
         "config_defaults": {
             "base_url": "https://api.anthropic.com/v1",
-            "model": "claude-3-haiku-20240307",
+            "model": "claude-haiku-5-5",
             "context_window": 32000,
         },
     },

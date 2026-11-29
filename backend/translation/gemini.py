@@ -21,7 +21,7 @@ class GeminiBackend(LLMBackend):
 
     name = "gemini"
     display_name = "Google Gemini"
-    default_model = "gemini-2.5-pro"
+    default_model = "gemini-3.8-flash"
     timeout_s = 120
     supports_glossary = True
     supports_batch = True
@@ -37,7 +37,7 @@ class GeminiBackend(LLMBackend):
             "type": "text",
             "label": "Model",
             "required": False,
-            "default": "gemini-2.5-pro",
+            "default": "gemini-3.8-flash",
         },
     ]
 
