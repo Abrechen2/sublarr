@@ -116,6 +116,16 @@ def save_translated_output(subs, output_path: str, fmt: str) -> None:
             f"translation result for {output_path} failed the security check, not saved: {exc}"
         ) from exc
 
+    # A translation of a short or cut-off source must not replace a full
+    # subtitle of the target language either (Dagashi Kashi S02E02, prod 2026-11).
+    from services.suspect_sidecars import dialogue_loss_against_existing
+
+    dialogue_loss = dialogue_loss_against_existing(output_path, "", data)
+    if dialogue_loss:
+        raise TranslatedOutputRejectedError(
+            f"translation result for {output_path} not saved — {dialogue_loss}"
+        )
+
     atomic_write_bytes(output_path, data)
     _fire_after_translate(output_path)
 

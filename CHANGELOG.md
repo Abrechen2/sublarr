@@ -12,8 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   losing dialogue only ran on the SRT→ASS upgrade. A 40-line AnimeTosho signs track
   could still replace a full ASS, a re-downloaded SRT, or become the source of a
   machine translation (prod 2026-10/11: Horimiya, Sword Art Online, Dagashi Kashi).
-  `save_subtitle` now refuses any write that keeps under a quarter of the dialogue of
-  the existing same-language subtitle, in any format.
+  `save_subtitle` and the translator's output now refuse any write that keeps under a
+  quarter of the dialogue of the existing same-language subtitle, in any format. A
+  manual download that would do so fails with the reason instead of overwriting.
 - **Upgrade history pointed at the wrong language** — `upgraded_from_id` was the
   latest download of the video in any language; an English upgrade could be chained
   to the German download.

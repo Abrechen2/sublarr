@@ -526,14 +526,17 @@ def retire_sparse_siblings(saved_path: str, language: str) -> None:
         logger.warning("sparse sidecar: could not retire siblings of %s: %s", saved_path, exc)
 
 
-def dialogue_loss_against_existing(saved_path: str, language: str, new_content: bytes) -> str | None:
+def dialogue_loss_against_existing(
+    saved_path: str, language: str, new_content: bytes
+) -> str | None:
     """Why writing ``new_content`` would lose the dialogue of a subtitle already there, or None.
 
     Every write path funnels through ``save_subtitle``; only the SRT->ASS upgrade
     compared before replacing, so a signs track still replaced a full ASS, a full
     SRT of a re-download and a machine translation's target (prod 2026-10/11).
     Compares with the same-language full sidecar of any format; one that is itself
-    signs-only is no reason to refuse. Never raises: no verdict means no block.
+    signs-only is no reason to refuse. ``language`` defaults to the one in the
+    file name. Never raises: no verdict means no block (logged as a warning).
     """
     try:
         from subtitle_dialogue import dialogue_drop, sparse_sidecar_reason
@@ -542,6 +545,7 @@ def dialogue_loss_against_existing(saved_path: str, language: str, new_content: 
         parsed = parse_subtitle_filename(saved_path)
         if parsed is None or parsed.primary_modifier is not None:
             return None  # a forced/SDH variant is not the full subtitle
+        language = language or parsed.language
         from providers.download_manager import _video_for_sidecar
         from translator import find_existing_target_file
 
@@ -561,7 +565,7 @@ def dialogue_loss_against_existing(saved_path: str, language: str, new_content: 
             if reason:
                 return f"{reason} ({os.path.basename(path)})"
     except Exception as exc:  # noqa: BLE001 — see docstring
-        logger.debug("replace guard skipped for %s: %s", saved_path, exc)
+        logger.warning("replace guard skipped for %s: %s", saved_path, exc)
     return None
 
 

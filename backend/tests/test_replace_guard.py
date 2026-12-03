@@ -38,7 +38,8 @@ def _ts(seconds: float) -> str:
 def ass(n: int) -> bytes:
     step = 1400.0 / max(n, 1)
     lines = [
-        f"Dialogue: 0,{_ts(i * step)},{_ts(i * step + 1.5)},Default,,0,0,0,,Line {i}" for i in range(n)
+        f"Dialogue: 0,{_ts(i * step)},{_ts(i * step + 1.5)},Default,,0,0,0,,Line {i}"
+        for i in range(n)
     ]
     return (_HEAD + "\n".join(lines) + "\n").encode()
 
@@ -106,3 +107,36 @@ def test_unreadable_new_content_never_blocks(video):
     _write(video, ".en.srt", srt(300))
     saved = os.path.splitext(video)[0] + ".en.ass"
     assert suspect_sidecars.dialogue_loss_against_existing(saved, "en", b"\x00\x01") is None
+
+
+def _translated(n: int):
+    import pysubs2
+
+    return pysubs2.SSAFile.from_string(srt(n).decode(), format_="srt")
+
+
+def test_translation_over_full_subtitle_of_same_language_is_refused(app_ctx, video):
+    from translator._helpers import TranslatedOutputRejectedError, save_translated_output
+
+    target = _write(video, ".de.srt", srt(300))
+    with pytest.raises(TranslatedOutputRejectedError, match="dialogue lines"):
+        save_translated_output(_translated(20), target, "srt")
+    assert open(target, "rb").read() == srt(300), "the full subtitle stays"
+
+
+def test_translation_over_full_srt_into_ass_sibling_is_refused(app_ctx, video):
+    from translator._helpers import TranslatedOutputRejectedError, save_translated_output
+
+    _write(video, ".de.srt", srt(300))
+    target = os.path.splitext(video)[0] + ".de.ass"
+    with pytest.raises(TranslatedOutputRejectedError, match="dialogue lines"):
+        save_translated_output(_translated(20), target, "ass")
+    assert not os.path.exists(target)
+
+
+def test_full_translation_replaces_the_previous_one(app_ctx, video):
+    from translator._helpers import save_translated_output
+
+    target = _write(video, ".de.srt", srt(300))
+    save_translated_output(_translated(290), target, "srt")
+    assert b"Line 290" in open(target, "rb").read()
