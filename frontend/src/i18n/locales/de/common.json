@@ -759,6 +759,10 @@
     }
   },
   "whatsnew": {
+    "v1221": {
+      "guard_title": "Vollständige Untertitel werden nicht mehr durch Schilder ersetzt",
+      "guard_desc": "Ein Download oder eine Übersetzung, die weniger als ein Viertel der Dialogzeilen des vorhandenen Untertitels derselben Sprache enthält, wird abgelehnt – etwa eine reine Schilder-Spur statt der vollständigen SRT oder ASS. Die vorhandene Datei bleibt erhalten."
+    },
     "v1200": {
       "repair_title": "Automatische Reparatur (optional)",
       "repair_desc": "Neu unter Automatisierung → Suche, Scan & Upgrades: Sublarr prüft das Timing neuer Downloads am Video, verschiebt versetzte Untertitel und lehnt solche für einen anderen Schnitt ab. Untertitel mit nur Schildern oder Credits gelten als fehlend, und der nächtliche Health-Sweep repariert vorhandene Dateien mit falschem Timing. Standardmäßig aus.",

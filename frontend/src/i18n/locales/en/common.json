@@ -759,6 +759,10 @@
     }
   },
   "whatsnew": {
+    "v1221": {
+      "guard_title": "Full subtitles are no longer replaced by signs tracks",
+      "guard_desc": "A download or translation that holds less than a quarter of the dialogue lines of the existing subtitle in the same language is refused – for example a signs-only track in place of the full SRT or ASS. The existing file stays."
+    },
     "v1200": {
       "repair_title": "Automatic repair (optional)",
       "repair_desc": "New under Automation → Search, scan & upgrades: Sublarr checks the timing of new downloads against the video, shifts delayed subtitles and refuses ones for another cut. Subtitles that hold only signs or credits count as missing, and the nightly health sweep repairs existing files with wrong timing. Off by default.",
