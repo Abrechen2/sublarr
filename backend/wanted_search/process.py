@@ -462,7 +462,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
             try:
                 from db.providers import get_latest_download_id
 
-                _upgraded_from_id = get_latest_download_id(file_path)
+                _upgraded_from_id = get_latest_download_id(file_path, item_lang)
             except Exception as _uid_err:
                 logger.debug("Could not resolve upgraded_from_id: %s", _uid_err)
 

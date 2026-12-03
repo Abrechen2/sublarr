@@ -815,6 +815,19 @@ def save_subtitle(
             f"subtitle (provider={result.provider_name}, id={result.subtitle_id})"
         )
 
+    # No write path may trade a subtitle for a signs track: Horimiya S01E04/E07
+    # lost 387 lines to a 40-line AnimeTosho track (prod 2026-10).
+    from services.suspect_sidecars import dialogue_loss_against_existing
+
+    dialogue_loss = dialogue_loss_against_existing(
+        output_path, result.language or "", result.content
+    )
+    if dialogue_loss:
+        raise RuntimeError(
+            f"Downloaded subtitle rejected — {dialogue_loss} "
+            f"(provider={result.provider_name}, id={result.subtitle_id})"
+        )
+
     # Create directory with error handling
     try:
         dir_path = os.path.dirname(output_path)

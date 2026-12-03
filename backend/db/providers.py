@@ -177,9 +177,9 @@ def get_machine_translation_formats(video_path: str, language: str) -> list[str]
     return _get_repo().get_machine_translation_formats(video_path, language)
 
 
-def get_latest_download_id(file_path: str) -> int | None:
-    """Return the DB id of the most recent download for this file path."""
-    return _get_repo().get_latest_download_id(file_path)
+def get_latest_download_id(file_path: str, language: str | None = None) -> int | None:
+    """Return the DB id of the most recent download for this file path (and language)."""
+    return _get_repo().get_latest_download_id(file_path, language=language)
 
 
 def get_download_decision_log(download_id: int) -> str | None:

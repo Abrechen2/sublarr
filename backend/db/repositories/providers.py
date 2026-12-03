@@ -274,16 +274,18 @@ class ProviderRepository(BaseRepository):
             if lang == language
         )
 
-    def get_latest_download_id(self, file_path: str) -> int | None:
-        """Return the id of the most recent SubtitleDownload for this file, or None."""
+    def get_latest_download_id(self, file_path: str, language: str | None = None) -> int | None:
+        """Return the id of the most recent SubtitleDownload for this file, or None.
+
+        ``file_path`` is the video, shared by every language: pass ``language``
+        so an upgrade is not chained to another language's download.
+        """
         from sqlalchemy import desc, select
 
-        stmt = (
-            select(SubtitleDownload.id)
-            .where(SubtitleDownload.file_path == file_path)
-            .order_by(desc(SubtitleDownload.downloaded_at))
-            .limit(1)
-        )
+        stmt = select(SubtitleDownload.id).where(SubtitleDownload.file_path == file_path)
+        if language:
+            stmt = stmt.where(SubtitleDownload.language == language)
+        stmt = stmt.order_by(desc(SubtitleDownload.downloaded_at)).limit(1)
         return self.session.execute(stmt).scalar_one_or_none()
 
     def get_provider_download_stats(self) -> dict:

@@ -107,3 +107,22 @@ def test_episode_history_includes_upgraded_from_id():
     dl_entry = next(e for e in entries if e.get("action") == "download")
     assert "upgraded_from_id" in dl_entry
     assert dl_entry["upgraded_from_id"] == 7
+
+
+def test_latest_download_id_is_filtered_by_language_when_given():
+    """The audit trail must not point an English upgrade at a German download (prod 2026-10)."""
+    from db.repositories.providers import ProviderRepository
+
+    mock_session = MagicMock()
+    mock_session.execute.return_value.scalar_one_or_none.return_value = 5
+    with patch("db.repositories.base.db") as mock_db:
+        mock_db.session = mock_session
+        repo = ProviderRepository.__new__(ProviderRepository)
+        repo._local = __import__("threading").local()
+        assert repo.get_latest_download_id("/media/ep.mkv", language="en") == 5
+        with_language = str(mock_session.execute.call_args[0][0].compile().params)
+        repo.get_latest_download_id("/media/ep.mkv")
+        without = str(mock_session.execute.call_args[0][0].compile().params)
+
+    assert "'en'" in with_language
+    assert "'en'" not in without

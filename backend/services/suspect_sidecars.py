@@ -526,6 +526,45 @@ def retire_sparse_siblings(saved_path: str, language: str) -> None:
         logger.warning("sparse sidecar: could not retire siblings of %s: %s", saved_path, exc)
 
 
+def dialogue_loss_against_existing(saved_path: str, language: str, new_content: bytes) -> str | None:
+    """Why writing ``new_content`` would lose the dialogue of a subtitle already there, or None.
+
+    Every write path funnels through ``save_subtitle``; only the SRT->ASS upgrade
+    compared before replacing, so a signs track still replaced a full ASS, a full
+    SRT of a re-download and a machine translation's target (prod 2026-10/11).
+    Compares with the same-language full sidecar of any format; one that is itself
+    signs-only is no reason to refuse. Never raises: no verdict means no block.
+    """
+    try:
+        from subtitle_dialogue import dialogue_drop, sparse_sidecar_reason
+        from subtitle_filename import parse_subtitle_filename
+
+        parsed = parse_subtitle_filename(saved_path)
+        if parsed is None or parsed.primary_modifier is not None:
+            return None  # a forced/SDH variant is not the full subtitle
+        from providers.download_manager import _video_for_sidecar
+        from translator import find_existing_target_file
+
+        video = _video_for_sidecar(saved_path)
+        existing = {saved_path}
+        if video and language:
+            existing.update(
+                other
+                for fmt in _SIDECAR_FORMATS
+                if (other := find_existing_target_file(video, language, fmt))
+            )
+        for path in sorted(existing):
+            if not os.path.isfile(path) or (video and sparse_sidecar_reason(path, video)):
+                continue
+            with open(path, "rb") as fh:
+                reason = dialogue_drop(fh.read(), new_content)
+            if reason:
+                return f"{reason} ({os.path.basename(path)})"
+    except Exception as exc:  # noqa: BLE001 — see docstring
+        logger.debug("replace guard skipped for %s: %s", saved_path, exc)
+    return None
+
+
 def _download_vouching_for(subtitle_path: str):
     """``(video, language, download_row)`` when an automatic download wrote this file."""
     from db.quality import is_user_modified

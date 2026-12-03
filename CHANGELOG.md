@@ -5,6 +5,19 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **No download path may trade a subtitle for a signs track** — The check against
+  losing dialogue only ran on the SRT→ASS upgrade. A 40-line AnimeTosho signs track
+  could still replace a full ASS, a re-downloaded SRT, or become the source of a
+  machine translation (prod 2026-10/11: Horimiya, Sword Art Online, Dagashi Kashi).
+  `save_subtitle` now refuses any write that keeps under a quarter of the dialogue of
+  the existing same-language subtitle, in any format.
+- **Upgrade history pointed at the wrong language** — `upgraded_from_id` was the
+  latest download of the video in any language; an English upgrade could be chained
+  to the German download.
+
 ## [1.22.0] - 2026-11-28
 
 ### Added
