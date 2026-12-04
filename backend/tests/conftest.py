@@ -522,3 +522,13 @@ def auto_repair_on():
 
     with patch("services.auto_repair.auto_repair_enabled", return_value=True):
         yield
+
+
+@pytest.fixture(autouse=True)
+def _forget_library_listing():
+    """The audits' library listing is cached for a minute; a test must not see another's."""
+    from services import library_videos
+
+    library_videos.clear_cache()
+    yield
+    library_videos.clear_cache()

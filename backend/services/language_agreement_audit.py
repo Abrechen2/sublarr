@@ -312,7 +312,7 @@ def scan_language_agreement(
     text_check: bool = False,
     translate=None,
 ) -> list[AgreementFinding]:
-    """Pairs of languages that do not time-match, over every wanted video.
+    """Pairs of languages that do not time-match, over every video of the library (not only the wanted ones).
 
     Sidecars are also compared with embedded tracks; at most ``max_extracts`` tracks
     are extracted per call, the rest is picked up by the next call from the cache.
@@ -320,10 +320,9 @@ def scan_language_agreement(
     translation tiebreaker to the borderline findings (see ``agreement_text_check``);
     ``translate`` replaces the configured backend (tests).
     """
-    from db.models.core import WantedItem
-    from extensions import db
+    from services.library_videos import library_videos
 
-    videos = sorted({fp for (fp,) in db.session.query(WantedItem.file_path).distinct()})
+    videos = sorted({v for vs in library_videos().values() for v in vs})
     findings: list[AgreementFinding] = []
     budget = [max_extracts]
     for video in videos:
