@@ -1,5 +1,9 @@
 {
-  "name": "Anime",
+  "id": "anime",
+  "name": "Sublarr Anime",
+  "aliases": [
+    "Anime"
+  ],
   "description": "Optimised for anime: high series/episode match, strong ASS format preference, release group matters.",
   "type": "episode",
   "weights": {

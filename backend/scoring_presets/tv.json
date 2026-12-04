@@ -1,5 +1,9 @@
 {
-  "name": "TV",
+  "id": "tv",
+  "name": "Sublarr TV",
+  "aliases": [
+    "TV"
+  ],
   "description": "Tuned for live-action TV: strong episode/season match, hash important, moderate release group.",
   "type": "both",
   "weights": {

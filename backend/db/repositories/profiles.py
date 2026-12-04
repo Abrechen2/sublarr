@@ -18,6 +18,7 @@ from db.models.core import (
     WantedItem,
 )
 from db.repositories.base import BaseRepository
+from scoring_presets import canonical_preset_name
 
 logger = logging.getLogger(__name__)
 
@@ -560,6 +561,7 @@ class ProfileRepository(BaseRepository):
             d.pop("enabled_providers_json", None)
         if not isinstance(d["enabled_providers"], list):
             d["enabled_providers"] = []
-        d["scoring_preset"] = d.get("scoring_preset", "") or ""
+        # Profiles saved before the Forgejo #83 rename hold the old display name.
+        d["scoring_preset"] = canonical_preset_name(d.get("scoring_preset", "") or "")
 
         return d
