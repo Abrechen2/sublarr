@@ -37,6 +37,12 @@ _STEP_S = 0.25
 AGREE_LIFT = 0.25
 #: ... and below which they have nothing in common. In between says nothing.
 UNRELATED_LIFT = 0.12
+#: Another cut of the same episode matches in stretches, each at its own offset: the
+#: track is split into ``_STRETCHES`` and at least ``_MIN_STRETCHES`` must beat chance
+#: by ``STRETCH_LIFT`` (a stretch of another episode reaches about 0.3 by chance).
+_STRETCHES = 4
+_MIN_STRETCHES = 2
+STRETCH_LIFT = 0.4
 #: A constant offset up to this is the difference between two releases (0 of 8 sampled
 #: pairs 1 to 1.5 s apart were a problem); from ``MISALIGNED_OFFSET_S`` on it is a shift.
 HARMLESS_OFFSET_S = 2.5
@@ -111,7 +117,7 @@ class Alignment:
     share: float
     baseline: float
     lift: float
-    #: Halves of the track match at different offsets: another cut, not other content.
+    #: Stretches of the track match at offsets of their own: another cut, not other content.
     piecewise: bool = False
 
 
@@ -171,16 +177,27 @@ def _align(a, b) -> Alignment | None:
     )
 
 
+def _stretch_lift(part, b) -> float:
+    """How far a stretch of one track beats chance against the other at its own best offset."""
+    offset = _best_offset(part, b)
+    if offset is None:
+        return 0.0
+    chance = sum(_one_way(part, b, offset + s) for s in _BASELINE_SHIFTS) / len(_BASELINE_SHIFTS)
+    return _one_way(part, b, offset) - chance
+
+
 def align(a, b) -> Alignment:
     """How well two sorted lists of line start times match at their best constant offset."""
     a, b = list(a), list(b)
     whole = _align(a, b) or Alignment(0.0, 0.0, 0.0, 0.0)
-    if whole.lift >= UNRELATED_LIFT or len(a) < 4:
+    if whole.lift >= UNRELATED_LIFT or len(a) < _STRETCHES * 4:
         return whole
-    half = len(a) // 2
-    parts = [_align(part, b) for part in (a[:half], a[half:])]
-    piecewise = any(part is not None and part.lift >= AGREE_LIFT for part in parts)
-    return Alignment(whole.offset_s, whole.share, whole.baseline, whole.lift, piecewise)
+    size = len(a) // _STRETCHES
+    stretches = [a[i * size : (i + 1) * size] for i in range(_STRETCHES)]
+    matching = sum(_stretch_lift(part, b) >= STRETCH_LIFT for part in stretches)
+    return Alignment(
+        whole.offset_s, whole.share, whole.baseline, whole.lift, matching >= _MIN_STRETCHES
+    )
 
 
 def relation(alignment: Alignment) -> str:
@@ -194,19 +211,29 @@ def relation(alignment: Alignment) -> str:
 
 
 def _witnesses(embedded: list[Track]) -> list[Track] | None:
-    """The embedded tracks when they tell one story; None when they contradict each other."""
-    for a, b in combinations(embedded, 2):
+    """The full embedded tracks when they tell one story; None when they contradict each other.
+
+    A track with a fraction of the densest one's lines is signs or forced narrative: it
+    can neither vouch for a sidecar nor speak against one.
+    """
+    most = max((track.lines for track in embedded), default=0)
+    full = [track for track in embedded if track.lines > most * FAR_FEWER_RATIO]
+    for a, b in combinations(full, 2):
         if relation(align(a.starts, b.starts)) in (UNRELATED, OFFSET):
             return None
-    return embedded
+    return full
 
 
-def _against_embedded(sidecar: Track, witnesses: list[Track]):
+def _against_embedded(sidecar: Track, witnesses: list[Track], duration_s: float | None):
     """``(vouched, verdict)`` of one sidecar against the video's embedded tracks."""
     found = [(track, align(sidecar.starts, track.starts)) for track in witnesses]
     kinds = [relation(alignment) for _track, alignment in found]
     if AGREE in kinds:
         return True, None
+    densest, alignment = max(found, key=lambda pair: pair[0].lines)
+    partial = _part_of(sidecar, densest, duration_s, alignment)
+    if partial is not None:
+        return False, partial
     foreign = [pair for pair in found if pair[0].language != sidecar.language]
     reference, alignment = (foreign or found)[0]
     if all(kind == UNRELATED for kind in kinds):
@@ -234,20 +261,24 @@ def _cues_past_end(track: Track, duration_s: float) -> int:
     return len(track.starts) - bisect.bisect_right(track.starts, duration_s + PAST_END_TOLERANCE_S)
 
 
+def _part_of(part: Track, full: Track, duration_s: float | None, alignment: Alignment):
+    """A verdict when ``part`` holds only a part of the dialogue ``full`` holds."""
+    if part.lines <= full.lines * FAR_FEWER_RATIO and (
+        not duration_s or part.lines / (duration_s / 60.0) < SPARSE_PER_MINUTE
+    ):
+        return Verdict(part, full, KIND_CONTENT, (EVIDENCE_FAR_FEWER,), alignment)
+    if (
+        duration_s
+        and part.starts[-1] < duration_s * ENDS_EARLY_BEFORE
+        and full.starts[-1] >= duration_s * _FULL_UNTIL
+    ):
+        return Verdict(part, full, KIND_CONTENT, (EVIDENCE_ENDS_EARLY,), alignment)
+    return None
+
+
 def _incomplete(a: Track, b: Track, duration_s: float | None, alignment: Alignment):
     """The side of a pair that holds only a part of the dialogue, as a verdict."""
-    for part, full in ((a, b), (b, a)):
-        if part.lines <= full.lines * FAR_FEWER_RATIO and (
-            not duration_s or part.lines / (duration_s / 60.0) < SPARSE_PER_MINUTE
-        ):
-            return Verdict(part, full, KIND_CONTENT, (EVIDENCE_FAR_FEWER,), alignment)
-        if (
-            duration_s
-            and part.starts[-1] < duration_s * ENDS_EARLY_BEFORE
-            and full.starts[-1] >= duration_s * _FULL_UNTIL
-        ):
-            return Verdict(part, full, KIND_CONTENT, (EVIDENCE_ENDS_EARLY,), alignment)
-    return None
+    return _part_of(a, b, duration_s, alignment) or _part_of(b, a, duration_s, alignment)
 
 
 def _by_length(a: Track, b: Track, duration_s: float | None, alignment: Alignment, kind: str):
@@ -308,7 +339,7 @@ def judge_video(
     witnesses = _witnesses(embedded)
     odd_track = False
     for sidecar in sidecars if witnesses else ():
-        is_vouched, verdict = _against_embedded(sidecar, witnesses)
+        is_vouched, verdict = _against_embedded(sidecar, witnesses, duration_s)
         if is_vouched:
             vouched.add(sidecar.path)
         elif verdict is not None and sidecar.path in agreeing:

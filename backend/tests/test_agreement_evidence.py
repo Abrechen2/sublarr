@@ -264,3 +264,47 @@ def test_the_embedded_witness_outranks_the_length():
     verdicts, _unclear = judge_video([de, en], [_embedded("ja", _resplit(times, 3))], DURATION)
     assert [v.culprit for v in verdicts] == [de]
     assert verdicts[0].evidence == ("embedded_disagrees",)
+
+
+# -- other cuts and partial tracks ------------------------------------------------------
+
+
+def _other_cut(times: list[float]) -> list[float]:
+    """The same dialogue cut differently: every quarter of the episode shifted on its own."""
+    quarter = len(times) // 4
+    shifts = (12.0, 6.0, 0.0, -7.0)
+    return sorted(t + shifts[min(i // quarter, 3)] for i, t in enumerate(times))
+
+
+def test_another_cut_of_the_episode_is_not_other_content():
+    """Sample #32: stretches match at +8, +4, 0 and -7.5 s. No constant offset, same episode."""
+    times = _times(1)
+    assert relation(align(_other_cut(times), times)) == "weak"
+    de = _sidecar("de", _other_cut(times))
+    assert judge_video([de], [_embedded("en", times)], DURATION) == ([], 0)
+
+
+def test_a_signs_track_is_no_witness():
+    """Sample #36: the video carries a 60-line 'forced narrative' track and the full one;
+    the sidecar is the forced one. It must not be vouched for by its own source."""
+    times = _times(1, n=430)
+    signs = times[::7][:60]
+    de = _sidecar("de", signs)
+    en = _sidecar("en", _resplit(times, 2))
+    tracks = [_embedded("de", signs, 0), _embedded("de", times, 1)]
+    ((verdict,), _unclear) = judge_video([de, en], tracks, DURATION)
+    assert verdict.culprit is de
+    assert verdict.evidence == ("far_fewer_lines",)
+
+
+def test_a_signs_only_sidecar_is_incomplete_against_the_full_embedded_track():
+    """Dumbbells S01E12: 67 German sign lines, the video's own German track has 380;
+    the English sidecar is another episode and must not hide that."""
+    times = _times(1, n=380)
+    de = _sidecar("de", times[::6][:63])
+    en = _sidecar("en", _times(2))
+    verdicts, _unclear = judge_video([de, en], [_embedded("de", times)], DURATION)
+    by_language = {v.culprit.language: v for v in verdicts}
+    assert by_language["de"].evidence == ("far_fewer_lines",)
+    assert by_language["de"].reference.stream == 0
+    assert by_language["en"].evidence == ("embedded_disagrees",)
