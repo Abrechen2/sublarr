@@ -252,3 +252,11 @@ def test_episode_history_asks_the_instance_client(two, monkeypatch):
     two.get("/api/v1/episodes/5/history?instance=Nope")
     assert "Sonarr 4K" in seen
     by_name["Sonarr 4K"].get_episode_file_path.assert_called_once_with(5)
+
+
+def test_series_override_patch_is_per_instance(two):
+    two.patch("/api/v1/series/7/settings?instance=Sonarr%204K", json={"min_attempts_per_day": 9})
+    default = two.get("/api/v1/series/7/settings").get_json()
+    fourk = two.get("/api/v1/series/7/settings?instance=Sonarr%204K").get_json()
+    assert default["min_attempts_per_day"] == 0
+    assert fourk["min_attempts_per_day"] == 9
