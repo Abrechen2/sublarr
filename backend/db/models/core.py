@@ -100,6 +100,10 @@ class WantedItem(db.Model):
     standalone_movie_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     subtitle_type: Mapped[str | None] = mapped_column(String(20), default="full")
     retry_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # JSON list of the provider names whose becoming usable revived this item
+    # (services.wanted_revive). Its next search queries only those; cleared
+    # after that one pass. NULL = normal rotation (Forgejo #37).
+    revive_providers: Mapped[str | None] = mapped_column(Text, nullable=True)
     # ── Phase 1 scheduler fields (migration b1u2d3g4e5t6) ──────────────────
     # Priority tier for budget-aware scheduling: 'premium' (fresh, < 7d),
     # 'standard' (default), or 'backlog' (> 180d + prior failures).

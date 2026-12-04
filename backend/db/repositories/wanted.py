@@ -636,7 +636,9 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
                     break
         return ids
 
-    def reset_search_attempts(self, item_ids: list[int]) -> int:
+    def reset_search_attempts(
+        self, item_ids: list[int], revive_providers: list[str] | None = None
+    ) -> int:
         """Clear the search backoff on the given items. Returns count updated.
 
         Slow mode is the right answer while the problem is the subtitle's
@@ -657,6 +659,11 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         Only items still `wanted` are touched. A bulk action driven by a filter
         can easily include found rows, and re-opening settled work is not what
         the operator asked for.
+
+        ``revive_providers`` records which provider(s) triggered the revive, so
+        the next search can ask only them (Forgejo #37). It is always written:
+        a reset without a trigger (manual, age-based) clears an older target
+        instead of leaving it to narrow a search the operator meant to be full.
         """
         if not item_ids:
             return 0
@@ -670,12 +677,33 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
                 error_count=0,
                 last_error_at=None,
                 error="",
+                revive_providers=json.dumps(revive_providers) if revive_providers else None,
                 updated_at=self._now(),
             )
         )
         result = self.session.execute(stmt)
         self._commit()
         return result.rowcount
+
+    def end_targeted_pass(self, item_id: int, *, park_at_count: int | None = None) -> bool:
+        """Clear ``revive_providers`` after the one targeted search pass.
+
+        ``park_at_count`` puts a missed item back where the revive found it:
+        at the attempt cap with no retry window, which ``is_exhausted`` reads
+        as given up. Not slow-mode: that would hide it from the next revive.
+        """
+        values: dict = {"revive_providers": None}
+        if park_at_count is not None:
+            values.update(
+                search_count=park_at_count,
+                failure_kind="no_result",
+                retry_after=None,
+            )
+        result = self.session.execute(
+            update(WantedItem).where(WantedItem.id == item_id).values(**values)
+        )
+        self._commit()
+        return bool(result.rowcount)
 
     def reclaim_stranded_searching(self) -> int:
         """Return rows stuck in ``status='searching'`` to the wanted pool.
