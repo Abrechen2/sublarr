@@ -2026,7 +2026,11 @@
       "sidecar_policy": "Wenn ein echter Untertitel daneben liegt",
       "sidecar_policy_help": "Maschinelle Übersetzungen zählen nie. Der Remux lässt sich nicht rückgängig machen.",
       "sidecar_keep": "Eingebettete Spur behalten",
-      "sidecar_drop": "Eingebettete Hauptspur entfernen"
+      "sidecar_drop": "Eingebettete Hauptspur entfernen",
+      "sweep_extract": "Sweep: Extrahieren erlauben",
+      "sweep_extract_help": "Erlaubt dem Aufräum-Sweep (Reparatur), jede eingebettete Textspur eines Videos als Sidecar zu schreiben – auch von Sprachen, die nicht gewünscht sind. Aus, bis du ihn einschaltest; die Vorschau geht immer.",
+      "sweep_remove": "Sweep: Entfernen erlauben",
+      "sweep_remove_help": "Erlaubt dem Aufräum-Sweep, Spuren unerwünschter Sprachen per Remux aus dem Container zu entfernen (Backup im Trash). Nur mit geprüftem Sidecar, nie die letzte Untertitelspur. Aus, bis du es einschaltest."
     },
     "status": {
       "title": "Live-Status",

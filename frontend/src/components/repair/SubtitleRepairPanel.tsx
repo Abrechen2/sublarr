@@ -13,6 +13,7 @@ import { AlertTriangle, Download, HardDriveDownload, Loader2, ShieldCheck } from
 import { scanDamaged, startRepair, getRepairStatus } from '@/api/system/repair'
 import { WrongEpisodePanel } from './WrongEpisodePanel'
 import { DuplicateDialoguePanel } from './DuplicateDialoguePanel'
+import { StreamSweepPanel } from './StreamSweepPanel'
 
 export function SubtitleRepairPanel() {
   const { t } = useTranslation('common')
@@ -196,6 +197,7 @@ export function SubtitleRepairPanel() {
 
       <WrongEpisodePanel language={language} />
       <DuplicateDialoguePanel language={language} />
+      <StreamSweepPanel />
     </div>
   )
 }

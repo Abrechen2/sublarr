@@ -205,6 +205,8 @@ class ScanningSettings(_SettingsView):
             "embedded_sdh_penalty",
             "embedded_extract_remove_from_container",
             "embedded_extract_ass_stream_copy",
+            "embedded_sweep_allow_extract",
+            "embedded_sweep_allow_remove",
             "cleanup_foreign_tracks_default",
             "cleanup_foreign_tracks_keep_und",
             "cleanup_track_variant_mode",

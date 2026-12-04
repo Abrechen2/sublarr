@@ -2026,7 +2026,11 @@
       "sidecar_policy": "When a real subtitle sits next to it",
       "sidecar_policy_help": "Machine translations never count. The remux cannot be undone.",
       "sidecar_keep": "Keep the embedded track",
-      "sidecar_drop": "Remove the embedded main track"
+      "sidecar_drop": "Remove the embedded main track",
+      "sweep_extract": "Sweep: allow extraction",
+      "sweep_extract_help": "Lets the cleanup sweep (Repair) write every embedded text track of a video as a sidecar, including languages that are not wanted. Off until you switch it on; the preview always works.",
+      "sweep_remove": "Sweep: allow removal",
+      "sweep_remove_help": "Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Only with a verified sidecar, never the last subtitle track. Off until you switch it on."
     },
     "status": {
       "title": "Live Status",

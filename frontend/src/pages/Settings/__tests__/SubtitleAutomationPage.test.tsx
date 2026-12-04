@@ -160,10 +160,11 @@ describe('SubtitleAutomationPage', () => {
     expect(screen.getByText('SDH behalten')).toBeInTheDocument()
     expect(screen.getByText('Wenn ein echter Untertitel daneben liegt')).toBeInTheDocument()
 
-    // 9 toggles (master + queue + ASS copy + SDH + 3x cleanup + keep_forced + keep_sdh)
+    // 11 toggles (master + queue + ASS copy + SDH + 3x cleanup + keep_forced + keep_sdh
+    // + the two stream-sweep switches, which sit last)
     // — interval/penalty are numbers, variant_mode/sidecar_policy are selects.
     const toggles = screen.getAllByRole('switch')
-    expect(toggles).toHaveLength(9)
+    expect(toggles).toHaveLength(11)
   })
 
   it('shows queue counts, last_run_at and last_error', () => {

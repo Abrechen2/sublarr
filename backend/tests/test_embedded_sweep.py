@@ -1,0 +1,408 @@
+"""Stream sweep: plan, verification, refusal and scoping (services/embedded_sweep.py)."""
+
+from __future__ import annotations
+
+import os
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from db.models.core import WantedItem
+from extensions import db
+from services import embedded_sweep as sweep
+from services.foreign_tracks.select import TrackPolicy
+
+ASS = (
+    "[Script Info]\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, "
+    "MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hi\n"
+)
+
+
+def _stream(index, codec, lang, title="", default=False):
+    return {
+        "index": index,
+        "codec_type": "subtitle",
+        "codec_name": codec,
+        "tags": {"language": lang, **({"title": title} if title else {})},
+        "disposition": {"default": int(default)},
+    }
+
+
+def _rules(*keep):
+    from config_language_data import _get_language_tags
+
+    tags = set()
+    for code in keep:
+        tags.update(_get_language_tags(code))
+    return sweep.KeepRules(
+        keep_langs=set(keep), keep_tags=tags, keep_und=False, policy=TrackPolicy()
+    )
+
+
+@pytest.fixture
+def video(tmp_path):
+    path = tmp_path / "Show - S01E01.mkv"
+    path.write_bytes(b"x" * 64)
+    return str(path)
+
+
+def _plan(video, streams, *keep):
+    return sweep.plan_streams(video, streams, _rules(*keep))
+
+
+def _by_index(plan):
+    return {t.stream_index: t for t in plan.tracks}
+
+
+# --- plan correctness -----------------------------------------------------------------
+
+
+def test_plan_ja_fr_pt_br_nothing_hard_coded_to_de_en(video):
+    streams = [
+        _stream(2, "ass", "jpn"),
+        _stream(3, "subrip", "fre"),
+        _stream(4, "mov_text", "pt-BR"),
+        _stream(5, "ass", "ger"),
+    ]
+    plan = _plan(video, streams, "fr")
+    tracks = _by_index(plan)
+    base = video[: -len(".mkv")]
+    assert tracks[2].sidecar == f"{base}.ja.ass" and tracks[2].extract
+    assert tracks[3].sidecar == f"{base}.fr.srt" and tracks[3].extract
+    assert tracks[4].sidecar == f"{base}.pt.srt" and tracks[4].extract
+    # the wanted language is extracted but never removed; the others may go
+    assert tracks[3].action == "extract"
+    assert tracks[2].action == tracks[4].action == tracks[5].action == "extract_remove"
+
+
+def test_wanted_set_follows_the_profile_not_german_english(video):
+    streams = [_stream(2, "ass", "jpn"), _stream(3, "ass", "eng")]
+    plan = _plan(video, streams, "ja")
+    tracks = _by_index(plan)
+    assert tracks[2].action == "extract"
+    assert tracks[3].action == "extract_remove"
+
+
+def test_existing_sidecar_is_not_extracted_again(video):
+    open(video[:-4] + ".en.ass", "w").write(ASS)
+    plan = _plan(video, [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")], "de")
+    tracks = _by_index(plan)
+    assert not tracks[2].extract and tracks[2].reason.startswith("unwanted_language")
+    assert tracks[2].action == "remove"
+    assert tracks[3].action == "extract"
+
+
+def test_empty_sidecar_is_reported_not_overwritten(video):
+    open(video[:-4] + ".en.srt", "w").close()
+    plan = _plan(video, [_stream(2, "subrip", "eng")], "de")
+    track = plan.tracks[0]
+    assert track.action == "skip" and track.reason == "sidecar_unusable"
+    assert not track.extract and not track.remove
+
+
+def test_image_tracks_are_skipped_and_reported(video):
+    plan = _plan(video, [_stream(2, "hdmv_pgs_subtitle", "eng"), _stream(3, "ass", "ger")], "de")
+    tracks = _by_index(plan)
+    assert tracks[2].action == "skip" and tracks[2].reason == "image_format"
+    assert not tracks[2].remove
+
+
+def test_forced_variant_and_duplicates_have_no_sidecar_name(video):
+    streams = [
+        _stream(2, "ass", "eng", title="Signs & Songs"),
+        _stream(3, "ass", "eng", title="Full"),
+        _stream(4, "ass", "eng", title="Full 2"),
+    ]
+    tracks = _by_index(_plan(video, streams, "de"))
+    assert tracks[2].action == "skip" and tracks[2].reason == "forced_variant"
+    assert tracks[3].extract
+    assert tracks[4].action == "skip" and tracks[4].reason == "duplicate_language_format"
+    assert not tracks[2].remove and not tracks[4].remove
+
+
+def test_unknown_and_und_tags_are_never_removed(video):
+    streams = [_stream(2, "ass", "und"), _stream(3, "ass", "xx"), _stream(4, "ass", "eng")]
+    tracks = _by_index(_plan(video, streams, "de"))
+    assert not tracks[2].remove and not tracks[3].remove
+    assert tracks[4].remove
+
+
+def test_never_removes_the_last_subtitle_track(video):
+    plan = _plan(video, [_stream(2, "ass", "eng")], "de")
+    assert plan.remove_blocked == "last_subtitle_track"
+    assert not any(t.remove for t in plan.tracks)
+    assert plan.tracks[0].action == "extract"
+
+
+def test_all_tracks_unwanted_removes_none(video):
+    plan = _plan(video, [_stream(2, "ass", "eng"), _stream(3, "subrip", "jpn")], "de")
+    assert plan.remove_blocked == "last_subtitle_track"
+    assert not any(t.remove for t in plan.tracks)
+
+
+def test_unresolved_rules_never_remove(video):
+    plan = sweep.plan_streams(video, [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")], None)
+    assert plan.remove_blocked == "profile_unresolved"
+    assert not any(t.remove for t in plan.tracks)
+    assert plan.tracks[0].extract  # extraction does not depend on the profile
+
+
+# --- execution ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def settings_on(monkeypatch):
+    s = SimpleNamespace(
+        embedded_sweep_allow_extract=True,
+        embedded_sweep_allow_remove=True,
+        foreign_track_min_file_age_s=0,
+        foreign_track_sweep_max_file_gb=0,
+        remux_use_reflink=False,
+        remux_trash_dir=".sublarr",
+        cleanup_foreign_tracks_keep_und=False,
+        enable_subtitle_repair=False,
+    )
+    monkeypatch.setattr("config.get_settings", lambda: s)
+    return s
+
+
+def _item(video):
+    return {"file_path": video, "sonarr_series_id": 7, "instance_name": None}
+
+
+def _two_track_plan(video):
+    return _plan(video, [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")], "de")
+
+
+def _patch_pipeline(plan_for, *, sidecar_lines, track_lines, removed):
+    """Patch probing, extraction and remux; the sidecar count is controlled by ``sidecar_lines``."""
+
+    def counts(path):
+        return (
+            (sidecar_lines, sidecar_lines) if not path.endswith("track.ass") else (track_lines,) * 2
+        )
+
+    return [
+        patch.object(sweep, "plan_video", side_effect=lambda item, use_cache=True: plan_for()),
+        patch("subtitle_dialogue._sidecar_counts", side_effect=counts),
+        patch(
+            "ass_utils.extract_subtitle_stream",
+            side_effect=lambda *a, **k: open(a[2], "w").write("x"),
+        ),
+        patch.object(
+            sweep, "_remove_streams", side_effect=lambda v, s: removed.append(s) or "/bak"
+        ),
+        patch.object(sweep, "_extract_tracks", return_value=1),
+    ]
+
+
+def _run(video, plan_for, **kw):
+    removed = []
+    patches = _patch_pipeline(
+        plan_for,
+        sidecar_lines=kw.pop("sidecar_lines", 100),
+        track_lines=kw.pop("track_lines", 100),
+        removed=removed,
+    )
+    for p in patches:
+        p.start()
+    try:
+        # the English sidecar exists on disk, so the plan only has to remove the track
+        open(video[:-4] + ".en.ass", "w").write(ASS)
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False, **kw)
+    finally:
+        for p in patches:
+            p.stop()
+    return result, removed
+
+
+def test_removes_only_after_the_sidecar_is_verified(video, settings_on):
+    result, removed = _run(video, lambda: _two_track_plan(video))
+    assert removed == [[(2, 0)]]
+    assert result.removed == 1 and result.kept_unverified == 0
+
+
+def test_incomplete_sidecar_keeps_the_track(video, settings_on):
+    result, removed = _run(video, lambda: _two_track_plan(video), sidecar_lines=50)
+    assert removed == []
+    assert result.removed == 0 and result.kept_unverified == 1
+
+
+def test_sidecar_at_ninety_percent_passes(video, settings_on):
+    result, removed = _run(video, lambda: _two_track_plan(video), sidecar_lines=90)
+    assert removed == [[(2, 0)]]
+
+
+def test_unmeasurable_track_keeps_the_track(video, settings_on):
+    result, removed = _run(video, lambda: _two_track_plan(video), track_lines=0)
+    assert removed == [] and result.kept_unverified == 1
+
+
+def test_a_track_without_a_sidecar_on_disk_cannot_be_verified(video, settings_on):
+    track = _two_track_plan(video).tracks[0]
+    assert track.sidecar and not os.path.exists(track.sidecar)
+    assert sweep.verify_sidecar(video, track) == "sidecar_missing"
+
+
+def test_dry_run_changes_nothing(video, settings_on):
+    with (
+        patch.object(sweep, "_extract_tracks") as extract,
+        patch.object(sweep, "_remove_streams") as remove,
+        patch.object(
+            sweep,
+            "_probe",
+            return_value={"streams": [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")]},
+        ),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+    ):
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=True)
+    assert result.status == "dry_run"
+    extract.assert_not_called()
+    remove.assert_not_called()
+    assert os.listdir(os.path.dirname(video)) == [os.path.basename(video)]
+
+
+def test_dry_run_needs_no_setting(video, monkeypatch):
+    s = SimpleNamespace(
+        embedded_sweep_allow_extract=False,
+        embedded_sweep_allow_remove=False,
+        foreign_track_sweep_max_file_gb=0,
+    )
+    monkeypatch.setattr("config.get_settings", lambda: s)
+    with (
+        patch.object(sweep, "_probe", return_value={"streams": [_stream(2, "ass", "eng")]}),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+    ):
+        assert (
+            sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=True).status
+            == "dry_run"
+        )
+
+
+@pytest.mark.parametrize(
+    ("extract", "remove", "code"),
+    [
+        (True, False, "extract_disabled"),
+        (False, True, "remove_disabled"),
+        (True, True, "extract_disabled"),
+    ],
+)
+def test_settings_off_refuses_a_real_run(video, monkeypatch, extract, remove, code):
+    s = SimpleNamespace(embedded_sweep_allow_extract=False, embedded_sweep_allow_remove=False)
+    monkeypatch.setattr("config.get_settings", lambda: s)
+    with (
+        patch.object(sweep, "_remove_streams") as rm,
+        patch.object(sweep, "_extract_tracks") as ex,
+        pytest.raises(sweep.SweepRefusedError) as err,
+    ):
+        sweep.apply_plan(_item(video), extract=extract, remove=remove, dry_run=False)
+    assert err.value.code == code
+    rm.assert_not_called()
+    ex.assert_not_called()
+
+
+def test_remove_needs_its_own_setting_even_when_extract_is_on(video, settings_on):
+    settings_on.embedded_sweep_allow_remove = False
+    with pytest.raises(sweep.SweepRefusedError) as err:
+        sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    assert err.value.code == "remove_disabled"
+
+
+def test_a_video_written_to_right_now_is_skipped(video, settings_on):
+    settings_on.foreign_track_min_file_age_s = 600
+    with (
+        patch.object(sweep, "_probe", return_value={"streams": [_stream(2, "ass", "eng")]}),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+        patch.object(sweep, "_remove_streams") as rm,
+        patch.object(sweep, "_extract_tracks") as ex,
+    ):
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    assert result.status == "skipped" and result.detail == "recently_modified"
+    rm.assert_not_called()
+    ex.assert_not_called()
+
+
+def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
+    with patch.object(sweep, "_remove_streams", return_value=None):
+        plan = _two_track_plan(video)
+        result = sweep.VideoResult(video=video)
+        with (
+            patch("subtitle_dialogue._sidecar_counts", return_value=(10, 10)),
+            patch.object(sweep, "_track_dialogue", return_value=10),
+        ):
+            open(plan.tracks[0].sidecar, "w").write(ASS)
+            sweep._remove_verified(plan, result)
+    assert result.removed == 0 and result.detail == "remux_skipped"
+
+
+# --- scoping --------------------------------------------------------------------------
+
+
+def _wanted(path, series_id, instance, lang="de", **kw):
+    now = datetime.now(UTC)
+    db.session.add(
+        WantedItem(
+            item_type="episode",
+            sonarr_series_id=series_id,
+            title="t",
+            file_path=path,
+            status="wanted",
+            added_at=now,
+            updated_at=now,
+            instance_name=instance,
+            target_language=lang,
+            **kw,
+        )
+    )
+
+
+def test_series_scope_is_instance_scoped(app_ctx):
+    _wanted("/m/a/ep1.mkv", 5, "main")
+    _wanted("/m/a/ep1.mkv", 5, "main", "en")  # second target language, same video
+    _wanted("/m/b/ep1.mkv", 5, "second")
+    _wanted("/m/c/ep1.mkv", 6, "main")
+    db.session.commit()
+    configured = [{"name": "main"}, {"name": "second"}]
+    with (
+        patch("config.get_sonarr_instances", return_value=configured),
+        patch("services.instance_scope.default_instance_name", return_value="main"),
+    ):
+        main = sweep.list_videos({"type": "series", "series_id": 5, "instance": "main"})
+        second = sweep.list_videos({"type": "series", "series_id": 5, "instance": "second"})
+        everything = sweep.list_videos({"type": "all"})
+    assert [i["file_path"] for i in main] == ["/m/a/ep1.mkv"]
+    assert [i["file_path"] for i in second] == ["/m/b/ep1.mkv"]
+    assert [i["file_path"] for i in everything] == ["/m/a/ep1.mkv", "/m/b/ep1.mkv", "/m/c/ep1.mkv"]
+
+
+def test_video_scope_only_reaches_tracked_files(app_ctx):
+    _wanted("/m/a/ep1.mkv", 5, "")
+    db.session.commit()
+    assert sweep.list_videos({"type": "video", "path": "/etc/passwd"}) == []
+    assert len(sweep.list_videos({"type": "video", "path": "/m/a/ep1.mkv"})) == 1
+
+
+def test_resolve_rules_refuses_when_the_title_switched_cleanup_off(app_ctx):
+    with patch("services.foreign_track_cleanup._get_title_override", return_value=False):
+        assert sweep.resolve_rules({"file_path": "/x.mkv", "sonarr_series_id": 1}) is None
+
+
+def test_resolve_rules_refuses_when_the_profile_is_unresolvable(app_ctx):
+    with (
+        patch("services.foreign_track_cleanup._get_title_override", return_value=None),
+        patch("services.foreign_track_cleanup.cleanup_keep_languages", return_value=None),
+    ):
+        assert sweep.resolve_rules({"file_path": "/x.mkv", "sonarr_series_id": 1}) is None
+
+
+def test_resolve_rules_keeps_profile_and_always_keep_languages(app_ctx):
+    with (
+        patch("services.foreign_track_cleanup._get_title_override", return_value=None),
+        patch("services.foreign_track_cleanup.cleanup_keep_languages", return_value={"ja"}),
+        patch("services.foreign_tracks.policy.resolve_policy", return_value=TrackPolicy()),
+    ):
+        rules = sweep.resolve_rules({"file_path": "/x.mkv", "sonarr_series_id": 1})
+    assert "ja" in rules.keep_langs
+    assert "jpn" in rules.keep_tags
