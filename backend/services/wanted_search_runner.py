@@ -102,8 +102,13 @@ def _search_with_ctx(
         )
 
 
-def _series_min_attempts_config() -> dict[int, int]:
-    """Return ``{sonarr_series_id: min_attempts_per_day}`` for series with min > 0."""
+# A series is identified by (instance scope, id): ids are only unique per instance and
+# the scope is "" for the instance that owns the default key (Forgejo #69).
+SeriesKey = tuple[str, int]
+
+
+def _series_min_attempts_config() -> dict[SeriesKey, int]:
+    """Return ``{(instance scope, sonarr_series_id): min_attempts_per_day}`` for min > 0."""
     from sqlalchemy import select as _select
 
     from db.models.core import SeriesSettings
@@ -112,23 +117,19 @@ def _series_min_attempts_config() -> dict[int, int]:
     try:
         rows = _db.session.execute(
             _select(
+                SeriesSettings.instance_name,
                 SeriesSettings.sonarr_series_id,
                 SeriesSettings.min_attempts_per_day,
-            ).where(
-                SeriesSettings.min_attempts_per_day > 0,
-                # The default instance only: the result is keyed by the bare series id
-                # (Forgejo #69), another instance's override must not hit its namesake.
-                SeriesSettings.instance_name == "",
-            )
+            ).where(SeriesSettings.min_attempts_per_day > 0)
         ).all()
     except Exception as exc:  # noqa: BLE001
         logger.warning("series_min_attempts_config fetch failed: %s", exc)
         return {}
-    return {sid: count for sid, count in rows}
+    return {(scope or "", sid): count for scope, sid, count in rows}
 
 
-def _series_searches_today(series_ids: list[int]) -> dict[int, int]:
-    """Count wanted_item searches performed today per series.
+def _series_searches_today(keys: list[SeriesKey]) -> dict[SeriesKey, int]:
+    """Count wanted_item searches performed today per (instance scope, series).
 
     Defined as rows with ``last_search_at`` within the current UTC day.
     """
@@ -144,38 +145,52 @@ def _series_searches_today(series_ids: list[int]) -> dict[int, int]:
 
     from db.models.core import WantedItem
     from extensions import db as _db
+    from services.instance_scope import scope_for
 
-    if not series_ids:
+    if not keys:
         return {}
     day_start = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     try:
         rows = _db.session.execute(
             _select(
+                WantedItem.instance_name,
                 WantedItem.sonarr_series_id,
                 _func.count(WantedItem.id),
             )
             .where(
-                WantedItem.sonarr_series_id.in_(series_ids),
+                WantedItem.sonarr_series_id.in_({sid for _, sid in keys}),
                 WantedItem.last_search_at >= day_start,
             )
-            .group_by(WantedItem.sonarr_series_id)
+            .group_by(WantedItem.instance_name, WantedItem.sonarr_series_id)
         ).all()
     except Exception as exc:  # noqa: BLE001
         logger.warning("series_searches_today fetch failed: %s", exc)
         return {}
-    return {sid: count for sid, count in rows}
+    out: dict[SeriesKey, int] = {}
+    for name, sid, count in rows:
+        # An item carries its instance's real name; the settings row its scope.
+        key = (scope_for("series", name or None), sid)
+        out[key] = out.get(key, 0) + count
+    return out
 
 
-def _wanted_items_by_series(series_ids: list[int]) -> dict[int, list[dict]]:
-    """Return ``{series_id: [wanted_item_dict, ...]}`` ordered by oldest-searched first."""
+def _wanted_items_by_series(keys: list[SeriesKey]) -> dict[SeriesKey, list[dict]]:
+    """Return ``{(scope, series_id): [wanted_item_dict, ...]}``, oldest-searched first."""
     from db.repositories.wanted import WantedRepository
+    from services.instance_scope import scope_for
 
-    if not series_ids:
+    if not keys:
         return {}
     repo = WantedRepository()
-    out = repo.get_wanted_by_series_bulk(series_ids)
-    for sid in out:
-        out[sid].sort(
+    by_id = repo.get_wanted_by_series_bulk(sorted({sid for _, sid in keys}))
+    out: dict[SeriesKey, list[dict]] = {key: [] for key in keys}
+    for sid, items in by_id.items():
+        for item in items:
+            key = (scope_for("series", item.get("instance_name") or None), sid)
+            if key in out:
+                out[key].append(item)
+    for items in out.values():
+        items.sort(
             key=lambda it: (
                 it.get("last_search_at") or "",  # NULLs first
                 it.get("search_count", 0),
@@ -191,15 +206,15 @@ def _collect_min_attempts_items() -> list[dict]:
     config = _series_min_attempts_config()
     if not config:
         return []
-    series_ids = list(config.keys())
-    already = _series_searches_today(series_ids)
-    by_series = _wanted_items_by_series(series_ids)
+    keys = list(config.keys())
+    already = _series_searches_today(keys)
+    by_series = _wanted_items_by_series(keys)
     out: list[dict] = []
-    for sid, min_n in config.items():
-        remaining = max(0, min_n - already.get(sid, 0))
+    for key, min_n in config.items():
+        remaining = max(0, min_n - already.get(key, 0))
         if remaining <= 0:
             continue
-        items = by_series.get(sid, [])
+        items = by_series.get(key, [])
         out.extend(items[:remaining])
     return out
 
