@@ -759,6 +759,16 @@
     }
   },
   "whatsnew": {
+    "v1240": {
+      "instances_title": "Several Sonarr and Radarr instances",
+      "instances_desc": "With two instances that share series ids, language profiles, settings and fansub preferences no longer overlap. The library gets an instance switch and every instance has its own webhook URL. With one instance nothing changes.",
+      "upgrade_title": "Old subtitles after a video replacement (optional)",
+      "upgrade_desc": "New under Automation: when Sonarr or Radarr report an upgrade, Sublarr sets aside the subtitles it saved for the old video and searches again. Off by default.",
+      "ranking_title": "Provider ranking",
+      "ranking_desc": "A table in the provider settings shows which providers deliver subtitles that stay, with score and ASS share. The Wanted page shows analysis states, and a provider that becomes usable gets a targeted search.",
+      "guard_title": "Database guard at start-up",
+      "guard_desc": "Sublarr checks the SQLite database and whether the data directory is mounted persistently when it starts. If something is wrong, a bar at the top offers an immediate backup."
+    },
     "v1221": {
       "guard_title": "Full subtitles are no longer replaced by signs tracks",
       "guard_desc": "A download or translation that holds less than a quarter of the dialogue lines of the existing subtitle in the same language is refused – for example a signs-only track in place of the full SRT or ASS. The existing file stays."

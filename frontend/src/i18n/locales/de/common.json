@@ -759,6 +759,16 @@
     }
   },
   "whatsnew": {
+    "v1240": {
+      "instances_title": "Mehrere Sonarr- und Radarr-Instanzen",
+      "instances_desc": "Bei zwei Instanzen mit denselben Serien-IDs teilen sich Sprachprofile, Einstellungen und Fansub-Präferenzen nichts mehr. Die Bibliothek bekommt einen Umschalter, jede Instanz hat ihre eigene Webhook-URL. Mit nur einer Instanz ändert sich nichts.",
+      "upgrade_title": "Alte Untertitel nach einem Video-Tausch (optional)",
+      "upgrade_desc": "Neu unter Automatisierung: Meldet Sonarr oder Radarr ein Upgrade, legt Sublarr die Untertitel beiseite, die es selbst für das alte Video gespeichert hat, und sucht neu. Standardmäßig aus.",
+      "ranking_title": "Provider-Rangliste",
+      "ranking_desc": "In den Provider-Einstellungen zeigt eine Tabelle, welche Provider Untertitel liefern, die bleiben, mit Score und ASS-Anteil. Dazu kommen Analyse-Status auf der Wanted-Seite und eine gezielte Neusuche, wenn ein Provider nutzbar wird.",
+      "guard_title": "Datenbank-Schutz beim Start",
+      "guard_desc": "Sublarr prüft beim Start die SQLite-Datenbank und ob das Datenverzeichnis dauerhaft eingebunden ist. Bei einem Problem erscheint oben eine Leiste mit der Möglichkeit, sofort eine Sicherung anzulegen."
+    },
     "v1221": {
       "guard_title": "Vollständige Untertitel werden nicht mehr durch Schilder ersetzt",
       "guard_desc": "Ein Download oder eine Übersetzung, die weniger als ein Viertel der Dialogzeilen des vorhandenen Untertitels derselben Sprache enthält, wird abgelehnt – etwa eine reine Schilder-Spur statt der vollständigen SRT oder ASS. Die vorhandene Datei bleibt erhalten."

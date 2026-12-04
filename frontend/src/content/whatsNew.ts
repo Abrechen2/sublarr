@@ -10,6 +10,7 @@ import {
   Layers, Columns2, BarChart3, Upload, ShieldCheck, KeyRound,
   Zap, Rocket, Activity, AudioLines, SlidersHorizontal, LogIn, FileDown,
   PauseCircle, Languages, Globe, Gauge, Search, Copy, Trash2, Captions, Wrench,
+  Server, Trophy, DatabaseZap, Replace,
 } from 'lucide-react'
 
 export interface WhatsNewItem {
@@ -19,6 +20,12 @@ export interface WhatsNewItem {
 }
 
 export const WHATS_NEW: Record<string, WhatsNewItem[]> = {
+  '1.24.0': [
+    { icon: Server, titleKey: 'whatsnew.v1240.instances_title', descKey: 'whatsnew.v1240.instances_desc' },
+    { icon: Replace, titleKey: 'whatsnew.v1240.upgrade_title', descKey: 'whatsnew.v1240.upgrade_desc' },
+    { icon: Trophy, titleKey: 'whatsnew.v1240.ranking_title', descKey: 'whatsnew.v1240.ranking_desc' },
+    { icon: DatabaseZap, titleKey: 'whatsnew.v1240.guard_title', descKey: 'whatsnew.v1240.guard_desc' },
+  ],
   '1.22.1': [
     { icon: ShieldCheck, titleKey: 'whatsnew.v1221.guard_title', descKey: 'whatsnew.v1221.guard_desc' },
   ],
