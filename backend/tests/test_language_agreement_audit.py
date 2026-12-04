@@ -150,3 +150,34 @@ def test_the_routes(app_ctx, library):
         client.post("/api/v1/repair/language-agreement/requeue", json={"items": "x"}).status_code
         == 400
     )
+
+
+def test_requeue_re_checks_the_picked_videos_only(library):
+    """Review 5 #9: no library scan inside the request — only the picked files are read."""
+    import services.language_agreement_audit as audit
+
+    video = _episode(library, "Show - S01E08", {"de": _episode_times(15), "en": _episode_times(16)})
+    other = _episode(library, "Show - S01E09", {"de": _episode_times(17), "en": _episode_times(18)})
+    judged = []
+    real = audit._findings_for
+    with (
+        patch("services.suspect_sidecars.requeue_videos"),
+        patch.object(audit, "scan_language_agreement", side_effect=AssertionError("full scan")),
+        patch.object(
+            audit, "_findings_for", side_effect=lambda v, b=None: judged.append(v) or real(v, b)
+        ),
+    ):
+        assert requeue_findings([(video, "de")]) == 1
+    assert judged == [video] and other
+
+
+def test_requeue_refuses_a_video_that_is_not_in_the_library(library, tmp_path_factory):
+    outside = tmp_path_factory.mktemp("outside")
+    video = outside / "Stray - S01E01.mkv"
+    video.write_bytes(b"x")
+    for lang, seed in (("de", 19), ("en", 20)):
+        (outside / f"Stray - S01E01.{lang}.srt").write_bytes(_srt(_episode_times(seed)))
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings([(str(video), "de")]) == 0
+    requeue.assert_not_called()
+    assert (outside / "Stray - S01E01.de.srt").exists()

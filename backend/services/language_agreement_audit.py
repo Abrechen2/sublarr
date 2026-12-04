@@ -340,22 +340,46 @@ def scan_language_agreement(
     return findings
 
 
+#: Embedded tracks a requeue may extract per picked video (normally all cached by the scan).
+_REQUEUE_EXTRACTS_PER_VIDEO = 8
+
+
+def _library_videos_among(videos: set[str]) -> list[str]:
+    """Those of ``videos`` the library lists, asked per folder (never the whole library)."""
+    from services.library_videos import iter_library_videos
+
+    known: set[str] = set()
+    for folder in sorted({os.path.dirname(video) for video in videos}):
+        known.update(v.path for v in iter_library_videos(path=folder) if v.path in videos)
+    return sorted(known)
+
+
 def requeue_findings(chosen: list[tuple[str, str]]) -> int:
     """Trash the picked language's sidecar of each (video, language) and search again.
 
     Only pairs the audit still reports count, so the request cannot name an arbitrary
-    file. The file goes to the restorable subtitle trash: a sidecar that stays counts
-    as the language's subtitle for the scanner, so the search would never be asked for
+    file. That is re-checked on the picked videos alone: a full library scan inside the
+    request was slow, and its embedded-track budget could drop picks without a word.
+    The file goes to the restorable subtitle trash: a sidecar that stays counts as the
+    language's subtitle for the scanner, so the search would never be asked for
     another one.
     """
     from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
 
+    videos = _library_videos_among({video for video, _language in chosen})
+    budget = [len(videos) * _REQUEUE_EXTRACTS_PER_VIDEO]
     paths: dict[tuple[str, str], str] = {}
-    for f in scan_language_agreement():
-        paths[(f.video, f.language_a)] = f.sidecar_a
-        if f.source_b == SOURCE_SIDECAR:  # an embedded track is never touched
-            paths[(f.video, f.language_b)] = f.sidecar_b
+    for video in videos:
+        try:
+            findings = _findings_for(video, budget)
+        except Exception as exc:  # noqa: BLE001 — one odd file must not stop the others
+            logger.warning("language-agreement audit: skipped %s: %s", video, exc)
+            continue
+        for f in findings:
+            paths[(f.video, f.language_a)] = f.sidecar_a
+            if f.source_b == SOURCE_SIDECAR:  # an embedded track is never touched
+                paths[(f.video, f.language_b)] = f.sidecar_b
     wanted = sorted({pair for pair in chosen if pair in paths})
     moved = set(trash_batch([paths[pair] for pair in wanted]))
     pairs = [pair for pair in wanted if paths[pair] in moved]
