@@ -7,6 +7,8 @@ GET  /api/v1/repair/wrong-episodes          — saved subtitles of another episo
 POST /api/v1/repair/wrong-episodes/requeue  — block them for their video and search again
 GET  /api/v1/repair/sparse-sidecars          — full sidecars with almost no dialogue, or cut off
 POST /api/v1/repair/sparse-sidecars/requeue  — search those episodes again (deletes nothing)
+GET  /api/v1/repair/language-agreement       — episodes whose languages do not time-match
+POST /api/v1/repair/language-agreement/requeue  — search the chosen language again (deletes nothing)
 """
 
 import logging
@@ -250,3 +252,55 @@ def requeue_sparse_sidecars():
         _sparse_requeue_lock.release()
         raise
     return jsonify({"status": "started", "language": language}), 202
+
+
+@bp.route("/language-agreement", methods=["GET"])
+def language_agreement():
+    """Episodes whose subtitles in two languages do not time-match.
+
+    Reads the sidecars only; downloads and changes nothing. A pair that disagrees
+    means one of the two belongs to another episode (or is shifted by seconds).
+    ---
+    get:
+      summary: Find episodes whose languages do not time-match
+      parameters:
+        - in: query
+          name: language
+          schema: {type: string}
+      responses:
+        200:
+          description: Findings
+    """
+    from services.language_agreement_audit import scan_language_agreement
+
+    findings = scan_language_agreement(language=request.args.get("language") or None)
+    return jsonify({"count": len(findings), "findings": [f.as_dict() for f in findings]}), 200
+
+
+@bp.route("/language-agreement/requeue", methods=["POST"])
+def requeue_language_agreement():
+    """Search the picked (video, language) pairs again; nothing is deleted.
+
+    Only pairs the audit still reports are accepted.
+    ---
+    post:
+      summary: Requeue the chosen side of a disagreeing pair
+      responses:
+        200:
+          description: How many were requeued
+        400:
+          description: items is malformed
+    """
+    from services.language_agreement_audit import requeue_findings
+
+    body = request.get_json(silent=True) or {}
+    items = body.get("items")
+    if not isinstance(items, list) or not all(
+        isinstance(i, dict)
+        and isinstance(i.get("video"), str)
+        and isinstance(i.get("language"), str)
+        for i in items
+    ):
+        return jsonify({"error": "items must be a list of {video, language}"}), 400
+    chosen = [(i["video"], i["language"]) for i in items]
+    return jsonify({"requeued": requeue_findings(chosen)}), 200
