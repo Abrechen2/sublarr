@@ -25,6 +25,15 @@ vi.mock('@/api/system/repair', () => ({
   runDuplicateDialogue: vi.fn(),
   cancelDuplicateDialogue: vi.fn(),
   requeueDuplicateDialogue: vi.fn(),
+  // So does the language-agreement panel.
+  getLanguageAgreement: () =>
+    Promise.resolve({
+      count: 0, findings: [], unclear: 0, pending: 0, videos: 0, scanned: false,
+      finished_at: null, params: {}, job: { running: false, done: 0, total: 0, files_read: 0, error: '' },
+    }),
+  runLanguageAgreement: vi.fn(),
+  cancelLanguageAgreement: vi.fn(),
+  requeueLanguageAgreement: vi.fn(),
 }));
 
 const scan = {

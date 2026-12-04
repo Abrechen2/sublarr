@@ -161,3 +161,80 @@ export async function requeueDuplicateDialogue(paths: string[]): Promise<{ reque
   const { data } = await api.post('/repair/duplicate-dialogue/requeue', { paths })
   return data
 }
+
+/** Evidence codes of the language-agreement audit (backend `agreement_evidence`). */
+export type AgreementEvidence =
+  | 'embedded_disagrees'
+  | 'embedded_own_language_disagrees'
+  | 'embedded_offset'
+  | 'sidecars_disagree'
+  | 'sidecar_offset'
+  | 'cues_past_video_end'
+  | 'ends_early'
+  | 'far_fewer_lines'
+  | 'same_dialogue_as_other_episode'
+
+/** One sidecar the video's own evidence names. Side A is the culprit, side B what it was held against. */
+export interface AgreementFinding {
+  video: string
+  kind: 'wrong_episode_or_content' | 'misaligned'
+  /** The sidecar the evidence names (always `sidecar_a`). */
+  culprit: string
+  evidence: AgreementEvidence[]
+  language_a: string
+  language_b: string
+  sidecar_a: string
+  /** Empty when side B is an embedded track (`source_b` = embedded, `stream_b` its index). */
+  sidecar_b: string
+  source_b: 'sidecar' | 'embedded'
+  stream_b: number | null
+  share: number
+  baseline: number
+  lift: number
+  /** Seconds the culprit is late against side B (`misaligned` only). */
+  offset_s: number | null
+  lines_a: number
+  lines_b: number
+  text_check: { status: string; similarity: number | null } | null
+  /** The other episode's video that holds the same dialogue (twin evidence only). */
+  twin_of: string
+  duration_s: number | null
+}
+
+/** The last finished result of the language-agreement audit, plus the running pass. */
+export interface LanguageAgreementScan {
+  count: number
+  findings: AgreementFinding[]
+  /** Disagreements nothing could attribute to one file: counted, never listed. */
+  unclear: number
+  /** Videos whose embedded tracks a later pass still has to read. */
+  pending: number
+  videos: number
+  cancelled?: boolean
+  scanned: boolean
+  finished_at: string | null
+  params: { language?: string | null; text_check?: boolean; max_extracts?: number | null }
+  job: AuditJob
+}
+
+/** Last result and progress. Never scans: `runLanguageAgreement` does, in the background. */
+export async function getLanguageAgreement(): Promise<LanguageAgreementScan> {
+  const { data } = await api.get('/repair/language-agreement')
+  return data
+}
+
+export async function runLanguageAgreement(language?: string): Promise<void> {
+  await api.post('/repair/language-agreement/run', language ? { language } : {})
+}
+
+export async function cancelLanguageAgreement(): Promise<void> {
+  await api.post('/repair/language-agreement/cancel')
+}
+
+/** Trash the picked culprit sidecars (restorable) and search their languages again. */
+export async function requeueLanguageAgreement(
+  items: { video: string; language: string }[],
+): Promise<{ requeued: number }> {
+  const { data } = await api.post('/repair/language-agreement/requeue', { items })
+  return data
+}
