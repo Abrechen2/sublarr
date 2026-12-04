@@ -962,6 +962,7 @@ def save_subtitle(
                 target_language=str(result.language or "").lower()[:8],
                 task_type=SubtitleAutomationQueueEntry.TASK_FOREIGN_TRACK_CLEANUP,
                 radarr_movie_id=movie_id,
+                instance_name=instance_name,
             )
     except Exception as _exc:
         # The enqueue commits; a failed one (two workers inserting the same

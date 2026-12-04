@@ -99,6 +99,7 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         video_path: str | None = None,
         radarr_movie_id: int | None = None,
         series_key: int | None = None,
+        instance_name: str | None = None,
     ) -> int:
         """Idempotent enqueue by `(wanted_item_id, task_type, file_path)`.
 
@@ -149,6 +150,7 @@ class SubtitleAutomationQueueRepository(BaseRepository):
                 existing.source_language = source_language
                 existing.radarr_movie_id = radarr_movie_id
                 existing.series_key = series_key
+                existing.instance_name = instance_name
                 existing.updated_at = now
                 self._commit()
             return existing.id
@@ -161,6 +163,7 @@ class SubtitleAutomationQueueRepository(BaseRepository):
             source_language=source_language,
             radarr_movie_id=radarr_movie_id,
             series_key=series_key,
+            instance_name=instance_name,
             state="pending",
             attempt_count=0,
             created_at=now,

@@ -614,6 +614,10 @@ class SubtitleAutomationQueueEntry(db.Model):
     # for the same purpose. `wanted_item_id` cannot: the item is deleted right
     # after the row is written.
     series_key: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Only meaningful for foreign_track_cleanup: the Sonarr/Radarr instance of the title, so
+    # the drain reads that instance's track-policy override and not the default one's
+    # (Forgejo #69). NULL/empty is the default instance.
+    instance_name: Mapped[str | None] = mapped_column(String(100), nullable=True)
     target_language: Mapped[str] = mapped_column(String(8), nullable=False)
     # Only meaningful for sidecar_translate: the language of the source file.
     source_language: Mapped[str | None] = mapped_column(String(8), nullable=True)

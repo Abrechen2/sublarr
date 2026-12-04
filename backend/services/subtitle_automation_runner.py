@@ -320,6 +320,7 @@ class SubtitleAutomationRunner:
         video_path: str,
         language: str,
         radarr_movie_id: int | None = None,
+        instance_name: str | None = None,
     ) -> None:
         """Strip foreign subtitle tracks from a video a provider download landed beside.
 
@@ -349,6 +350,7 @@ class SubtitleAutomationRunner:
             "sonarr_series_id": series_id or None,
             "radarr_movie_id": radarr_movie_id,
             "target_language": language,
+            "instance_name": instance_name or None,
         }
         # Shared with the live preview, so both reach the same verdict.
         keep = cleanup_keep_languages(item)
@@ -454,6 +456,7 @@ class SubtitleAutomationRunner:
                     file_path,
                     claim["target_language"],
                     claim.get("radarr_movie_id"),
+                    claim.get("instance_name"),
                 )
             elif task_type == SubtitleAutomationQueueEntry.TASK_AUTO_SYNC:
                 self._auto_sync(file_path, claim.get("video_path"))
