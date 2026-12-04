@@ -74,8 +74,7 @@ class _Recorder:
 
 def test_the_download_runs_inside_the_connection_guard(monkeypatch):
     """A host name that resolves inside the network, or a redirect there, is stopped on connect."""
-    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
-        monkeypatch.delenv(var, raising=False)
+    _clear_proxy_env(monkeypatch)
     recorder = _Recorder()
     monkeypatch.setattr("providers.subliminal_adapter.outbound_guard", recorder)
     adapter = _adapter()
@@ -85,8 +84,23 @@ def test_the_download_runs_inside_the_connection_guard(monkeypatch):
     assert seen == [True]
 
 
-def test_with_a_proxy_configured_the_download_keeps_the_link_check_only(monkeypatch):
+def _clear_proxy_env(monkeypatch):
+    for var in (
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "no_proxy",
+    ):
+        monkeypatch.delenv(var, raising=False)
+
+
+def test_with_a_proxy_for_the_link_the_download_keeps_the_link_check_only(monkeypatch):
     """The guard refuses proxied host names by design; a proxy user must not lose providers."""
+    _clear_proxy_env(monkeypatch)
     monkeypatch.setenv("HTTPS_PROXY", "http://proxy.lan:3128")
     recorder = _Recorder()
     monkeypatch.setattr("providers.subliminal_adapter.outbound_guard", recorder)
@@ -96,3 +110,23 @@ def test_with_a_proxy_configured_the_download_keeps_the_link_check_only(monkeypa
     adapter._impl.download_subtitle.assert_called_once()
     with pytest.raises(ProviderError):
         adapter.download(_result("http://127.0.0.1/x"))
+
+
+def test_a_no_proxy_variable_alone_does_not_switch_the_guard_off(monkeypatch):
+    """getproxies() reports NO_PROXY as a key; that is no proxy (fail-open otherwise)."""
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("NO_PROXY", "localhost,.lan")
+    recorder = _Recorder()
+    monkeypatch.setattr("providers.subliminal_adapter.outbound_guard", recorder)
+    _adapter().download(_result("https://subs.example.org/dl/1"))
+    assert recorder.entered == 1
+
+
+def test_a_host_the_proxy_is_bypassed_for_stays_guarded(monkeypatch):
+    _clear_proxy_env(monkeypatch)
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.lan:3128")
+    monkeypatch.setenv("NO_PROXY", "subs.example.org")
+    recorder = _Recorder()
+    monkeypatch.setattr("providers.subliminal_adapter.outbound_guard", recorder)
+    _adapter().download(_result("https://subs.example.org/dl/1"))
+    assert recorder.entered == 1

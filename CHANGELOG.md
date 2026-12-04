@@ -33,8 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answer could name the metadata service or a LAN address as the download link. The
   adapter refuses such a link up front and runs the download inside the connection
   guard of the catalog providers, which also stops a host name that resolves inside
-  the network, DNS rebinding and a redirect there. With an environment proxy set the
-  guard stays off (it refuses proxied host names) and only the link check applies.
+  the network, DNS rebinding and a redirect there. For a host reached through an
+  environment proxy the guard stays off (it refuses proxied host names) and only the
+  link check applies; a lone NO_PROXY is no proxy. The same fix stops the catalog
+  guard from refusing every host name when only NO_PROXY is set.
 
 ### Tests
 - Scoring invariants over every bundled preset, HI and forced preference and match

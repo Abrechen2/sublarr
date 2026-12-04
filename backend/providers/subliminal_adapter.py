@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import urllib.parse
 import urllib.request
 from contextlib import nullcontext
 
@@ -35,7 +36,7 @@ from providers.base import (
     SubtitleResult,
     VideoQuery,
 )
-from providers.hub.net_guard import outbound_guard
+from providers.hub.net_guard import outbound_guard, proxy_in_use
 
 logger = logging.getLogger(__name__)
 
@@ -272,7 +273,9 @@ class SubliminalProviderAdapter(SubtitleProvider):
         # DNS rebinding and a redirect to such an address, because it checks the
         # address actually connected to. It refuses proxied host names by design,
         # so a deployment with an environment proxy keeps the link check alone.
-        guard = nullcontext() if urllib.request.getproxies() else outbound_guard(self.name)
+        host = (urllib.parse.urlparse(link).hostname or "") if isinstance(link, str) else ""
+        proxied = proxy_in_use() and not urllib.request.proxy_bypass(host)
+        guard = nullcontext() if proxied else outbound_guard(self.name)
         with guard:
             self._impl.download_subtitle(subliminal_sub)
         # Vendored providers that unzip leave the member's name behind (see

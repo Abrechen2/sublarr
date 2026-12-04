@@ -57,6 +57,18 @@ class HubNetworkBlockedError(ProviderError):
     """A catalog bundle tried to reach a target the download policy refuses."""
 
 
+def proxy_in_use() -> bool:
+    """True when the environment names a proxy for http, https or everything.
+
+    ``urllib.request.getproxies()`` also lists ``no`` (NO_PROXY) and other keys;
+    a deployment that only sets NO_PROXY has no proxy, and treating it as one
+    refused every host name here and switched the guard off in the Subliminal
+    adapter.
+    """
+    proxies = urllib.request.getproxies()
+    return any(proxies.get(key) for key in ("http", "https", "all"))
+
+
 @dataclass(frozen=True)
 class _Policy:
     provider_name: str
@@ -82,7 +94,7 @@ def outbound_guard(provider_name: str, *, operator_urls: Iterable[str] = ()):
         provider_name=provider_name,
         private_hosts=frozenset(hosts),
         private_ips=frozenset(ip for host in hosts for ip in _resolve_quietly(host)),
-        via_proxy=bool(urllib.request.getproxies()),
+        via_proxy=proxy_in_use(),
     )
     previous = getattr(_state, "policy", None)
     _state.policy = policy
