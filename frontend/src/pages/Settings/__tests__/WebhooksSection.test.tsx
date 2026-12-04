@@ -17,6 +17,11 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
+let mockInstances: unknown
+vi.mock('@/hooks/useApi', () => ({
+  useInstances: () => ({ data: mockInstances }),
+}))
+
 vi.mock('@/components/shared/Toast', () => ({
   toast: (...args: unknown[]) => mockToast(...args),
 }))
@@ -56,6 +61,7 @@ function renderSection() {
 describe('WebhooksSection', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    mockInstances = undefined
     Object.defineProperty(navigator, 'clipboard', {
       writable: true,
       value: { writeText: mockClipboardWrite.mockResolvedValue(undefined) },
@@ -85,5 +91,45 @@ describe('WebhooksSection', () => {
     fireEvent.click(screen.getByTestId('webhook-copy-sonarr'))
     expect(mockClipboardWrite).toHaveBeenCalledWith(expect.stringContaining('/api/v1/webhook/sonarr'))
     expect(mockToast).toHaveBeenCalledWith('webhooks_page.copied')
+  })
+
+  it('shows no per-instance rows for a single instance', () => {
+    mockInstances = {
+      sonarr: ['Sonarr'],
+      radarr: ['Radarr'],
+      default: { sonarr: 'Sonarr', radarr: 'Radarr' },
+      webhook_urls: {
+        sonarr: { Sonarr: '/api/v1/webhook/sonarr?instance=Sonarr' },
+        radarr: { Radarr: '/api/v1/webhook/radarr?instance=Radarr' },
+      },
+    }
+    renderSection()
+    expect(screen.queryByTestId('webhook-url-sonarr-Sonarr')).toBeNull()
+    expect(screen.queryByTestId('webhook-url-radarr-Radarr')).toBeNull()
+  })
+
+  it('shows a copyable webhook URL per instance when there are several (#69)', () => {
+    mockInstances = {
+      sonarr: ['Sonarr 1', 'Sonarr 4K'],
+      radarr: ['Radarr'],
+      default: { sonarr: 'Sonarr 1', radarr: 'Radarr' },
+      webhook_urls: {
+        sonarr: {
+          'Sonarr 1': '/api/v1/webhook/sonarr?instance=Sonarr%201',
+          'Sonarr 4K': '/api/v1/webhook/sonarr?instance=Sonarr%204K',
+        },
+        radarr: { Radarr: '/api/v1/webhook/radarr?instance=Radarr' },
+      },
+    }
+    renderSection()
+    const url = screen.getByTestId('webhook-url-sonarr-Sonarr 4K')
+    expect(url.textContent).toContain('/api/v1/webhook/sonarr?instance=Sonarr%204K')
+    expect(url.textContent).toMatch(/^https?:\/\//)
+    expect(screen.getByTestId('webhook-url-sonarr-Sonarr 1')).toBeInTheDocument()
+    expect(screen.queryByTestId('webhook-url-radarr-Radarr')).toBeNull()
+    fireEvent.click(screen.getByTestId('webhook-copy-sonarr-Sonarr 4K'))
+    expect(mockClipboardWrite).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/webhook/sonarr?instance=Sonarr%204K'),
+    )
   })
 })

@@ -27,27 +27,31 @@ import {
 export interface TrackPolicyOverridesProps {
   scope: 'series' | 'movie'
   id: number
+  /** The Sonarr/Radarr instance the id belongs to; none on a single-instance install (#69). */
+  instance?: string | null
 }
 
 const SELECT_CLASS =
   'text-[11px] px-1.5 py-0.5 rounded border border-border bg-elevated text-secondary'
 const SELECT_CLASS_DISABLEABLE = `${SELECT_CLASS} disabled:opacity-50 disabled:cursor-not-allowed`
 
-export function TrackPolicyOverrides({ scope, id }: TrackPolicyOverridesProps) {
+export function TrackPolicyOverrides({ scope, id, instance }: TrackPolicyOverridesProps) {
   const { t } = useTranslation('library')
   const queryClient = useQueryClient()
-  const resolvedQueryKey = ['track-policy-resolved', scope, id]
+  const resolvedQueryKey = ['track-policy-resolved', scope, id, instance ?? null]
 
   const resolvedQuery = useQuery({
     queryKey: resolvedQueryKey,
     queryFn: () =>
-      scope === 'series' ? getResolvedSeriesSettings(id) : getResolvedMovieSettings(id),
+      scope === 'series'
+        ? getResolvedSeriesSettings(id, instance)
+        : getResolvedMovieSettings(id, instance),
   })
   const patchOverride = useMutation({
     mutationFn: (payload: TrackVariantOverridePayload) =>
       scope === 'series'
-        ? patchSeriesTrackVariantOverride(id, payload)
-        : patchMovieTrackVariantOverride(id, payload),
+        ? patchSeriesTrackVariantOverride(id, payload, instance)
+        : patchMovieTrackVariantOverride(id, payload, instance),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: resolvedQueryKey })
     },

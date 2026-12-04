@@ -1,16 +1,17 @@
 import { matchesSeriesChip } from './libraryChips'
 import { useState, useMemo, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useLibrary, useLanguageProfiles, useAssignProfile, useBulkAssignProfile, useConfig } from '@/hooks/useApi'
+import { useLibrary, useInstances, useLanguageProfiles, useAssignProfile, useBulkAssignProfile, useConfig } from '@/hooks/useApi'
 import { strVal } from '@/lib/configUtils'
 import { FilterPresetMenu } from '@/components/filters/FilterPresetMenu'
 import type { SeriesInfo, MovieInfo, SyncBatchProgress, SyncBatchComplete, FilterGroup } from '@/lib/types'
 import { Tv, Film, Loader2, Settings, ChevronLeft, ChevronRight, Search, RefreshCw, X, LayoutGrid, List } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { autoSyncBulk, startSeriesBatchSearch } from '@/api/client'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { toast } from '@/components/shared/Toast'
 import { LibraryCard } from '@/components/library/LibraryCard'
+import { InstanceSwitch } from '@/components/library/InstanceSwitch'
 import { VirtualLibraryTable } from '@/components/library/VirtualLibraryTable'
 import { FilterChips } from '@/components/shared/FilterChips'
 
@@ -273,7 +274,20 @@ function BulkSyncPanel({
 
 export function LibraryPage() {
   const { t } = useTranslation('library')
-  const { data: library, isLoading, isError, refetch } = useLibrary()
+  // The Sonarr/Radarr instance to list lives in the URL (?sonarr=, ?radarr=) so a
+  // reload keeps it. Ids repeat across instances (#69).
+  const [searchParams, setSearchParams] = useSearchParams()
+  const sonarrParam = searchParams.get('sonarr') || null
+  const radarrParam = searchParams.get('radarr') || null
+  const { data: library, isLoading, isError, refetch } = useLibrary({
+    sonarrInstance: sonarrParam,
+    radarrInstance: radarrParam,
+  })
+  const { data: instances } = useInstances()
+  // Instance names travel with titles, assignments and links only when there is a choice.
+  const sonarrInstance = (instances?.sonarr.length ?? 0) > 1 ? sonarrParam : undefined
+  const radarrInstance = (instances?.radarr.length ?? 0) > 1 ? radarrParam : undefined
+  const hasInstanceChoice = (instances?.sonarr.length ?? 0) > 1 || (instances?.radarr.length ?? 0) > 1
   const { data: profiles } = useLanguageProfiles()
   const assignProfile = useAssignProfile()
   const bulkAssign = useBulkAssignProfile()
@@ -326,8 +340,8 @@ export function LibraryPage() {
   }, [sortKey])
 
   const handleProfileChange = useCallback((seriesId: number, profileId: number) => {
-    assignProfile.mutate({ type: 'series', arrId: seriesId, profileId })
-  }, [assignProfile])
+    assignProfile.mutate({ type: 'series', arrId: seriesId, profileId, instance: sonarrInstance })
+  }, [assignProfile, sonarrInstance])
 
   // Filter + sort
   const processedItems = useMemo(() => {
@@ -421,11 +435,32 @@ export function LibraryPage() {
     setSelectedSeries(new Set())
   }
 
+  const handleInstanceChange = (key: 'sonarr' | 'radarr', instance: string | null) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      if (instance) next.set(key, instance)
+      else next.delete(key)
+      return next
+    })
+    setGridPage(1)
+    setSelectedSeries(new Set())
+  }
+
+  const instanceSwitches = (
+    <>
+      <InstanceSwitch kind="sonarr" value={sonarrParam} onChange={(v) => handleInstanceChange('sonarr', v)} />
+      <InstanceSwitch kind="radarr" value={radarrParam} onChange={(v) => handleInstanceChange('radarr', v)} />
+    </>
+  )
+
   const handleRowClick = (id: number) => {
+    // A title opens with the instance its id belongs to; none on a single-instance install.
+    const instance = activeTab === 'series' ? sonarrInstance : radarrInstance
+    const query = instance ? `?instance=${encodeURIComponent(instance)}` : ''
     if (activeTab === 'series') {
-      navigate(`/library/series/${id}`)
+      navigate(`/library/series/${id}${query}`)
     } else {
-      navigate(`/movies/${id}`)
+      navigate(`/movies/${id}${query}`)
     }
   }
 
@@ -433,6 +468,9 @@ export function LibraryPage() {
     return (
       <div className="space-y-5">
         <h1>{t('title')}</h1>
+        {hasInstanceChoice && (
+          <div className="flex flex-wrap items-center gap-3">{instanceSwitches}</div>
+        )}
         <div
           className="rounded-lg p-8 text-center bg-surface border border-border"
         >
@@ -506,6 +544,13 @@ export function LibraryPage() {
               {t('movies_tab', { count: movies.length })}
             </button>
           </div>
+
+          {/* Sonarr/Radarr instance — only when more than one is configured */}
+          {activeTab === 'series' ? (
+            <InstanceSwitch kind="sonarr" value={sonarrParam} onChange={(v) => handleInstanceChange('sonarr', v)} />
+          ) : (
+            <InstanceSwitch kind="radarr" value={radarrParam} onChange={(v) => handleInstanceChange('radarr', v)} />
+          )}
 
           {/* Profile filter (series only) */}
           {activeTab === 'series' && profiles && profiles.length > 0 && (
@@ -657,7 +702,7 @@ export function LibraryPage() {
                     const profileId = Number(e.target.value)
                     if (!Number.isFinite(profileId) || profileId === 0) return
                     bulkAssign.mutate(
-                      { type: 'series', arrIds: Array.from(selectedSeries), profileId },
+                      { type: 'series', arrIds: Array.from(selectedSeries), profileId, instance: sonarrInstance },
                       {
                         onSuccess: (result) => {
                           clearSelection()

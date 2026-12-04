@@ -347,11 +347,13 @@ export function useDownloadSpecificEpisode() {
       episodeId,
       payload,
       filePath,
+      instance,
     }: {
       episodeId: number
       payload: DownloadSpecificPayload
       filePath?: string
-    }) => downloadSpecificEpisode(episodeId, payload, filePath),
+      instance?: string | null
+    }) => downloadSpecificEpisode(episodeId, payload, filePath, instance),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['series'] })
     },

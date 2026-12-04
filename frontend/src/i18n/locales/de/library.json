@@ -39,6 +39,10 @@
   "filter_status_missing": "Fehlende",
   "filter_status_complete": "Vollständig",
   "filter_profile_all": "Alle Profile",
+  "instance_switch": {
+    "sonarr": "Sonarr-Instanz",
+    "radarr": "Radarr-Instanz"
+  },
   "pagination": {
     "show": "Zeige {{start}} bis {{end}} von {{total}} Einträgen"
   },

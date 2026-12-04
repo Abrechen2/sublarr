@@ -448,8 +448,10 @@ export async function checkBakExists(path: string): Promise<boolean> {
   }
 }
 
-export async function processSeries(series_id: number): Promise<void> {
-  await api.post(`/library/series/${series_id}/process`)
+export async function processSeries(series_id: number, instance?: string | null): Promise<void> {
+  await api.post(`/library/series/${series_id}/process`, undefined, {
+    params: instance ? { instance } : undefined,
+  })
 }
 
 export async function processLibraryAll(filter: 'all' | 'unprocessed' = 'all'): Promise<void> {
@@ -458,7 +460,10 @@ export async function processLibraryAll(filter: 'all' | 'unprocessed' = 'all'): 
 
 export async function updateSeriesProcessingConfig(
   series_id: number,
-  config: Record<string, boolean | null>
+  config: Record<string, boolean | null>,
+  instance?: string | null
 ): Promise<void> {
-  await api.patch(`/library/series/${series_id}/processing-config`, config)
+  await api.patch(`/library/series/${series_id}/processing-config`, config, {
+    params: instance ? { instance } : undefined,
+  })
 }

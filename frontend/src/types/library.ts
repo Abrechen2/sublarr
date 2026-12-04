@@ -17,6 +17,8 @@ export interface LibraryInfo {
 
 export interface SeriesInfo {
   id: number
+  /** The Sonarr instance the id belongs to (ids are only unique per instance, #69). */
+  instance?: string | null
   title: string
   year: number
   seasons: number
@@ -41,6 +43,8 @@ export interface SeriesInfo {
 
 export interface MovieInfo {
   id: number
+  /** The Radarr instance the id belongs to (ids are only unique per instance, #69). */
+  instance?: string | null
   title: string
   year: number
   has_file: boolean
@@ -76,6 +80,7 @@ export interface EpisodeInfo {
 
 export interface SeriesDetail {
   id: number
+  instance?: string | null
   title: string
   year: number
   path: string

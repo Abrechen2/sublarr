@@ -222,6 +222,7 @@ export interface StandaloneMovie {
 }
 
 export interface MovieDetail extends StandaloneMovie {
+  instance?: string | null
   wanted_count?: number
 }
 

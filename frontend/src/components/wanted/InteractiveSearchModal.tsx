@@ -30,6 +30,8 @@ interface InteractiveSearchModalProps {
   /** Standalone episodes only: the video path the backend resolves the
    *  episode by when it has no wanted item yet (#226). */
   episodeFilePath?: string
+  /** The Sonarr instance the episode belongs to (ids repeat across instances, #69). */
+  instance?: string | null
   onClose: () => void
   onDownloaded: () => void
 }
@@ -47,6 +49,7 @@ export function InteractiveSearchModal({
   itemId,
   episodeId,
   episodeFilePath,
+  instance,
   onClose,
   onDownloaded,
 }: InteractiveSearchModalProps) {
@@ -72,6 +75,7 @@ export function InteractiveSearchModal({
     open && !!episodeId,
     allProviders,
     episodeFilePath,
+    instance,
   )
 
   const query = itemId ? wantedQuery : episodeQuery
@@ -149,7 +153,7 @@ export function InteractiveSearchModal({
       if (itemId) {
         res = await downloadWanted.mutateAsync({ itemId, payload })
       } else if (episodeId) {
-        res = await downloadEpisode.mutateAsync({ episodeId, payload, filePath: episodeFilePath })
+        res = await downloadEpisode.mutateAsync({ episodeId, payload, filePath: episodeFilePath, instance })
       }
 
       if (res?.success) {
@@ -167,7 +171,7 @@ export function InteractiveSearchModal({
     } finally {
       downloadingRef.current = null
     }
-  }, [popover, itemId, episodeId, episodeFilePath, downloadWanted, downloadEpisode, onDownloaded, queryClient])
+  }, [popover, itemId, episodeId, episodeFilePath, instance, downloadWanted, downloadEpisode, onDownloaded, queryClient])
 
   if (!open) return null
 

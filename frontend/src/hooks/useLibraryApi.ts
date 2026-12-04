@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  getLibrary, getSeriesDetail,
+  getLibrary, getSeriesDetail, getLibraryInstances,
   getSeriesAudioPref, setSeriesAudioPref,
   runSubtitleTool, previewSubtitle,
   getSubtitleContent, saveSubtitleContent, getSubtitleBackup, validateSubtitle, parseSubtitleCues,
@@ -20,24 +20,37 @@ import {
 import {
   listMovieSubtitles, listSubtitleBackups, cleanupSubtitleBackups, acceptSubtitleQuality,
 } from '@/api/library'
+import type { LibraryInstanceSelection } from '@/api/library'
 import { toast } from '@/components/shared/Toast'
 import i18n from '@/i18n'
 import type { BatchAction, SubtitleBackupCleanupRequest } from '@/lib/types'
 
 // ─── Library ─────────────────────────────────────────────────────────────────
 
-export function useLibrary() {
+/** The library of the selected Sonarr/Radarr instances (none: the default ones). */
+export function useLibrary(selection: LibraryInstanceSelection = {}) {
+  const sonarrInstance = selection.sonarrInstance || null
+  const radarrInstance = selection.radarrInstance || null
   return useQuery({
-    queryKey: ['library'],
-    queryFn: getLibrary,
+    queryKey: ['library', sonarrInstance, radarrInstance],
+    queryFn: () => getLibrary({ sonarrInstance, radarrInstance }),
     staleTime: 60_000,
   })
 }
 
-export function useSeriesDetail(seriesId: number | null) {
+/** The configured Sonarr/Radarr instances; more than one means ids can repeat (#69). */
+export function useInstances() {
   return useQuery({
-    queryKey: ['series', seriesId],
-    queryFn: () => getSeriesDetail(seriesId!),
+    queryKey: ['library-instances'],
+    queryFn: getLibraryInstances,
+    staleTime: 5 * 60_000,
+  })
+}
+
+export function useSeriesDetail(seriesId: number | null, instance?: string | null) {
+  return useQuery({
+    queryKey: ['series', seriesId, instance ?? null],
+    queryFn: () => getSeriesDetail(seriesId!, instance),
     enabled: seriesId !== null,
   })
 }
@@ -330,29 +343,29 @@ export function useBatchAction() {
 // ─── Fansub Preferences ──────────────────────────────────────────────────────
 
 /** ``null`` disables the query. Negative ids are standalone series. */
-export function useSeriesFansubPrefs(seriesId: number | null) {
+export function useSeriesFansubPrefs(seriesId: number | null, instance?: string | null) {
   return useQuery({
-    queryKey: ['series-fansub-prefs', seriesId],
-    queryFn: () => getSeriesFansubPrefs(seriesId as number),
+    queryKey: ['series-fansub-prefs', seriesId, instance ?? null],
+    queryFn: () => getSeriesFansubPrefs(seriesId as number, instance),
     enabled: seriesId != null,
   })
 }
 
-export function useSetSeriesFansubPrefs(seriesId: number) {
+export function useSetSeriesFansubPrefs(seriesId: number, instance?: string | null) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (prefs: { preferred_groups: string[]; excluded_groups: string[]; bonus: number }) =>
-      setSeriesFansubPrefs(seriesId, prefs),
+      setSeriesFansubPrefs(seriesId, prefs, instance),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['series-fansub-prefs', seriesId] })
     },
   })
 }
 
-export function useDeleteSeriesFansubPrefs(seriesId: number) {
+export function useDeleteSeriesFansubPrefs(seriesId: number, instance?: string | null) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: () => deleteSeriesFansubPrefs(seriesId),
+    mutationFn: () => deleteSeriesFansubPrefs(seriesId, instance),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['series-fansub-prefs', seriesId] })
     },
@@ -364,8 +377,8 @@ export function useDeleteSeriesFansubPrefs(seriesId: number) {
 export function useUpdateSeriesSettings() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ seriesId, settings }: { seriesId: number; settings: { absolute_order: boolean } }) =>
-      updateSeriesSettings(seriesId, settings),
+    mutationFn: ({ seriesId, settings, instance }: { seriesId: number; settings: { absolute_order: boolean }; instance?: string | null }) =>
+      updateSeriesSettings(seriesId, settings, instance),
     onSuccess: (_, { seriesId }) => {
       queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
     },

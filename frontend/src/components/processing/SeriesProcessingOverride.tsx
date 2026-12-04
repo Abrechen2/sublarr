@@ -14,6 +14,8 @@ interface Config {
 }
 
 interface Props {
+  /** The Sonarr instance of this series; none on a single-instance install (#69). */
+  instance?: string | null
   seriesId: number
   initialConfig: Config
 }
@@ -50,7 +52,7 @@ function OverrideSelect({
   )
 }
 
-export function SeriesProcessingOverride({ seriesId, initialConfig }: Props) {
+export function SeriesProcessingOverride({ seriesId, initialConfig, instance }: Props) {
   const { t } = useTranslation('library')
   const [config, setConfig] = useState<Config>({
     hi_removal: initialConfig.hi_removal ?? null,
@@ -64,7 +66,7 @@ export function SeriesProcessingOverride({ seriesId, initialConfig }: Props) {
   async function handleSave() {
     setSaving(true)
     try {
-      await updateSeriesProcessingConfig(seriesId, config as Record<string, boolean | null>)
+      await updateSeriesProcessingConfig(seriesId, config as Record<string, boolean | null>, instance)
       toast(t('common:series_override.saved'), 'success')
     } catch {
       toast(t('common:series_override.save_failed'), 'error')

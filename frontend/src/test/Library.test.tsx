@@ -54,6 +54,7 @@ vi.mock('@/hooks/useApi', () => ({
     data: { series: mockSeries, movies: mockMovies },
     isLoading: false,
   }),
+  useInstances: () => ({ data: undefined }),
   useLanguageProfiles: () => ({
     data: [
       { id: 1, name: 'Default', is_default: true },
