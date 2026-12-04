@@ -46,7 +46,7 @@ export function WaveformAudioTrackPicker({
       <select
         value={selectedAudioIdx}
         onChange={(e) => onChange(Number(e.target.value))}
-        className="bg-surface text-primary border border-border rounded px-1.5 py-0.5 text-xs"
+        className="bg-surface text-foreground border border-border rounded px-1.5 py-0.5 text-xs"
       >
         {tracks.map((track, audioIdx) => (
           <option key={track.index} value={audioIdx}>

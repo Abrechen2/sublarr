@@ -119,7 +119,7 @@ export function StreamSweepPanel() {
       <div className="flex items-start gap-2">
         <Eraser size={16} className="mt-0.5 shrink-0 text-warning" />
         <div>
-          <h3 className="text-sm font-semibold text-primary">{t('repair.stream_sweep.title')}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{t('repair.stream_sweep.title')}</h3>
           <p className="text-xs text-muted mt-1">{t('repair.stream_sweep.intro')}</p>
         </div>
       </div>
@@ -169,14 +169,14 @@ export function StreamSweepPanel() {
       </div>
 
       <div className="space-y-1.5 text-xs">
-        <label className="flex items-center gap-2 text-primary">
+        <label className="flex items-center gap-2 text-foreground">
           <input type="checkbox" checked={extract} onChange={(e) => setExtract(e.target.checked)} />
           {t('repair.stream_sweep.extract')}
         </label>
         {extract && !allowExtract && (
           <p className="text-[11px] text-warning ml-6">{t('repair.stream_sweep.extract_off_hint')}</p>
         )}
-        <label className={`flex items-center gap-2 ${allowRemove ? 'text-primary' : 'text-muted'}`}>
+        <label className={`flex items-center gap-2 ${allowRemove ? 'text-foreground' : 'text-muted'}`}>
           <input
             type="checkbox"
             checked={doRemove}
@@ -195,7 +195,7 @@ export function StreamSweepPanel() {
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
             {(Object.keys(preview.counts) as (keyof typeof preview.counts)[]).map((a) => (
               <span key={a}>
-                {t(`repair.stream_sweep.action.${a}`)}: <span className="text-primary">{preview.counts[a]}</span>
+                {t(`repair.stream_sweep.action.${a}`)}: <span className="text-foreground">{preview.counts[a]}</span>
               </span>
             ))}
           </div>
@@ -222,7 +222,7 @@ export function StreamSweepPanel() {
                 <tbody>
                   {rows.slice(0, ROWS_SHOWN).map(({ video, track }, i, shown) => (
                     <tr key={`${video}:${track.sub_index}`} className="align-top">
-                      <td className="pr-3 break-all text-primary">
+                      <td className="pr-3 break-all text-foreground">
                         {i > 0 && shown[i - 1].video === video ? '' : video.split('/').pop()}
                       </td>
                       <td className="pr-3">
@@ -274,13 +274,13 @@ export function StreamSweepPanel() {
           </button>
         )}
       </div>
-      {startError && <p className="text-[11px] text-danger">{startError}</p>}
+      {startError && <p className="text-[11px] text-error">{startError}</p>}
 
       {status && (running || status.done > 0) && (
         <div className="rounded-md border border-border bg-page p-3 space-y-2 text-xs">
           <div className="flex items-center gap-2">
             {running && <Loader2 size={13} className="animate-spin" />}
-            <span className="text-primary font-medium">
+            <span className="text-foreground font-medium">
               {t('repair.stream_sweep.progress', { done: status.done, total: status.total })}
               {status.dry_run ? ` — ${t('repair.stream_sweep.dry_run')}` : ''}
             </span>
@@ -297,7 +297,7 @@ export function StreamSweepPanel() {
               failed: status.failed,
             })}
           </p>
-          {status.error && <p className="text-[11px] text-danger">{status.error}</p>}
+          {status.error && <p className="text-[11px] text-error">{status.error}</p>}
         </div>
       )}
 

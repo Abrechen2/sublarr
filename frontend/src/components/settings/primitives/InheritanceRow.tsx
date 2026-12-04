@@ -97,7 +97,7 @@ export function InheritanceRow({
           </span>
           {showFrom && <span className="text-[10px] text-muted">from {inheritedFrom}</span>}
         </div>
-        <div className="text-[12px] text-primary">
+        <div className="text-[12px] text-foreground">
           effective: <strong>{effective}</strong>
         </div>
         {controls && <div className="mt-2">{controls}</div>}

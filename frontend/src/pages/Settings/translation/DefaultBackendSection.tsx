@@ -21,7 +21,7 @@ export function DefaultBackendSection() {
 
   return (
     <div className="rounded-lg p-4 space-y-3 bg-surface border border-border">
-      <h2 className="text-sm font-semibold text-primary">
+      <h2 className="text-sm font-semibold text-foreground">
         {t('translation_backends.default_backend_title')}
       </h2>
       <p className="text-xs text-muted">{t('translation_backends.default_backend_help')}</p>

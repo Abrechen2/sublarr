@@ -83,7 +83,7 @@ export function SyncEnginesTab() {
               {engines.map((engine, idx) => (
                 <li
                   key={engine.name}
-                  className="flex items-center gap-3 bg-bg rounded-md p-3 border border-border"
+                  className="flex items-center gap-3 bg-page rounded-md p-3 border border-border"
                 >
                   <span className="text-xs text-muted">{idx + 1}.</span>
                   <code className="text-sm flex-1">{engine.name}</code>
@@ -125,7 +125,7 @@ export function SyncEnginesTab() {
                 {runs.map((run) => (
                   <li
                     key={run.id}
-                    className="bg-bg rounded-md p-3 border border-border text-sm"
+                    className="bg-page rounded-md p-3 border border-border text-sm"
                   >
                     <div className="flex items-center gap-3 flex-wrap">
                       <code className="text-sm">{run.engine}</code>

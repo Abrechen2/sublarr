@@ -667,7 +667,7 @@ export function WaveformEditor({
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border disabled:opacity-40 disabled:cursor-not-allowed ${
             isLooping
               ? 'bg-accent-bg text-accent border-accent-dim'
-              : 'bg-surface text-primary border-border'
+              : 'bg-surface text-foreground border-border'
           }`}
           title={t('waveform.loop_tooltip')}
         >
@@ -677,7 +677,7 @@ export function WaveformEditor({
         <select
           value={loopRollSec}
           onChange={(e) => updateLoopRoll(Number(e.target.value))}
-          className="px-1 py-1.5 rounded text-xs bg-surface text-primary border border-border"
+          className="px-1 py-1.5 rounded text-xs bg-surface text-foreground border border-border"
           title={t('waveform.loop_roll_tooltip')}
           aria-label={t('waveform.loop_roll_tooltip')}
         >
@@ -696,8 +696,8 @@ export function WaveformEditor({
           aria-pressed={editingEnabled}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
             editingEnabled
-              ? 'bg-warning-bg text-warning border-warning-dim'
-              : 'bg-surface text-primary border-border'
+              ? 'bg-warning-bg text-warning border-warning'
+              : 'bg-surface text-foreground border-border'
           }`}
           title={
             editingEnabled
@@ -715,7 +715,7 @@ export function WaveformEditor({
           type="button"
           onClick={onUndo}
           disabled={!canUndo}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors bg-surface text-primary border border-border disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors bg-surface text-foreground border border-border disabled:opacity-40 disabled:cursor-not-allowed"
           title={t('waveform.undo_tooltip')}
         >
           <Undo2 size={12} />
@@ -728,7 +728,7 @@ export function WaveformEditor({
           type="button"
           onClick={onRedo}
           disabled={!canRedo}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors bg-surface text-primary border border-border disabled:opacity-40 disabled:cursor-not-allowed"
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors bg-surface text-foreground border border-border disabled:opacity-40 disabled:cursor-not-allowed"
           title={t('waveform.redo_tooltip')}
         >
           <Redo2 size={12} />
@@ -744,7 +744,7 @@ export function WaveformEditor({
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
             hasUnsavedChanges && !saveInFlight
               ? 'bg-accent-bg text-accent border-accent-dim'
-              : 'bg-surface text-primary border-border'
+              : 'bg-surface text-foreground border-border'
           } disabled:opacity-40 disabled:cursor-not-allowed`}
           title={hasUnsavedChanges ? t('waveform.save_tooltip') : t('waveform.save_disabled_tooltip')}
         >
@@ -756,7 +756,7 @@ export function WaveformEditor({
       <button
         type="button"
         onClick={() => setHelpOpen(true)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors bg-surface text-primary border border-border"
+        className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors bg-surface text-foreground border border-border"
         title={t('waveform.shortcut.title')}
       >
         <Keyboard size={12} />
@@ -770,7 +770,7 @@ export function WaveformEditor({
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
           spectrogramEnabled
             ? 'bg-accent-bg text-accent border-accent-dim'
-            : 'bg-surface text-primary border-border'
+            : 'bg-surface text-foreground border-border'
         }`}
         title={t('waveform.spectrogram')}
       >
@@ -785,7 +785,7 @@ export function WaveformEditor({
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
           scrubOnDrag
             ? 'bg-accent-bg text-accent border-accent-dim'
-            : 'bg-surface text-primary border-border'
+            : 'bg-surface text-foreground border-border'
         }`}
         title={t('waveform.scrub_tooltip')}
       >
@@ -800,7 +800,7 @@ export function WaveformEditor({
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
           showKeyframeMarkers
             ? 'bg-accent-bg text-accent border-accent-dim'
-            : 'bg-surface text-primary border-border'
+            : 'bg-surface text-foreground border-border'
         }`}
         title={t('waveform.keyframes_tooltip')}
       >
@@ -816,7 +816,7 @@ export function WaveformEditor({
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
             showSpeechLane
               ? 'bg-accent-bg text-accent border-accent-dim'
-              : 'bg-surface text-primary border-border'
+              : 'bg-surface text-foreground border-border'
           }`}
           title={t('waveform.speech_tooltip')}
         >
@@ -832,7 +832,7 @@ export function WaveformEditor({
         className={`flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors border ${
           !cueListCollapsed
             ? 'bg-accent-bg text-accent border-accent-dim'
-            : 'bg-surface text-primary border-border'
+            : 'bg-surface text-foreground border-border'
         }`}
         title={cueListCollapsed ? t('waveform.list_show') : t('waveform.list_hide')}
       >
@@ -989,15 +989,15 @@ export function WaveformEditor({
       />
 
       <div
-        className={`relative rounded overflow-hidden bg-primary border border-border flex-shrink-0 ${
+        className={`relative rounded overflow-hidden bg-page border border-border flex-shrink-0 ${
           showSpinner ? 'min-h-[160px]' : ''
         }`}
       >
         <div ref={containerRef} />
         {showSpinner && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4 text-center bg-primary/70">
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4 text-center bg-page/70">
             <Loader2 size={30} className="animate-spin text-accent" aria-hidden="true" />
-            <div className="text-sm font-medium text-primary">
+            <div className="text-sm font-medium text-foreground">
               {extractLoading ? t('waveform.extracting_audio') : t('waveform.drawing')}
             </div>
             <div className="max-w-xs text-xs text-muted">{t('waveform.loading_hint')}</div>

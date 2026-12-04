@@ -60,7 +60,7 @@ export function WaveformShortcutHelp({ open, onClose }: WaveformShortcutHelpProp
           <div>
             <h2
               id="waveform-shortcut-help-title"
-              className="text-base font-semibold text-primary"
+              className="text-base font-semibold text-foreground"
             >
               {t('waveform.shortcut.title')}
             </h2>
@@ -70,7 +70,7 @@ export function WaveformShortcutHelp({ open, onClose }: WaveformShortcutHelpProp
             type="button"
             onClick={onClose}
             aria-label={t('waveform.shortcut_close')}
-            className="text-muted hover:text-primary transition-colors p-1 rounded"
+            className="text-muted hover:text-foreground transition-colors p-1 rounded"
           >
             <X size={16} />
           </button>
@@ -106,8 +106,8 @@ function ShortcutGroup({ group }: ShortcutGroupProps) {
             key={s.action}
             className="flex items-center justify-between gap-3 text-xs"
           >
-            <span className="text-primary">{t(`waveform.shortcut.${s.labelKey}`)}</span>
-            <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-primary border border-border text-primary">
+            <span className="text-foreground">{t(`waveform.shortcut.${s.labelKey}`)}</span>
+            <kbd className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-page border border-border text-foreground">
               {s.display}
             </kbd>
           </li>

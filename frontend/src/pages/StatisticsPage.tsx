@@ -62,7 +62,7 @@ export function StatisticsPage() {
         <div className="flex items-center gap-2">
           <BarChart3 size={18} style={{ color: 'var(--accent)' }} />
           <div>
-            <h1 className="text-lg font-semibold text-primary">{t('title')}</h1>
+            <h1 className="text-lg font-semibold text-foreground">{t('title')}</h1>
             <p className="text-[11px] text-muted">{t('subtitle')}</p>
           </div>
         </div>
@@ -177,7 +177,7 @@ export function StatisticsPage() {
                 <tbody>
                   {(providers.data?.providers ?? []).filter((p) => p.searches > 0 || p.downloads > 0).map((p) => (
                     <tr key={p.provider} style={{ borderBottom: '1px solid var(--border)' }}>
-                      <td className="px-3 py-1.5 text-primary">
+                      <td className="px-3 py-1.5 text-foreground">
                         {p.provider}
                         {p.auto_disabled && <span className="ml-1 text-[10px]" style={{ color: 'var(--error)' }}>· {t('providers.disabled')}</span>}
                       </td>

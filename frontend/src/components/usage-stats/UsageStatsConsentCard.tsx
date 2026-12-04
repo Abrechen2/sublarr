@@ -22,7 +22,7 @@ export function UsageStatsConsentCard({
 
   return (
     <div className="rounded-md border border-border bg-surface p-4 space-y-3">
-      <h3 className="text-sm font-semibold text-primary">{t('usageStats.title')}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{t('usageStats.title')}</h3>
       <p className="text-xs text-muted">{t('usageStats.body')}</p>
       <a
         className="text-xs text-accent underline"

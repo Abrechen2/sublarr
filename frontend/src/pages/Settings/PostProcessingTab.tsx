@@ -72,7 +72,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
 
   if (cfgQuery.isLoading) {
     return (
-      <div className="mt-2 p-3 bg-bg rounded border border-border text-xs text-muted">
+      <div className="mt-2 p-3 bg-page rounded border border-border text-xs text-muted">
         Loading…
       </div>
     )
@@ -80,7 +80,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
   if (cfgQuery.isError || !cfgQuery.data) {
     return (
       <div
-        className="mt-2 p-3 bg-bg rounded border border-border text-xs"
+        className="mt-2 p-3 bg-page rounded border border-border text-xs"
         style={{ color: 'var(--error)' }}
       >
         Failed to load config
@@ -91,7 +91,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
   const schema: readonly OpConfigSchemaEntry[] = cfgQuery.data.schema
   if (schema.length === 0) {
     return (
-      <div className="mt-2 p-3 bg-bg rounded border border-border text-xs text-muted">
+      <div className="mt-2 p-3 bg-page rounded border border-border text-xs text-muted">
         No configuration for this op.
       </div>
     )
@@ -111,7 +111,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
 
   return (
     <form
-      className="mt-2 p-3 bg-bg rounded border border-border space-y-2"
+      className="mt-2 p-3 bg-page rounded border border-border space-y-2"
       onSubmit={onSubmit}
       aria-label={`configure ${opId}`}
     >
@@ -227,7 +227,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
             return (
               <li
                 key={`${opId}-${idx}`}
-                className="bg-bg rounded-md p-2 border border-border"
+                className="bg-page rounded-md p-2 border border-border"
               >
                 <div className="flex items-center gap-2">
                   <span className="text-xs text-muted">{idx + 1}.</span>

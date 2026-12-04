@@ -48,7 +48,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
       <div className="flex items-start gap-2">
         <SearchX size={16} className="mt-0.5 shrink-0 text-warning" />
         <div>
-          <h3 className="text-sm font-semibold text-primary">{t('repair.wrong_episode.title')}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{t('repair.wrong_episode.title')}</h3>
           <p className="text-xs text-muted mt-1">{t('repair.wrong_episode.intro')}</p>
         </div>
       </div>
@@ -76,7 +76,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
         <p className="text-[11px] text-success">{t('repair.wrong_episode.requeued')}</p>
       )}
       {requeue.isError && (
-        <p className="text-[11px] text-danger">{t('repair.wrong_episode.requeue_failed')}</p>
+        <p className="text-[11px] text-error">{t('repair.wrong_episode.requeue_failed')}</p>
       )}
 
       {scan && (
@@ -89,7 +89,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
               <ul className="space-y-1 max-h-64 overflow-y-auto">
                 {scan.findings.slice(0, SHOWN).map(f => (
                   <li key={f.sidecar} className="break-all">
-                    <span className="text-primary">{f.sidecar.split('/').pop()}</span>
+                    <span className="text-foreground">{f.sidecar.split('/').pop()}</span>
                     <span className="text-muted">
                       {' '}
                       — {f.provider}: {f.release}

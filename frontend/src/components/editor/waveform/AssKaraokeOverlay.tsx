@@ -66,7 +66,7 @@ export function AssKaraokeOverlay({
                 x={`${leftPct + widthPct / 2}%`}
                 y="14"
                 textAnchor="middle"
-                className="fill-primary text-[10px]"
+                className="fill-foreground text-[10px]"
               >
                 {syl.text}
               </text>

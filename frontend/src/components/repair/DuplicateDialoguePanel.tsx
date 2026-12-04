@@ -67,7 +67,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
       <div className="flex items-start gap-2">
         <Copy size={16} className="mt-0.5 shrink-0 text-warning" />
         <div>
-          <h3 className="text-sm font-semibold text-primary">{t('repair.duplicate_dialogue.title')}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{t('repair.duplicate_dialogue.title')}</h3>
           <p className="text-xs text-muted mt-1">{t('repair.duplicate_dialogue.intro')}</p>
         </div>
       </div>
@@ -94,7 +94,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
         <p className="text-[11px] text-success">{t('repair.duplicate_dialogue.requeued')}</p>
       )}
       {requeue.isError && (
-        <p className="text-[11px] text-danger">{t('repair.duplicate_dialogue.requeue_failed')}</p>
+        <p className="text-[11px] text-error">{t('repair.duplicate_dialogue.requeue_failed')}</p>
       )}
 
       {scan && (
@@ -110,7 +110,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
                 {scan.groups.slice(0, SHOWN).map(group => (
                   <li key={`${group.series}|${group.members[0].sidecar}`} className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-primary font-medium">{group.series}</span>
+                      <span className="text-foreground font-medium">{group.series}</span>
                       <span className="text-muted">
                         {group.language} · {group.format} · {group.dialogue_lines}
                       </span>
@@ -133,7 +133,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
                               className="mt-0.5"
                             />
                             <span>
-                              <span className="text-primary">{name}</span>
+                              <span className="text-foreground">{name}</span>
                               <span className="text-muted">
                                 {' '}
                                 — {t(`repair.duplicate_dialogue.provenance_${m.provenance}`)}

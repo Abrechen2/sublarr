@@ -25,7 +25,7 @@ export function BackendSelect({
       data-testid={testId}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full px-2.5 py-1.5 rounded text-xs bg-surface border border-border text-primary"
+      className="w-full px-2.5 py-1.5 rounded text-xs bg-surface border border-border text-foreground"
     >
       {emptyLabel !== undefined && <option value="">{emptyLabel}</option>}
       {backends.map((b) => {

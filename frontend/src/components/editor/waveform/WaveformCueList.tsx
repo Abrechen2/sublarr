@@ -235,7 +235,7 @@ export function WaveformCueList({
     <div className="rounded-md border border-border overflow-hidden flex flex-col flex-1 min-h-0">
       <div className="px-3 py-2 flex items-center justify-between bg-surface border-b border-border flex-shrink-0">
         <div className="text-xs text-muted">
-          <span className="text-primary font-medium">{t('cue_list.title')}</span>
+          <span className="text-foreground font-medium">{t('cue_list.title')}</span>
           {' · '}
           <span>{t('cue_list.follows_wave', { count: cues.length })}</span>
         </div>
@@ -244,7 +244,7 @@ export function WaveformCueList({
         ref={listRef}
         role="listbox"
         aria-label={t('cue_list.aria_label')}
-        className="overflow-y-auto bg-primary flex-1 min-h-0"
+        className="overflow-y-auto bg-page flex-1 min-h-0"
         onWheel={() => {
           userScrolledAtRef.current = Date.now()
         }}
@@ -338,7 +338,7 @@ export function WaveformCueList({
                 <div>→ {formatTimecode(cue.end)}</div>
               </div>
               <div
-                className="text-primary"
+                className="text-foreground"
                 onDoubleClick={(ev) => {
                   if (!onTextChange) return
                   ev.stopPropagation()
@@ -365,7 +365,7 @@ export function WaveformCueList({
                     }}
                     onBlur={commitEdit}
                     rows={Math.max(2, editingDraft.split('\n').length)}
-                    className="w-full bg-surface text-primary border border-border rounded p-1 text-sm leading-snug focus:outline-none focus:ring-2 focus:ring-[#1DB8D4] resize-none"
+                    className="w-full bg-surface text-foreground border border-border rounded p-1 text-sm leading-snug focus:outline-none focus:ring-2 focus:ring-[#1DB8D4] resize-none"
                     aria-label={t('cue_list.edit_cue_aria', { index: idx + 1 })}
                     data-testid={`cue-text-editor-${idx}`}
                   />

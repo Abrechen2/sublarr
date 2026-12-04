@@ -116,7 +116,7 @@ export function BatchActionBar({ scope, actions = ['ignore', 'unignore', 'blackl
     <div
       role="toolbar"
       aria-label={t('batch.itemsSelected', { count })}
-      className="fixed z-40 left-3 right-3 bottom-24 flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 bg-background border border-border rounded-2xl shadow-2xl shadow-black/20 md:bottom-6 lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:flex-nowrap lg:rounded-full"
+      className="fixed z-40 left-3 right-3 bottom-24 flex flex-wrap items-center justify-center gap-2 px-4 py-2.5 bg-surface border border-border rounded-2xl shadow-2xl shadow-black/20 md:bottom-6 lg:left-1/2 lg:right-auto lg:-translate-x-1/2 lg:flex-nowrap lg:rounded-full"
     >
       <span className="text-sm font-medium text-foreground mr-1">
         {t('batch.itemsSelected', { count })}
@@ -130,8 +130,8 @@ export function BatchActionBar({ scope, actions = ['ignore', 'unignore', 'blackl
           disabled={batchMutation.isPending || translateMutation.isPending}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors
             ${def.variant === 'destructive'
-              ? 'bg-destructive/10 text-destructive hover:bg-destructive/20'
-              : 'bg-muted text-muted-foreground hover:bg-accent hover:text-foreground'
+              ? 'bg-error/10 text-error hover:bg-error/20'
+              : 'bg-surface-hover text-muted hover:bg-accent hover:text-foreground'
             } disabled:opacity-50`}
         >
           {def.icon}
@@ -146,7 +146,7 @@ export function BatchActionBar({ scope, actions = ['ignore', 'unignore', 'blackl
       <div className="h-4 w-px bg-border mx-1" />
       <button
         onClick={() => clearSelection(scope)}
-        className="p-1 text-muted-foreground hover:text-foreground rounded-full"
+        className="p-1 text-muted hover:text-foreground rounded-full"
         aria-label={t('batch.clearSelection')}
       >
         <X className="h-4 w-4" />

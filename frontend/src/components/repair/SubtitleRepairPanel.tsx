@@ -54,9 +54,9 @@ export function SubtitleRepairPanel() {
   return (
     <div className="space-y-4">
       <div className="flex items-start gap-2">
-        <AlertTriangle size={16} className="mt-0.5 shrink-0 text-danger" />
+        <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" />
         <div>
-          <h3 className="text-sm font-semibold text-primary">{t('repair.title')}</h3>
+          <h3 className="text-sm font-semibold text-foreground">{t('repair.title')}</h3>
           <p className="text-xs text-muted mt-1">{t('repair.intro')}</p>
         </div>
       </div>
@@ -82,31 +82,31 @@ export function SubtitleRepairPanel() {
         <div className="rounded-md border border-border bg-page p-3 space-y-2 text-xs">
           <div className="flex items-center justify-between">
             <span className="text-muted">{t('repair.damaged')}</span>
-            <span className="font-semibold text-primary">{scan.damaged}</span>
+            <span className="font-semibold text-foreground">{scan.damaged}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-muted">
               <ShieldCheck size={13} /> {t('repair.from_backup')}
             </span>
-            <span className="text-primary">{scan.recoverable_from_backup}</span>
+            <span className="text-foreground">{scan.recoverable_from_backup}</span>
           </div>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-muted">
               <Download size={13} /> {t('repair.needs_download')}
             </span>
-            <span className="text-primary">{scan.needs_download}</span>
+            <span className="text-foreground">{scan.needs_download}</span>
           </div>
           {scan.already_repaired > 0 && (
             <div className="flex items-center justify-between">
               <span className="text-muted">{t('repair.already_repaired')}</span>
-              <span className="text-primary">{scan.already_repaired}</span>
+              <span className="text-foreground">{scan.already_repaired}</span>
             </div>
           )}
           {scan.partially_repaired > 0 && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-warning">{t('repair.partially_repaired')}</span>
-                <span className="text-primary">{scan.partially_repaired}</span>
+                <span className="text-foreground">{scan.partially_repaired}</span>
               </div>
               <ul className="space-y-0.5 max-h-32 overflow-y-auto text-[11px] text-muted">
                 {scan.partially_repaired_files.map(file => (
@@ -154,7 +154,7 @@ export function SubtitleRepairPanel() {
         <div className="rounded-md border border-border bg-page p-3 space-y-2 text-xs">
           <div className="flex items-center gap-2">
             {status.running && <Loader2 size={13} className="animate-spin" />}
-            <span className="text-primary font-medium">
+            <span className="text-foreground font-medium">
               {status.done} / {status.total}
               {status.dry_run ? ` — ${t('repair.dry_run')}` : ''}
               {status.local_only ? ` — ${t('repair.start_local')}` : ''}
@@ -183,7 +183,7 @@ export function SubtitleRepairPanel() {
             <span>{t('repair.failed')}: {status.failed}</span>
           </div>
           {status.quota_exhausted && (
-            <p className="text-[11px] text-danger pt-1">
+            <p className="text-[11px] text-error pt-1">
               {status.resume_at
                 ? t('repair.quota_resume', {
                     time: new Date(status.resume_at).toLocaleString(),
@@ -191,7 +191,7 @@ export function SubtitleRepairPanel() {
                 : t('repair.quota_exhausted')}
             </p>
           )}
-          {status.error && <p className="text-[11px] text-danger pt-1">{status.error}</p>}
+          {status.error && <p className="text-[11px] text-error pt-1">{status.error}</p>}
         </div>
       )}
 

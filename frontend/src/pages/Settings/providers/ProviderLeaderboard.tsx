@@ -21,7 +21,7 @@ export function ProviderLeaderboard() {
         <label className="mb-2 flex items-center gap-2 text-xs">
           {t('providers_collection.leaderboard_window')}
           <select
-            className="rounded border border-border bg-bg px-2 py-1"
+            className="rounded border border-border bg-page px-2 py-1"
             value={days}
             onChange={(e) => setDays(Number(e.target.value))}
             aria-label={t('providers_collection.leaderboard_window')}

@@ -173,7 +173,7 @@ export function RemuxTab() {
               type="button"
               onClick={previewCleanup}
               disabled={cleanupBusy}
-              className="px-3 py-1.5 rounded-md text-xs font-medium border border-border bg-surface text-primary disabled:opacity-40"
+              className="px-3 py-1.5 rounded-md text-xs font-medium border border-border bg-surface text-foreground disabled:opacity-40"
             >
               {cleanupBusy ? t('remux_tab.cleanup_checking') : t('remux_tab.cleanup_preview')}
             </button>

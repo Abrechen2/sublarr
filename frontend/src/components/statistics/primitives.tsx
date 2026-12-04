@@ -27,7 +27,7 @@ export function StatTile({ label, value, sub }: { label: string; value: ReactNod
   return (
     <div className="rounded-lg p-3 bg-surface border border-border">
       <div className="text-[11px] uppercase tracking-wide text-muted">{label}</div>
-      <div className="text-xl font-semibold mt-0.5 text-primary">{value}</div>
+      <div className="text-xl font-semibold mt-0.5 text-foreground">{value}</div>
       {sub && <div className="text-[11px] text-muted mt-0.5">{sub}</div>}
     </div>
   )

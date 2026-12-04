@@ -52,7 +52,7 @@ export function BudgetBar({
       <div className="flex justify-between items-baseline mb-2">
         <span className="text-[12px] font-medium">{label}</span>
         <span className="text-[11px] text-muted">
-          <strong className="text-primary">{formatNumber(used)}</strong>
+          <strong className="text-foreground">{formatNumber(used)}</strong>
           {' / '}
           {formatNumber(total)} {unit ?? ''}
         </span>
@@ -75,11 +75,11 @@ export function BudgetBar({
 
       <div className="flex gap-4 mt-2 text-[10px] text-muted flex-wrap">
         <span>
-          Remaining: <strong className="text-primary">{formatNumber(remaining)}</strong>
+          Remaining: <strong className="text-foreground">{formatNumber(remaining)}</strong>
         </span>
         {resetsIn && (
           <span>
-            Reset in: <strong className="text-primary">{resetsIn}</strong>
+            Reset in: <strong className="text-foreground">{resetsIn}</strong>
           </span>
         )}
         <span

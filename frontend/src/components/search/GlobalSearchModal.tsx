@@ -57,35 +57,35 @@ export function GlobalSearchModal({ open, onOpenChange }: Props) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="global-search-title"
-        className="w-full max-w-lg rounded-xl border border-border bg-background shadow-2xl overflow-hidden"
+        className="w-full max-w-lg rounded-xl border border-border bg-surface shadow-2xl overflow-hidden"
       >
         <h2 id="global-search-title" className="sr-only">{t('search.heading')}</h2>
         <div className="flex items-center gap-2 px-4 border-b border-border">
-          <Search className="h-4 w-4 text-muted-foreground shrink-0" />
+          <Search className="h-4 w-4 text-muted shrink-0" />
           <Command.Input
             value={query}
             onValueChange={setQuery}
             placeholder={t('search.placeholder')}
-            className="flex-1 h-12 bg-transparent outline-none text-sm text-foreground placeholder:text-muted-foreground"
+            className="flex-1 h-12 bg-transparent outline-none text-sm text-foreground placeholder:text-muted"
           />
-          {isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground shrink-0" />}
-          <kbd className="text-xs text-muted-foreground bg-muted rounded px-1.5 py-0.5">Esc</kbd>
+          {isFetching && <Loader2 className="h-4 w-4 animate-spin text-muted shrink-0" />}
+          <kbd className="text-xs text-muted bg-surface-hover rounded px-1.5 py-0.5">Esc</kbd>
         </div>
 
         <Command.List className="max-h-80 overflow-y-auto p-2">
           {query.length < 2 && (
-            <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+            <Command.Empty className="py-8 text-center text-sm text-muted">
               {t('search.minChars')}
             </Command.Empty>
           )}
           {showEmpty && (
-            <Command.Empty className="py-8 text-center text-sm text-muted-foreground">
+            <Command.Empty className="py-8 text-center text-sm text-muted">
               {t('search.noResults', { query })}
             </Command.Empty>
           )}
 
           {hasSeries && (
-            <Command.Group heading={t('search.series')} className="text-xs font-semibold text-muted-foreground px-2 py-1">
+            <Command.Group heading={t('search.series')} className="text-xs font-semibold text-muted px-2 py-1">
               {data!.series.map((s) => (
                 <Command.Item
                   key={`series-${s.id}`}
@@ -101,7 +101,7 @@ export function GlobalSearchModal({ open, onOpenChange }: Props) {
           )}
 
           {hasEpisodes && (
-            <Command.Group heading={t('search.episodes')} className="text-xs font-semibold text-muted-foreground px-2 py-1">
+            <Command.Group heading={t('search.episodes')} className="text-xs font-semibold text-muted px-2 py-1">
               {data!.episodes.map((ep) => (
                 <Command.Item
                   key={`ep-${ep.id}`}
@@ -112,7 +112,7 @@ export function GlobalSearchModal({ open, onOpenChange }: Props) {
                   <Film className="h-3.5 w-3.5 text-blue-500 shrink-0" />
                   <span>{ep.title}</span>
                   {ep.season_episode && (
-                    <span className="ml-auto text-xs text-muted-foreground">{ep.season_episode}</span>
+                    <span className="ml-auto text-xs text-muted">{ep.season_episode}</span>
                   )}
                 </Command.Item>
               ))}
@@ -120,7 +120,7 @@ export function GlobalSearchModal({ open, onOpenChange }: Props) {
           )}
 
           {hasSubtitles && (
-            <Command.Group heading={t('search.subtitles')} className="text-xs font-semibold text-muted-foreground px-2 py-1">
+            <Command.Group heading={t('search.subtitles')} className="text-xs font-semibold text-muted px-2 py-1">
               {data!.subtitles.map((sub) => (
                 <Command.Item
                   key={`sub-${sub.id}`}
@@ -130,7 +130,7 @@ export function GlobalSearchModal({ open, onOpenChange }: Props) {
                 >
                   <FileText className="h-3.5 w-3.5 text-green-500 shrink-0" />
                   <span className="truncate max-w-xs">{sub.file_path.split('/').pop()}</span>
-                  <span className="ml-auto text-xs text-muted-foreground uppercase">{sub.language}</span>
+                  <span className="ml-auto text-xs text-muted uppercase">{sub.language}</span>
                 </Command.Item>
               ))}
             </Command.Group>

@@ -33,7 +33,7 @@ export function WhatsNewModal({ open, version, onDismiss }: Props) {
         <div className="flex items-center justify-between px-4 py-3" style={{ borderBottom: '1px solid var(--border)' }}>
           <div className="flex items-center gap-2">
             <Sparkles size={16} style={{ color: 'var(--accent)' }} />
-            <h2 id="whatsnew-title" className="font-semibold text-sm text-primary">
+            <h2 id="whatsnew-title" className="font-semibold text-sm text-foreground">
               {t('whatsnew.title', { version })}
             </h2>
           </div>
@@ -51,7 +51,7 @@ export function WhatsNewModal({ open, version, onDismiss }: Props) {
                   <Icon size={15} style={{ color: 'var(--accent)' }} />
                 </div>
                 <div>
-                  <div className="text-xs font-semibold text-primary">{t(item.titleKey)}</div>
+                  <div className="text-xs font-semibold text-foreground">{t(item.titleKey)}</div>
                   <div className="text-[11px] text-muted mt-0.5">{t(item.descKey)}</div>
                 </div>
               </div>

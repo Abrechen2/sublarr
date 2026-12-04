@@ -66,14 +66,14 @@ export function FilterBar({ scope, filters, activeFilters, onFiltersChange, onPr
 
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className ?? ''}`}>
-      <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
+      <Filter className="h-4 w-4 text-muted shrink-0" />
 
       {activeFilters.map((f) => (
         <span
           key={f.key}
           className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs bg-teal-500/10 text-teal-400 border border-teal-500/20"
         >
-          <span className="text-muted-foreground">{f.label}:</span>
+          <span className="text-muted">{f.label}:</span>
           {f.value}
           <button
             onClick={() => removeFilter(f.key)}
@@ -171,7 +171,7 @@ export function FilterBar({ scope, filters, activeFilters, onFiltersChange, onPr
       {activeFilters.length > 0 && (
         <button
           onClick={clearAll}
-          className="text-xs text-muted-foreground hover:text-foreground"
+          className="text-xs text-muted hover:text-foreground"
         >
           {t('filters.clearAll')}
         </button>

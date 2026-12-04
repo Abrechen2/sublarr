@@ -72,7 +72,7 @@ export function WaveformFixDefectsDialog({
           <div>
             <h2
               id="waveform-fix-defects-title"
-              className="text-base font-semibold text-primary"
+              className="text-base font-semibold text-foreground"
             >
               {t('waveform.fix.title')}
             </h2>
@@ -85,7 +85,7 @@ export function WaveformFixDefectsDialog({
             type="button"
             onClick={onClose}
             aria-label={t('waveform.fix.cancel')}
-            className="text-muted hover:text-primary transition-colors p-1 rounded"
+            className="text-muted hover:text-foreground transition-colors p-1 rounded"
           >
             <X size={16} />
           </button>
@@ -97,7 +97,7 @@ export function WaveformFixDefectsDialog({
               key={`${fix.cueIndex}-${fix.kind}`}
               className="flex items-center justify-between gap-3 text-xs"
             >
-              <span className="text-primary">
+              <span className="text-foreground">
                 #{fix.cueIndex + 1} · {t(`waveform.fix.kind_${fix.kind}`)}
               </span>
               <span className="font-mono text-[11px] text-muted whitespace-nowrap">
@@ -115,7 +115,7 @@ export function WaveformFixDefectsDialog({
           <button
             type="button"
             onClick={onClose}
-            className="px-3 py-1.5 rounded text-xs font-medium bg-surface text-primary border border-border"
+            className="px-3 py-1.5 rounded text-xs font-medium bg-surface text-foreground border border-border"
           >
             {t('waveform.fix.cancel')}
           </button>

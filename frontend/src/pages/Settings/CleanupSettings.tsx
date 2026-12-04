@@ -385,7 +385,7 @@ export function CleanupSettings() {
         <div className="rounded-xl bg-surface border border-border px-5 py-4">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="text-sm font-semibold text-primary">
+              <div className="text-sm font-semibold text-foreground">
                 {t('cleanup.signs_removal.label')}
               </div>
               <div className="text-xs mt-0.5 text-muted">
@@ -395,7 +395,7 @@ export function CleanupSettings() {
             <select
               id="cleanup-signs-removal-level"
               data-testid="select-signs-removal-level"
-              className="bg-elevated border border-border text-primary rounded text-sm px-3 py-2 min-w-[200px]"
+              className="bg-elevated border border-border text-foreground rounded text-sm px-3 py-2 min-w-[200px]"
               value={strVal(config, 'cleanup_signs_removal_level', 'off')}
               onChange={(e) => updateConfig({ cleanup_signs_removal_level: e.target.value })}
               disabled={isUpdatingConfig}

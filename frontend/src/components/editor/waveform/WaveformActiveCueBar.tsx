@@ -92,7 +92,7 @@ export function WaveformActiveCueBar({
           {rs.tooShort && <span aria-hidden="true"> ⏱</span>}
         </span>
       </div>
-      <div className="text-base leading-snug text-primary">
+      <div className="text-base leading-snug text-foreground">
         {lines.length === 0 || (lines.length === 1 && lines[0] === '') ? (
           <span className="italic text-muted">{t('waveform.cue_bar.empty_cue')}</span>
         ) : (

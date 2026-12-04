@@ -89,7 +89,7 @@ export function ApiKeyField({
           <button
             type="button"
             onClick={() => setReveal((v) => !v)}
-            className="text-[10px] text-muted hover:text-primary"
+            className="text-[10px] text-muted hover:text-foreground"
           >
             {reveal ? t('api_key_field.hide') : t('api_key_field.reveal')}
           </button>
@@ -102,7 +102,7 @@ export function ApiKeyField({
         placeholder={placeholder}
         disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2.5 py-2 text-[13px] font-mono tracking-wider text-primary focus:outline-none focus:border-[var(--accent)] disabled:opacity-60"
+        className="bg-[var(--bg-primary)] border border-[var(--border)] rounded px-2.5 py-2 text-[13px] font-mono tracking-wider text-foreground focus:outline-none focus:border-[var(--accent)] disabled:opacity-60"
       />
       {description && <div className="text-[11px] text-muted">{description}</div>}
 
