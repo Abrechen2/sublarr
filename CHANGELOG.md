@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-05
 
 ### Added
+- **Two Sonarr or two Radarr instances no longer share ids (#69)** — series and movie
+  ids are only unique per instance, yet language profiles, per-series/movie settings and
+  fansub preferences were keyed by the bare id. They now carry the instance. Existing
+  rows belong to the first instance and are not rewritten; the owner of that key is
+  pinned, so reordering or removing instances never hands rows to another one. Webhooks
+  take the instance from `?instance=` or from the payload's `instanceName` and scan with
+  that instance's client. The library page has an instance switch that only appears with
+  more than one instance, and Settings show a webhook URL per instance. Single-instance
+  installs look and behave as before. The migration also runs on databases Alembic never
+  tracked.
+- **Targeted search after a provider change (#37)** — when a provider becomes usable,
+  the exhausted items it revives query only that provider on their next search, so
+  enabling a new one no longer spends another provider's daily quota. A second provider
+  enabled before that search joins the target. Setting `wanted_revive_targeted` (on).
+- **Probe states on the Wanted page (#3)** — Verified, Analyzing, Could not analyze and
+  Unclassified, with counts, a filter and a reason chip. The state is stored, not derived
+  at render time; existing rows stay unclassified until their next scan.
 - **Old subtitles are set aside when a video is upgraded (opt-in)** — new setting
   `upgrade_quarantine_sidecars`, off by default. When Sonarr or Radarr report that a
   new release replaced the video, the subtitles Sublarr itself saved for the old one
@@ -22,8 +39,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   /api/v1/repair/language-agreement` compares the dialogue times of each language
   pair of a video against chance. Same-episode pairs lift 0.41-0.57, pairs from
   different episodes at most 0.04 in a check on real files; a constant offset is
-  reported. `POST .../requeue` searches the language you pick again and deletes
-  nothing.
+  reported. `POST .../requeue` moves the language you pick to the restorable trash
+  and searches it again.
 - **Database guard at start-up** — SQLite `quick_check` on every boot and a check
   whether the data directory is a persistent mount, in a new `database` block of the
   health answer, with a red banner and a "Back up now" button. The backup is written
@@ -50,9 +67,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   request's `file_path` to the providers, which hash and probe it. The path is now
   mapped like on every other route and refused with 403 outside the media library.
 - **Redirects of GET calls to configured services are checked** — Sonarr, Radarr,
-  Emby/Jellyfin, Ollama's health check, LibreTranslate and subgen follow a redirect
-  only to the same host (http to https stays possible), so a redirect cannot carry an
-  API key to another host or into the network.
+  Emby/Jellyfin, Ollama's health check, LibreTranslate, subgen and the title cache
+  follow a redirect only to the same host and port (http to https on the same port, or
+  80 to 443, stays possible), so a redirect cannot carry an API key to another service
+  or into the network. A target that two URL parsers could read differently
+  (backslashes, spaces, credentials in the address) is refused. A service on
+  127.0.0.1 still answers its health check.
+- **The sparse-sidecar audit of 1.23.0 now moves the file to the trash** — the requeue
+  left a sparse file in place, which still counted as the language's subtitle unless
+  automatic repair was on, so no replacement was searched. Both audits now move the
+  chosen sidecar to the restorable subtitle trash first.
+- **Two backups in the same second no longer share a file** — a second backup of the
+  same label overwrote the first one's temporary file and, on failure, deleted the
+  first backup. Names get a suffix and a failure removes only its own file.
+- **The database guard judges the right file** — it checks the SQLite file the engine
+  really uses, reports PostgreSQL as having no local volume to judge, counts a tmpfs
+  mount as not persistent, and calls a locked file an error, not corruption.
 
 ### Docs
 - A page "Backing up Sublarr" (named-volume trap, persistence check) and a note in the
