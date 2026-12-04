@@ -15,8 +15,10 @@ pair decides (owner ruling 2026-09-25):
     extraction rows would skew every one of them.
   - ``sidecar_origins`` -- extractions (``origin="extraction"``, written by
     ``services.embedded_extractor._record_extraction``), syncs of a genuine
-    sidecar (``origin="resync"``, see ``vouch_before_rewrite``) and restored
-    sidecars (``origin="restored"``, never genuine, see ``mark_restored``).
+    sidecar (``origin="resync"``, see ``vouch_before_rewrite``), restored
+    sidecars (``origin="restored"``, never genuine, see ``mark_restored``) and
+    sidecars the stream sweep stands behind (``origin="sweep"``, see
+    ``record_sweep_origin``).
 """
 
 from __future__ import annotations
@@ -37,7 +39,12 @@ _RESYNC = "resync"
 # trash). Not in ``_ORIGIN_KINDS``: a restored file keeps the mtime of its
 # backup and would otherwise be vouched for by whatever record is newest.
 _RESTORED = "restored"
-_ORIGIN_KINDS = frozenset({"extraction", _RESYNC})
+# Written by the stream sweep for a sidecar it extracted (or relies on before it takes
+# the track out of the container) in a language the profile does not keep. It is an
+# extraction like any other, and it exempts the file from the non-target sidecar trash
+# of the extract pipeline: once the track is gone, that file is the only copy.
+_SWEEP = "sweep"
+_ORIGIN_KINDS = frozenset({"extraction", _RESYNC, _SWEEP})
 _SIDECAR_FORMATS = ("srt", "ass")
 _VIDEO_EXTS = (".mkv", ".mp4", ".m4v", ".webm", ".mov", ".avi", ".ts")
 # Rows that describe the MAIN sidecar. A forced/hi row describes
@@ -313,6 +320,48 @@ def _add_origin(video_path: str, language: str, origin: str, what: str) -> None:
         except Exception:  # noqa: BLE001
             pass
         logger.warning("sidecar provenance: %s record failed for %s: %s", origin, what, exc)
+
+
+def record_sweep_origin(video_path: str, language: str) -> bool:
+    """Record that the stream sweep stands behind the ``language`` sidecar of ``video_path``.
+
+    True when the row exists afterwards. The sweep only removes a track once this
+    returned True: without the row the extract pipeline would trash the sidecar.
+    """
+    from config_language_data import normalize_language_code
+
+    language = normalize_language_code(language) or language
+    try:
+        if language in sweep_kept_languages(video_path):
+            return True
+    except Exception as exc:  # noqa: BLE001 - reported to the caller as "not recorded"
+        logger.warning("sidecar provenance: sweep lookup failed for %s: %s", video_path, exc)
+        return False
+    _add_origin(video_path, language, _SWEEP, video_path)
+    try:
+        return language in sweep_kept_languages(video_path)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("sidecar provenance: sweep lookup failed for %s: %s", video_path, exc)
+        return False
+
+
+def sweep_kept_languages(video_path: str) -> set[str]:
+    """Languages whose sidecar next to ``video_path`` the stream sweep wrote or relies on.
+
+    Raises when the database cannot be read: the caller must not trash on a guess.
+    """
+    from sqlalchemy import select
+
+    from db.models.providers import SidecarOrigin
+    from extensions import db
+
+    rows = db.session.execute(
+        select(SidecarOrigin.language)
+        .where(SidecarOrigin.video_path == video_path)
+        .where(SidecarOrigin.origin == _SWEEP)
+        .distinct()
+    )
+    return {language for (language,) in rows}
 
 
 def mark_restored(sidecar_path: str) -> None:

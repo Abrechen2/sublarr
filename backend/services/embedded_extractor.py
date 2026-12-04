@@ -638,6 +638,12 @@ def trash_unwanted_sidecars(
     if not keep_langs:
         return 0
     try:
+        from services.foreign_tracks.sidecars import sweep_kept_languages
+
+        # A sidecar the stream sweep wrote for a language outside the profile is, once
+        # the sweep took the track out of the container, the only copy of that track.
+        # When the lookup fails nothing is trashed (the except below).
+        keep_langs = set(keep_langs) | sweep_kept_languages(file_path)
         settings = get_settings()
         trashed = trash_non_target_sidecars(
             video_path=file_path,

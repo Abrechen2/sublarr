@@ -45,6 +45,11 @@ _IMAGE_CODECS = frozenset(
 #: The sidecar must hold at least this share of the track's dialogue lines before the
 #: track may leave the container.
 MIN_DIALOGUE_SHARE = 0.9
+#: ... and at most this much more: a file with far more lines is another subtitle.
+MAX_DIALOGUE_SHARE = 1 / MIN_DIALOGUE_SHARE
+#: Share of the lines of sidecar and track that must start at the same time (both ways)
+#: before the sidecar counts as that very track.
+MIN_TIMING_SHARE = 0.9
 
 _UND = "und"
 
@@ -110,6 +115,8 @@ class VideoPlan:
     tracks: list[TrackPlan] = field(default_factory=list)
     error: str = ""
     remove_blocked: str = ""  # why removal is off for the whole video, if it is
+    #: The languages the profile keeps; None when the rules could not be resolved.
+    keep_langs: set[str] | None = None
 
     def as_dict(self) -> dict:
         return {
@@ -291,7 +298,7 @@ def plan_streams(
     video: str, streams: list[dict], rules: KeepRules | None, *, remove_cap_gb: float = 0
 ) -> VideoPlan:
     """The plan for one probed video. Pure apart from looking for sidecars on disk."""
-    plan = VideoPlan(video=video)
+    plan = VideoPlan(video=video, keep_langs=set(rules.keep_langs) if rules else None)
     plan.tracks = _tracks_of(streams)
     _plan_extraction(video, plan.tracks)
     plan.remove_blocked = _plan_removal(plan.tracks, streams, rules)
@@ -476,17 +483,16 @@ def _stream_info(track: TrackPlan) -> dict:
     }
 
 
-def _track_dialogue(video: str, track: TrackPlan) -> int | None:
-    """Dialogue lines of the container track itself, from a throw-away extraction."""
+def _track_starts(video: str, track: TrackPlan) -> list[float] | None:
+    """Dialogue start times of the container track itself, from a throw-away extraction."""
     from ass_utils import extract_subtitle_stream
-    from subtitle_dialogue import _sidecar_counts
+    from services.language_agreement_audit import _starts
 
     tmp_dir = tempfile.mkdtemp(prefix="sublarr-sweep-")
     try:
         out = os.path.join(tmp_dir, f"track.{track.fmt}")
         extract_subtitle_stream(video, _stream_info(track), out)
-        counts = _sidecar_counts(out)
-        return counts[0] if counts else None
+        return _starts(out)
     except Exception as exc:  # noqa: BLE001 — unverifiable means "stays"
         logger.warning("stream sweep: cannot read track %s of %s: %s", track.sub_index, video, exc)
         return None
@@ -495,21 +501,31 @@ def _track_dialogue(video: str, track: TrackPlan) -> int | None:
 
 
 def verify_sidecar(video: str, track: TrackPlan) -> str | None:
-    """None when the sidecar may stand in for the track, else why not."""
-    from subtitle_dialogue import _sidecar_counts
+    """None when the sidecar may stand in for the track, else why not.
+
+    The name alone proves nothing (a file of another episode, another release or a
+    translation can sit under it), so the sidecar must be that very track: about as
+    many dialogue lines, not fewer and not more, and the lines at the track's own times.
+    """
+    from services.language_agreement_audit import _share, _starts
 
     if not track.sidecar or not os.path.isfile(track.sidecar):
         return "sidecar_missing"
     if os.path.getsize(track.sidecar) == 0:
         return "sidecar_empty"
-    counts = _sidecar_counts(track.sidecar)
-    if counts is None or counts[0] <= 0:
+    have = _starts(track.sidecar)
+    if not have:
         return "sidecar_unreadable"
-    wanted = _track_dialogue(video, track)
-    if wanted is None or wanted <= 0:
+    wanted = _track_starts(video, track)
+    if not wanted:
         return "track_unmeasurable"
-    if counts[0] < MIN_DIALOGUE_SHARE * wanted:
-        return f"sidecar_incomplete:{counts[0]}/{wanted}"
+    if len(have) < MIN_DIALOGUE_SHARE * len(wanted):
+        return f"sidecar_incomplete:{len(have)}/{len(wanted)}"
+    if len(have) > MAX_DIALOGUE_SHARE * len(wanted):
+        return f"sidecar_larger:{len(have)}/{len(wanted)}"
+    share = _share(have, wanted)
+    if share < MIN_TIMING_SHARE:
+        return f"sidecar_differs:{share:.2f}"
     return None
 
 
@@ -552,14 +568,44 @@ def _extract_tracks(item: dict, plan: VideoPlan) -> int:
     _any, _remove, extracted = extract_streams(
         plan.video, [_stream_info(t) for t in wanted], log_label="stream-sweep"
     )
-    targets = {t.sidecar for t in wanted}
+    targets = {t.sidecar: t for t in wanted}
     fresh = [e for e in extracted if e["output_path"] in targets]
     settings = get_settings()
     for entry in fresh:
+        track = targets[entry["output_path"]]
+        if plan.keep_langs is None or track.language not in plan.keep_langs:
+            # Outside the profile: the extract pipeline would trash it as a non-target
+            # sidecar and the next sweep would write it again.
+            _vouch(plan.video, track)
         _finish_extracted_sidecar(
             entry["output_path"], settings, series_key_for_item(item), item.get("instance_name")
         )
     return len(fresh)
+
+
+def _vouch(video: str, track: TrackPlan) -> bool:
+    from services.foreign_tracks.sidecars import record_sweep_origin
+
+    return record_sweep_origin(video, track.language)
+
+
+def _layout(tracks: list[TrackPlan]) -> list[tuple]:
+    return [(t.stream_index, t.sub_index, t.raw_language, t.codec) for t in tracks]
+
+
+def _streams_unchanged(plan: VideoPlan) -> bool:
+    """Whether the container still holds exactly the subtitle tracks the plan was made for.
+
+    Verification extracts every candidate and takes its time; the foreign-track cleanup
+    or a post-download remux may have rewritten the file meanwhile, and the planned
+    indices would then name other tracks.
+    """
+    try:
+        streams = _probe(plan.video, use_cache=False).get("streams", [])
+    except Exception as exc:  # noqa: BLE001 — unknown layout: nothing is removed
+        logger.warning("stream sweep: re-probe failed for %s: %s", plan.video, exc)
+        return False
+    return _layout(_tracks_of(streams)) == _layout(plan.tracks)
 
 
 def _remove_verified(plan: VideoPlan, result: VideoResult) -> None:
@@ -571,12 +617,18 @@ def _remove_verified(plan: VideoPlan, result: VideoResult) -> None:
         if not track.remove:
             continue
         problem = verify_sidecar(plan.video, track)
+        if not problem and not _vouch(plan.video, track):
+            # Without the origin row the extract pipeline would trash the only copy.
+            problem = "origin_unrecorded"
         if problem:
             track.remove, track.reason = False, problem
             result.kept_unverified += 1
         else:
             verified.append((track.stream_index, track.sub_index))
     if not verified or len(verified) >= len(plan.tracks):
+        return
+    if not _streams_unchanged(plan):
+        result.status, result.detail = "skipped", "streams_changed"
         return
     if _remove_streams(plan.video, verified) is None:
         result.detail = "remux_skipped"

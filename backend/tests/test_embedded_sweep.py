@@ -18,6 +18,17 @@ ASS = (
 )
 
 
+ASS_HEAD = (
+    "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+    "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+    "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+    "Style: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,"
+    "0,0,1,2,2,2,10,10,10,1\n\n[Events]\n"
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
+)
+
+
 def _stream(index, codec, lang, title="", default=False):
     return {
         "index": index,
@@ -170,45 +181,64 @@ def _item(video):
     return {"file_path": video, "sonarr_series_id": 7, "instance_name": None}
 
 
+TWO_TRACKS = [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")]
+
+
 def _two_track_plan(video):
-    return _plan(video, [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")], "de")
+    return _plan(video, TWO_TRACKS, "de")
 
 
-def _patch_pipeline(plan_for, *, sidecar_lines, track_lines, removed):
-    """Patch probing, extraction and remux; the sidecar count is controlled by ``sidecar_lines``."""
+def _ass(lines, start=1.0, step=3.0, text="Line"):
+    """An ASS file with ``lines`` dialogue lines, one every ``step`` seconds."""
 
-    def counts(path):
-        return (
-            (sidecar_lines, sidecar_lines) if not path.endswith("track.ass") else (track_lines,) * 2
-        )
+    def stamp(t):
+        return f"{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}"
+
+    body = "".join(
+        f"Dialogue: 0,{stamp(start + i * step)},{stamp(start + i * step + 2)},Default,,0,0,0,,"
+        f"{text} {i}\n"
+        for i in range(lines)
+    )
+    return ASS_HEAD + body
+
+
+def _patch_pipeline(plan_for, *, track, removed, streams=None, vouch=True):
+    """Patch probing, extraction and remux; the container track holds the ``track`` text."""
+
+    def extract(_video, _info, out):
+        with open(out, "w") as fh:
+            fh.write(track)
 
     return [
         patch.object(sweep, "plan_video", side_effect=lambda item, use_cache=True: plan_for()),
-        patch("subtitle_dialogue._sidecar_counts", side_effect=counts),
-        patch(
-            "ass_utils.extract_subtitle_stream",
-            side_effect=lambda *a, **k: open(a[2], "w").write("x"),
-        ),
+        patch.object(sweep, "_probe", return_value={"streams": streams or TWO_TRACKS}),
+        patch("ass_utils.extract_subtitle_stream", side_effect=extract),
         patch.object(
             sweep, "_remove_streams", side_effect=lambda v, s: removed.append(s) or "/bak"
         ),
         patch.object(sweep, "_extract_tracks", return_value=1),
+        patch.object(sweep, "_vouch", return_value=vouch),
     ]
 
 
 def _run(video, plan_for, **kw):
     removed = []
+    sidecar = kw.pop("sidecar", None) or _ass(kw.pop("sidecar_lines", 100))
+    track = kw.pop("track", None)
+    if track is None:
+        track = _ass(kw.pop("track_lines", 100))
     patches = _patch_pipeline(
         plan_for,
-        sidecar_lines=kw.pop("sidecar_lines", 100),
-        track_lines=kw.pop("track_lines", 100),
+        track=track,
         removed=removed,
+        streams=kw.pop("streams", None),
+        vouch=kw.pop("vouch", True),
     )
     for p in patches:
         p.start()
     try:
         # the English sidecar exists on disk, so the plan only has to remove the track
-        open(video[:-4] + ".en.ass", "w").write(ASS)
+        open(video[:-4] + ".en.ass", "w").write(sidecar)
         result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False, **kw)
     finally:
         for p in patches:
@@ -236,6 +266,53 @@ def test_sidecar_at_ninety_percent_passes(video, settings_on):
 def test_unmeasurable_track_keeps_the_track(video, settings_on):
     result, removed = _run(video, lambda: _two_track_plan(video), track_lines=0)
     assert removed == [] and result.kept_unverified == 1
+
+
+def test_a_sidecar_with_far_more_lines_than_the_track_keeps_the_track(video, settings_on):
+    """Review 5 #2: the bound is two-sided — 300 lines never stand in for 100."""
+    result, removed = _run(video, lambda: _two_track_plan(video), sidecar_lines=300)
+    assert removed == [] and result.kept_unverified == 1
+    assert result.plan.tracks[0].reason.startswith("sidecar_larger")
+
+
+def test_a_sidecar_of_another_episode_with_the_same_line_count_keeps_the_track(
+    video, settings_on
+):
+    """Review 5 #2: the same number of lines at other times is another subtitle."""
+    result, removed = _run(
+        video, lambda: _two_track_plan(video), sidecar=_ass(100, start=2.4, step=3.37)
+    )
+    assert removed == [] and result.kept_unverified == 1
+    assert result.plan.tracks[0].reason.startswith("sidecar_differs")
+
+
+def test_no_origin_record_keeps_the_track(video, settings_on):
+    """Review 5 #1: without the sweep origin the extract pipeline would trash the only copy."""
+    result, removed = _run(video, lambda: _two_track_plan(video), vouch=False)
+    assert removed == [] and result.kept_unverified == 1
+    assert result.plan.tracks[0].reason == "origin_unrecorded"
+
+
+def test_a_container_rewritten_during_verification_is_not_remuxed(video, settings_on):
+    """Review 5 #6: index 2 now names another track — nothing is removed."""
+    changed = [_stream(2, "ass", "ger"), _stream(3, "ass", "eng")]
+    result, removed = _run(video, lambda: _two_track_plan(video), streams=changed)
+    assert removed == [] and result.removed == 0
+    assert (result.status, result.detail) == ("skipped", "streams_changed")
+
+
+def test_a_failed_re_probe_removes_nothing(video, settings_on):
+    patches = _patch_pipeline(lambda: _two_track_plan(video), track=_ass(100), removed=[])
+    for p in patches:
+        p.start()
+    try:
+        open(video[:-4] + ".en.ass", "w").write(_ass(100))
+        with patch.object(sweep, "_probe", side_effect=RuntimeError("ffprobe died")):
+            result = sweep.apply_plan(_item(video), extract=False, remove=True, dry_run=False)
+    finally:
+        for p in patches:
+            p.stop()
+    assert result.removed == 0 and result.detail == "streams_changed"
 
 
 def test_a_track_without_a_sidecar_on_disk_cannot_be_verified(video, settings_on):
@@ -323,15 +400,17 @@ def test_a_video_written_to_right_now_is_skipped(video, settings_on):
 
 
 def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
-    with patch.object(sweep, "_remove_streams", return_value=None):
+    result, removed = _run(video, lambda: _two_track_plan(video))
+    assert removed == [[(2, 0)]]
+    with (
+        patch.object(sweep, "_remove_streams", return_value=None),
+        patch.object(sweep, "_track_starts", return_value=[1.0 + 3 * i for i in range(100)]),
+        patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
+        patch.object(sweep, "_vouch", return_value=True),
+    ):
         plan = _two_track_plan(video)
         result = sweep.VideoResult(video=video)
-        with (
-            patch("subtitle_dialogue._sidecar_counts", return_value=(10, 10)),
-            patch.object(sweep, "_track_dialogue", return_value=10),
-        ):
-            open(plan.tracks[0].sidecar, "w").write(ASS)
-            sweep._remove_verified(plan, result)
+        sweep._remove_verified(plan, result)
     assert result.removed == 0 and result.detail == "remux_skipped"
 
 
