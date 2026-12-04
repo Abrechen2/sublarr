@@ -134,8 +134,31 @@ def test_without_a_name_the_default_is_used_but_the_log_says_how_to_fix_it(caplo
     from routes.webhooks import resolve_webhook_instance
 
     with caplog.at_level("WARNING"):
-        assert resolve_webhook_instance("series", {}, None) == (None, None)
+        assert resolve_webhook_instance("series", {}, None) == ("Sonarr 1", None)
     assert "?instance=" in caplog.text
+
+
+def test_an_unnamed_webhook_is_the_pinned_owner_after_a_reorder(app_ctx):
+    from routes.webhooks import resolve_webhook_instance
+    from services import instance_scope
+
+    instance_scope.forget_owner_cache()
+    try:
+        with patch("config.get_sonarr_instances", return_value=[{"name": "A"}, {"name": "B"}]):
+            instance_scope.ensure_pinned()
+        instance_scope.forget_owner_cache()
+        with patch("config.get_sonarr_instances", return_value=[{"name": "B"}, {"name": "A"}]):
+            assert resolve_webhook_instance("series", {}, None) == ("A", None)
+    finally:
+        instance_scope.forget_owner_cache()
+
+
+def test_a_bad_url_name_is_refused_even_with_a_valid_payload_name():
+    from routes.webhooks import resolve_webhook_instance
+
+    instance, error = resolve_webhook_instance("series", {"instanceName": "Sonarr 1"}, "typo")
+    assert instance is None
+    assert "typo" in error
 
 
 @pytest.mark.parametrize("kind", ["sonarr", "radarr"])

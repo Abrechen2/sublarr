@@ -132,29 +132,40 @@ def resolve_webhook_instance(
 
     With several instances configured, a name that matches none of them (a typo in
     ``?instance=``, a differently named instance in the payload) is an error: falling back
-    to the default instance would scan another title with the same number. Without any
-    name the default instance is used as before, and the log says how to name it.
+    to the default instance would scan another title with the same number. ``?instance=``
+    is validated on its own, before the payload. Without any name the owner of the default
+    key is returned explicitly (its client and its stored scope are then the same
+    instance even after a reorder), and the log says how to name it.
     """
-    import config
+    from routes._instance import configured_instance_names
 
-    getter = config.get_radarr_instances if kind == "movie" else config.get_sonarr_instances
-    try:
-        configured = len(getter() or [])
-    except Exception:  # noqa: BLE001
-        configured = 0
+    known = configured_instance_names(kind)
+    configured = len(known)
+    if url_instance and configured >= 2 and url_instance not in known:
+        # Validated on its own: a valid payload name must not rescue a typo in the URL.
+        return None, _unknown_instance(url_instance)
     instance = instance_for_webhook(kind, payload, url_instance)
     if instance is not None or configured < 2:
         return instance, None
-    named = url_instance or (payload or {}).get("instanceName")
+    named = (payload or {}).get("instanceName")
     if named:
-        return None, f"unknown instance {named!r}; use the exact name of a configured instance"
+        return None, _unknown_instance(named)
+    from services.instance_scope import default_instance_name
+
+    owner = default_instance_name(kind)
+    owner = owner if owner in known else known[0]
     logger.warning(
-        "%s webhook without an instance name while %d instances are configured: using the "
-        "default instance. Add ?instance=<name> to the webhook URL.",
+        "%s webhook without an instance name while %d instances are configured: using "
+        "%r, the owner of the default key. Add ?instance=<name> to the webhook URL.",
         kind,
         configured,
+        owner,
     )
-    return None, None
+    return owner, None
+
+
+def _unknown_instance(name) -> str:
+    return f"unknown instance {name!r}; use the exact name of a configured instance"
 
 
 def _spawn_pipeline(
