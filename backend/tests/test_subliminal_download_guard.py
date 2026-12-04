@@ -49,3 +49,50 @@ def test_a_public_link_and_a_link_less_subtitle_download_as_before():
     adapter2 = _adapter()
     assert adapter2.download(_result(None))
     adapter2._impl.download_subtitle.assert_called_once()
+
+
+class _Recorder:
+    """Stands in for outbound_guard and records whether the download ran inside it."""
+
+    def __init__(self):
+        self.active = False
+        self.entered = 0
+
+    def __call__(self, provider_name, **_):
+        recorder = self
+
+        class _Ctx:
+            def __enter__(self):
+                recorder.active = True
+                recorder.entered += 1
+
+            def __exit__(self, *exc):
+                recorder.active = False
+
+        return _Ctx()
+
+
+def test_the_download_runs_inside_the_connection_guard(monkeypatch):
+    """A host name that resolves inside the network, or a redirect there, is stopped on connect."""
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy", "ALL_PROXY", "all_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    recorder = _Recorder()
+    monkeypatch.setattr("providers.subliminal_adapter.outbound_guard", recorder)
+    adapter = _adapter()
+    seen = []
+    adapter._impl.download_subtitle.side_effect = lambda sub: seen.append(recorder.active)
+    adapter.download(_result("https://subs.example.org/dl/1"))
+    assert seen == [True]
+
+
+def test_with_a_proxy_configured_the_download_keeps_the_link_check_only(monkeypatch):
+    """The guard refuses proxied host names by design; a proxy user must not lose providers."""
+    monkeypatch.setenv("HTTPS_PROXY", "http://proxy.lan:3128")
+    recorder = _Recorder()
+    monkeypatch.setattr("providers.subliminal_adapter.outbound_guard", recorder)
+    adapter = _adapter()
+    adapter.download(_result("https://subs.example.org/dl/1"))
+    assert recorder.entered == 0
+    adapter._impl.download_subtitle.assert_called_once()
+    with pytest.raises(ProviderError):
+        adapter.download(_result("http://127.0.0.1/x"))

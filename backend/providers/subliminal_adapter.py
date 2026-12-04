@@ -22,6 +22,8 @@ from __future__ import annotations
 
 import logging
 import os
+import urllib.request
+from contextlib import nullcontext
 
 from subliminal.video import Episode, Movie, Video
 
@@ -33,6 +35,7 @@ from providers.base import (
     SubtitleResult,
     VideoQuery,
 )
+from providers.hub.net_guard import outbound_guard
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +267,14 @@ class SubliminalProviderAdapter(SubtitleProvider):
             ok, reason = validate_hub_url(link)
             if not ok:
                 raise ProviderError(f"{self.name}: download link refused ({reason})")
-        self._impl.download_subtitle(subliminal_sub)
+        # The link check above sees only the host written in the link. The
+        # connection guard also stops a host name that resolves inside the network,
+        # DNS rebinding and a redirect to such an address, because it checks the
+        # address actually connected to. It refuses proxied host names by design,
+        # so a deployment with an environment proxy keeps the link check alone.
+        guard = nullcontext() if urllib.request.getproxies() else outbound_guard(self.name)
+        with guard:
+            self._impl.download_subtitle(subliminal_sub)
         # Vendored providers that unzip leave the member's name behind (see
         # _vendor/VENDOR_PATCHES.md) so the episode gate can check it.
         member = getattr(subliminal_sub, "archive_member", None)

@@ -29,10 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   validated only its first URL and then followed redirects to hosts it never saw. It,
   the Discord op and the media-server refresh op (which sends the server token as a
   header) now stop at a redirect, and the webhook op reports it.
-- **Subliminal downloads refuse links that point inside the network** — a provider's
-  API answer could name the metadata service or a LAN address as the download link.
-  The adapter checks the link with the catalog policy (public addresses only) before
-  it downloads.
+- **Subliminal downloads cannot be pointed inside the network** — a provider's API
+  answer could name the metadata service or a LAN address as the download link. The
+  adapter refuses such a link up front and runs the download inside the connection
+  guard of the catalog providers, which also stops a host name that resolves inside
+  the network, DNS rebinding and a redirect there. With an environment proxy set the
+  guard stays off (it refuses proxied host names) and only the link check applies.
 
 ### Tests
 - Scoring invariants over every bundled preset, HI and forced preference and match
