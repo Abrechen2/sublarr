@@ -256,7 +256,7 @@ describe('SeriesSettingsPanel — profile selector (Phase B)', () => {
     renderPanel(<SeriesSettingsPanel {...baseProps} seriesId={7} series={series} />)
     const select = screen.getByTestId('series-profile-select')
     fireEvent.change(select, { target: { value: '2' } })
-    expect(mockAssignMutate).toHaveBeenCalledWith({ type: 'series', arrId: 7, profileId: 2 })
+    expect(mockAssignMutate).toHaveBeenCalledWith({ type: 'series', arrId: 7, profileId: 2, instance: undefined })
   })
 })
 
@@ -279,7 +279,7 @@ describe('SeriesSettingsPanel — track variant policy overrides', () => {
     await waitFor(() =>
       expect(mockPatchSeriesTrackVariantOverride).toHaveBeenCalledWith(1, {
         cleanup_track_variant_mode: 'one_per_language',
-      }),
+      }, undefined),
     )
 
     // Now pick "Inherit" — this is the change under test.
@@ -287,7 +287,7 @@ describe('SeriesSettingsPanel — track variant policy overrides', () => {
     await waitFor(() =>
       expect(mockPatchSeriesTrackVariantOverride).toHaveBeenLastCalledWith(1, {
         cleanup_track_variant_mode: null,
-      }),
+      }, undefined),
     )
   })
 
@@ -316,14 +316,14 @@ describe('SeriesSettingsPanel — track variant policy overrides', () => {
     await waitFor(() =>
       expect(mockPatchSeriesTrackVariantOverride).toHaveBeenCalledWith(1, {
         cleanup_keep_forced: true,
-      }),
+      }, undefined),
     )
 
     fireEvent.change(select, { target: { value: 'null' } })
     await waitFor(() =>
       expect(mockPatchSeriesTrackVariantOverride).toHaveBeenLastCalledWith(1, {
         cleanup_keep_forced: null,
-      }),
+      }, undefined),
     )
   })
 
@@ -351,7 +351,7 @@ describe('SeriesSettingsPanel — track variant policy overrides', () => {
     await waitFor(() =>
       expect(mockPatchSeriesTrackVariantOverride).toHaveBeenLastCalledWith(1, {
         cleanup_sidecar_policy: 'drop_if_real_sidecar',
-      }),
+      }, undefined),
     )
   })
 

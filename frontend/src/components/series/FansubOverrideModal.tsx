@@ -9,16 +9,18 @@ import { toast } from '@/components/shared/Toast'
 
 interface Props {
   seriesId: number
+  /** The Sonarr instance of this series (#69). */
+  instance?: string | null
   open: boolean
   onClose: () => void
 }
 
-export function FansubOverrideModal({ seriesId, open, onClose }: Props) {
+export function FansubOverrideModal({ seriesId, instance, open, onClose }: Props) {
   const { t: tc } = useTranslation('common')
   const { t } = useTranslation('library')
-  const { data: prefs, isLoading } = useSeriesFansubPrefs(seriesId)
-  const setPrefs = useSetSeriesFansubPrefs(seriesId)
-  const deletePrefs = useDeleteSeriesFansubPrefs(seriesId)
+  const { data: prefs, isLoading } = useSeriesFansubPrefs(seriesId, instance)
+  const setPrefs = useSetSeriesFansubPrefs(seriesId, instance)
+  const deletePrefs = useDeleteSeriesFansubPrefs(seriesId, instance)
 
   const [preferred, setPreferred] = useState('')
   const [excluded, setExcluded] = useState('')

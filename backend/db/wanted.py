@@ -261,23 +261,29 @@ def get_upgradeable_count() -> int:
     return _get_repo().get_upgradeable_count()
 
 
-def find_wanted_by_episode(sonarr_episode_id: int, target_language: str = "") -> dict | None:
-    """Find a wanted item for a specific episode + language."""
-    return _get_repo().find_wanted_by_episode(sonarr_episode_id, target_language)
+def find_wanted_by_episode(
+    sonarr_episode_id: int, target_language: str = "", instance_name: str | None = None
+) -> dict | None:
+    """Find a wanted item for a specific episode + language (of one Sonarr instance)."""
+    return _get_repo().find_wanted_by_episode(sonarr_episode_id, target_language, instance_name)
 
 
-def get_series_missing_counts() -> dict:
+def get_series_missing_counts(instance_name: str | None = None) -> dict:
     """Get count of 'wanted' items per Sonarr series ID.
 
     Returns:
         Dict mapping sonarr_series_id -> count of wanted items.
     """
-    return _get_repo().get_series_missing_counts()
+    return _get_repo().get_series_missing_counts(instance_name)
 
 
-def get_series_low_score_counts(*, standalone: bool = False) -> dict:
+def get_series_low_score_counts(
+    *, standalone: bool = False, instance_name: str | None = None
+) -> dict:
     """Open upgrade candidates per series (Sonarr id, or standalone id)."""
-    return _get_repo().get_series_low_score_counts(standalone=standalone)
+    return _get_repo().get_series_low_score_counts(
+        standalone=standalone, instance_name=instance_name
+    )
 
 
 def get_wanted_for_series(series_id: int, *, standalone: bool = False) -> list:

@@ -351,7 +351,7 @@ describe('SeriesDetailPage episode actions (#226)', () => {
     renderSeriesDetail('-7')
     fireEvent.click(screen.getByText('stub-history'))
     await waitFor(() =>
-      expect(episodeHistory).toHaveBeenCalledWith(-1, '/media/my-show/s01e02.mkv'),
+      expect(episodeHistory).toHaveBeenCalledWith(-1, '/media/my-show/s01e02.mkv', undefined),
     )
   })
 

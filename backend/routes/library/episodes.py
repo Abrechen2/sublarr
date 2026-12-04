@@ -4,13 +4,14 @@ import logging
 
 from flask import jsonify, request
 
+from routes._instance import SERIES, request_instance
 from routes.library import bp
 
 logger = logging.getLogger(__name__)
 
 
 def _get_or_create_episode_wanted(
-    sonarr, episode: dict, episode_id: int, target_lang: str
+    sonarr, episode: dict, episode_id: int, target_lang: str, instance: str | None = None
 ) -> tuple[int | None, object | None]:
     """Find or create a WantedItem for a Sonarr episode.
 
@@ -20,7 +21,7 @@ def _get_or_create_episode_wanted(
     from config import map_path
     from db.wanted import find_wanted_by_episode, upsert_wanted_item
 
-    wanted = find_wanted_by_episode(episode_id, target_lang)
+    wanted = find_wanted_by_episode(episode_id, target_lang, instance)
     if wanted:
         return wanted["id"], None
 
@@ -42,17 +43,18 @@ def _get_or_create_episode_wanted(
         sonarr_series_id=series_id,
         sonarr_episode_id=episode_id,
         target_language=target_lang,
+        **({"instance_name": instance} if instance else {}),
     )
     return item_id, None
 
 
-def _sonarr_target_language(series_id) -> str:
+def _sonarr_target_language(series_id, instance: str | None = None) -> str:
     """First target language of the series' profile (default profile fallback)."""
     from config import get_settings
     from db.profiles import get_default_profile, get_series_profile
 
     settings = get_settings()
-    profile = get_series_profile(series_id) if series_id else get_default_profile()
+    profile = get_series_profile(series_id, instance) if series_id else get_default_profile()
     target_languages = (
         profile.get("target_languages", [settings.target_language])
         if profile
@@ -75,7 +77,8 @@ def _resolve_episode_wanted_id(episode_id: int) -> tuple[int | None, object | No
 
     # A negative id is a standalone episode whatever is configured; a
     # positive one without Sonarr is the legacy standalone wanted-row id.
-    sonarr = get_sonarr_client() if episode_id > 0 else None
+    instance = request_instance(SERIES)
+    sonarr = get_sonarr_client(instance) if episode_id > 0 else None
     if not sonarr:
         from services.standalone_episode import (
             StandaloneEpisodeNotFoundError,
@@ -93,8 +96,8 @@ def _resolve_episode_wanted_id(episode_id: int) -> tuple[int | None, object | No
     if not episode:
         return None, (jsonify({"error": "Episode not found"}), 404)
 
-    target_lang = _sonarr_target_language(episode.get("seriesId"))
-    return _get_or_create_episode_wanted(sonarr, episode, episode_id, target_lang)
+    target_lang = _sonarr_target_language(episode.get("seriesId"), instance)
+    return _get_or_create_episode_wanted(sonarr, episode, episode_id, target_lang, instance)
 
 
 @bp.route("/episodes/<int(signed=True):episode_id>/search", methods=["POST"])
@@ -311,7 +314,7 @@ def episode_history(episode_id):
     from db.cache import get_episode_history
     from sonarr_client import get_sonarr_client
 
-    sonarr = get_sonarr_client() if episode_id > 0 else None
+    sonarr = get_sonarr_client(request_instance(SERIES)) if episode_id > 0 else None
     if not sonarr:
         # Standalone (#226): the stable negative episode id, the legacy wanted
         # row id, or a 1.17.3 stand-in id + file_path. Read-only — never

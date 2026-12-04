@@ -272,8 +272,8 @@ export function useDeleteProfile() {
 export function useAssignProfile() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: ({ type, arrId, profileId }: { type: 'series' | 'movie'; arrId: number; profileId: number }) =>
-      assignProfile(type, arrId, profileId),
+    mutationFn: ({ type, arrId, profileId, instance }: { type: 'series' | 'movie'; arrId: number; profileId: number; instance?: string | null }) =>
+      assignProfile(type, arrId, profileId, instance),
     onSuccess: (_data, { type, arrId }) => {
       queryClient.invalidateQueries({ queryKey: ['library'] })
       queryClient.invalidateQueries({ queryKey: ['language-profiles'] })
@@ -294,11 +294,13 @@ export function useBulkAssignProfile() {
       type,
       arrIds,
       profileId,
+      instance,
     }: {
       type: 'series' | 'movie'
       arrIds: number[]
       profileId: number
-    }) => bulkAssignProfile(type, arrIds, profileId),
+      instance?: string | null
+    }) => bulkAssignProfile(type, arrIds, profileId, instance),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['library'] })
     },
@@ -336,8 +338,8 @@ export function useHistoryStats() {
 
 export function useEpisodeSearch() {
   return useMutation({
-    mutationFn: ({ episodeId, filePath }: { episodeId: number; filePath?: string }) =>
-      episodeSearch(episodeId, filePath),
+    mutationFn: ({ episodeId, filePath, instance }: { episodeId: number; filePath?: string; instance?: string | null }) =>
+      episodeSearch(episodeId, filePath, instance),
   })
 }
 
@@ -368,10 +370,11 @@ export function useSearchInteractiveEpisode(
   enabled = false,
   allProviders = false,
   filePath?: string,
+  instance?: string | null,
 ) {
   return useQuery({
-    queryKey: ['interactive-search', 'episode', episodeId, allProviders, filePath ?? null],
-    queryFn: () => searchInteractiveEpisode(episodeId!, allProviders, filePath),
+    queryKey: ['interactive-search', 'episode', episodeId, allProviders, filePath ?? null, instance ?? null],
+    queryFn: () => searchInteractiveEpisode(episodeId!, allProviders, filePath, instance),
     enabled: enabled && !!episodeId,
     staleTime: 0,
     gcTime: 5 * 60_000,

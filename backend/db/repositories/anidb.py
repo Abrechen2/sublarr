@@ -132,19 +132,23 @@ class AnidbRepository(BaseRepository):
 
     # ---- Series settings (absolute_order flag) --------------------------------
 
-    def get_absolute_order(self, sonarr_series_id: int) -> bool:
+    def get_absolute_order(self, sonarr_series_id: int, instance_name: str | None = None) -> bool:
         """Return True if the series has absolute_order enabled."""
         from services.standalone_owner_keys import get_row
 
-        row = get_row(SeriesSettings, sonarr_series_id)
+        row = get_row(SeriesSettings, sonarr_series_id, instance_name)
         return bool(row.absolute_order) if row is not None else False
 
-    def set_absolute_order(self, sonarr_series_id: int, enabled: bool) -> None:
+    def set_absolute_order(
+        self, sonarr_series_id: int, enabled: bool, instance_name: str | None = None
+    ) -> None:
         """Enable or disable absolute_order mode for a series."""
         from services.standalone_owner_keys import row_for_write
 
         now = self._now()
-        row = row_for_write(SeriesSettings, sonarr_series_id, absolute_order=0, updated_at=now)
+        row = row_for_write(
+            SeriesSettings, sonarr_series_id, instance_name, absolute_order=0, updated_at=now
+        )
         row.absolute_order = 1 if enabled else 0
         row.updated_at = now
         self._commit()

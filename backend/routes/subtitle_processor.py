@@ -19,6 +19,7 @@ from datetime import UTC, datetime
 from flask import Blueprint, current_app, jsonify, request
 
 import config
+from routes._instance import SERIES, request_instance
 from security_utils import is_safe_path
 from services.background_tasks import submit_background
 from subtitle_filename import find_existing_bak
@@ -171,12 +172,13 @@ def process_series(series_id):
         _batch_running = True
 
     app = current_app._get_current_object()
+    instance = request_instance(SERIES)
 
     def _run(app):
         global _batch_running
         try:
             with app.app_context():
-                _batch_process_series(series_id)
+                _batch_process_series(series_id, instance)
         finally:
             _batch_running = False
 
@@ -230,7 +232,7 @@ def update_series_processing_config(series_id):
     from services.standalone_owner_keys import row_for_write
 
     key = series_owner_key(series_id)
-    row = row_for_write(SeriesSettings, key, updated_at=datetime.now(UTC))
+    row = row_for_write(SeriesSettings, key, request_instance(SERIES), updated_at=datetime.now(UTC))
     row.processing_config = json.dumps(config) if config else None
     row.updated_at = datetime.now(UTC)
     _db.session.commit()
@@ -251,7 +253,7 @@ from services.processing_pipeline import (  # noqa: E402, F401
 )
 
 
-def _series_video_paths(series_id: int) -> list[str]:
+def _series_video_paths(series_id: int, instance: str | None = None) -> list[str]:
     """Video files of a series: from Sonarr, or (no Sonarr client) from the
     standalone series folder — same rule as the series detail."""
     from config import map_path as _map_path
@@ -260,7 +262,7 @@ def _series_video_paths(series_id: int) -> list[str]:
 
     ref = resolve_series_ref(series_id)
     if not ref.is_standalone:
-        episode_files = get_sonarr_client().get_episode_files_by_series(series_id) or {}
+        episode_files = get_sonarr_client(instance).get_episode_files_by_series(series_id) or {}
         return [_map_path(fi["path"]) for fi in episode_files.values() if fi.get("path")]
 
     from routes.library.series import standalone_series_video_paths
@@ -282,7 +284,7 @@ def _library_series_ids() -> list[int]:
     return [standalone_key(s["id"]) for s in get_standalone_series() or [] if s.get("id")]
 
 
-def _batch_process_series(series_id: int) -> None:
+def _batch_process_series(series_id: int, instance: str | None = None) -> None:
     """Process all subtitle sidecars for a series. Called in background thread."""
     from db.models.core import SeriesSettings
     from events import emit_event
@@ -291,7 +293,7 @@ def _batch_process_series(series_id: int) -> None:
     from services.standalone_owner_keys import get_row
     from subtitle_processor import apply_mods, resolve_config
 
-    row = get_row(SeriesSettings, series_owner_key(series_id))
+    row = get_row(SeriesSettings, series_owner_key(series_id), instance)
     series_cfg = json.loads(row.processing_config) if (row and row.processing_config) else None
 
     s = get_settings()
@@ -305,7 +307,7 @@ def _batch_process_series(series_id: int) -> None:
     if not mods:
         return
 
-    video_paths = _series_video_paths(series_id)
+    video_paths = _series_video_paths(series_id, instance)
 
     total = len(video_paths)
     processed = 0

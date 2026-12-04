@@ -59,19 +59,31 @@ export async function deleteLanguageProfile(id: number): Promise<void> {
   await api.delete(`/language-profiles/${id}`)
 }
 
-export async function assignProfile(type: 'series' | 'movie', arrId: number, profileId: number): Promise<void> {
-  await api.put('/language-profiles/assign', { type, arr_id: arrId, profile_id: profileId })
+export async function assignProfile(
+  type: 'series' | 'movie',
+  arrId: number,
+  profileId: number,
+  instance?: string | null,
+): Promise<void> {
+  await api.put('/language-profiles/assign', {
+    type,
+    arr_id: arrId,
+    profile_id: profileId,
+    ...(instance ? { instance } : {}),
+  })
 }
 
 export async function bulkAssignProfile(
   type: 'series' | 'movie',
   arrIds: number[],
   profileId: number,
+  instance?: string | null,
 ): Promise<{ assigned: number; failed: Array<{ arr_id: number; error: string }> }> {
   const { data } = await api.put('/language-profiles/assign-bulk', {
     type,
     arr_ids: arrIds,
     profile_id: profileId,
+    ...(instance ? { instance } : {}),
   })
   return data
 }

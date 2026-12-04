@@ -141,3 +141,19 @@ def scope_matches(kind: str, scope_column, instance_column):
             sa.or_(instance_column.is_(None), instance_column.in_(default_names)),
         ),
     )
+
+
+def instance_filter(kind: str, instance_column, instance_name: str | None):
+    """SQL condition: the row in ``instance_column`` (a wanted item's ``instance_name``) belongs to ``instance_name``.
+
+    None and the default instance's real name match "", NULL and that name, because
+    wanted items written before the scoping carry no instance. Any other name matches
+    exactly.
+    """
+    import sqlalchemy as sa
+
+    if scope_for(kind, instance_name) == "":
+        default = default_instance_name(kind)
+        names = [""] + ([default] if default else [])
+        return sa.or_(instance_column.is_(None), instance_column.in_(names))
+    return instance_column == instance_name

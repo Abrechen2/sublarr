@@ -1,5 +1,10 @@
 import { api } from './client'
 
+/** `?instance=` for calls that address a series or movie of one Sonarr/Radarr instance (#69). */
+function instanceParams(instance?: string | null): { instance: string } | undefined {
+  return instance ? { instance } : undefined
+}
+
 /** Payload for PATCH /api/v1/series/<id>/settings (scheduler overrides). */
 export interface SeriesOverridePayload {
   priority_override?: string | null
@@ -19,8 +24,11 @@ export interface SeriesOverrideResponse {
 }
 
 /** The series' saved scheduler overrides (all inherited when none are saved). */
-export async function getSeriesSettings(seriesId: number): Promise<SeriesOverrideResponse> {
-  const { data } = await api.get(`/series/${seriesId}/settings`)
+export async function getSeriesSettings(
+  seriesId: number,
+  instance?: string | null,
+): Promise<SeriesOverrideResponse> {
+  const { data } = await api.get(`/series/${seriesId}/settings`, { params: instanceParams(instance) })
   return data
 }
 
@@ -34,8 +42,11 @@ export async function getSeriesSettings(seriesId: number): Promise<SeriesOverrid
 export async function updateSeriesSettings(
   seriesId: number,
   payload: SeriesOverridePayload,
+  instance?: string | null,
 ): Promise<SeriesOverrideResponse> {
-  const { data } = await api.patch(`/series/${seriesId}/settings`, payload)
+  const { data } = await api.patch(`/series/${seriesId}/settings`, payload, {
+    params: instanceParams(instance),
+  })
   return data
 }
 
@@ -60,16 +71,22 @@ export interface TrackVariantOverridePayload {
 export async function patchSeriesTrackVariantOverride(
   seriesId: number,
   payload: TrackVariantOverridePayload,
+  instance?: string | null,
 ): Promise<{ ok: boolean }> {
-  const { data } = await api.patch(`/profiles-overrides/series/${seriesId}`, payload)
+  const { data } = await api.patch(`/profiles-overrides/series/${seriesId}`, payload, {
+    params: instanceParams(instance),
+  })
   return data
 }
 
 export async function patchMovieTrackVariantOverride(
   movieId: number,
   payload: TrackVariantOverridePayload,
+  instance?: string | null,
 ): Promise<{ ok: boolean }> {
-  const { data } = await api.patch(`/profiles-overrides/movie/${movieId}`, payload)
+  const { data } = await api.patch(`/profiles-overrides/movie/${movieId}`, payload, {
+    params: instanceParams(instance),
+  })
   return data
 }
 
@@ -90,13 +107,23 @@ export interface ResolvedSettingsResponse {
   settings: Record<string, ResolvedSetting>
 }
 
-export async function getResolvedSeriesSettings(seriesId: number): Promise<ResolvedSettingsResponse> {
-  const { data } = await api.get(`/profiles-overrides/resolved/series/${seriesId}`)
+export async function getResolvedSeriesSettings(
+  seriesId: number,
+  instance?: string | null,
+): Promise<ResolvedSettingsResponse> {
+  const { data } = await api.get(`/profiles-overrides/resolved/series/${seriesId}`, {
+    params: instanceParams(instance),
+  })
   return data
 }
 
-export async function getResolvedMovieSettings(movieId: number): Promise<ResolvedSettingsResponse> {
-  const { data } = await api.get(`/profiles-overrides/resolved/movie/${movieId}`)
+export async function getResolvedMovieSettings(
+  movieId: number,
+  instance?: string | null,
+): Promise<ResolvedSettingsResponse> {
+  const { data } = await api.get(`/profiles-overrides/resolved/movie/${movieId}`, {
+    params: instanceParams(instance),
+  })
   return data
 }
 

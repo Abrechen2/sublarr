@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback, lazy, Suspense, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Breadcrumb } from '@/components/shared/Breadcrumb'
 import { SeasonSummaryBar } from '@/components/library/SeasonSummaryBar'
@@ -56,7 +56,10 @@ export function SeriesDetailPage() {
   const navigate = useNavigate()
   // Fix 5: guard against malformed route parameter producing NaN
   const seriesId = id && !isNaN(Number(id)) ? Number(id) : null
-  const { data: series, isLoading, error } = useSeriesDetail(seriesId)
+  // Ids repeat across Sonarr instances: the library links here with ?instance= (#69).
+  const [searchParams] = useSearchParams()
+  const instance = searchParams.get('instance') || undefined
+  const { data: series, isLoading, error } = useSeriesDetail(seriesId, instance)
 
   // Plan 4: fetch wanted items for skip/accept wiring — filter server-side by series_id
   const { data: seriesWanted } = useWantedItems(
@@ -197,7 +200,7 @@ export function SeriesDetailPage() {
 
   // Fansub override indicator
   // -1 is a valid (standalone) id now, so "no id" is null, not a sentinel.
-  const { data: fansubPrefs } = useSeriesFansubPrefs(seriesId)
+  const { data: fansubPrefs } = useSeriesFansubPrefs(seriesId, instance)
   const hasFansubOverride = seriesId !== null && (
     (fansubPrefs?.preferred_groups.length ?? 0) > 0 ||
     (fansubPrefs?.excluded_groups.length ?? 0) > 0
@@ -208,8 +211,8 @@ export function SeriesDetailPage() {
 
   // Scheduler override (priority tier + min attempts/day) — PATCH /series/<id>/settings
   const overrideQuery = useQuery({
-    queryKey: ['series-overrides', seriesId],
-    queryFn: () => getSeriesSettings(seriesId as number),
+    queryKey: ['series-overrides', seriesId, instance],
+    queryFn: () => getSeriesSettings(seriesId as number, instance),
     enabled: seriesId != null,
   })
   const overrideMutation = useMutation({
@@ -217,10 +220,10 @@ export function SeriesDetailPage() {
       if (seriesId == null) {
         return Promise.reject(new Error('No series ID'))
       }
-      return patchSeriesSettings(seriesId, payload)
+      return patchSeriesSettings(seriesId, payload, instance)
     },
     onSuccess: (saved) => {
-      queryClient.setQueryData(['series-overrides', seriesId], saved)
+      queryClient.setQueryData(['series-overrides', seriesId, instance], saved)
       toast(t('series_detail.override_saved'), 'success')
     },
     onError: (err: unknown) => {
@@ -237,18 +240,18 @@ export function SeriesDetailPage() {
   const handleToggleAbsoluteOrder = useCallback((enabled: boolean) => {
     if (!seriesId) return
     updateSeriesSettingsMutation.mutate(
-      { seriesId, settings: { absolute_order: enabled } },
+      { seriesId, settings: { absolute_order: enabled }, instance },
       {
         onSuccess: () => toast(enabled ? t('series_detail.absolute_order_enabled') : t('series_detail.absolute_order_disabled')),
         onError: () => toast(t('series_detail.update_settings_failed'), 'error'),
       }
     )
-  }, [seriesId, updateSeriesSettingsMutation])
+  }, [seriesId, instance, updateSeriesSettingsMutation])
 
   const handleSetCleanupForeignTracks = useCallback(
     (value: boolean | null) => {
       if (seriesId == null) return
-      patchSeriesSettings(seriesId, { cleanup_foreign_tracks: value })
+      patchSeriesSettings(seriesId, { cleanup_foreign_tracks: value }, instance)
         .then(() => {
           void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
           const label =
@@ -260,7 +263,7 @@ export function SeriesDetailPage() {
           toast(msg, 'error')
         })
     },
-    [seriesId, queryClient]
+    [seriesId, instance, queryClient]
   )
 
   const handleRefreshAnidbMapping = useCallback(() => {
@@ -291,7 +294,7 @@ export function SeriesDetailPage() {
       return
     }
     setExpandedEp({ id: ep.id, mode: 'search' })
-    episodeSearch.mutate({ episodeId: ep.id, filePath: episodeFilePath(ep) }, {
+    episodeSearch.mutate({ episodeId: ep.id, filePath: episodeFilePath(ep), instance }, {
       onSuccess: (data) => {
         setSearchResults((prev) => ({ ...prev, [ep.id]: data }))
       },
@@ -299,7 +302,7 @@ export function SeriesDetailPage() {
         toast(t('series_detail.search_failed'), 'error')
       },
     })
-  }, [expandedEp, episodeSearch, episodeFilePath])
+  }, [expandedEp, episodeSearch, episodeFilePath, instance])
 
   const handleHistory = useCallback((ep: EpisodeInfo) => {
     if (expandedEp?.id === ep.id && expandedEp?.mode === 'history') {
@@ -309,14 +312,14 @@ export function SeriesDetailPage() {
     setExpandedEp({ id: ep.id, mode: 'history' })
     // Fetch history via mutation-style (since the hook is lazy)
     import('@/api/client').then(({ episodeHistory: fetchHistory }) => {
-      fetchHistory(ep.id, episodeFilePath(ep)).then((data) => {
+      fetchHistory(ep.id, episodeFilePath(ep), instance).then((data) => {
         setHistoryEntries((prev) => ({ ...prev, [ep.id]: data.entries }))
       }).catch(() => {
         setHistoryEntries((prev) => ({ ...prev, [ep.id]: [] }))
         toast(t('series_detail.load_history_failed'), 'error')
       })
     })
-  }, [expandedEp, episodeFilePath])
+  }, [expandedEp, episodeFilePath, instance])
 
   const handleProcess = useCallback((wantedId: number) => {
     processItem.mutate(wantedId, {
@@ -615,6 +618,7 @@ export function SeriesDetailPage() {
         <SeriesSettingsPanel
           series={series}
           seriesId={seriesId}
+          instance={instance}
           showGlossary={showGlossary}
           hasFansubOverride={hasFansubOverride}
           isExtracting={extractProgress !== null}
@@ -1028,6 +1032,7 @@ export function SeriesDetailPage() {
         open={!!interactiveEp}
         episodeId={interactiveEp?.id}
         episodeFilePath={interactiveEp?.filePath}
+        instance={instance}
         itemTitle={interactiveEp?.title ?? ''}
         onClose={() => setInteractiveEp(null)}
         onDownloaded={() => setInteractiveEp(null)}
@@ -1099,6 +1104,7 @@ export function SeriesDetailPage() {
       {seriesId !== null && (
         <FansubOverrideModal
           seriesId={seriesId}
+          instance={instance}
           open={fansubOpen}
           onClose={() => setFansubOpen(false)}
         />

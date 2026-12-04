@@ -4,6 +4,7 @@ import logging
 
 from flask import jsonify, request
 
+from routes._instance import SERIES, request_instance
 from routes.library import bp
 
 logger = logging.getLogger(__name__)
@@ -64,7 +65,9 @@ def update_series_settings(series_id):
 
     enabled = bool(body["absolute_order"])
     # Standalone series: stored under the owner key (negated id).
-    AnidbRepository().set_absolute_order(series_owner_key(series_id), enabled)
+    AnidbRepository().set_absolute_order(
+        series_owner_key(series_id), enabled, request_instance(SERIES)
+    )
     logger.debug("Series %d: absolute_order set to %s", series_id, enabled)
     return jsonify({"success": True, "series_id": series_id, "absolute_order": enabled})
 
@@ -130,7 +133,7 @@ def suggest_glossary_candidates(series_id):
     ref = resolve_series_ref(series_id)
     path_filter = None
     if not ref.is_standalone:
-        series = get_sonarr_client().get_series_by_id(series_id)
+        series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
         media_path = map_path(series["path"]) if series and series.get("path") else ""
     else:
         # Standalone: the series folder from the standalone scan.

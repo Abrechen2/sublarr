@@ -79,7 +79,7 @@ describe('TrackPolicyOverrides', () => {
 
     it('reads through getResolvedSeriesSettings, not the movie resolver', async () => {
       renderWithClient(<TrackPolicyOverrides scope="series" id={5} />)
-      await waitFor(() => expect(mockGetResolvedSeriesSettings).toHaveBeenCalledWith(5))
+      await waitFor(() => expect(mockGetResolvedSeriesSettings).toHaveBeenCalledWith(5, undefined))
       expect(mockGetResolvedMovieSettings).not.toHaveBeenCalled()
     })
 
@@ -90,14 +90,14 @@ describe('TrackPolicyOverrides', () => {
       await waitFor(() =>
         expect(mockPatchSeriesTrackVariantOverride).toHaveBeenCalledWith(5, {
           cleanup_track_variant_mode: 'one_per_language',
-        }),
+        }, undefined),
       )
 
       fireEvent.change(select, { target: { value: 'null' } })
       await waitFor(() =>
         expect(mockPatchSeriesTrackVariantOverride).toHaveBeenLastCalledWith(5, {
           cleanup_track_variant_mode: null,
-        }),
+        }, undefined),
       )
       expect(mockPatchMovieTrackVariantOverride).not.toHaveBeenCalled()
     })
@@ -112,7 +112,7 @@ describe('TrackPolicyOverrides', () => {
 
     it('reads through getResolvedMovieSettings, not the series resolver', async () => {
       renderWithClient(<TrackPolicyOverrides scope="movie" id={9} />)
-      await waitFor(() => expect(mockGetResolvedMovieSettings).toHaveBeenCalledWith(9))
+      await waitFor(() => expect(mockGetResolvedMovieSettings).toHaveBeenCalledWith(9, undefined))
       expect(mockGetResolvedSeriesSettings).not.toHaveBeenCalled()
     })
 
@@ -140,7 +140,7 @@ describe('TrackPolicyOverrides', () => {
       await waitFor(() =>
         expect(mockPatchMovieTrackVariantOverride).toHaveBeenCalledWith(9, {
           cleanup_sidecar_policy: 'drop_if_real_sidecar',
-        }),
+        }, undefined),
       )
       expect(mockPatchSeriesTrackVariantOverride).not.toHaveBeenCalled()
     })
@@ -211,14 +211,14 @@ describe('TrackPolicyOverrides', () => {
       await waitFor(() =>
         expect(mockPatchMovieTrackVariantOverride).toHaveBeenCalledWith(9, {
           cleanup_keep_sdh: true,
-        }),
+        }, undefined),
       )
 
       fireEvent.change(select, { target: { value: 'null' } })
       await waitFor(() =>
         expect(mockPatchMovieTrackVariantOverride).toHaveBeenLastCalledWith(9, {
           cleanup_keep_sdh: null,
-        }),
+        }, undefined),
       )
     })
   })

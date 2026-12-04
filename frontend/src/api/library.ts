@@ -13,13 +13,46 @@ import { withBase } from '@/basePath';
 
 // ─── Library ─────────────────────────────────────────────────────────────────
 
-export async function getLibrary(): Promise<LibraryInfo> {
-  const { data } = await api.get('/library');
+/** Which Sonarr/Radarr instance to list; none means the default (first) one. */
+export interface LibraryInstanceSelection {
+  sonarrInstance?: string | null;
+  radarrInstance?: string | null;
+}
+
+export async function getLibrary(selection: LibraryInstanceSelection = {}): Promise<LibraryInfo> {
+  const params: Record<string, string> = {};
+  if (selection.sonarrInstance) params.sonarr_instance = selection.sonarrInstance;
+  if (selection.radarrInstance) params.radarr_instance = selection.radarrInstance;
+  const { data } = await api.get('/library', { params });
   return data;
 }
 
-export async function getSeriesDetail(seriesId: number): Promise<SeriesDetail> {
-  const { data } = await api.get(`/library/series/${seriesId}`);
+/** The configured Sonarr/Radarr instances and their webhook paths (#69). */
+export interface LibraryInstances {
+  sonarr: string[];
+  radarr: string[];
+  default: { sonarr: string | null; radarr: string | null };
+  webhook_urls: { sonarr: Record<string, string>; radarr: Record<string, string> };
+}
+
+export async function getLibraryInstances(): Promise<LibraryInstances> {
+  const { data } = await api.get('/library/instances');
+  return data;
+}
+
+/** Ids are only unique per Sonarr/Radarr instance: calls that address a series or
+ *  movie send the instance it belongs to (none = the default instance). */
+export function instanceParams(instance?: string | null): { instance: string } | undefined {
+  return instance ? { instance } : undefined;
+}
+
+export async function getSeriesDetail(
+  seriesId: number,
+  instance?: string | null
+): Promise<SeriesDetail> {
+  const { data } = await api.get(`/library/series/${seriesId}`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
@@ -33,26 +66,35 @@ export async function getMovieDetail(movieId: number): Promise<MovieDetail> {
 /** Standalone episodes (no Sonarr) are keyed by their wanted-item id, or a
  *  negative synthetic id once fully subtitled — the backend then resolves the
  *  episode from its `file_path` (#226). Sonarr episodes pass no path. */
-function episodeParams(filePath?: string): { file_path: string } | undefined {
-  return filePath ? { file_path: filePath } : undefined;
+function episodeParams(
+  filePath?: string,
+  instance?: string | null
+): { file_path?: string; instance?: string } | undefined {
+  const params = {
+    ...(filePath ? { file_path: filePath } : {}),
+    ...(instance ? { instance } : {}),
+  };
+  return Object.keys(params).length ? params : undefined;
 }
 
 export async function episodeSearch(
   episodeId: number,
-  filePath?: string
+  filePath?: string,
+  instance?: string | null
 ): Promise<WantedSearchResponse> {
   const { data } = await api.post(`/episodes/${episodeId}/search`, undefined, {
-    params: episodeParams(filePath),
+    params: episodeParams(filePath, instance),
   });
   return data;
 }
 
 export async function episodeHistory(
   episodeId: number,
-  filePath?: string
+  filePath?: string,
+  instance?: string | null
 ): Promise<{ entries: EpisodeHistoryEntry[] }> {
   const { data } = await api.get(`/episodes/${episodeId}/history`, {
-    params: episodeParams(filePath),
+    params: episodeParams(filePath, instance),
   });
   return data;
 }
@@ -115,11 +157,12 @@ export async function searchInteractive(
 export async function searchInteractiveEpisode(
   episodeId: number,
   allProviders = false,
-  filePath?: string
+  filePath?: string,
+  instance?: string | null
 ): Promise<InteractiveSearchResponse> {
   const params = {
     ...(allProviders ? { all_providers: true } : {}),
-    ...episodeParams(filePath),
+    ...episodeParams(filePath, instance),
   };
   const { data } = await api.get(`/episodes/${episodeId}/search-providers`, {
     params: Object.keys(params).length ? params : undefined,
@@ -138,10 +181,11 @@ export async function downloadSpecific(
 export async function downloadSpecificEpisode(
   episodeId: number,
   payload: DownloadSpecificPayload,
-  filePath?: string
+  filePath?: string,
+  instance?: string | null
 ): Promise<DownloadSpecificResult> {
   const { data } = await api.post(`/episodes/${episodeId}/download-specific`, payload, {
-    params: episodeParams(filePath),
+    params: episodeParams(filePath, instance),
   });
   return data;
 }
@@ -368,9 +412,12 @@ export async function acceptSubtitleQuality(
 
 export async function updateSeriesSettings(
   seriesId: number,
-  settings: { absolute_order: boolean }
+  settings: { absolute_order: boolean },
+  instance?: string | null
 ): Promise<{ success: boolean }> {
-  const response = await api.put(`/library/series/${seriesId}/settings`, settings);
+  const response = await api.put(`/library/series/${seriesId}/settings`, settings, {
+    params: instanceParams(instance),
+  });
   return response.data;
 }
 
@@ -408,22 +455,31 @@ export async function exportSeriesNfo(
 // ─── Fansub Preferences ──────────────────────────────────────────────────────
 
 export async function getSeriesFansubPrefs(
-  seriesId: number
+  seriesId: number,
+  instance?: string | null
 ): Promise<import('@/lib/types').SeriesFansubPrefs> {
-  const { data } = await api.get(`/series/${seriesId}/fansub-prefs`);
+  const { data } = await api.get(`/series/${seriesId}/fansub-prefs`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
 export async function setSeriesFansubPrefs(
   seriesId: number,
-  prefs: { preferred_groups: string[]; excluded_groups: string[]; bonus: number }
+  prefs: { preferred_groups: string[]; excluded_groups: string[]; bonus: number },
+  instance?: string | null
 ): Promise<import('@/lib/types').SeriesFansubPrefs> {
-  const { data } = await api.put(`/series/${seriesId}/fansub-prefs`, prefs);
+  const { data } = await api.put(`/series/${seriesId}/fansub-prefs`, prefs, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
-export async function deleteSeriesFansubPrefs(seriesId: number): Promise<void> {
-  await api.delete(`/series/${seriesId}/fansub-prefs`);
+export async function deleteSeriesFansubPrefs(
+  seriesId: number,
+  instance?: string | null
+): Promise<void> {
+  await api.delete(`/series/${seriesId}/fansub-prefs`, { params: instanceParams(instance) });
 }
 
 // ─── Series Audio Track Preference ────────────────────────────────────────

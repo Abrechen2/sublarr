@@ -144,7 +144,10 @@ def test_sonarr_series_detail_shows_the_embedded_track(app_ctx, tmp_path, monkey
     monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *a, **kw: sonarr)
     monkeypatch.setattr(
         "db.profiles.get_series_profile",
-        lambda series_id: {"target_languages": ["en"], "target_language_names": ["English"]},
+        lambda series_id, instance=None: {
+            "target_languages": ["en"],
+            "target_language_names": ["English"],
+        },
     )
     monkeypatch.setattr("config.map_path", lambda p: p)
 

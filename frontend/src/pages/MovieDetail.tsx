@@ -2,7 +2,7 @@
  * MovieDetailPage — Detail view for a standalone movie.
  * Shows poster, metadata, and subtitle wanted items.
  */
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Loader2, FileVideo, ArrowLeft, Film, Search, SkipForward, RotateCcw, Copy } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { useMovieDetail, useWantedItems, useSearchWantedItem, useUpdateWantedStatus, useLanguageProfiles, useAssignProfile } from '@/hooks/useApi'
@@ -205,6 +205,9 @@ export function MovieDetailPage() {
   const { t } = useTranslation('library')
   const { id } = useParams<{ id: string }>()
   const movieId = id && !isNaN(Number(id)) ? Number(id) : null
+  // Ids repeat across Radarr instances: the library links here with ?instance= (#69).
+  const [searchParams] = useSearchParams()
+  const instance = searchParams.get('instance') || undefined
   const { data: movie, isLoading, error } = useMovieDetail(movieId)
   const navigate = useNavigate()
 
@@ -304,7 +307,7 @@ export function MovieDetailPage() {
       </div>
 
       {/* Profile selector */}
-      <MovieProfileSelector movieId={movie.id} movie={movie} />
+      <MovieProfileSelector movieId={movie.id} movie={movie} instance={instance} />
 
       {/* Existing subtitle files */}
       <MovieSubtitlesSection movieId={movie.id} />
@@ -317,7 +320,7 @@ export function MovieDetailPage() {
 
 // ─── MovieProfileSelector ─────────────────────────────────────────────────────
 
-function MovieProfileSelector({ movieId, movie }: { movieId: number; movie: MovieDetail }) {
+function MovieProfileSelector({ movieId, movie, instance }: { movieId: number; movie: MovieDetail; instance?: string | null }) {
   const { t } = useTranslation('library')
   const { data: profilesData } = useLanguageProfiles()
   const assignProfile = useAssignProfile()
@@ -340,7 +343,7 @@ function MovieProfileSelector({ movieId, movie }: { movieId: number; movie: Movi
         onChange={(e) => {
           const id = Number(e.target.value)
           if (!isNaN(id) && id > 0) {
-            assignProfile.mutate({ type: 'movie', arrId: movieId, profileId: id })
+            assignProfile.mutate({ type: 'movie', arrId: movieId, profileId: id, instance })
           }
         }}
         style={{
@@ -368,7 +371,7 @@ function MovieProfileSelector({ movieId, movie }: { movieId: number; movie: Movi
           2026-09-25: series AND movies get the same overrides. Added inside
           this existing card only; nothing above this line was changed. */}
       <div className="w-full mt-3 pt-3 border-t border-border">
-        <TrackPolicyOverrides scope="movie" id={movie.id} />
+        <TrackPolicyOverrides scope="movie" id={movie.id} instance={instance} />
       </div>
     </div>
   )

@@ -12,6 +12,7 @@ import { SettingsSection } from '@/components/settings/SettingsSection'
 import { SettingRow } from '@/components/shared/SettingRow'
 import { toast } from '@/components/shared/Toast'
 import { withBase } from '@/basePath'
+import { useInstances } from '@/hooks/useApi'
 import { WebhookSecretSection } from './WebhookSecretSection'
 
 const WEBHOOKS = [
@@ -20,9 +21,49 @@ const WEBHOOKS = [
   { service: 'Jellyfin', hook: 'jellyfin', descKey: 'webhooks_page.jellyfin_desc' },
 ] as const
 
+/** One webhook URL with its copy button. */
+function WebhookUrlRow({ label, url, testSuffix }: { label: string; url: string; testSuffix: string }) {
+  const { t } = useTranslation('settings')
+  return (
+    <SettingRow label={label}>
+      <div className="flex items-center gap-2 min-w-0 font-mono text-xs text-muted">
+        <span data-testid={`webhook-url-${testSuffix}`} className="min-w-0 break-all">{url}</span>
+        <button
+          onClick={() => {
+            if (navigator.clipboard) {
+              void navigator.clipboard.writeText(url)
+            } else {
+              const el = document.createElement('textarea')
+              el.value = url
+              document.body.appendChild(el)
+              el.select()
+              document.execCommand('copy')
+              document.body.removeChild(el)
+            }
+            toast(t('webhooks_page.copied'))
+          }}
+          className="p-1 rounded transition-colors hover:opacity-80 text-secondary shrink-0"
+          title={t('webhooks_page.copy_url_title')}
+          data-testid={`webhook-copy-${testSuffix}`}
+        >
+          <Copy size={14} />
+        </button>
+      </div>
+    </SettingRow>
+  )
+}
+
 export function WebhooksSection() {
   const { t } = useTranslation('settings')
   const baseUrl = window.location.origin
+  const { data: instances } = useInstances()
+  // Per-instance URLs only exist for Sonarr/Radarr and only when there is more than one.
+  const instanceUrls = (hook: string): Array<{ name: string; url: string }> => {
+    if (hook !== 'sonarr' && hook !== 'radarr') return []
+    const names = instances?.[hook] ?? []
+    if (names.length < 2) return []
+    return names.map((name) => ({ name, url: instances?.webhook_urls[hook][name] ?? '' })).filter((i) => i.url)
+  }
 
   return (
     <div className="space-y-4">
@@ -35,37 +76,22 @@ export function WebhooksSection() {
             key={w.service}
             title={w.service}
             description={t(w.descKey)}
-            icon={<Webhook size={16} style={{ color: 'var(--accent)' }} />}
+            icon={<Webhook size={16} className="text-accent" />}
           >
-            <SettingRow label={t('webhooks_page.webhook_url_label')}>
-              <div
-                className="flex items-center gap-2 min-w-0"
-                style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-muted)' }}
-              >
-                <span data-testid={`webhook-url-${w.service.toLowerCase()}`} className="min-w-0 break-all">{fullUrl}</span>
-                <button
-                  onClick={() => {
-                    if (navigator.clipboard) {
-                      void navigator.clipboard.writeText(fullUrl)
-                    } else {
-                      const el = document.createElement('textarea')
-                      el.value = fullUrl
-                      document.body.appendChild(el)
-                      el.select()
-                      document.execCommand('copy')
-                      document.body.removeChild(el)
-                    }
-                    toast(t('webhooks_page.copied'))
-                  }}
-                  className="p-1 rounded transition-colors hover:opacity-80"
-                  title={t('webhooks_page.copy_url_title')}
-                  style={{ color: 'var(--text-secondary)', flexShrink: 0 }}
-                  data-testid={`webhook-copy-${w.service.toLowerCase()}`}
-                >
-                  <Copy size={14} />
-                </button>
-              </div>
-            </SettingRow>
+            <WebhookUrlRow
+              label={t('webhooks_page.webhook_url_label')}
+              url={fullUrl}
+              testSuffix={w.service.toLowerCase()}
+            />
+            {/* Several instances share ids, so each one needs its own URL (#69). */}
+            {instanceUrls(w.hook).map(({ name, url }) => (
+              <WebhookUrlRow
+                key={name}
+                label={name}
+                url={`${baseUrl}${withBase(url)}`}
+                testSuffix={`${w.hook}-${name}`}
+              />
+            ))}
           </SettingsSection>
         )
       })}

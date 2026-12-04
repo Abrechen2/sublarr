@@ -9,6 +9,7 @@ from flask import Blueprint, jsonify, request
 
 from db.models.core import SeriesSettings
 from extensions import db
+from routes._instance import SERIES, request_instance
 from services.media_ids import owner_key_url_values
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,7 @@ def get_series_settings(series_id: int):
     """
     from services.standalone_owner_keys import get_row
 
-    row = get_row(SeriesSettings, series_id)
+    row = get_row(SeriesSettings, series_id, request_instance(SERIES))
     payload = _payload(row)
     payload["sonarr_series_id"] = series_id
     return jsonify(payload), 200
@@ -104,7 +105,12 @@ def patch_series_settings(series_id: int):
 
     now = datetime.now(UTC)
     row = row_for_write(
-        SeriesSettings, series_id, absolute_order=0, min_attempts_per_day=0, updated_at=now
+        SeriesSettings,
+        series_id,
+        request_instance(SERIES),
+        absolute_order=0,
+        min_attempts_per_day=0,
+        updated_at=now,
     )
 
     if "priority_override" in data:

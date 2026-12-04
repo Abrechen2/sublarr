@@ -31,6 +31,6 @@ test('saves config with null for "Use global" option', async () => {
   fireEvent.click(saveBtn)
 
   await waitFor(() => {
-    expect(updateSeriesProcessingConfig).toHaveBeenCalledWith(42, expect.any(Object))
+    expect(updateSeriesProcessingConfig).toHaveBeenCalledWith(42, expect.any(Object), undefined)
   })
 })

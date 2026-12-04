@@ -8,6 +8,7 @@ DELETE /api/v1/series/<id>/fansub-prefs — clear prefs
 from flask import Blueprint, jsonify, request
 
 from db.repositories.fansub_prefs import FansubPreferenceRepository
+from routes._instance import SERIES, request_instance
 from services.media_ids import owner_key_url_values
 
 bp = Blueprint("fansub_prefs", __name__, url_prefix="/api/v1/series")
@@ -23,7 +24,7 @@ _DEFAULTS = {"preferred_groups": [], "excluded_groups": [], "bonus": 20}
 @bp.route("/<int(signed=True):series_id>/fansub-prefs", methods=["GET"])
 def get_fansub_prefs(series_id: int):
     """Return fansub preferences for a series (defaults if not configured)."""
-    prefs = FansubPreferenceRepository().get_fansub_prefs(series_id)
+    prefs = FansubPreferenceRepository().get_fansub_prefs(series_id, request_instance(SERIES))
     if prefs is None:
         return jsonify({"series_id": series_id, **_DEFAULTS})
     return jsonify(prefs)
@@ -57,6 +58,7 @@ def set_fansub_prefs(series_id: int):
         preferred=preferred,
         excluded=excluded,
         bonus=bonus,
+        instance_name=request_instance(SERIES),
     )
     return jsonify(
         {
@@ -71,5 +73,5 @@ def set_fansub_prefs(series_id: int):
 @bp.route("/<int(signed=True):series_id>/fansub-prefs", methods=["DELETE"])
 def delete_fansub_prefs(series_id: int):
     """Remove fansub preferences for a series (resets to defaults)."""
-    FansubPreferenceRepository().delete_fansub_prefs(series_id)
+    FansubPreferenceRepository().delete_fansub_prefs(series_id, request_instance(SERIES))
     return jsonify({"series_id": series_id, "deleted": True})

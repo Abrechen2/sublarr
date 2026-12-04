@@ -12,6 +12,8 @@ import { TrackPolicyOverrides } from '@/components/cleanup/TrackPolicyOverrides'
 interface SeriesSettingsPanelProps {
   readonly series: SeriesDetail
   readonly seriesId: number
+  /** The Sonarr instance of this series; none on a single-instance install (#69). */
+  readonly instance?: string | null
   readonly showGlossary: boolean
   readonly hasFansubOverride: boolean
   readonly isExtracting: boolean
@@ -48,6 +50,7 @@ const buttonBaseStyle: React.CSSProperties = {
 export function SeriesSettingsPanel({
   series,
   seriesId,
+  instance,
   showGlossary,
   hasFansubOverride,
   isExtracting,
@@ -110,7 +113,7 @@ export function SeriesSettingsPanel({
             onChange={(e) => {
               const id = Number(e.target.value)
               if (!isNaN(id) && id > 0) {
-                assignProfile.mutate({ type: 'series', arrId: seriesId, profileId: id })
+                assignProfile.mutate({ type: 'series', arrId: seriesId, profileId: id, instance })
               }
             }}
             style={{
@@ -299,7 +302,7 @@ export function SeriesSettingsPanel({
             "Inherit" (null) falls back through Profile -> Global. Shared
             <TrackPolicyOverrides> component (also used by MovieDetail). */}
         <div className="mt-2 pt-2 border-t border-border">
-          <TrackPolicyOverrides scope="series" id={seriesId} />
+          <TrackPolicyOverrides scope="series" id={seriesId} instance={instance} />
 
           {episodesWithFile.length > 0 && (
             <div className="flex flex-wrap gap-2 items-center mt-2">
