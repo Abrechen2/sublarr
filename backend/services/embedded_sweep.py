@@ -320,8 +320,8 @@ def resolve_rules(item: dict) -> KeepRules | None:
     """The keep rules for ``item``, or None when they cannot be known now (never strip blind)."""
     from config import get_settings
     from services.foreign_track_cleanup import (
-        _OverrideUnavailableError,
         _get_title_override,
+        _OverrideUnavailableError,
         cleanup_keep_languages,
         keep_tags_for,
         settings_ids,

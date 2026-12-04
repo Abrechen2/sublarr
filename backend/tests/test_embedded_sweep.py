@@ -292,9 +292,12 @@ def test_dry_run_needs_no_setting(video, monkeypatch):
 def test_settings_off_refuses_a_real_run(video, monkeypatch, extract, remove, code):
     s = SimpleNamespace(embedded_sweep_allow_extract=False, embedded_sweep_allow_remove=False)
     monkeypatch.setattr("config.get_settings", lambda: s)
-    with patch.object(sweep, "_remove_streams") as rm, patch.object(sweep, "_extract_tracks") as ex:
-        with pytest.raises(sweep.SweepRefusedError) as err:
-            sweep.apply_plan(_item(video), extract=extract, remove=remove, dry_run=False)
+    with (
+        patch.object(sweep, "_remove_streams") as rm,
+        patch.object(sweep, "_extract_tracks") as ex,
+        pytest.raises(sweep.SweepRefusedError) as err,
+    ):
+        sweep.apply_plan(_item(video), extract=extract, remove=remove, dry_run=False)
     assert err.value.code == code
     rm.assert_not_called()
     ex.assert_not_called()
