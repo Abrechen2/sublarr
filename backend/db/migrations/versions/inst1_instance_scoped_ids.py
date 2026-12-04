@@ -15,6 +15,9 @@ Revises: pg1_wanted_probe_state
 
 from __future__ import annotations
 
+import contextlib
+import warnings
+
 import sqlalchemy as sa
 from alembic import op
 
@@ -32,6 +35,15 @@ TABLES = (
     ("fansub_preferences", "sonarr_series_id"),
 )
 _COLUMN = "instance_name"
+
+
+@contextlib.contextmanager
+def _quiet_pk_warning():
+    """The batch rebuild reflects the old single-column key and then swaps it, which
+    SQLAlchemy reports as an SAWarning on the temporary table. The swap is the point."""
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", message=".*specifies columns.*primary_key=True.*")
+        yield
 
 
 def _inspector():
@@ -55,7 +67,7 @@ def upgrade_scope() -> None:
         if any(c["name"] == _COLUMN for c in insp.get_columns(table)):
             continue
         pk_name = _pk_name(table)
-        with op.batch_alter_table(table, recreate=_recreate()) as batch:
+        with _quiet_pk_warning(), op.batch_alter_table(table, recreate=_recreate()) as batch:
             batch.add_column(sa.Column(_COLUMN, sa.String(100), nullable=False, server_default=""))
             if pk_name and op.get_bind().dialect.name != "sqlite":
                 batch.drop_constraint(pk_name, type_="primary")
@@ -75,7 +87,7 @@ def downgrade_scope() -> None:
             sa.text(f"DELETE FROM {table} WHERE {_COLUMN} != ''")
         )  # sql-identifiers-only
         pk_name = _pk_name(table)
-        with op.batch_alter_table(table, recreate=_recreate()) as batch:
+        with _quiet_pk_warning(), op.batch_alter_table(table, recreate=_recreate()) as batch:
             if pk_name and op.get_bind().dialect.name != "sqlite":
                 batch.drop_constraint(pk_name, type_="primary")
             batch.drop_column(_COLUMN)
