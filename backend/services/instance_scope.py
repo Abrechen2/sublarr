@@ -12,8 +12,20 @@ mixed into the default instance's.
 from __future__ import annotations
 
 import logging
+import threading
 
 logger = logging.getLogger(__name__)
+
+
+_OWNER_KEY = "instance_scope_owner_{kind}"
+_owner_cache: dict[str, str] = {}
+_owner_lock = threading.Lock()
+
+
+def forget_owner_cache() -> None:
+    """Drop the remembered owners (tests; a new process reads them from the database)."""
+    with _owner_lock:
+        _owner_cache.clear()
 
 
 def _instances(kind: str) -> list[dict]:
@@ -23,18 +35,77 @@ def _instances(kind: str) -> list[dict]:
     return list(getter() or [])
 
 
-def default_instance_name(kind: str) -> str | None:
-    """Name of the default (first configured) instance of ``kind`` ("series" or "movie")."""
+def _read_pin(kind: str) -> str | None:
+    from db.models.core import ConfigEntry
+    from sqlalchemy.orm import Session
+
+    from extensions import db
+
+    with Session(db.engine) as session:
+        entry = session.get(ConfigEntry, _OWNER_KEY.format(kind=kind))
+        return entry.value if entry is not None else None
+
+
+def _write_pin(kind: str, owner: str) -> None:
+    from datetime import UTC, datetime
+
+    from db.models.core import ConfigEntry
+    from sqlalchemy.orm import Session
+
+    from extensions import db
+
+    # A session of its own: the caller may be in the middle of a scan or a request with
+    # uncommitted work on the shared one.
+    with Session(db.engine) as session:
+        session.merge(
+            ConfigEntry(key=_OWNER_KEY.format(kind=kind), value=owner, updated_at=datetime.now(UTC))
+        )
+        session.commit()
+
+
+def _owner(kind: str, names: list[str]) -> str | None:
+    """The instance that owns the default ("") key, pinned the first time it is needed.
+
+    Never derived from the current list order or count: with [A, B] A/12 is stored as
+    ("", 12); reordering to [B, A] or removing B must not hand those rows to another
+    instance (Codex review of 1.24.0). The pin is a config entry. The one exception is a
+    rename: when the pinned owner is gone and exactly one instance remains, that instance
+    takes over, so renaming the only instance keeps its data.
+    """
+    with _owner_lock:
+        owner = _owner_cache.get(kind)
+    if owner is not None and (owner in names or len(names) != 1):
+        return owner
     try:
-        instances = _instances(kind)
+        pinned = _read_pin(kind)
+        if pinned is None:
+            if not names:
+                return None
+            pinned = names[0]
+            _write_pin(kind, pinned)
+        elif pinned not in names and len(names) == 1:
+            pinned = names[0]
+            _write_pin(kind, pinned)
+    except Exception as exc:  # noqa: BLE001 — no database (tests, early boot): first instance
+        logger.debug("instance owner pin unavailable: %s", exc)
+        return names[0] if names else None
+    with _owner_lock:
+        _owner_cache[kind] = pinned
+    return pinned
+
+
+def default_instance_name(kind: str) -> str | None:
+    """Name of the instance that owns the default key of ``kind`` ("series" or "movie")."""
+    try:
+        names = [i.get("name") or "" for i in _instances(kind)]
     except Exception as exc:  # noqa: BLE001 — see scope_for
         logger.debug("instance lookup failed: %s", exc)
         return None
-    return (instances[0].get("name") or "") if instances else None
+    return _owner(kind, names)
 
 
 def scope_for(kind: str, instance_name: str | None) -> str:
-    """The ``instance_name`` key column value for ``instance_name`` ("" = default instance).
+    """The ``instance_name`` key column value for ``instance_name`` ("" = the owner).
 
     Never raises: when the configuration cannot be read, everything is the default
     instance, which is what single-instance installs always were.
@@ -42,15 +113,13 @@ def scope_for(kind: str, instance_name: str | None) -> str:
     if not instance_name:
         return ""
     try:
-        instances = _instances(kind)
+        names = [i.get("name") or "" for i in _instances(kind)]
     except Exception as exc:  # noqa: BLE001
         logger.debug("instance lookup failed, using the default scope: %s", exc)
         return ""
-    if not instances or len(instances) == 1:
+    if not names:
         return ""
-    if instance_name == (instances[0].get("name") or ""):
-        return ""
-    return instance_name
+    return "" if instance_name == _owner(kind, names) else instance_name
 
 
 def scope_matches(kind: str, scope_column, instance_column):
