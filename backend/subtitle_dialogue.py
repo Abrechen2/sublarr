@@ -294,3 +294,31 @@ def dialogue_starts(content: bytes) -> list[float] | None:
         logger.debug("Dialogue start times skipped: %s", exc)
         return None
     return [ms / 1000.0 for ms in sorted(starts)]
+
+
+def dialogue_events(content: bytes) -> list[tuple[int, int, str]] | None:
+    """Sorted ``(start ms, end ms, plain text)`` of the dialogue lines; None when unreadable.
+
+    The same lines :func:`dialogue_starts` counts (signs, songs and typesetting left
+    out, override tags and drawings stripped from the text), with their end and text,
+    for callers that compare what is said and not only when.
+    """
+    parsed = _parse(content)
+    if parsed is None:
+        return None
+    subs, is_ass = parsed
+    try:
+        dialog_styles = None
+        if is_ass:
+            from ass_utils import classify_styles
+
+            dialog_styles, _signs = classify_styles(subs)
+        events = {
+            (event.start, event.end, plain)
+            for event, plain, is_dialogue in _visible_events(subs, dialog_styles)
+            if is_dialogue
+        }
+    except Exception as exc:  # noqa: BLE001 — no verdict rather than a failed audit
+        logger.debug("Dialogue events skipped: %s", exc)
+        return None
+    return sorted(events)
