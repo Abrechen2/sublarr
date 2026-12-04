@@ -465,6 +465,14 @@ class UISettings(BaseModel):
     # Extract embedded ASS/SSA by stream copy, re-encoding only when the copy
     # fails. Opt-in: the default keeps the ASS encoder used until 1.20.0.
     embedded_extract_ass_stream_copy: bool = False
+    # Stream sweep (Repair > "Clean up embedded tracks"): extracts EVERY embedded
+    # text track of a video to a sidecar, wanted or not, and can remove the tracks
+    # of unwanted languages from the container afterwards. Both ship disabled
+    # (opt-in, nothing runs by itself): extraction writes files next to the media,
+    # removal remuxes it (backup goes to the trash dir). Removal additionally needs
+    # a verified sidecar and never takes the last subtitle track.
+    embedded_sweep_allow_extract: bool = False
+    embedded_sweep_allow_remove: bool = False
 
     # Dubtitle detection (roadmap A4 / issue #146). Off by default: surfaces
     # the dubtitle among multiple English tracks; suggest-then-confirm, never
