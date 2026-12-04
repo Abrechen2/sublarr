@@ -1796,7 +1796,10 @@ def _run_search_steps(ctx: dict) -> dict:
     from services.media_ids import series_key_for_item
     from services.series_format import REQUIRE_ASS, get_series_format_requirement
 
-    _require_ass = get_series_format_requirement(series_key_for_item(item)) == REQUIRE_ASS
+    _require_ass = (
+        get_series_format_requirement(series_key_for_item(item), item.get("instance_name"))
+        == REQUIRE_ASS
+    )
     if _require_ass:
         logger.info("Wanted %d: series requires ASS subtitles, skipping SRT steps", item_id)
         decision_log.step_skipped(

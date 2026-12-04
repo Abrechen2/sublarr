@@ -75,7 +75,10 @@ def _run_steps(monkeypatch, *, anime_only: bool):
     monkeypatch.setattr(
         process, "_try_target_srt_direct", lambda ctx: calls.append("srt") or {"status": "found"}
     )
-    monkeypatch.setattr("services.series_format.get_series_format_requirement", lambda key: "any")
+    monkeypatch.setattr(
+        "services.series_format.get_series_format_requirement",
+        lambda key, instance_name=None: "any",
+    )
     settings = SimpleNamespace(wanted_skip_srt_on_no_ass=True, wanted_anime_only=anime_only)
     ctx = {
         "item": {"id": 1, "sonarr_series_id": 5},

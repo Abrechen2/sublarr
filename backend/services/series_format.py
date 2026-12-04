@@ -17,15 +17,20 @@ REQUIRE_ASS = "require_ass"
 ALLOWED_REQUIREMENTS = (REQUIRE_ASS,)
 
 
-def get_series_format_requirement(sonarr_series_id: int | None) -> str | None:
-    """Return "require_ass" or None for the given series (None on any error)."""
+def get_series_format_requirement(
+    sonarr_series_id: int | None, instance_name: str | None = None
+) -> str | None:
+    """Return "require_ass" or None for the given series (None on any error).
+
+    ``instance_name``: the Sonarr instance the id belongs to (None = the default one).
+    """
     if not sonarr_series_id:
         return None
     try:
         from db.models.core import SeriesSettings
         from services.standalone_owner_keys import get_row
 
-        ss = get_row(SeriesSettings, sonarr_series_id)
+        ss = get_row(SeriesSettings, sonarr_series_id, instance_name)
         if ss is None:
             return None
         value = ss.subtitle_format_requirement

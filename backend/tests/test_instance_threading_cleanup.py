@@ -84,3 +84,53 @@ def test_sweep_excludes_the_second_instances_series(two_instances):
     assert result.complete is True
     assert result.excluded == ["/tv/Sonarr 4K/Show"]
     assert None not in clients  # the default client never answered for B's row
+
+
+# --- search path: format requirement and fansub preferences -----------------
+
+
+def test_format_requirement_reads_the_items_own_instance(two_instances):
+    from services.series_format import get_series_format_requirement
+
+    _settings("", 12, subtitle_format_requirement=None)
+    _settings("Sonarr 4K", 12, subtitle_format_requirement="require_ass")
+    assert get_series_format_requirement(12) is None
+    assert get_series_format_requirement(12, "Sonarr 1") is None
+    assert get_series_format_requirement(12, "Sonarr 4K") == "require_ass"
+
+
+def _run_search(item):
+    """search_wanted_item with every provider call stubbed; returns (manager, prefs spy)."""
+    from wanted_search import search as ws
+
+    manager = MagicMock()
+    manager.search.return_value = []
+    spy = MagicMock(return_value=None)
+    with (
+        patch.object(ws, "get_wanted_item", return_value=item),
+        patch.object(ws, "wanted_item_path_refusal", return_value=None),
+        patch.object(ws, "get_provider_manager", return_value=manager),
+        patch.object(ws, "build_query_from_wanted", return_value=MagicMock()),
+        patch("wanted_search.process._load_profile_filters", return_value={}),
+        patch("wanted_search.process._item_source_language", return_value="en"),
+        patch("db.repositories.fansub_prefs.FansubPreferenceRepository.get_fansub_prefs", spy),
+    ):
+        ws.search_wanted_item(item["id"])
+    return manager, spy
+
+
+def test_search_passes_the_instance_to_fansub_prefs_and_format(two_instances):
+    _settings("Sonarr 4K", 12, subtitle_format_requirement="require_ass")
+    item = {
+        "id": 1,
+        "sonarr_series_id": 12,
+        "instance_name": "Sonarr 4K",
+        "target_language": "de",
+    }
+    manager, spy = _run_search(item)
+    spy.assert_called_once_with(12, "Sonarr 4K")
+    # require_ass of B skips the two SRT searches
+    assert manager.search.call_count == 2
+
+    manager_a, _ = _run_search(dict(item, instance_name="Sonarr 1"))
+    assert manager_a.search.call_count == 4
