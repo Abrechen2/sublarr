@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Loader2, TestTube, Trash2, Download, Database } from 'lucide-react';
 import { SettingRow } from '@/components/shared/SettingRow';
 import ProviderKeysPool, { KEY_PROVIDERS } from '@/components/settings/ProviderKeysPool';
-import { listKeys } from '@/api/providerKeys';
+import { listKeys, updateKey } from '@/api/providerKeys';
+import { toast } from '@/components/shared/Toast';
 import { ProviderLanguageExcludes } from './ProviderLanguageExcludes';
 import type { ProviderInfo } from '@/lib/types';
 import {
@@ -14,6 +15,16 @@ import {
   getSuccessRateColor,
   getFieldDescription,
 } from './providerUtils';
+
+type PoolColumn = 'api_key' | 'username' | 'password';
+
+/** Which pool column a Settings credential field corresponds to, if any. */
+function poolColumnFor(fieldKey: string): PoolColumn | null {
+  if (fieldKey.endsWith('_api_key')) return 'api_key';
+  if (fieldKey.endsWith('_username')) return 'username';
+  if (fieldKey.endsWith('_password')) return 'password';
+  return null;
+}
 
 export interface ProviderEditorProps {
   provider: ProviderInfo;
@@ -71,6 +82,49 @@ export function ProviderEditor({
   // one-character password.
   const [drafts, setDrafts] = useState<Record<string, string>>({});
 
+  // #213: once the pool holds a key, searches read it and ignore the field
+  // above — `_provider_credentials_configured` treats pool rows as the only
+  // source, so an exhausted or cooling pool is not bypassed by a Settings
+  // value either. A user rotated a Jimaku key here, saw the save succeed and
+  // the masked value change, and spent an hour on the 401s that followed.
+  // Same query key as ProviderKeysPool, so react-query serves both from one
+  // request rather than asking twice.
+  const poolKeysQuery = useQuery({
+    queryKey: ['provider-keys', provider.name],
+    queryFn: () => listKeys(provider.name),
+    enabled: (KEY_PROVIDERS as readonly string[]).includes(provider.name),
+  });
+  const poolKeyCount = poolKeysQuery.data?.length ?? 0;
+
+  // Forgejo #38: a changed credential with exactly one pool row — offer to
+  // replace that row too. With two or more rows there is no safe guess which
+  // key was meant, so nothing is asked.
+  const queryClient = useQueryClient();
+  const [replacePrompt, setReplacePrompt] = useState<{
+    fieldKey: string;
+    column: PoolColumn;
+    value: string;
+    rowId: number;
+  } | null>(null);
+  const [replacing, setReplacing] = useState(false);
+
+  const confirmReplace = async () => {
+    if (!replacePrompt) return;
+    setReplacing(true);
+    try {
+      await updateKey(provider.name, replacePrompt.rowId, {
+        [replacePrompt.column]: replacePrompt.value,
+      });
+      await queryClient.invalidateQueries({ queryKey: ['provider-keys', provider.name] });
+      toast(ts('providers_tab.editor.pool_replace_done'));
+    } catch {
+      toast(ts('providers_tab.editor.pool_replace_failed'), 'error');
+    } finally {
+      setReplacing(false);
+      setReplacePrompt(null);
+    }
+  };
+
   const commitDraft = (fieldKey: string) => {
     if (!(fieldKey in drafts)) return;
     const { [fieldKey]: draft, ...rest } = drafts;
@@ -80,6 +134,13 @@ export function ProviderEditor({
     // must not wipe it.
     if (draft === '' && fieldValues[fieldKey] === '***configured***') return;
     onFieldChange(fieldKey, draft);
+    const column = poolColumnFor(fieldKey);
+    const rows = poolKeysQuery.data ?? [];
+    if (column && draft.trim() && rows.length === 1) {
+      setReplacePrompt({ fieldKey, column, value: draft, rowId: rows[0].id });
+    } else {
+      setReplacePrompt(null);
+    }
   };
 
   const validateField = (fieldKey: string, value: string, label: string) => {
@@ -98,19 +159,6 @@ export function ProviderEditor({
 
   const configFields = provider.config_fields ?? [];
 
-  // #213: once the pool holds a key, searches read it and ignore the field
-  // above — `_provider_credentials_configured` treats pool rows as the only
-  // source, so an exhausted or cooling pool is not bypassed by a Settings
-  // value either. A user rotated a Jimaku key here, saw the save succeed and
-  // the masked value change, and spent an hour on the 401s that followed.
-  // Same query key as ProviderKeysPool, so react-query serves both from one
-  // request rather than asking twice.
-  const poolKeysQuery = useQuery({
-    queryKey: ['provider-keys', provider.name],
-    queryFn: () => listKeys(provider.name),
-    enabled: (KEY_PROVIDERS as readonly string[]).includes(provider.name),
-  });
-  const poolKeyCount = poolKeysQuery.data?.length ?? 0;
 
   const handleTest = () => {
     const newErrors: Record<string, string> = {};
@@ -444,6 +492,36 @@ export function ProviderEditor({
                       >
                         {ts('providers_tab.editor.pool_overrides_field', { count: poolKeyCount })}
                       </p>
+                    )}
+                    {replacePrompt?.fieldKey === field.key && (
+                      <div
+                        role="group"
+                        data-testid={`pool-replace-prompt-${field.key}`}
+                        className="flex items-center gap-2 text-xs mt-1"
+                        style={{ color: 'var(--text-primary)' }}
+                      >
+                        <span>{ts('providers_tab.editor.pool_replace_question')}</span>
+                        <button
+                          type="button"
+                          data-testid={`pool-replace-yes-${field.key}`}
+                          disabled={replacing}
+                          onClick={confirmReplace}
+                          className="px-2 py-0.5 rounded font-medium"
+                          style={{ backgroundColor: 'var(--accent)', color: 'var(--bg-primary)' }}
+                        >
+                          {tc('confirm.yes')}
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`pool-replace-no-${field.key}`}
+                          disabled={replacing}
+                          onClick={() => setReplacePrompt(null)}
+                          className="px-2 py-0.5 rounded"
+                          style={{ border: '1px solid var(--border)' }}
+                        >
+                          {tc('confirm.no')}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </SettingRow>

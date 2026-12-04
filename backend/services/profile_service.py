@@ -139,9 +139,10 @@ def _clean_scoring_preset(value) -> str:
         return ""
     from scoring_presets import get_bundled_preset
 
-    if get_bundled_preset(name) is None:
+    preset = get_bundled_preset(name)
+    if preset is None:
         raise ProfileValidationError(f"Unknown scoring preset: '{name}'")
-    return name
+    return preset["name"]
 
 
 # ─── Language Profile Logic ──────────────────────────────────────────────────

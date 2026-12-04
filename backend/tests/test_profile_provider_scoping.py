@@ -246,6 +246,6 @@ class TestProfileServiceValidation:
 
         assert _clean_scoring_preset(None) == ""
         assert _clean_scoring_preset("") == ""
-        assert _clean_scoring_preset("Anime") == "Anime"
+        assert _clean_scoring_preset("Anime") == "Sublarr Anime"  # old name -> current name
         with pytest.raises(ProfileValidationError):
             _clean_scoring_preset("NoSuchPreset")

@@ -12,6 +12,7 @@ from collections.abc import Callable
 
 import requests
 
+from security_utils import get_with_checked_redirects
 from whisper.base import TranscriptionResult, WhisperBackend
 
 logger = logging.getLogger(__name__)
@@ -187,7 +188,7 @@ class SubgenBackend(WhisperBackend):
         """
         for path in ["/health", "/"]:
             try:
-                resp = requests.get(
+                resp = get_with_checked_redirects(
                     f"{self.endpoint}{path}",
                     timeout=10,
                 )

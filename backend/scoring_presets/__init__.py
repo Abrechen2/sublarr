@@ -3,7 +3,9 @@
 Presets define scoring weight overrides and optional provider modifiers.
 Schema:
   {
-    "name": str,
+    "id": str,            # stable key, same as the file name; never changes
+    "name": str,          # display name
+    "aliases": [str],     # former names that still resolve (stored profiles)
     "description": str,
     "type": "episode" | "movie" | "both",
     "weights": {
@@ -59,6 +61,7 @@ def load_bundled_presets() -> list[dict]:
             if validate_preset(data):
                 presets.append(
                     {
+                        "id": data.get("id", path.stem),
                         "name": data["name"],
                         "description": data.get("description", ""),
                         "type": data.get("type", "both"),
@@ -69,17 +72,32 @@ def load_bundled_presets() -> list[dict]:
     return presets
 
 
+def _matches(data: dict, key: str, stem: str) -> bool:
+    """A preset answers to its name, its stable id, the file stem or a former name."""
+    wanted = key.strip().casefold()
+    names = [data.get("name"), data.get("id"), stem, *(data.get("aliases") or [])]
+    return any(isinstance(n, str) and n.casefold() == wanted for n in names)
+
+
 def get_bundled_preset(name: str) -> dict | None:
-    """Get a full bundled preset by name. Returns None if not found."""
-    for path in _PRESETS_DIR.glob("*.json"):
+    """Get a full bundled preset by name, id or former name. None if not found."""
+    if not isinstance(name, str) or not name.strip():
+        return None
+    for path in sorted(_PRESETS_DIR.glob("*.json")):
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
-            if data.get("name") == name and validate_preset(data):
+            if _matches(data, name, path.stem) and validate_preset(data):
                 return data
         except Exception:
             continue
     return None
+
+
+def canonical_preset_name(name: str) -> str:
+    """Current display name for a stored preset key; unknown keys are returned as is."""
+    preset = get_bundled_preset(name)
+    return preset["name"] if preset else name
 
 
 def validate_preset(data: dict) -> bool:

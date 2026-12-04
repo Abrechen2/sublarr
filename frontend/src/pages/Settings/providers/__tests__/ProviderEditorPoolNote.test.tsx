@@ -13,6 +13,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AdvancedSettingsProvider } from '@/contexts/AdvancedSettingsContext'
 import type { ProviderInfo } from '@/lib/types'
@@ -27,10 +28,11 @@ vi.mock('react-i18next', () => ({
 }))
 
 const listKeys = vi.hoisted(() => vi.fn())
+const updateKey = vi.hoisted(() => vi.fn())
 vi.mock('@/api/providerKeys', () => ({
   listKeys,
   addKey: vi.fn(),
-  updateKey: vi.fn(),
+  updateKey,
   deleteKey: vi.fn(),
 }))
 
@@ -106,5 +108,59 @@ describe('ProviderEditor — pool note (#213)', () => {
     await waitFor(() => expect(screen.getByTestId('pool')).toBeTruthy())
     expect(listKeys).not.toHaveBeenCalled()
     expect(screen.queryByTestId('pool-overrides-gestdown_api_key')).toBeNull()
+  })
+})
+
+describe('ProviderEditor — offer to replace the pooled key (Forgejo #38)', () => {
+  beforeEach(() => {
+    listKeys.mockReset()
+    updateKey.mockReset()
+    updateKey.mockResolvedValue({ id: 7 })
+  })
+
+  async function typeKey(value: string) {
+    const input = await screen.findByPlaceholderText('providers_tab.editor.required_field')
+    await userEvent.type(input, value)
+    await userEvent.tab()
+  }
+
+  it('asks once for a single pool row and Yes updates that row', async () => {
+    listKeys.mockResolvedValue([{ id: 7, label: 'main' }])
+    renderEditor()
+    await screen.findByTestId('pool-overrides-jimaku_api_key')
+    await typeKey('new-key')
+    const prompt = await screen.findByTestId('pool-replace-prompt-jimaku_api_key')
+    expect(prompt.textContent).toContain('pool_replace_question')
+    await userEvent.click(screen.getByTestId('pool-replace-yes-jimaku_api_key'))
+    await waitFor(() => expect(updateKey).toHaveBeenCalledWith('jimaku', 7, { api_key: 'new-key' }))
+    await waitFor(() =>
+      expect(screen.queryByTestId('pool-replace-prompt-jimaku_api_key')).toBeNull(),
+    )
+  })
+
+  it('No dismisses the prompt and touches nothing', async () => {
+    listKeys.mockResolvedValue([{ id: 7, label: 'main' }])
+    renderEditor()
+    await screen.findByTestId('pool-overrides-jimaku_api_key')
+    await typeKey('new-key')
+    await userEvent.click(await screen.findByTestId('pool-replace-no-jimaku_api_key'))
+    expect(screen.queryByTestId('pool-replace-prompt-jimaku_api_key')).toBeNull()
+    expect(updateKey).not.toHaveBeenCalled()
+  })
+
+  it('does not ask with two or more pool rows', async () => {
+    listKeys.mockResolvedValue([{ id: 7 }, { id: 8 }])
+    renderEditor()
+    await screen.findByTestId('pool-overrides-jimaku_api_key')
+    await typeKey('new-key')
+    expect(screen.queryByTestId('pool-replace-prompt-jimaku_api_key')).toBeNull()
+  })
+
+  it('does not ask while the pool is empty', async () => {
+    listKeys.mockResolvedValue([])
+    renderEditor()
+    await waitFor(() => expect(listKeys).toHaveBeenCalled())
+    await typeKey('new-key')
+    expect(screen.queryByTestId('pool-replace-prompt-jimaku_api_key')).toBeNull()
   })
 })

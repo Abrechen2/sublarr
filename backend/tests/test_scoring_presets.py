@@ -102,22 +102,107 @@ class TestBundledPresets:
         from scoring_presets import load_bundled_presets
 
         names = {p["name"] for p in load_bundled_presets()}
-        assert "Anime" in names
-        assert "Movies" in names
-        assert "TV" in names
+        assert {"Sublarr Anime", "Sublarr TV", "Sublarr Movies", "Bazarr defaults"} <= names
 
     def test_get_bundled_preset_anime(self):
         from scoring_presets import get_bundled_preset
 
-        preset = get_bundled_preset("Anime")
+        preset = get_bundled_preset("Sublarr Anime")
         assert preset is not None
-        assert preset["name"] == "Anime"
+        assert preset["name"] == "Sublarr Anime"
         assert "episode" in preset["weights"]
 
     def test_get_bundled_preset_not_found(self):
         from scoring_presets import get_bundled_preset
 
         assert get_bundled_preset("DoesNotExist") is None
+
+
+class TestPresetIdsAndBazarr:
+    """Display names changed (Forgejo #83); ids and old names keep resolving."""
+
+    @pytest.mark.parametrize(
+        ("key", "expected"),
+        [
+            ("anime", "Sublarr Anime"),
+            ("Anime", "Sublarr Anime"),
+            ("tv", "Sublarr TV"),
+            ("TV", "Sublarr TV"),
+            ("movies", "Sublarr Movies"),
+            ("Movies", "Sublarr Movies"),
+            ("bazarr", "Bazarr defaults"),
+            ("Bazarr defaults", "Bazarr defaults"),
+        ],
+    )
+    def test_ids_and_legacy_names_resolve(self, key, expected):
+        from scoring_presets import canonical_preset_name, get_bundled_preset
+
+        assert get_bundled_preset(key)["name"] == expected
+        assert canonical_preset_name(key) == expected
+
+    def test_unknown_key_is_left_alone(self):
+        from scoring_presets import canonical_preset_name
+
+        assert canonical_preset_name("Custom") == "Custom"
+        assert canonical_preset_name("") == ""
+
+    def test_listing_carries_stable_ids(self):
+        from scoring_presets import load_bundled_presets
+
+        ids = {p["id"]: p["name"] for p in load_bundled_presets()}
+        assert ids == {
+            "anime": "Sublarr Anime",
+            "tv": "Sublarr TV",
+            "movies": "Sublarr Movies",
+            "bazarr": "Bazarr defaults",
+        }
+
+    def test_bazarr_preset_carries_bazarr_default_weights(self):
+        from scoring_presets import get_bundled_preset, validate_preset
+
+        preset = get_bundled_preset("bazarr")
+        assert validate_preset(preset)
+        assert preset["type"] == "both"
+        assert preset["weights"]["episode"] == {
+            "hash": 359,
+            "series": 180,
+            "year": 90,
+            "season": 30,
+            "episode": 30,
+            "release_group": 14,
+            "source": 7,
+            "audio_codec": 3,
+            "resolution": 2,
+            "hearing_impaired": 1,
+        }
+        assert preset["weights"]["movie"] == {
+            "hash": 119,
+            "title": 60,
+            "year": 30,
+            "release_group": 13,
+            "source": 7,
+            "audio_codec": 3,
+            "resolution": 2,
+            "hearing_impaired": 1,
+        }
+        assert preset["provider_modifiers"] == {}
+
+    def test_the_description_says_the_thresholds_are_not_applied(self):
+        from scoring_presets import get_bundled_preset
+
+        assert "90" in get_bundled_preset("bazarr")["description"]
+
+    def test_a_stored_profile_with_the_old_name_reads_back_canonical(self):
+        from tests.test_profile_filter_api import _call_row_to_profile, _make_profile_dict
+
+        row = _make_profile_dict()
+        row["scoring_preset"] = "Anime"
+        assert _call_row_to_profile(row)["scoring_preset"] == "Sublarr Anime"
+
+    def test_saving_a_profile_with_the_old_name_stores_the_new_one(self):
+        from services.profile_service import _clean_scoring_preset
+
+        assert _clean_scoring_preset("TV") == "Sublarr TV"
 
 
 class TestPresetEndpoints:
@@ -127,13 +212,13 @@ class TestPresetEndpoints:
         data = resp.get_json()
         assert isinstance(data, list)
         names = [p["name"] for p in data]
-        assert "Anime" in names
+        assert "Sublarr Anime" in names
 
     def test_get_preset_by_name(self, client):
-        resp = client.get("/api/v1/scoring/presets/Anime")
+        resp = client.get("/api/v1/scoring/presets/Sublarr Anime")
         assert resp.status_code == 200
         data = resp.get_json()
-        assert data["name"] == "Anime"
+        assert data["name"] == "Sublarr Anime"
         assert "weights" in data
 
     def test_get_preset_not_found(self, client):

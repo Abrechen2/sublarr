@@ -1,5 +1,9 @@
 {
-  "name": "Movies",
+  "id": "movies",
+  "name": "Sublarr Movies",
+  "aliases": [
+    "Movies"
+  ],
   "description": "Balanced for movies: hash match important, title/year weighted, format bonus moderate.",
   "type": "movie",
   "weights": {

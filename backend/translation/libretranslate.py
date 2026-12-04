@@ -8,6 +8,7 @@ import logging
 
 import requests
 
+from security_utils import get_with_checked_redirects
 from translation.base import TranslationBackend, TranslationResult
 
 logger = logging.getLogger(__name__)
@@ -123,7 +124,7 @@ class LibreTranslateBackend(TranslationBackend):
         """Check LibreTranslate availability by querying /languages."""
         url = self.config.get("url", "http://libretranslate:5000").rstrip("/")
         try:
-            resp = requests.get(f"{url}/languages", timeout=10)
+            resp = get_with_checked_redirects(f"{url}/languages", timeout=10)
             if resp.status_code == 200:
                 langs = resp.json()
                 return True, f"OK ({len(langs)} languages available)"
