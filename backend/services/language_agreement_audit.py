@@ -40,6 +40,8 @@ _BASELINE_SHIFTS = (-30.0, -21.0, -13.0, -8.0, 8.0, 13.0, 21.0, 30.0)
 _SEARCH_SHIFTS = tuple(x / 4 for x in range(-80, 81) if x != 0)
 #: Fewer dialogue lines than this say too little about an episode.
 MIN_LINES = 60
+#: Dialogue lines kept per embedded track for the text tiebreaker.
+HEAD_LINES = 30
 #: Embedded tracks extracted (ffmpeg) in one request; later requests continue from the cache.
 MAX_EMBEDDED_EXTRACTS = 40
 #: Remembered embedded tracks; the caches are dropped when they grow past this.
@@ -49,7 +51,8 @@ SOURCE_SIDECAR = "sidecar"
 SOURCE_EMBEDDED = "embedded"
 
 _streams_cache: dict[tuple[str, int, int], list[dict]] = {}
-_starts_cache: dict[tuple[str, int, int, int], list[float] | None] = {}
+#: ``(start times, first dialogue lines)`` of an embedded track; the lines feed the text tiebreaker.
+_starts_cache: dict[tuple[str, int, int, int], tuple[list[float], list[str]] | None] = {}
 _cache_lock = threading.Lock()
 
 
@@ -84,6 +87,8 @@ class AgreementFinding:
     #: ``sidecar_b`` is empty and ``stream_b`` is its subtitle-stream index).
     source_b: str = SOURCE_SIDECAR
     stream_b: int | None = None
+    #: Only set by the optional text tiebreaker (``services.agreement_text_check``).
+    text_check: dict | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -220,10 +225,11 @@ def _embedded_starts(stamp: tuple[str, int, int], stream: dict, budget: list[int
     budget[0] -= 1
     starts = None
     try:
-        from subtitle_dialogue import dialogue_starts
+        from subtitle_dialogue import dialogue_events
 
-        found = dialogue_starts(extract_track_raw(stamp[0], stream["sub_index"], stream["codec"]))
-        starts = found if found and len(found) >= MIN_LINES else None
+        found = dialogue_events(extract_track_raw(stamp[0], stream["sub_index"], stream["codec"]))
+        if found and len(found) >= MIN_LINES:
+            starts = ([e[0] / 1000.0 for e in found], [e[2] for e in found[:HEAD_LINES]])
     except Exception as exc:  # noqa: BLE001 — an unreadable track is no verdict
         logger.debug(
             "language-agreement audit: track %s of %s: %s", stream["sub_index"], stamp[0], exc
@@ -254,10 +260,18 @@ def _embedded_by_language(
         lang = normalize_language_code(stream["lang"])
         if lang in skip or lang in found:
             continue
-        starts = _embedded_starts(stamp, stream, budget)
-        if starts:
-            found[lang] = (stream["sub_index"], starts)
+        cached = _embedded_starts(stamp, stream, budget)
+        if cached:
+            found[lang] = (stream["sub_index"], cached[0])
     return found
+
+
+def embedded_head(video: str, stream_index: int) -> list[str]:
+    """First dialogue lines of an embedded track already extracted by this process."""
+    stamp = _video_stamp(video)
+    with _cache_lock:
+        cached = _starts_cache.get((*stamp, stream_index)) if stamp else None
+    return cached[1] if cached else []
 
 
 def _findings_for(video: str, budget: list[int] | None = None) -> list[AgreementFinding]:
@@ -292,12 +306,19 @@ def _findings_for(video: str, budget: list[int] | None = None) -> list[Agreement
 
 
 def scan_language_agreement(
-    language: str | None = None, max_extracts: int = MAX_EMBEDDED_EXTRACTS
+    language: str | None = None,
+    max_extracts: int = MAX_EMBEDDED_EXTRACTS,
+    *,
+    text_check: bool = False,
+    translate=None,
 ) -> list[AgreementFinding]:
     """Pairs of languages that do not time-match, over every wanted video.
 
     Sidecars are also compared with embedded tracks; at most ``max_extracts`` tracks
     are extracted per call, the rest is picked up by the next call from the cache.
+    Every language pair is judged by timing alone. ``text_check`` adds the optional
+    translation tiebreaker to the borderline findings (see ``agreement_text_check``);
+    ``translate`` replaces the configured backend (tests).
     """
     from db.models.core import WantedItem
     from extensions import db
@@ -313,6 +334,10 @@ def scan_language_agreement(
                 findings.append(finding)
         except Exception as exc:  # noqa: BLE001 — one odd file must not stop the audit
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
+    if text_check:
+        from services.agreement_text_check import annotate
+
+        findings = annotate(findings, translate=translate)
     return findings
 
 

@@ -269,13 +269,20 @@ def language_agreement():
         - in: query
           name: language
           schema: {type: string}
+        - in: query
+          name: text_check
+          schema: {type: boolean}
+          description: Off by default. Adds a translation-based text tiebreaker to borderline findings (capped).
       responses:
         200:
           description: Findings
     """
     from services.language_agreement_audit import scan_language_agreement
 
-    findings = scan_language_agreement(language=request.args.get("language") or None)
+    findings = scan_language_agreement(
+        language=request.args.get("language") or None,
+        text_check=request.args.get("text_check", "").lower() in ("1", "true", "yes"),
+    )
     return jsonify({"count": len(findings), "findings": [f.as_dict() for f in findings]}), 200
 
 
