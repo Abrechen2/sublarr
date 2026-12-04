@@ -260,6 +260,9 @@ def health():
     if _caller_is_authenticated():
         body["version"] = __version__
         body["services"] = service_status
+        from database_guardrails import get_database_block
+
+        body["database"] = get_database_block()
         if migration_problem is not None:
             body["reason"] = migration_problem.reason
 

@@ -527,6 +527,16 @@ def create_app(testing=False):
             except Exception as _e:
                 logger.debug("Storage probe skipped: %s", _e)
 
+        # Boot-time guardrails: quick_check + persistent-volume detection, shown
+        # in the health payload and UI. Diagnostics only — never fatal.
+        try:
+            from database_guardrails import run_boot_checks
+
+            _pg = bool(settings.database_url) and not settings.database_url.startswith("sqlite")
+            run_boot_checks(settings.db_path, os.path.dirname(settings.db_path), postgres=_pg)
+        except Exception as _e:
+            logger.warning("Database guardrails skipped: %s", _e)
+
         # Initialize FTS5 search tables (virtual tables for global search)
         from db.search import init_search_tables, rebuild_search_index
 
