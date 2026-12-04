@@ -63,7 +63,7 @@ export function SeriesDetailPage() {
 
   // Plan 4: fetch wanted items for skip/accept wiring — filter server-side by series_id
   const { data: seriesWanted } = useWantedItems(
-    1, 200, 'episode', undefined, undefined, false, undefined, seriesId ?? undefined
+    1, 200, 'episode', undefined, undefined, false, undefined, seriesId ?? undefined, instance
   )
   const updateWantedStatus = useUpdateWantedStatus()
   const acceptQuality = useAcceptSubtitleQuality()
@@ -127,8 +127,8 @@ export function SeriesDetailPage() {
   const [deleteAlsoBlacklist, setDeleteAlsoBlacklist] = useState(false)
   const queryClient = useQueryClient()
   const { data: sidecarData } = useQuery({
-    queryKey: ['series-subtitles', seriesId],
-    queryFn: () => seriesId != null ? listSeriesSubtitles(seriesId) : Promise.resolve({ subtitles: {} }),
+    queryKey: ['series-subtitles', seriesId, instance ?? null],
+    queryFn: () => seriesId != null ? listSeriesSubtitles(seriesId, instance) : Promise.resolve({ subtitles: {} }),
     enabled: seriesId != null,
     staleTime: extractProgress !== null ? 0 : 30_000,
     // Fallback poll while extraction is running (covers edge cases like reconnects)
@@ -391,13 +391,13 @@ export function SeriesDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ['series-subtitles', seriesId] })
       void queryClient.invalidateQueries({ queryKey: ['series', seriesId] })
     }, 10 * 60 * 1000)
-    batchExtractAllTracks(seriesId).catch((err: unknown) => {
+    batchExtractAllTracks(seriesId, instance).catch((err: unknown) => {
       setExtractProgress(null)
       if (extractTimeoutRef.current) clearTimeout(extractTimeoutRef.current)
       const msg = err instanceof Error ? err.message : t('series_detail.extraction_failed')
       toast(msg, 'error')
     })
-  }, [seriesId, extractProgress, queryClient])
+  }, [seriesId, instance, extractProgress, queryClient])
 
   const handleExtract = useCallback(() => {
     if (seriesId == null || extractProgress !== null) return
@@ -406,11 +406,11 @@ export function SeriesDetailPage() {
 
   const handleExport = useCallback(() => {
     if (seriesId == null) return
-    exportSeriesSubtitles(seriesId).catch((err: unknown) => {
+    exportSeriesSubtitles(seriesId, undefined, instance).catch((err: unknown) => {
       const msg = err instanceof Error ? err.message : t('series_detail.export_failed')
       toast(msg, 'error')
     })
-  }, [seriesId])
+  }, [seriesId, instance])
 
   const handlePreview = useCallback((ep: EpisodeInfo) => {
     const epSidecars = sidecarMap[String(ep.id)] ?? []
@@ -545,12 +545,12 @@ export function SeriesDetailPage() {
   const handleNfoExport = useCallback(async () => {
     if (!seriesId) return
     try {
-      await exportSeriesNfo(seriesId)
+      await exportSeriesNfo(seriesId, instance)
       toast(t('series_detail.nfo_exported'), 'success')
     } catch {
       toast(t('series_detail.nfo_export_failed'), 'error')
     }
-  }, [seriesId])
+  }, [seriesId, instance])
 
   if (isLoading) {
     return (
@@ -757,6 +757,7 @@ export function SeriesDetailPage() {
                 episodes={currentEpisodes}
                 targetLanguages={series.target_languages}
                 seriesId={seriesId}
+                instance={instance}
                 isExtracting={extractProgress !== null}
                 onExtract={handleExtract}
                 expandedEp={expandedEp}
@@ -821,6 +822,7 @@ export function SeriesDetailPage() {
       {showCleanupModal && seriesId != null && (
         <SubtitleCleanupModal
           seriesId={seriesId}
+          instance={instance}
           targetLanguages={series?.target_languages ?? []}
           onClose={() => setShowCleanupModal(false)}
         />

@@ -45,6 +45,8 @@ function matchesTargetLang(lang: string, targetLang: string): boolean {
 
 interface Props {
   seriesId: number
+  /** The Sonarr instance the series belongs to (ids repeat across instances, #69). */
+  instance?: string | null
   targetLanguages: string[]
   onClose: () => void
 }
@@ -55,13 +57,13 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-export function SubtitleCleanupModal({ seriesId, targetLanguages, onClose }: Props) {
+export function SubtitleCleanupModal({ seriesId, instance, targetLanguages, onClose }: Props) {
   const { t: tc } = useTranslation('common')
   const queryClient = useQueryClient()
 
   const { data, isLoading } = useQuery({
-    queryKey: ['series-subtitles', seriesId],
-    queryFn: () => listSeriesSubtitles(seriesId),
+    queryKey: ['series-subtitles', seriesId, instance ?? null],
+    queryFn: () => listSeriesSubtitles(seriesId, instance),
     staleTime: 15_000,
   })
 
@@ -116,7 +118,7 @@ export function SubtitleCleanupModal({ seriesId, targetLanguages, onClose }: Pro
     if (toDelete.size === 0) return
     setIsBusy(true)
     try {
-      const result = await batchDeleteSeriesSubtitles(seriesId, { languages: [...toDelete] })
+      const result = await batchDeleteSeriesSubtitles(seriesId, { languages: [...toDelete] }, instance)
       toast(
         result.failed
           ? tc('subtitle_cleanup.result_with_errors', { deleted: result.deleted, failed: result.failed })

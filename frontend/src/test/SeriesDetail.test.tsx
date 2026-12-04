@@ -9,6 +9,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { SeriesDetailPage } from '@/pages/SeriesDetail'
+import { listSeriesSubtitles } from '@/api/client'
 
 // ─── i18n ─────────────────────────────────────────────────────────────────────
 
@@ -79,6 +80,7 @@ const interactiveModalProps = vi.fn()
 const seasonGroupProps = vi.fn()
 let currentWanted: unknown = null
 const fansubPrefsIds = vi.fn()
+const wantedArgs = vi.fn()
 
 // ─── API hooks ────────────────────────────────────────────────────────────────
 
@@ -100,7 +102,10 @@ vi.mock('@/hooks/useApi', () => ({
 }))
 
 vi.mock('@/hooks/useWantedApi', () => ({
-  useWantedItems: () => ({ data: currentWanted }),
+  useWantedItems: (...args: unknown[]) => {
+    wantedArgs(...args)
+    return { data: currentWanted }
+  },
   useUpdateWantedStatus: () => ({ mutate: vi.fn() }),
 }))
 
@@ -224,13 +229,13 @@ vi.mock('@/components/series/seriesUtils', () => ({
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function renderSeriesDetail(seriesId = '1') {
+function renderSeriesDetail(seriesId = '1', query = '') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   })
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[`/library/series/${seriesId}`]}>
+      <MemoryRouter initialEntries={[`/library/series/${seriesId}${query}`]}>
         <Routes>
           <Route path="/library/series/:id" element={<SeriesDetailPage />} />
         </Routes>
@@ -264,6 +269,28 @@ describe('SeriesDetailPage', () => {
   it('renders season summary bar for the current season', () => {
     renderSeriesDetail()
     expect(screen.getByTestId('season-summary-bar')).toBeInTheDocument()
+  })
+})
+
+describe('SeriesDetailPage with two instances (#69)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    currentSeries = mockSeries
+    currentWanted = null
+  })
+
+  it('asks for the wanted rows and the sidecars of the selected instance only', async () => {
+    renderSeriesDetail('1', '?instance=Sonarr%204K')
+    // useWantedItems(page, perPage, type, status, subtitleType, fetchAll, movieId, seriesId, instance)
+    expect(wantedArgs.mock.calls.at(-1)?.[7]).toBe(1)
+    expect(wantedArgs.mock.calls.at(-1)?.[8]).toBe('Sonarr 4K')
+    await waitFor(() => expect(listSeriesSubtitles).toHaveBeenCalledWith(1, 'Sonarr 4K'))
+  })
+
+  it('names no instance when the link carries none', async () => {
+    renderSeriesDetail('1')
+    expect(wantedArgs.mock.calls.at(-1)?.[8]).toBeUndefined()
+    await waitFor(() => expect(listSeriesSubtitles).toHaveBeenCalledWith(1, undefined))
   })
 })
 

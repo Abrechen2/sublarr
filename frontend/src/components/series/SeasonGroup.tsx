@@ -62,6 +62,8 @@ export interface SeasonGroupProps {
   readonly episodes: EpisodeInfo[]
   readonly targetLanguages: string[]
   readonly seriesId: number | null
+  /** The Sonarr instance the series belongs to (episode ids repeat across instances, #69). */
+  readonly instance?: string | null
   readonly isExtracting?: boolean
   readonly onExtract?: () => void
   readonly expandedEp: { id: number; mode: 'search' | 'history' | 'glossary' | 'tracks' } | null
@@ -102,7 +104,7 @@ export interface SeasonGroupProps {
 // ─── SeasonGroup ──────────────────────────────────────────────────────────────
 
 export function SeasonGroup({
-  season, episodes, targetLanguages, seriesId: _seriesId,
+  season, episodes, targetLanguages, seriesId: _seriesId, instance,
   isExtracting, onExtract, expandedEp,
   onSearch, onInteractiveSearch, onHistory: _onHistory, onTracks: _onTracks, onClose,
   searchResults, searchLoading, historyEntries, historyLoading,
@@ -534,6 +536,7 @@ export function SeasonGroup({
                       {mode === 'tracks' && (
                         <TrackPanel
                           episodeId={ep.id}
+                          instance={instance}
                           onOpenEditor={onOpenEditor}
                         />
                       )}

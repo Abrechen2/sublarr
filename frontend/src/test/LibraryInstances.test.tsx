@@ -74,7 +74,8 @@ vi.mock('@/components/library/VirtualLibraryTable', () => ({
 }))
 vi.mock('@/components/shared/FilterChips', () => ({ FilterChips: () => null }))
 vi.mock('@/components/filters/FilterPresetMenu', () => ({ FilterPresetMenu: () => null }))
-vi.mock('@/api/client', () => ({ autoSyncBulk: vi.fn(), startSeriesBatchSearch: vi.fn() }))
+const mockBatchSearch = vi.fn()
+vi.mock('@/api/client', () => ({ autoSyncBulk: vi.fn(), startSeriesBatchSearch: (...a: unknown[]) => mockBatchSearch(...a) }))
 
 function Where() {
   const loc = useLocation()
@@ -163,6 +164,36 @@ describe('Library with two instances', () => {
   })
 })
 
+describe('Library listing the default selection of a reordered install', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    localStorage.setItem('library_view_mode', 'table')
+    // [B, A]: nothing is selected in the URL, the list is B's and every title says so
+    mockInstances = { ...TWO, sonarr: ['Sonarr 4K', 'Sonarr 1'], default: { sonarr: 'Sonarr 4K', radarr: 'Radarr 1' } }
+  })
+
+  it('assigns, bulk-assigns and batch-searches in the instance the title carries', () => {
+    renderLibrary('/library')
+    fireEvent.click(screen.getByTestId('row-assign'))
+    expect(mockAssignMutate).toHaveBeenCalledWith({ type: 'series', arrId: 1, profileId: 2, instance: 'Sonarr 4K' })
+    fireEvent.click(screen.getByTestId('row-select'))
+    fireEvent.change(screen.getByTestId('library-bulk-profile-select'), { target: { value: '2' } })
+    expect(mockBulkMutate).toHaveBeenCalledWith(
+      { type: 'series', arrIds: [1], profileId: 2, instance: 'Sonarr 4K' },
+      expect.any(Object),
+    )
+    fireEvent.click(screen.getByText('search_all_missing'))
+    expect(mockBatchSearch).toHaveBeenCalledWith([1], 'Sonarr 4K')
+  })
+
+  it('opens a title with the instance it carries', () => {
+    localStorage.setItem('library_view_mode', 'grid')
+    renderLibrary('/library')
+    fireEvent.click(screen.getByTestId('library-card'))
+    expect(mockNavigate).toHaveBeenCalledWith('/library/series/1?instance=Sonarr%204K')
+  })
+})
+
 describe('Library with one instance', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -170,11 +201,13 @@ describe('Library with one instance', () => {
     mockInstances = { sonarr: ['Sonarr'], radarr: ['Radarr'], default: { sonarr: 'Sonarr', radarr: 'Radarr' } }
   })
 
-  it('has no instance control and no instance in any request or link', () => {
+  it('has no instance control and requests no instance; a link carries the title\'s own instance', () => {
+    series[0].instance = 'Sonarr'
     renderLibrary('/library')
     expect(screen.queryAllByRole('combobox').every((s) => !(s as HTMLSelectElement).textContent?.includes('Sonarr'))).toBe(true)
     expect(mockUseLibrary).toHaveBeenLastCalledWith({ sonarrInstance: null, radarrInstance: null })
     fireEvent.click(screen.getByTestId('library-card'))
-    expect(mockNavigate).toHaveBeenCalledWith('/library/series/1')
+    expect(mockNavigate).toHaveBeenCalledWith('/library/series/1?instance=Sonarr')
+    series[0].instance = 'Sonarr 4K'
   })
 })

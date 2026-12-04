@@ -284,9 +284,6 @@ export function LibraryPage() {
     radarrInstance: radarrParam,
   })
   const { data: instances } = useInstances()
-  // Instance names travel with titles, assignments and links only when there is a choice.
-  const sonarrInstance = (instances?.sonarr.length ?? 0) > 1 ? sonarrParam : undefined
-  const radarrInstance = (instances?.radarr.length ?? 0) > 1 ? radarrParam : undefined
   const hasInstanceChoice = (instances?.sonarr.length ?? 0) > 1 || (instances?.radarr.length ?? 0) > 1
   const { data: profiles } = useLanguageProfiles()
   const assignProfile = useAssignProfile()
@@ -339,9 +336,16 @@ export function LibraryPage() {
     setGridPage(1)
   }, [sortKey])
 
+  // Every listed title carries the instance its id belongs to (the effective one, so also
+  // when the URL selects none): links and mutations use that, never the URL selection.
+  const seriesInstance = useCallback(
+    (seriesId: number | undefined) => library?.series.find((s) => s.id === seriesId)?.instance ?? undefined,
+    [library],
+  )
+
   const handleProfileChange = useCallback((seriesId: number, profileId: number) => {
-    assignProfile.mutate({ type: 'series', arrId: seriesId, profileId, instance: sonarrInstance })
-  }, [assignProfile, sonarrInstance])
+    assignProfile.mutate({ type: 'series', arrId: seriesId, profileId, instance: seriesInstance(seriesId) })
+  }, [assignProfile, seriesInstance])
 
   // Filter + sort
   const processedItems = useMemo(() => {
@@ -415,6 +419,8 @@ export function LibraryPage() {
 
   const series = library?.series || []
   const movies = library?.movies || []
+  // One list holds one instance's titles, so the selected ones share their instance.
+  const selectedInstance = seriesInstance([...selectedSeries][0])
   const isEmpty = series.length === 0 && movies.length === 0
 
   // Grid pagination
@@ -454,8 +460,9 @@ export function LibraryPage() {
   )
 
   const handleRowClick = (id: number) => {
-    // A title opens with the instance its id belongs to; none on a single-instance install.
-    const instance = activeTab === 'series' ? sonarrInstance : radarrInstance
+    // A title opens with the instance its id belongs to.
+    const title = (activeTab === 'series' ? series : movies).find((x) => x.id === id)
+    const instance = title?.instance
     const query = instance ? `?instance=${encodeURIComponent(instance)}` : ''
     if (activeTab === 'series') {
       navigate(`/library/series/${id}${query}`)
@@ -682,7 +689,7 @@ export function LibraryPage() {
               <button
                 onClick={async () => {
                   try {
-                    await startSeriesBatchSearch([...selectedSeries])
+                    await startSeriesBatchSearch([...selectedSeries], selectedInstance)
                     toast(t('bulk.batch_search_queued'))
                     clearSelection()
                   } catch (err) {
@@ -702,7 +709,7 @@ export function LibraryPage() {
                     const profileId = Number(e.target.value)
                     if (!Number.isFinite(profileId) || profileId === 0) return
                     bulkAssign.mutate(
-                      { type: 'series', arrIds: Array.from(selectedSeries), profileId, instance: sonarrInstance },
+                      { type: 'series', arrIds: Array.from(selectedSeries), profileId, instance: selectedInstance },
                       {
                         onSuccess: (result) => {
                           clearSelection()

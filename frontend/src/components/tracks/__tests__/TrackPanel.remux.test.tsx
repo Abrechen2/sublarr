@@ -71,6 +71,6 @@ describe('TrackPanel remux remove button (Step 66)', () => {
     fireEvent.click(btn)
     // Second click: actual removal
     fireEvent.click(btn)
-    expect(mocks.removeTrack).toHaveBeenCalledWith(1, 2)
+    expect(mocks.removeTrack).toHaveBeenCalledWith(1, 2, undefined, undefined)
   })
 })

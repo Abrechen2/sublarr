@@ -41,7 +41,8 @@ export async function getWantedItems(
   page = 1, perPage = 50, itemType?: string, status?: string,
   subtitleType?: string, movieId?: number, sonarrSeriesId?: number,
   search?: string, sortBy?: string, sortDir?: string,
-  probeState?: string
+  probeState?: string,
+  instance?: string | null
 ): Promise<PaginatedWanted> {
   const params: Record<string, unknown> = { page, per_page: perPage }
   if (itemType) params.item_type = itemType
@@ -53,6 +54,8 @@ export async function getWantedItems(
   if (sortBy) params.sort_by = sortBy
   if (sortDir) params.sort_dir = sortDir
   if (probeState) params.probe_state = probeState
+  // Ids repeat across Sonarr instances: a series' rows are those of its instance (#69).
+  if (instance) params.instance = instance
   const { data } = await api.get('/wanted', { params })
   return data
 }
@@ -160,8 +163,13 @@ export async function cleanupSidecars(
 /** Start batch search across multiple series at once. */
 export async function startSeriesBatchSearch(
   seriesIds: number[],
+  instance?: string | null,
 ): Promise<{ queued: number }> {
-  const { data } = await api.post('/wanted/batch-search', { series_ids: seriesIds })
+  // Ids repeat across Sonarr instances: name the one the series belong to (#69).
+  const { data } = await api.post('/wanted/batch-search', {
+    series_ids: seriesIds,
+    ...(instance ? { instance } : {}),
+  })
   return data
 }
 

@@ -56,8 +56,13 @@ export async function getSeriesDetail(
   return data;
 }
 
-export async function getMovieDetail(movieId: number): Promise<MovieDetail> {
-  const { data } = await api.get(`/standalone/movies/${movieId}`);
+export async function getMovieDetail(
+  movieId: number,
+  instance?: string | null
+): Promise<MovieDetail> {
+  const { data } = await api.get(`/standalone/movies/${movieId}`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
@@ -216,20 +221,26 @@ export async function combineEpisodeSubtitles(
 // ─── Subtitle Sidecar Management ─────────────────────────────────────────────
 
 export async function listEpisodeTracks(
-  epId: number
+  epId: number,
+  instance?: string | null
 ): Promise<import('@/lib/types').EpisodeTracksResponse> {
-  const { data } = await api.get(`/library/episodes/${epId}/tracks`);
+  const { data } = await api.get(`/library/episodes/${epId}/tracks`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
 export async function extractTrack(
   epId: number,
   index: number,
-  language?: string
+  language?: string,
+  instance?: string | null
 ): Promise<import('@/lib/types').ExtractTrackResult> {
   const body: Record<string, unknown> = {};
   if (language) body.language = language;
-  const { data } = await api.post(`/library/episodes/${epId}/tracks/${index}/extract`, body);
+  const { data } = await api.post(`/library/episodes/${epId}/tracks/${index}/extract`, body, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
@@ -243,20 +254,25 @@ export async function trackAsSource(
 
 export async function detectDubtitle(
   epId: number,
-  options?: { runTier2?: boolean; minScore?: number }
+  options?: { runTier2?: boolean; minScore?: number },
+  instance?: string | null
 ): Promise<import('@/lib/types').DubtitleDetectionResult> {
   const body: Record<string, unknown> = {};
   if (options?.runTier2 !== undefined) body.run_tier2 = options.runTier2;
   if (options?.minScore !== undefined) body.min_score = options.minScore;
-  const { data } = await api.post(`/library/episodes/${epId}/dubtitle/detect`, body);
+  const { data } = await api.post(`/library/episodes/${epId}/dubtitle/detect`, body, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
 /** Cached dubtitle result (from a prior detect or the scheduled sweep), or null if none. */
 export async function getCachedDubtitle(
-  epId: number
+  epId: number,
+  instance?: string | null
 ): Promise<import('@/lib/types').DubtitleDetectionResult | null> {
   const res = await api.get(`/library/episodes/${epId}/dubtitle`, {
+    params: instanceParams(instance),
     validateStatus: s => s === 200 || s === 204,
   });
   return res.status === 204 ? null : res.data;
@@ -265,22 +281,27 @@ export async function getCachedDubtitle(
 export async function removeTrackFromContainer(
   epId: number,
   index: number,
-  subtitleTrackIndex?: number
+  subtitleTrackIndex?: number,
+  instance?: string | null
 ): Promise<{ job_id: string; status: string }> {
   const body: Record<string, unknown> = {};
   if (subtitleTrackIndex !== undefined) body.subtitle_track_index = subtitleTrackIndex;
   const { data } = await api.post(
     `/library/episodes/${epId}/tracks/${index}/remove-from-container`,
-    body
+    body,
+    { params: instanceParams(instance) }
   );
   return data;
 }
 
 export async function setTrackDefault(
   epId: number,
-  index: number
+  index: number,
+  instance?: string | null
 ): Promise<{ changed: boolean; index: number; codec_type: string }> {
-  const { data } = await api.post(`/library/episodes/${epId}/tracks/${index}/set-default`);
+  const { data } = await api.post(`/library/episodes/${epId}/tracks/${index}/set-default`, undefined, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
@@ -327,23 +348,32 @@ export async function cleanupRemuxBackups(dryRun: boolean): Promise<RemuxBackupC
 }
 
 export async function listEpisodeSubtitles(
-  epId: number
+  epId: number,
+  instance?: string | null
 ): Promise<{ subtitles: import('@/lib/types').SidecarSubtitle[]; video_path: string }> {
-  const { data } = await api.get(`/library/episodes/${epId}/subtitles`);
+  const { data } = await api.get(`/library/episodes/${epId}/subtitles`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
 export async function listSeriesSubtitles(
-  seriesId: number
+  seriesId: number,
+  instance?: string | null
 ): Promise<{ subtitles: Record<string, import('@/lib/types').SidecarSubtitle[]> }> {
-  const { data } = await api.get(`/library/series/${seriesId}/subtitles`);
+  const { data } = await api.get(`/library/series/${seriesId}/subtitles`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
 export async function listMovieSubtitles(
-  movieId: number
+  movieId: number,
+  instance?: string | null
 ): Promise<{ subtitles: import('@/lib/types').SidecarSubtitle[]; video_path: string }> {
-  const { data } = await api.get(`/library/movies/${movieId}/subtitles`);
+  const { data } = await api.get(`/library/movies/${movieId}/subtitles`, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
@@ -364,9 +394,12 @@ export async function exportSubtitleNfo(
 
 export async function batchDeleteSeriesSubtitles(
   seriesId: number,
-  filter: { languages?: string[]; formats?: string[] }
+  filter: { languages?: string[]; formats?: string[] },
+  instance?: string | null
 ): Promise<{ deleted: number; failed: number }> {
-  const { data } = await api.post(`/library/series/${seriesId}/subtitles/batch-delete`, filter);
+  const { data } = await api.post(`/library/series/${seriesId}/subtitles/batch-delete`, filter, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 
@@ -383,9 +416,13 @@ export function getSubtitleDownloadUrl(path: string): string {
 }
 
 /** Downloads all subtitle sidecar files for a series as a ZIP. */
-export async function exportSeriesSubtitles(seriesId: number, lang?: string): Promise<void> {
-  const params = lang ? `?lang=${encodeURIComponent(lang)}` : '';
-  const { data, headers } = await api.get(`/series/${seriesId}/subtitles/export${params}`, {
+export async function exportSeriesSubtitles(
+  seriesId: number,
+  lang?: string,
+  instance?: string | null
+): Promise<void> {
+  const { data, headers } = await api.get(`/series/${seriesId}/subtitles/export`, {
+    params: { ...(lang ? { lang } : {}), ...instanceParams(instance) },
     responseType: 'blob',
   });
   const disposition: string = headers['content-disposition'] ?? '';
@@ -437,8 +474,15 @@ export async function cleanupSubtitleBackups(
   return data;
 }
 
-export async function batchExtractAllTracks(seriesId: number): Promise<{ status: string }> {
-  const { data } = await api.post(`/library/series/${seriesId}/batch-extract-tracks`, {});
+export async function batchExtractAllTracks(
+  seriesId: number,
+  instance?: string | null
+): Promise<{ status: string }> {
+  const { data } = await api.post(
+    `/library/series/${seriesId}/batch-extract-tracks`,
+    {},
+    { params: instanceParams(instance) }
+  );
   return data;
 }
 
@@ -446,9 +490,12 @@ export async function batchExtractAllTracks(seriesId: number): Promise<{ status:
  *  standalone). The single-file `/subtitles/export-nfo` route needs `?path=`
  *  and answered 400 to the `{series_id}` body this used to send. */
 export async function exportSeriesNfo(
-  seriesId: number
+  seriesId: number,
+  instance?: string | null
 ): Promise<{ status: string; exported: number; skipped: number }> {
-  const { data } = await api.post(`/series/${seriesId}/subtitles/export-nfo`);
+  const { data } = await api.post(`/series/${seriesId}/subtitles/export-nfo`, undefined, {
+    params: instanceParams(instance),
+  });
   return data;
 }
 

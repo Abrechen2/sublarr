@@ -409,18 +409,18 @@ export function useRescanSeries() {
   })
 }
 
-export function useMovieDetail(movieId: number | null) {
+export function useMovieDetail(movieId: number | null, instance?: string | null) {
   return useQuery({
-    queryKey: ['movie', movieId],
-    queryFn: () => (movieId != null ? getMovieDetail(movieId) : Promise.resolve(null)),
+    queryKey: ['movie', movieId, instance ?? null],
+    queryFn: () => (movieId != null ? getMovieDetail(movieId, instance) : Promise.resolve(null)),
     enabled: movieId != null,
   })
 }
 
-export function useMovieSubtitles(movieId: number | null) {
+export function useMovieSubtitles(movieId: number | null, instance?: string | null) {
   return useQuery({
-    queryKey: ['movie-subtitles', movieId],
-    queryFn: () => listMovieSubtitles(movieId!),
+    queryKey: ['movie-subtitles', movieId, instance ?? null],
+    queryFn: () => listMovieSubtitles(movieId!, instance),
     enabled: movieId != null,
   })
 }

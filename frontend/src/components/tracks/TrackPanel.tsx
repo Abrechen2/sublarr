@@ -9,6 +9,8 @@ import type { Track, EpisodeTracksResponse, DubtitleCandidate, SidecarSubtitle }
 
 interface TrackPanelProps {
   episodeId: number
+  /** The Sonarr instance the episode id belongs to (ids repeat across instances, #69). */
+  instance?: string | null
   onOpenEditor: (filePath: string) => void
 }
 
@@ -49,7 +51,7 @@ function DubtitleBadge({ dub }: { dub: DubtitleCandidate }) {
   )
 }
 
-function TrackRow({ track, episodeId, videoPath, onOpenEditor, dub }: { track: Track; episodeId: number; videoPath: string; onOpenEditor: (p: string) => void; dub?: DubtitleCandidate }) {
+function TrackRow({ track, episodeId, instance, videoPath, onOpenEditor, dub }: { track: Track; episodeId: number; instance?: string | null; videoPath: string; onOpenEditor: (p: string) => void; dub?: DubtitleCandidate }) {
   const { t } = useTranslation('library')
   const [extracting, setExtracting] = useState(false)
   const [usingAsSource, setUsingAsSource] = useState(false)
@@ -68,7 +70,7 @@ function TrackRow({ track, episodeId, videoPath, onOpenEditor, dub }: { track: T
   const handleExtract = async () => {
     setExtracting(true)
     try {
-      const result = await extractTrack(episodeId, track.index)
+      const result = await extractTrack(episodeId, track.index, undefined, instance)
       toast(t('track_panel.extracted', { name: result.output_path.split(/[\\/]/).pop() }))
     } catch {
       toast(t('track_panel.extraction_failed'), 'error')
@@ -80,7 +82,7 @@ function TrackRow({ track, episodeId, videoPath, onOpenEditor, dub }: { track: T
   const handleUseAsSource = async () => {
     setUsingAsSource(true)
     try {
-      const result = await extractTrack(episodeId, track.index)
+      const result = await extractTrack(episodeId, track.index, undefined, instance)
       onOpenEditor(result.output_path)
     } catch {
       toast(t('track_panel.extraction_failed'), 'error')
@@ -92,7 +94,7 @@ function TrackRow({ track, episodeId, videoPath, onOpenEditor, dub }: { track: T
   const handleSetDefault = async () => {
     setSettingDefault(true)
     try {
-      await setTrackDefault(episodeId, track.index)
+      await setTrackDefault(episodeId, track.index, instance)
       setIsDefault(true)
       toast(t('track_panel.set_default_done'))
     } catch {
@@ -137,7 +139,7 @@ function TrackRow({ track, episodeId, videoPath, onOpenEditor, dub }: { track: T
     setConfirmRemove(false)
     setRemoving(true)
     try {
-      const { job_id } = await removeTrackFromContainer(episodeId, track.index)
+      const { job_id } = await removeTrackFromContainer(episodeId, track.index, undefined, instance)
       void pollRemuxJob(job_id)
     } catch {
       toast(t('track_panel.remux_start_failed'), 'error')
@@ -352,6 +354,7 @@ function TrackTable({
   caption,
   tracks,
   episodeId,
+  instance,
   videoPath,
   onOpenEditor,
   dubCandidates,
@@ -360,6 +363,7 @@ function TrackTable({
   caption: string
   tracks: Track[]
   episodeId: number
+  instance?: string | null
   videoPath: string
   onOpenEditor: (p: string) => void
   dubCandidates?: Map<number, DubtitleCandidate>
@@ -394,6 +398,7 @@ function TrackTable({
                 key={track.index}
                 track={track}
                 episodeId={episodeId}
+                instance={instance}
                 videoPath={videoPath}
                 onOpenEditor={onOpenEditor}
                 dub={dubCandidates?.get(track.sub_index)}
@@ -530,6 +535,7 @@ function SubtitleSection({
   subtitles,
   sidecars,
   episodeId,
+  instance,
   videoPath,
   onOpenEditor,
   dubCandidates,
@@ -539,6 +545,7 @@ function SubtitleSection({
   subtitles: Track[]
   sidecars: SidecarSubtitle[]
   episodeId: number
+  instance?: string | null
   videoPath: string
   onOpenEditor: (p: string) => void
   dubCandidates: Map<number, DubtitleCandidate> | null
@@ -578,6 +585,7 @@ function SubtitleSection({
                   key={`emb-${e.track.index}`}
                   track={e.track}
                   episodeId={episodeId}
+                  instance={instance}
                   videoPath={videoPath}
                   onOpenEditor={onOpenEditor}
                   dub={dubCandidates?.get(e.track.sub_index)}
@@ -599,7 +607,7 @@ function SubtitleSection({
   )
 }
 
-export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
+export function TrackPanel({ episodeId, instance, onOpenEditor }: TrackPanelProps) {
   const { t } = useTranslation('library')
   const [result, setResult] = useState<EpisodeTracksResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -613,7 +621,7 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
   // (both are subtitles — the panel must not hide the on-disk ones).
   useEffect(() => {
     let cancelled = false
-    listEpisodeSubtitles(episodeId)
+    listEpisodeSubtitles(episodeId, instance)
       .then((res) => {
         if (!cancelled) setSidecars(res.subtitles ?? [])
       })
@@ -623,13 +631,13 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
     return () => {
       cancelled = true
     }
-  }, [episodeId])
+  }, [episodeId, instance])
 
   // Auto-load a previously cached result (from a prior detect or the
   // scheduled sweep) so the dubtitle flag shows on open without re-detecting.
   useEffect(() => {
     let cancelled = false
-    getCachedDubtitle(episodeId)
+    getCachedDubtitle(episodeId, instance)
       .then((res) => {
         if (!cancelled && res) {
           setDubCandidates(new Map(res.candidates.map((c) => [c.sub_index, c])))
@@ -638,12 +646,12 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
       })
       .catch(() => { /* no cached result — silent */ })
     return () => { cancelled = true }
-  }, [episodeId])
+  }, [episodeId, instance])
 
   const handleDetectDubtitle = async () => {
     setDetecting(true)
     try {
-      const res = await detectDubtitle(episodeId)
+      const res = await detectDubtitle(episodeId, undefined, instance)
       setDubCandidates(new Map(res.candidates.map((c) => [c.sub_index, c])))
       setDubMessage(res.message)
     } catch {
@@ -655,7 +663,7 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
 
   useEffect(() => {
     let cancelled = false
-    listEpisodeTracks(episodeId)
+    listEpisodeTracks(episodeId, instance)
       .then((data) => { if (!cancelled) { setResult(data); setLoading(false) } })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -665,7 +673,7 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
         }
       })
     return () => { cancelled = true }
-  }, [episodeId, t])
+  }, [episodeId, instance, t])
 
   if (loading) {
     return (
@@ -740,6 +748,7 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
         subtitles={subtitles}
         sidecars={sidecars}
         episodeId={episodeId}
+        instance={instance}
         videoPath={result.video_path}
         onOpenEditor={onOpenEditor}
         dubCandidates={dubCandidates}
@@ -752,6 +761,7 @@ export function TrackPanel({ episodeId, onOpenEditor }: TrackPanelProps) {
           caption={t('track_panel.section_audio', { count: audio.length })}
           tracks={audio}
           episodeId={episodeId}
+          instance={instance}
           videoPath={result.video_path}
           onOpenEditor={onOpenEditor}
           dubCandidates={undefined}

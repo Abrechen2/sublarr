@@ -33,12 +33,13 @@ vi.mock('react-i18next', () => ({
 }))
 
 const mockUseMovieDetail = vi.fn()
+const mockUseMovieSubtitles = vi.fn()
 const mockUseWantedItems = vi.fn()
 const mockUseSearchWantedItem = vi.fn()
 const mockUseUpdateWantedStatus = vi.fn()
 
 vi.mock('@/hooks/useApi', () => ({
-  useMovieDetail: (id: number | null) => mockUseMovieDetail(id),
+  useMovieDetail: (id: number | null, instance?: string) => mockUseMovieDetail(id, instance),
   useWantedItems: (...args: unknown[]) => mockUseWantedItems(...args),
   useSearchWantedItem: () => mockUseSearchWantedItem(),
   useUpdateWantedStatus: () => mockUseUpdateWantedStatus(),
@@ -52,7 +53,10 @@ vi.mock('@/hooks/useApi', () => ({
 }))
 
 vi.mock('@/hooks/useLibraryApi', () => ({
-  useMovieSubtitles: () => ({ data: { subtitles: [], video_path: '' }, isLoading: false, refetch: vi.fn() }),
+  useMovieSubtitles: (id: number | null, instance?: string) => {
+    mockUseMovieSubtitles(id, instance)
+    return { data: { subtitles: [], video_path: '' }, isLoading: false, refetch: vi.fn() }
+  },
 }))
 
 vi.mock('@/components/shared/Breadcrumb', () => ({
@@ -85,11 +89,11 @@ const movieFixture = {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-function renderPage(id = '42') {
+function renderPage(id = '42', query = '') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={qc}>
-      <MemoryRouter initialEntries={[`/movies/${id}`]}>
+      <MemoryRouter initialEntries={[`/movies/${id}${query}`]}>
         <Routes>
           <Route path="/movies/:id" element={<MovieDetailPage />} />
         </Routes>
@@ -137,6 +141,27 @@ describe('MovieDetailPage', () => {
     mockUseMovieDetail.mockReturnValue({ data: movieFixture, isLoading: false, error: null })
     renderPage()
     expect(screen.getByTestId('movie-profile-selector-card')).toBeInTheDocument()
+  })
+})
+
+describe('MovieDetailPage — instance (#69)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockUseWantedItems.mockReturnValue({ data: { data: [], total: 0, page: 1, per_page: 50 }, isLoading: false })
+    mockUseSearchWantedItem.mockReturnValue({ mutate: vi.fn(), isPending: false })
+    mockUseUpdateWantedStatus.mockReturnValue({ mutate: vi.fn(), isPending: false })
+    mockUseMovieDetail.mockReturnValue({ data: movieFixture, isLoading: false, error: null })
+  })
+
+  it('loads the movie and its sidecars from the instance named in the URL', () => {
+    renderPage('42', '?instance=Radarr%204K')
+    expect(mockUseMovieDetail).toHaveBeenCalledWith(42, 'Radarr 4K')
+    expect(mockUseMovieSubtitles).toHaveBeenCalledWith(42, 'Radarr 4K')
+  })
+
+  it('names no instance without one in the URL', () => {
+    renderPage()
+    expect(mockUseMovieDetail).toHaveBeenCalledWith(42, undefined)
   })
 })
 

@@ -208,7 +208,7 @@ export function MovieDetailPage() {
   // Ids repeat across Radarr instances: the library links here with ?instance= (#69).
   const [searchParams] = useSearchParams()
   const instance = searchParams.get('instance') || undefined
-  const { data: movie, isLoading, error } = useMovieDetail(movieId)
+  const { data: movie, isLoading, error } = useMovieDetail(movieId, instance)
   const navigate = useNavigate()
 
   if (isLoading) {
@@ -310,7 +310,7 @@ export function MovieDetailPage() {
       <MovieProfileSelector movieId={movie.id} movie={movie} instance={instance} />
 
       {/* Existing subtitle files */}
-      <MovieSubtitlesSection movieId={movie.id} />
+      <MovieSubtitlesSection movieId={movie.id} instance={instance} />
 
       {/* Missing subtitles / wanted items */}
       <MovieWantedSection movieId={movie.id} />
@@ -379,9 +379,9 @@ function MovieProfileSelector({ movieId, movie, instance }: { movieId: number; m
 
 // ─── MovieSubtitlesSection ────────────────────────────────────────────────────
 
-function MovieSubtitlesSection({ movieId }: { movieId: number }) {
+function MovieSubtitlesSection({ movieId, instance }: { movieId: number; instance?: string | null }) {
   const { t } = useTranslation('library')
-  const { data, isLoading, refetch } = useMovieSubtitles(movieId)
+  const { data, isLoading, refetch } = useMovieSubtitles(movieId, instance)
   const subtitles = data?.subtitles ?? []
 
   if (isLoading) return null
