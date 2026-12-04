@@ -555,15 +555,6 @@ def create_app(testing=False):
         except Exception as _e:
             logger.warning("Database guardrails skipped: %s", _e)
 
-        # Pin which Sonarr/Radarr instance owns the default key of the id-keyed tables now,
-        # so no later request decides it by being first (Forgejo #69).
-        try:
-            from services.instance_scope import ensure_pinned
-
-            ensure_pinned()
-        except Exception as _e:
-            logger.warning("Instance owner pin skipped: %s", _e)
-
         # Initialize FTS5 search tables (virtual tables for global search)
         from db.search import init_search_tables, rebuild_search_index
 
@@ -698,6 +689,18 @@ def create_app(testing=False):
         # Settings are complete now, so the log file can state which instance
         # wrote it. A no-op if the re-apply above already stamped this path.
         stamp_log_fingerprint()
+
+        # The instance configuration lives in the DB overrides applied above, so the
+        # owner of the default key can only be pinned now (Forgejo #69): at the first use
+        # it would otherwise be decided by whichever request came first, and a start-up
+        # call before the overrides saw no instances at all.
+        if not testing:
+            try:
+                from services.instance_scope import ensure_pinned
+
+                ensure_pinned()
+            except Exception as _e:
+                logger.warning("Instance owner pin skipped: %s", _e)
 
         # Pre-1.18 standalone rows are not moved: they are read where they are
         # until a title's first change (services/standalone_owner_keys.py).

@@ -101,3 +101,23 @@ def test_movies_and_series_pin_separately():
         assert scope_for("series", "S1") == ""
         assert scope_for("movie", "R1") == ""
         assert scope_for("movie", "R2") == "R2"
+
+
+def test_ensure_pinned_pins_both_kinds_from_the_configuration():
+    from services.instance_scope import _read_pin, ensure_pinned
+
+    with (
+        _sonarr(["A", "B"]),
+        patch("config.get_radarr_instances", return_value=[{"name": "R1", "url": "http://r1"}]),
+    ):
+        ensure_pinned()
+    assert _read_pin("series")["name"] == "A"
+    assert _read_pin("movie")["name"] == "R1"
+
+
+def test_ensure_pinned_without_instances_pins_nothing():
+    from services.instance_scope import _read_pin, ensure_pinned
+
+    with _sonarr([]), patch("config.get_radarr_instances", return_value=[]):
+        ensure_pinned()
+    assert _read_pin("series") is None
