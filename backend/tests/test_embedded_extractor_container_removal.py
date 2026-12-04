@@ -336,4 +336,4 @@ class TestExtractEmbeddedSubRunsPipeline:
         ):
             embedded_extractor.extract_embedded_sub(1, str(video))
 
-        pipeline.assert_called_once_with(sidecar, series_id=7)
+        pipeline.assert_called_once_with(sidecar, series_id=7, instance_name=None)
