@@ -7,6 +7,7 @@ function stripLangSuffix(title: string): string {
 import { CheckSquare, Square, MinusSquare } from 'lucide-react'
 import { formatRelativeTime, truncatePath } from '@/lib/utils'
 import { StatusBadge, SubtitleTypeBadge } from '@/components/shared/StatusBadge'
+import { ProbeStateChip } from './ProbeStateChip'
 import { SubtitlePresencePills } from '@/pages/wanted/SubtitlePresencePills'
 import {
   WantedRowActions,
@@ -192,6 +193,7 @@ export function WantedGroupedRow({
                     <StatusBadge status={item.status} />
                     <SubtitleTypeBadge subtitleType={item.subtitle_type} />
                     {item.status !== 'found' && <ParkedBadge retryAfter={item.retry_after} />}
+                    <ProbeStateChip state={item.probe_state} reason={item.probe_reason} />
                   </div>
                   {item.status === 'failed' && (
                     <FailureReasonRow

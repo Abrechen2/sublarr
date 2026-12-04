@@ -1,5 +1,14 @@
 /** Wanted / search types. */
 
+/**
+ * Probe gate state stored on a wanted row (null = not classified yet).
+ * Mirrors backend db/probe_state.py.
+ */
+export type ProbeState = 'verified' | 'analyzing' | 'unanalyzable'
+/** Filter / summary keys: the stored states plus the NULL bucket. */
+export const PROBE_FILTER_STATES = ['verified', 'analyzing', 'unanalyzable', 'unclassified'] as const
+export type ProbeFilterState = (typeof PROBE_FILTER_STATES)[number]
+
 export interface WantedItem {
   id: number
   item_type: 'episode' | 'movie'
@@ -26,6 +35,10 @@ export interface WantedItem {
   subtitle_type: 'full' | 'forced'
   /** True when a search decision log is stored (GET /wanted/<id>/decision). */
   has_decision_log?: boolean
+  /** Probe gate: was the file actually evaluated? null = not classified. */
+  probe_state?: ProbeState | null
+  /** Short reason code (probe_failed, unsupported_container, file_missing). */
+  probe_reason?: string | null
 }
 
 export interface WantedGroup {
@@ -64,6 +77,8 @@ export interface WantedSummary {
    * rather than a nicer version of it.
    */
   exhausted: number
+  /** Rows per probe gate state; "unclassified" counts the NULL rows. */
+  by_probe_state?: Partial<Record<ProbeFilterState, number>>
   scan_running: boolean
   last_scan_at: string
 }

@@ -16,9 +16,22 @@ from ass_utils import (
     has_target_language_stream,
 )
 from config import get_settings, map_path
+from db.probe_state import (
+    PROBE_ANALYZING,
+    PROBE_UNANALYZABLE,
+    PROBE_VERIFIED,
+    REASON_FILE_MISSING,
+    REASON_PROBE_FAILED,
+    REASON_UNSUPPORTED_CONTAINER,
+)
 from db.profiles import get_movie_profile, get_series_profile
 from db.providers import is_machine_translated
-from db.wanted import delete_wanted_for_arr_item, get_wanted_for_series, upsert_wanted_item
+from db.wanted import (
+    delete_wanted_for_arr_item,
+    get_wanted_for_series,
+    set_probe_state_for_path,
+    upsert_wanted_item,
+)
 from services.arr_exclusions import episode_excluded, movie_exclusion, series_exclusion, tag_labels
 from services.scheduler.cancellation import abort_requested
 from services.suspect_sidecars import existing_ignoring_suspects, note_sparse_sidecar
@@ -54,6 +67,45 @@ def _profile_ids_shared(source: str) -> bool:
         return len(instances or []) > 1
     except Exception:
         return True  # cannot tell: keep rows
+
+
+_PROBEABLE_EXTENSIONS = (".mkv", ".mp4", ".m4v")
+
+
+def classify_probe(path: str, probe_data, *, probing: bool) -> tuple[str | None, str]:
+    """Probe-gate state for a file the scan just looked at.
+
+    ``probing`` is whether the scan probes at all (``use_embedded_subs``); when
+    it does not, nothing was evaluated and the row stays unclassified (None).
+    Returns ``(state, reason)``; this only labels, it never changes what is
+    searched or downloaded.
+    """
+    if not probing:
+        return None, ""
+    if not path.lower().endswith(_PROBEABLE_EXTENSIONS):
+        return PROBE_UNANALYZABLE, REASON_UNSUPPORTED_CONTAINER
+    if probe_data is PROBE_REFUSED:
+        return PROBE_ANALYZING, ""
+    if not probe_data:
+        return PROBE_UNANALYZABLE, REASON_PROBE_FAILED
+    return PROBE_VERIFIED, ""
+
+
+def _mark_missing(paths) -> None:
+    """Rows of files the scan cannot find stay, flagged as not analyzable."""
+    for path in paths:
+        try:
+            set_probe_state_for_path(path, PROBE_UNANALYZABLE, REASON_FILE_MISSING)
+        except Exception as e:
+            logger.warning("Could not flag missing file %s: %s", path, e)
+
+
+def _note_analyzing(path: str) -> None:
+    """A refused probe: label a row nobody classified yet as not analyzed so far."""
+    try:
+        set_probe_state_for_path(path, PROBE_ANALYZING, only_unclassified=True)
+    except Exception as e:
+        logger.warning("Could not flag %s as analyzing: %s", path, e)
 
 
 def batch_probe(paths: list[str]) -> dict[str, object]:
@@ -343,6 +395,7 @@ def scan_radarr_movie(
         if not is_gone(mapped_path):
             # Out of reach (share offline), not deleted: its rows count as seen.
             scanned_paths.add(mapped_path)
+            _mark_missing([mapped_path])
         return added, updated, scanned_paths
 
     scanned_paths.add(mapped_path)
@@ -358,6 +411,9 @@ def scan_radarr_movie(
             probe_data = get_media_streams(mapped_path, use_cache=True)
         except Exception as e:
             logger.debug("ffprobe failed for %s: %s", mapped_path, e)
+    probe_state, probe_reason = classify_probe(
+        mapped_path, probe_data, probing=bool(settings.use_embedded_subs)
+    )
 
     wants_full, wants_forced = _wanted_kinds(profile)
     unwanted: dict[str, set] = {"full": set(), "forced": set()}
@@ -390,6 +446,8 @@ def scan_radarr_movie(
                 subtitle_type="full",
                 embedded_languages=lang_result["embedded_languages"],
                 status=_requeue_status(lang_result),
+                probe_state=probe_state,
+                probe_reason=probe_reason,
             )
             note_sparse_sidecar(mapped_path, target_lang)
             if was_updated:
@@ -424,6 +482,8 @@ def scan_radarr_movie(
                     target_language=target_lang,
                     instance_name=instance_name or "",
                     subtitle_type="forced",
+                    probe_state=probe_state,
+                    probe_reason=probe_reason,
                 )
                 if forced_was_updated:
                     updated += 1
@@ -517,6 +577,7 @@ def scan_sonarr_series(
                 # Out of reach (share offline), not deleted: the full scan's
                 # cleanup must not prune its rows for missing from this pass.
                 scanned_paths.add(mapped_path)
+                _mark_missing([mapped_path])
             continue
 
         episode_data.append((ep, mapped_path))
@@ -558,7 +619,12 @@ def scan_sonarr_series(
         if probe_data is PROBE_REFUSED:
             # Skip this pass rather than record "no embedded streams".
             logger.debug("Wanted scan: %s not probed (media gate busy), skipped", mapped_path)
+            # Only a row nobody has classified yet; a known state stays.
+            _note_analyzing(mapped_path)
             continue
+        probe_state, probe_reason = classify_probe(
+            mapped_path, probe_data, probing=bool(settings.use_embedded_subs)
+        )
 
         for target_lang, _target_name in zip(target_languages, target_language_names):
             title = f"{series_title} — {season_episode}"
@@ -590,6 +656,8 @@ def scan_sonarr_series(
                     subtitle_type="full",
                     embedded_languages=lang_result["embedded_languages"],
                     status=_requeue_status(lang_result),
+                    probe_state=probe_state,
+                    probe_reason=probe_reason,
                 )
                 note_sparse_sidecar(mapped_path, target_lang)
                 if was_updated:
@@ -626,6 +694,8 @@ def scan_sonarr_series(
                         target_language=target_lang,
                         instance_name=instance_name or "",
                         subtitle_type="forced",
+                        probe_state=probe_state,
+                        probe_reason=probe_reason,
                     )
                     if forced_was_updated:
                         updated += 1

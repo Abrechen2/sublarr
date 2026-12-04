@@ -37,11 +37,12 @@ export function useInfiniteWantedItems(
   search?: string,
   sortBy = 'added_at',
   sortDir: 'asc' | 'desc' = 'desc',
+  probeState?: string,
 ) {
   return useInfiniteQuery({
-    queryKey: ['wanted', 'infinite', itemType, status, subtitleType, search, sortBy, sortDir],
+    queryKey: ['wanted', 'infinite', itemType, status, subtitleType, search, sortBy, sortDir, probeState],
     queryFn: ({ pageParam }) =>
-      getWantedItems(pageParam as number, 50, itemType, status, subtitleType, undefined, undefined, search, sortBy, sortDir),
+      getWantedItems(pageParam as number, 50, itemType, status, subtitleType, undefined, undefined, search, sortBy, sortDir, probeState),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.page < lastPage.total_pages ? lastPage.page + 1 : undefined,

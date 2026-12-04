@@ -131,7 +131,17 @@
     "export_csv": "Als CSV exportieren",
     "export_json": "Als JSON exportieren",
     "export_failed": "Export fehlgeschlagen",
-    "exhausted": "Aufgegeben"
+    "exhausted": "Aufgegeben",
+    "probe": {
+      "label": "Analysestatus",
+      "verified": "Geprüfte Lücke",
+      "analyzing": "Wird analysiert",
+      "unanalyzable": "Nicht analysierbar",
+      "unclassified": "Nicht klassifiziert",
+      "reason_probe_failed": "Prüfung fehlgeschlagen",
+      "reason_unsupported_container": "Container nicht unterstützt",
+      "reason_file_missing": "Datei nicht gefunden"
+    }
   },
   "auto_sync": "Auto-Sync",
   "more_actions": "Weitere Aktionen",

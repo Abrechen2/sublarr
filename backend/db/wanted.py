@@ -49,6 +49,8 @@ def upsert_wanted_item(
     embedded_languages: list = None,
     *,
     status: str = "wanted",
+    probe_state: str | None = None,
+    probe_reason: str = "",
 ) -> tuple:
     """Insert or update a wanted item. Returns (row_id, was_updated).
 
@@ -74,6 +76,8 @@ def upsert_wanted_item(
         subtitle_type,
         embedded_languages,
         status=status,
+        probe_state=probe_state,
+        probe_reason=probe_reason,
     )
 
 
@@ -90,6 +94,7 @@ def get_wanted_items(
     search: str = None,
     *,
     standalone_series: bool = False,
+    probe_state: str = None,
 ) -> dict:
     """Get paginated wanted items with optional filters, sorting, and text search.
 
@@ -107,6 +112,7 @@ def get_wanted_items(
         sort_dir=sort_dir,
         search=search,
         standalone_series=standalone_series,
+        probe_state=probe_state,
     )
 
 
@@ -295,3 +301,12 @@ def _row_to_wanted(row) -> dict:
     if hasattr(row, "__dict__"):
         return _get_repo()._row_to_wanted(row)
     return dict(row) if row else None
+
+
+def set_probe_state_for_path(
+    file_path: str, state: str, reason: str = "", *, only_unclassified: bool = False
+) -> int:
+    """Record a probe-gate state on every wanted row of a file. Returns rows changed."""
+    return _get_repo().set_probe_state_for_path(
+        file_path, state, reason, only_unclassified=only_unclassified
+    )

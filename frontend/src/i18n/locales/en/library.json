@@ -131,7 +131,17 @@
     "export_csv": "Export as CSV",
     "export_json": "Export as JSON",
     "export_failed": "Export failed",
-    "exhausted": "Given up"
+    "exhausted": "Given up",
+    "probe": {
+      "label": "Analysis state",
+      "verified": "Verified gap",
+      "analyzing": "Analyzing",
+      "unanalyzable": "Could not analyze",
+      "unclassified": "Unclassified",
+      "reason_probe_failed": "Probe failed",
+      "reason_unsupported_container": "Unsupported container",
+      "reason_file_missing": "File not found"
+    }
   },
   "auto_sync": "Auto-sync",
   "more_actions": "More actions",

@@ -78,6 +78,12 @@ def list_wanted():
           schema:
             type: string
           description: Text search in title and file_path
+        - in: query
+          name: probe_state
+          schema:
+            type: string
+            enum: [verified, analyzing, unanalyzable, unclassified]
+          description: Probe gate state (unclassified = never classified)
       responses:
         200:
           description: Paginated wanted items
@@ -109,6 +115,7 @@ def list_wanted():
     sort_by = request.args.get("sort_by", "added_at")
     sort_dir = request.args.get("sort_dir", "desc")
     search = request.args.get("search") or None
+    probe_state = request.args.get("probe_state") or None
 
     VALID_SORT_BY = {"added_at", "title", "last_search_at", "current_score", "search_count"}
     VALID_SORT_DIR = {"asc", "desc"}
@@ -116,6 +123,11 @@ def list_wanted():
         return jsonify({"error": f"Invalid sort_by value: {sort_by}"}), 400
     if sort_dir and sort_dir not in VALID_SORT_DIR:
         return jsonify({"error": f"Invalid sort_dir value: {sort_dir}"}), 400
+
+    from db.probe_state import PROBE_STATES
+
+    if probe_state and probe_state not in PROBE_STATES:
+        return jsonify({"error": f"Invalid probe_state value: {probe_state}"}), 400
 
     from services.media_ids import resolve_series_ref, standalone_id_from
 
@@ -139,6 +151,7 @@ def list_wanted():
         # Negative = standalone series; a positive id without Sonarr is a
         # legacy standalone id (the rule the series detail uses).
         standalone_series=series_ref is not None and series_ref.is_standalone,
+        probe_state=probe_state,
     )
     return jsonify(result)
 
