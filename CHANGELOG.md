@@ -5,7 +5,12 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.22.1] - 2026-12-03
+## [1.22.1] - 2026-12-04
+
+### Security
+- **react-router 7.18.7** — Two high advisories in react-router up to 7.18.4
+  (GHSA-2rq8-3rm6-2w8f, GHSA-qhgm-jj2j-75wj). Both target server-side rendering,
+  which Sublarr does not use, but the dependency is updated anyway.
 
 ### Fixed
 - **No download path may trade a subtitle for a signs track** — The check against
