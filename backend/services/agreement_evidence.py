@@ -325,16 +325,24 @@ def judge_video(
     A verdict names the culprit and the evidence. ``unclear`` counts disagreements no
     witness could attribute; they are never reported as findings.
     """
-    sidecars = [s for s in sidecars if s.starts and not s.typeset_heavy]
+    readable = [s for s in sidecars if s.starts]
+    sidecars = [s for s in readable if not s.typeset_heavy]
     embedded = [e for e in embedded if e.starts and not e.typeset_heavy]
     verdicts: dict[str, Verdict] = {}
     vouched: set[str] = set()
     unclear = 0
 
-    pairs = [(a, b, align(a.starts, b.starts)) for a, b in combinations(sidecars, 2)]
-    agreeing = {
-        track.path for a, b, alignment in pairs if relation(alignment) == AGREE for track in (a, b)
-    }
+    # A sidecar that shares its timing with another one (a typeset-heavy one included,
+    # in stretches too) is not alone against the track: the track may be the odd one.
+    related = [(a, b, align(a.starts, b.starts)) for a, b in combinations(readable, 2)]
+    agreeing, akin = set(), set()
+    for a, b, alignment in related:
+        kind = relation(alignment)
+        if kind == AGREE:
+            agreeing.update((a.path, b.path))
+        if kind != UNRELATED:
+            akin.update((a.path, b.path))
+    pairs = [(a, b, x) for a, b, x in related if not (a.typeset_heavy or b.typeset_heavy)]
 
     witnesses = _witnesses(embedded)
     odd_track = False
@@ -342,8 +350,10 @@ def judge_video(
         is_vouched, verdict = _against_embedded(sidecar, witnesses, duration_s)
         if is_vouched:
             vouched.add(sidecar.path)
-        elif verdict is not None and sidecar.path in agreeing:
-            odd_track = True  # two sidecars agree with each other: the track may be the odd one
+        elif verdict is not None and sidecar.path in (
+            akin if verdict.kind == KIND_CONTENT else agreeing
+        ):
+            odd_track = True
         elif verdict is not None:
             verdicts[sidecar.path] = verdict
 

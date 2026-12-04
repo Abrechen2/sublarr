@@ -308,3 +308,12 @@ def test_a_signs_only_sidecar_is_incomplete_against_the_full_embedded_track():
     assert by_language["de"].evidence == ("far_fewer_lines",)
     assert by_language["de"].reference.stream == 0
     assert by_language["en"].evidence == ("embedded_disagrees",)
+
+
+def test_a_layered_sidecar_still_speaks_for_the_other_language():
+    """Sample #34: de (every line twice, so no timing witness itself) and en match each
+    other; the embedded track matches neither. The track is the odd one, not en."""
+    times = _times(1)
+    de = _sidecar("de", times, visible=len(times) * 2 + 60)
+    en = _sidecar("en", _resplit(times, 2))
+    assert judge_video([de, en], [_embedded("de", _times(3))], DURATION) == ([], 1)
