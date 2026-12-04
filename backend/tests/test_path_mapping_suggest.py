@@ -76,11 +76,7 @@ def test_identical_prefixes_need_no_mapping():
 
 
 def test_majority_wins_and_a_tie_is_skipped():
-    ms = {
-        "J": FakeMediaServer(
-            [_series("/data/tv/A"), _series("/data/tv/B"), _series("/other/C")]
-        )
-    }
+    ms = {"J": FakeMediaServer([_series("/data/tv/A"), _series("/data/tv/B"), _series("/other/C")])}
     arr = {"s": FakeSonarr(["/tv/A", "/tv/B", "/tv/C"])}
     result = pms.collect_suggestions(ms, arr, {})
     assert [s["mapping"] for s in result["suggestions"]] == ["/tv=/data/tv"]
@@ -183,7 +179,9 @@ class TestClients:
 
 def test_route_returns_suggestions(client, monkeypatch):
     ms = {"J": FakeMediaServer([_series("/data/tv/A")])}
-    monkeypatch.setattr("routes.system.path_mapping._gather_clients", lambda: (ms, {"s": FakeSonarr(["/tv/A"])}, {}))
+    monkeypatch.setattr(
+        "routes.system.path_mapping._gather_clients", lambda: (ms, {"s": FakeSonarr(["/tv/A"])}, {})
+    )
     body = client.get("/api/v1/path-mapping/suggest").get_json()
     assert body["suggestions"][0]["mapping"] == "/tv=/data/tv"
 

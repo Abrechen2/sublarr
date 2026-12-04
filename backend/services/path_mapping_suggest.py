@@ -98,9 +98,7 @@ def collect_suggestions(media_servers: dict, sonarr_clients: dict, radarr_client
     _vote(_arr_folders(radarr_clients, "movie"), media["movie"], "movie", votes, examples)
 
     if not votes:
-        result["reason"] = (
-            "media_server_unreachable" if result["errors"] else "no_matching_folders"
-        )
+        result["reason"] = "media_server_unreachable" if result["errors"] else "no_matching_folders"
         return result
 
     # Per (kind, server, arr parent) keep the media parent with the most votes;

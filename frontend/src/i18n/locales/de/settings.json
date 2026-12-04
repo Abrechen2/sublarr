@@ -251,7 +251,20 @@
     "remove_mapping": "Mapping entfernen",
     "test_failed": "Pfad-Mapping-Test fehlgeschlagen",
     "add_mapping": "Mapping hinzufügen",
-    "test": "Testen"
+    "test": "Testen",
+    "suggest": {
+      "button": "Vom Mediaserver vorschlagen",
+      "apply": "Übernehmen",
+      "failed": "Vorschläge konnten nicht geladen werden. Trage die Pfade von Hand ein.",
+      "evidence_arr": "Pfad aus {{source}}",
+      "evidence_server": "Pfad aus {{server}}",
+      "unverified": "Dieser Pfad ist in Sublarr nicht sichtbar. Prüfe, ob der Ordner auch in Sublarrs Container eingebunden ist.",
+      "reason_no_media_server": "Kein Mediaserver eingerichtet. Trage die Pfade von Hand ein.",
+      "reason_no_arr": "Weder Sonarr noch Radarr sind eingerichtet. Trage die Pfade von Hand ein.",
+      "reason_no_matching_folders": "Es wurden keine Ordner gefunden, die Mediaserver und Sonarr/Radarr gemeinsam kennen. Trage die Pfade von Hand ein.",
+      "reason_already_identical": "Die Pfade sind bereits identisch, eine Zuordnung ist nicht nötig.",
+      "reason_media_server_unreachable": "Der Mediaserver ist nicht erreichbar. Trage die Pfade von Hand ein."
+    }
   },
   "instances": {
     "title": "{{label}}-Instanzen",
