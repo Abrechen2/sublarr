@@ -76,7 +76,7 @@ def radarr_video(tmp_path, monkeypatch):
     }
     client = Mock()
     client.get_movie_by_id.return_value = movie
-    monkeypatch.setattr("radarr_client.get_radarr_client", lambda: client)
+    monkeypatch.setattr("radarr_client.get_radarr_client", lambda *_a, **_k: client)
     monkeypatch.setattr("db.standalone.get_standalone_movies", lambda mid: None)
     monkeypatch.setattr(
         "config.map_path", lambda p: str(video) if p == "/remote/Film/Film.mkv" else p
