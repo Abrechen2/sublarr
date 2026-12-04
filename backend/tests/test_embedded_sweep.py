@@ -275,9 +275,7 @@ def test_a_sidecar_with_far_more_lines_than_the_track_keeps_the_track(video, set
     assert result.plan.tracks[0].reason.startswith("sidecar_larger")
 
 
-def test_a_sidecar_of_another_episode_with_the_same_line_count_keeps_the_track(
-    video, settings_on
-):
+def test_a_sidecar_of_another_episode_with_the_same_line_count_keeps_the_track(video, settings_on):
     """Review 5 #2: the same number of lines at other times is another subtitle."""
     result, removed = _run(
         video, lambda: _two_track_plan(video), sidecar=_ass(100, start=2.4, step=3.37)

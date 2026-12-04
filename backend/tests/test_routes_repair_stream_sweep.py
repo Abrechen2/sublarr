@@ -201,9 +201,7 @@ def test_the_limit_counts_behind_the_cursor(client, library, settings_on, monkey
     assert resp.get_json()["total"] == 2 and resp.get_json()["remaining"] == 0
 
 
-def test_a_cancelled_run_keeps_its_cursor_for_the_resume(
-    client, library, settings_on, monkeypatch
-):
+def test_a_cancelled_run_keeps_its_cursor_for_the_resume(client, library, settings_on, monkeypatch):
     body = {"extract": True, "dry_run": False, "resume": True}
     a, b = _real_runs(monkeypatch)
 

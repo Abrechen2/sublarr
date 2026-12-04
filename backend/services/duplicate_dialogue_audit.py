@@ -5,9 +5,15 @@ Prod 2026-12: 'Can a Boy-Girl Friendship Survive' S01E01 and S01E02 each had onl
 the file hashes differed only in the header. Two episodes never share their dialogue,
 so one of the files belongs to another episode, and no name check can see it.
 
-Every sidecar is fingerprinted by its normalised dialogue: the text without override
-tags, case and spacing, with start and end rounded to 0.1 s, in order. Identical
-fingerprints of one series, language and format across different videos form a group.
+Every sidecar is fingerprinted by its spoken lines: start time rounded to 0.1 s plus the
+text without override tags, case and spacing. End times are left out, and so is
+everything that is typesetting (sign, song and type styles, lines positioned with
+``\\pos``/``\\move``, lines that are only a symbol): the real case differed in exactly
+those ~20 of 416 lines, which an all-lines fingerprint never matched. Sidecars of one
+series, language and format across different videos form a group when their line sets
+are the same (``exact``, the high-confidence class) or nearly the same (``near``,
+Jaccard similarity of at least ``MIN_SIMILARITY``; the group reports its similarity).
+Near matches are found through MinHash sketch buckets, never by comparing every pair.
 
 A group cannot say by itself which member is wrong. Each member is ranked by its own
 provenance: the release the newest automatic download won with is read for the
@@ -22,14 +28,19 @@ language again.
 A special (season 0) often is a season episode again, so specials are left out of a
 group that holds season episodes.
 
-Cost: each sidecar is read once and its fingerprint cached by (path, mtime, size);
-one pass reads at most ``MAX_FILES_PER_SCAN`` uncached files and reports when it
-stopped early, so the next pass continues from the cache.
+A group without provenance is ranked by the video's own embedded track where it has
+one: the member whose lines fall where the embedded track speaks is the likely owner.
+That is a hint for the user, never a reason to trash on its own.
+
+Cost: each sidecar is read once and its fingerprint cached by (path, mtime, size); the
+cache is also kept in a file under the config directory, so a restart does not read
+the library again. The scan runs as a background job (``services.audit_jobs``).
 """
 
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 import os
 import re
@@ -42,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 #: Fewer dialogue lines than this say too little to tell one episode from another.
 MIN_LINES = 20
-#: Uncached sidecars read in one pass; the cache makes the next pass cheap.
+#: Uncached sidecars read in one pass when the caller sets no cap of its own.
 MAX_FILES_PER_SCAN = 4000
 #: Remembered fingerprints; the cache is dropped when it grows past this.
 _CACHE_LIMIT = 50000
@@ -50,18 +61,120 @@ _CACHE_LIMIT = 50000
 _LOAD_CHUNK = 500
 #: Timing resolution of the fingerprint, in milliseconds.
 _TIME_STEP_MS = 100
+#: Share of lines two sidecars must have in common (Jaccard) to be the same dialogue.
+MIN_SIMILARITY = 0.9
+#: MinHash sketch: ``_BANDS`` buckets of ``_ROWS`` values each. Two files that share
+#: 90 % of their lines meet in at least one bucket with probability > 0.999, two that
+#: share 30 % in under 1 % of the cases.
+_BANDS, _ROWS = 12, 6
+_SKETCH = _BANDS * _ROWS
+_PRIME = (1 << 61) - 1
+#: Newly read fingerprints after which the cache file is written during a scan.
+_SAVE_EVERY = 500
+#: Embedded tracks extracted per scan to rank groups without provenance.
+MAX_EMBEDDED_EXTRACTS = 200
+CACHE_FILE = "duplicate_dialogue_fingerprints.json"
 
 _SIDECAR_FORMATS = frozenset({"ass", "ssa", "srt", "vtt"})
 _TAG = re.compile(r"<[^>]+>|\{[^{}]*\}")
 _SPACE = re.compile(r"\s+")
+#: Styles that carry typesetting, not speech (on top of ``ass_utils.classify_styles``).
+_TYPESET_STYLE = re.compile(
+    r"type|sign|song|karaoke|kfx|lyric|romaji|(?<!sub)title|credit|staff|caption|note|insert"
+    r"|opening|ending|(?:^|[\s_.-])(?:op|ed)\d*(?:$|[\s_.-])",
+    re.IGNORECASE,
+)
+#: Override tags only typesetting uses: positioned, moved, clipped, drawn or karaoke lines.
+_TYPESET_TAG = re.compile(r"\\(?:pos|move|org|i?clip)\s*\(|\\p[1-9]|\\k[fo]?\d")
 
-_cache: dict[tuple[str, int, int], tuple[str, int] | None] = {}
+
+@dataclass(frozen=True)
+class Fingerprint:
+    digest: str
+    lines: int
+    #: MinHash values of the line set, for the near-duplicate buckets.
+    sketch: tuple[int, ...]
+
+
+_cache: dict[tuple[str, int, int], Fingerprint | None] = {}
+#: Line hashes of files read by this process; a cache entry loaded from the file has
+#: none and is read again only when it becomes a near-duplicate candidate.
+_line_sets: dict[tuple[str, int, int], frozenset[int]] = {}
 _cache_lock = threading.Lock()
+_cache_loaded = False
+_unsaved = 0
 
 
 def clear_cache() -> None:
+    """Forget every fingerprint, also the saved ones (tests)."""
+    global _cache_loaded, _unsaved
     with _cache_lock:
         _cache.clear()
+        _line_sets.clear()
+        _cache_loaded = True  # an emptied cache is not refilled from the file
+        _unsaved = 0
+
+
+def _cache_path() -> str | None:
+    try:
+        from config import get_settings
+
+        folder = getattr(get_settings(), "config_dir", None)
+    except Exception as exc:  # noqa: BLE001 — no settings: the cache stays in memory
+        logger.debug("duplicate-dialogue audit: no config dir: %s", exc)
+        return None
+    return os.path.join(folder, "cache", CACHE_FILE) if folder else None
+
+
+def load_cache() -> int:
+    """Read the saved fingerprints (once per process). Returns how many are known."""
+    global _cache_loaded
+    with _cache_lock:
+        if _cache_loaded:
+            return len(_cache)
+        _cache_loaded = True
+    path = _cache_path()
+    if not path or not os.path.isfile(path):
+        return 0
+    try:
+        with open(path, encoding="utf-8") as fh:
+            saved = json.load(fh)
+        entries = {}
+        for raw_key, value in saved.get("files", {}).items():
+            name, mtime, size = raw_key.rsplit("|", 2)
+            entries[(name, int(mtime), int(size))] = (
+                Fingerprint(value[0], int(value[1]), tuple(value[2])) if value else None
+            )
+    except (OSError, ValueError, TypeError, IndexError) as exc:
+        logger.warning("duplicate-dialogue audit: fingerprint cache unreadable: %s", exc)
+        return 0
+    with _cache_lock:
+        for key, value in entries.items():
+            _cache.setdefault(key, value)
+        return len(_cache)
+
+
+def save_cache() -> bool:
+    """Write the fingerprints next to the database. False when that is not possible."""
+    global _unsaved
+    path = _cache_path()
+    if not path:
+        return False
+    with _cache_lock:
+        files = {
+            f"{name}|{mtime}|{size}": ([fp.digest, fp.lines, list(fp.sketch)] if fp else None)
+            for (name, mtime, size), fp in _cache.items()
+        }
+        _unsaved = 0
+    try:
+        from utils.atomic_write import atomic_write_bytes
+
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        atomic_write_bytes(path, json.dumps({"version": 1, "files": files}).encode("utf-8"))
+    except OSError as exc:
+        logger.warning("duplicate-dialogue audit: cannot save the fingerprint cache: %s", exc)
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -75,6 +188,11 @@ class DuplicateMember:
     provenance: str
     release: str
     flagged: bool
+    #: How well the lines fall where the video's own embedded track speaks (the
+    #: language-agreement lift); None when the video has no usable embedded track.
+    embedded_lift: float | None = None
+    #: The embedded track says this member belongs to its video and another does not.
+    likely_owner: bool = False
 
 
 @dataclass(frozen=True)
@@ -85,6 +203,10 @@ class DuplicateGroup:
     dialogue_lines: int
     undecided: bool
     members: tuple[DuplicateMember, ...]
+    #: "exact" (the same spoken lines) or "near" (at least ``MIN_SIMILARITY`` of them).
+    match: str = "exact"
+    #: The lowest similarity that links a member to the group, 0..1.
+    similarity: float = 1.0
 
     def as_dict(self) -> dict:
         return {
@@ -93,6 +215,8 @@ class DuplicateGroup:
             "format": self.format,
             "dialogue_lines": self.dialogue_lines,
             "undecided": self.undecided,
+            "match": self.match,
+            "similarity": self.similarity,
             "members": [m.__dict__ for m in self.members],
         }
 
@@ -104,31 +228,95 @@ class DuplicateScan:
     files_read: int = 0
     #: The pass hit the file cap; running it again continues from the cache.
     capped: bool = False
+    #: The pass was stopped before it reached the end of the library.
+    cancelled: bool = False
+
+    def as_dict(self) -> dict:
+        return {
+            "count": len(self.groups),
+            "groups": [g.as_dict() for g in self.groups],
+            "files_read": self.files_read,
+            "capped": self.capped,
+            "cancelled": self.cancelled,
+        }
 
 
 def _normalise(text: str) -> str:
     return _SPACE.sub(" ", _TAG.sub("", text)).strip().casefold()
 
 
-def fingerprint(content: bytes) -> tuple[str, int] | None:
-    """``(digest, dialogue lines)`` of the normalised dialogue, None when too short or unreadable."""
-    from subtitle_dialogue import dialogue_events
+def _line_hashes(content: bytes) -> frozenset[int] | None:
+    """One hash per spoken line (start time and text); None when unreadable."""
+    import subtitle_dialogue as sd
 
-    events = dialogue_events(content)
-    if not events or len(events) < MIN_LINES:
+    parsed = sd._parse(content)
+    if parsed is None:
         return None
-    lines = []
-    for start, end, text in events:
-        lines.append(
-            f"{round(start / _TIME_STEP_MS)}|{round(end / _TIME_STEP_MS)}|{_normalise(text)}"
-        )
-    digest = hashlib.sha1("\n".join(lines).encode("utf-8")).hexdigest()  # noqa: S324 — not security
-    return digest, len(events)
+    subs, is_ass = parsed
+    try:
+        dialog_styles = None
+        if is_ass:
+            from ass_utils import classify_styles
+
+            dialog_styles, _signs = classify_styles(subs)
+        keys = set()
+        for event, plain, is_dialogue in sd._visible_events(subs, dialog_styles):
+            if not is_dialogue:
+                continue
+            if is_ass and (
+                _TYPESET_STYLE.search(event.style or "") or _TYPESET_TAG.search(event.text or "")
+            ):
+                continue
+            text = _normalise(plain)
+            if len(text) < 2 or not any(ch.isalnum() for ch in text):
+                continue  # a note, a dash: nothing an episode is told apart by
+            keys.add(f"{round(event.start / _TIME_STEP_MS)}|{text}")
+    except Exception as exc:  # noqa: BLE001 — no fingerprint rather than a failed audit
+        logger.debug("duplicate-dialogue audit: lines unreadable: %s", exc)
+        return None
+    return frozenset(
+        int.from_bytes(hashlib.blake2b(key.encode("utf-8"), digest_size=8).digest(), "big")
+        for key in keys
+    )
 
 
-def _fingerprint_file(path: str) -> tuple[str, int] | None:
+def _coefficients() -> list[tuple[int, int]]:
+    import random
+
+    rng = random.Random(0x5B1A22)  # noqa: S311 — fixed, so saved sketches stay comparable
+    return [(rng.randrange(1, _PRIME), rng.randrange(_PRIME)) for _ in range(_SKETCH)]
+
+
+_COEFFICIENTS = _coefficients()
+
+
+def _sketch(lines: frozenset[int]) -> tuple[int, ...]:
+    return tuple(min((a * h + b) % _PRIME for h in lines) & 0xFFFFFFFF for a, b in _COEFFICIENTS)
+
+
+def _fingerprint_of(lines: frozenset[int] | None) -> Fingerprint | None:
+    if not lines or len(lines) < MIN_LINES:
+        return None
+    packed = b"".join(h.to_bytes(8, "big") for h in sorted(lines))
+    digest = hashlib.sha1(packed).hexdigest()  # noqa: S324 — not security
+    return Fingerprint(digest, len(lines), _sketch(lines))
+
+
+def fingerprint(content: bytes) -> tuple[str, int] | None:
+    """``(digest, spoken lines)`` of the normalised dialogue, None when too short or unreadable."""
+    fp = _fingerprint_of(_line_hashes(content))
+    return (fp.digest, fp.lines) if fp else None
+
+
+def _fingerprint_file(path: str) -> tuple[Fingerprint | None, frozenset[int] | None]:
     with open(path, "rb") as fh:
-        return fingerprint(fh.read())
+        lines = _line_hashes(fh.read())
+    return _fingerprint_of(lines), lines
+
+
+def _jaccard(a: frozenset[int], b: frozenset[int]) -> float:
+    union = len(a | b)
+    return len(a & b) / union if union else 0.0
 
 
 def _numbering(video: str):
@@ -160,32 +348,54 @@ def _sidecars(video: str):
 
 
 def _cached_fingerprint(path: str, budget: list[int]):
-    """``(fingerprint or None, read)``; ``read`` is False when the cache answered.
+    """``(fingerprint or None, read, cache key)``; ``read`` is False when the cache answered.
 
     ``budget`` is a one-element list holding the uncached reads still allowed;
-    a spent budget returns ``(None, None)`` — the file is left for the next pass.
+    a spent budget returns ``read`` None — the file is left for the next pass.
     """
+    global _unsaved
     try:
         stat = os.stat(path)
     except OSError:
-        return None, False
+        return None, False, None
     key = (path, stat.st_mtime_ns, stat.st_size)
     with _cache_lock:
         if key in _cache:
-            return _cache[key], False
+            return _cache[key], False, key
     if budget[0] <= 0:
-        return None, None
+        return None, None, key
     budget[0] -= 1
+    lines = None
     try:
-        value = _fingerprint_file(path)
+        value, lines = _fingerprint_file(path)
     except OSError as exc:
         logger.debug("duplicate-dialogue audit: cannot read %s: %s", path, exc)
         value = None
     with _cache_lock:
         if len(_cache) >= _CACHE_LIMIT:
             _cache.clear()
+            _line_sets.clear()
         _cache[key] = value
-    return value, True
+        if value is not None and lines is not None:
+            _line_sets[key] = lines
+        _unsaved += 1
+    return value, True, key
+
+
+def _lines_of(entry: _Entry) -> frozenset[int] | None:
+    """The line hashes of an entry: from memory, or read again (a candidate pair only)."""
+    with _cache_lock:
+        known = _line_sets.get(entry.key)
+    if known is not None:
+        return known
+    try:
+        _fp, lines = _fingerprint_file(entry.sidecar)
+    except OSError:
+        return None
+    if lines is not None:
+        with _cache_lock:
+            _line_sets[entry.key] = lines
+    return lines
 
 
 @dataclass(frozen=True)
@@ -194,6 +404,8 @@ class _Entry:
     sidecar: str
     modified_at: float
     size_bytes: int
+    fingerprint: Fingerprint | None = None
+    key: tuple | None = None
 
 
 def _provenance_rows(
@@ -278,23 +490,124 @@ def _distinct_episodes(entries: list[_Entry]) -> list[_Entry]:
     return sorted(by_episode.values(), key=lambda e: e.video)
 
 
+def _clusters(entries: list[_Entry]) -> list[tuple[list[_Entry], float]]:
+    """Entries with the same or nearly the same spoken lines: ``(members, similarity)``.
+
+    The same digest links at once. Near duplicates are looked for among the files that
+    share a sketch bucket only, each against the first of its bucket, so the cost
+    follows the number of files, not the number of pairs.
+    """
+    parent = list(range(len(entries)))
+    lowest: dict[int, float] = {}
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i: int, j: int, similarity: float) -> None:
+        ri, rj = find(i), find(j)
+        low = min(lowest.get(ri, 1.0), lowest.get(rj, 1.0), similarity)
+        if ri != rj:
+            parent[rj] = ri
+        lowest[ri] = low
+
+    by_digest: dict[str, int] = {}
+    for index, entry in enumerate(entries):
+        first = by_digest.setdefault(entry.fingerprint.digest, index)
+        if first != index:
+            union(first, index, 1.0)
+    buckets: dict[tuple, list[int]] = {}
+    for index in by_digest.values():
+        sketch = entries[index].fingerprint.sketch
+        for band in range(_BANDS):
+            key = (band, sketch[band * _ROWS : (band + 1) * _ROWS])
+            buckets.setdefault(key, []).append(index)
+    checked: set[tuple[int, int]] = set()
+    for members in buckets.values():
+        first = members[0]
+        for other in members[1:]:
+            if (first, other) in checked or find(first) == find(other):
+                continue
+            checked.add((first, other))
+            sizes = sorted((entries[first].fingerprint.lines, entries[other].fingerprint.lines))
+            if sizes[0] < MIN_SIMILARITY * sizes[1]:
+                continue  # the sizes alone rule it out
+            a, b = _lines_of(entries[first]), _lines_of(entries[other])
+            if a is None or b is None:
+                continue
+            similarity = _jaccard(a, b)
+            if similarity >= MIN_SIMILARITY:
+                union(first, other, similarity)
+    grouped: dict[int, list[_Entry]] = {}
+    for index, entry in enumerate(entries):
+        grouped.setdefault(find(index), []).append(entry)
+    return [
+        (members, lowest.get(root, 1.0)) for root, members in grouped.items() if len(members) > 1
+    ]
+
+
+def _embedded_lift(member: DuplicateMember, budget: list[int]) -> float | None:
+    """The best language-agreement lift of the sidecar against the video's embedded tracks."""
+    from services import language_agreement_audit as agree
+
+    starts = agree._starts(member.sidecar)
+    if not starts or len(starts) < agree.MIN_LINES:
+        return None
+    try:
+        embedded = agree._embedded_by_language(member.video, set(), budget)
+    except Exception as exc:  # noqa: BLE001 — no probe, no hint
+        logger.debug("duplicate-dialogue audit: no embedded track for %s: %s", member.video, exc)
+        return None
+    lifts = [agree.agreement(starts, track) for _index, track in embedded.values()]
+    return round(max(lifts), 3) if lifts else None
+
+
+def _rank_by_embedded(members: list[DuplicateMember], budget: list[int]) -> list[DuplicateMember]:
+    """For a group the releases do not decide: which member fits its own video.
+
+    A member whose lines fall where its video's embedded track speaks is the likely
+    owner; one whose video speaks elsewhere is the suggestion. Only a hint: the group
+    stays undecided and nothing is pre-selected or trashed on it.
+    """
+    from services.language_agreement_audit import MIN_LIFT
+
+    lifts = {m.sidecar: _embedded_lift(m, budget) for m in members}
+    owners = {s for s, lift in lifts.items() if lift is not None and lift >= MIN_LIFT}
+    strangers = {s for s, lift in lifts.items() if lift is not None and lift < MIN_LIFT}
+    decided = bool(owners and strangers)
+    return [
+        DuplicateMember(
+            **{
+                **m.__dict__,
+                "embedded_lift": lifts[m.sidecar],
+                "likely_owner": decided and m.sidecar in owners,
+                "flagged": m.sidecar in strangers if decided else m.flagged,
+            }
+        )
+        for m in members
+    ]
+
+
 def _build_groups(
-    raw: dict[tuple[str, str, str, str], tuple[int, list[_Entry]]],
+    raw: dict[tuple[str, str, str], list[_Entry]], embedded_budget: list[int] | None = None
 ) -> list[DuplicateGroup]:
     from services.sidecar_trash import derive_series_name
 
-    candidates = {}
-    for key, (lines, entries) in raw.items():
-        distinct = _distinct_episodes(entries)
-        if len(distinct) >= 2:
-            candidates[key] = (lines, distinct)
+    candidates = []
+    for (_series, language, fmt), entries in raw.items():
+        for members, similarity in _clusters(entries):
+            distinct = _distinct_episodes(members)
+            if len(distinct) >= 2:
+                candidates.append((language, fmt, distinct, similarity))
     if not candidates:
         return []
-    languages = {key[1] for key in candidates}
-    videos = {e.video for _, entries in candidates.values() for e in entries}
+    languages = {language for language, _fmt, _entries, _sim in candidates}
+    videos = {e.video for _lang, _fmt, entries, _sim in candidates for e in entries}
     downloads = _provenance_rows(videos, languages)
     groups = []
-    for (_series, language, fmt, _digest), (lines, entries) in candidates.items():
+    for language, fmt, entries, similarity in candidates:
         members = []
         for entry in entries:
             source, release, filename = downloads.get((entry.video, language), ("", "", ""))
@@ -312,27 +625,53 @@ def _build_groups(
                 )
             )
         ranked, undecided = _rank(members)
+        if undecided and embedded_budget is not None:
+            ranked = _rank_by_embedded(ranked, embedded_budget)
+        exact = len({e.fingerprint.digest for e in entries}) == 1
         groups.append(
             DuplicateGroup(
                 series=derive_series_name(entries[0].sidecar),
                 language=language,
                 format=fmt,
-                dialogue_lines=lines,
+                dialogue_lines=min(e.fingerprint.lines for e in entries),
                 undecided=undecided,
                 members=tuple(ranked),
+                match="exact" if exact else "near",
+                similarity=1.0 if exact else round(similarity, 3),
             )
         )
     groups.sort(key=lambda g: (g.series, g.language, g.format, g.members[0].video))
     return groups
 
 
-def _scan(listing: dict[str, list[str]], language: str | None, max_files: int) -> DuplicateScan:
-    """The groups among the videos of ``listing`` (``{series key: videos}``)."""
+def _scan(
+    listing: dict[str, list[str]],
+    language: str | None,
+    max_files: int,
+    *,
+    rank_embedded: bool = False,
+    progress=None,
+    should_stop=None,
+) -> DuplicateScan:
+    """The groups among the videos of ``listing`` (``{series key: videos}``).
+
+    ``progress(done videos, total videos, files read)`` and ``should_stop()`` are the
+    background job's hooks; a stopped pass reports the groups found so far.
+    """
+    load_cache()
     result = DuplicateScan()
     budget = [max_files]
-    raw: dict[tuple[str, str, str, str], tuple[int, list[_Entry]]] = {}
+    raw: dict[tuple[str, str, str], list[_Entry]] = {}
+    total = sum(len(videos) for videos in listing.values())
+    done = 0
     for series_key, videos in listing.items():
+        if result.cancelled:
+            break
         for video in videos:
+            if should_stop is not None and should_stop():
+                result.cancelled = True
+                break
+            done += 1
             try:
                 sidecars = list(_sidecars(video))
             except Exception as exc:  # noqa: BLE001 — one odd folder must not stop the audit
@@ -341,21 +680,27 @@ def _scan(listing: dict[str, list[str]], language: str | None, max_files: int) -
             for path, lang, fmt in sidecars:
                 if language and lang != language:
                     continue
-                value, read = _cached_fingerprint(path, budget)
+                value, read, key = _cached_fingerprint(path, budget)
                 if read is None:
                     result.capped = True
                     continue
                 result.files_read += bool(read)
                 if value is None:
                     continue
-                digest, lines = value
                 try:
                     stat = os.stat(path)
                 except OSError:
                     continue
-                entry = _Entry(video, path, stat.st_mtime, stat.st_size)
-                raw.setdefault((series_key, lang, fmt, digest), (lines, []))[1].append(entry)
-    result.groups = _build_groups(raw)
+                entry = _Entry(video, path, stat.st_mtime, stat.st_size, value, key)
+                raw.setdefault((series_key, lang, fmt), []).append(entry)
+            if _unsaved >= _SAVE_EVERY:
+                save_cache()  # a restart continues from here
+            if progress is not None:
+                progress(done, total, result.files_read)
+    if _unsaved:
+        save_cache()
+    embedded_budget = [MAX_EMBEDDED_EXTRACTS] if rank_embedded else None
+    result.groups = _build_groups(raw, embedded_budget)
     return result
 
 
@@ -363,13 +708,25 @@ def scan_duplicate_dialogue(
     language: str | None = None,
     instance: str | None = None,
     max_files: int = MAX_FILES_PER_SCAN,
+    *,
+    rank_embedded: bool = False,
+    progress=None,
+    should_stop=None,
 ) -> DuplicateScan:
     """Groups of different episodes whose sidecars hold the same dialogue.
 
     ``instance`` restricts the pass to one Sonarr instance; without it every series is
-    covered, each instance's series on its own.
+    covered, each instance's series on its own. ``rank_embedded`` adds the embedded
+    track hint to groups without provenance (ffmpeg, capped per pass).
     """
-    return _scan(library_videos(instance), language, max_files)
+    return _scan(
+        library_videos(instance),
+        language,
+        max_files,
+        rank_embedded=rank_embedded,
+        progress=progress,
+        should_stop=should_stop,
+    )
 
 
 def _series_of(sidecars: set[str]) -> dict[str, list[str]]:

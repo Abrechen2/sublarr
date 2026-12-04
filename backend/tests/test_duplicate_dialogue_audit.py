@@ -321,3 +321,167 @@ def test_route_lists_groups_and_requeues_by_path(app_ctx, library):
     with patch("services.suspect_sidecars.requeue_videos"):
         ok = client.post("/api/v1/repair/duplicate-dialogue/requeue", json={"paths": [path]})
     assert ok.get_json() == {"requeued": 1}
+
+
+# --- near duplicates (real data 2026-12: 'Can a Boy-Girl Friendship Survive' E01/E02) ----
+
+
+def _styled_ass(dialogue, typesetting=()):
+    """``dialogue``: (start, end, text) in style Default; ``typesetting``: (start, end, text)
+    in style TypePlaceholder."""
+    head = _ass(0, n=0).decode()
+    head = head.replace(
+        "\n\n[Events]",
+        "\nStyle: TypePlaceholder,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,"
+        "0,0,0,0,100,100,0,0,1,2,2,2,10,10,10,1\n\n[Events]",
+    )
+    rows = [
+        f"Dialogue: 0,{_ass_time(a)},{_ass_time(b)},{style},,0,0,0,,{text}"
+        for style, lines in (("Default", dialogue), ("TypePlaceholder", typesetting))
+        for a, b, text in lines
+    ]
+    return (head + "\n".join(rows) + "\n").encode()
+
+
+def _talk(seed, n, start=20.0):
+    rng = random.Random(seed)
+    t, out = start, []
+    for i in range(n):
+        t += rng.uniform(2.0, 5.0)
+        out.append((round(t, 2), round(t + 2, 2), f"Spoken line {seed}-{i} of the episode"))
+    return out
+
+
+def test_the_same_dialogue_with_other_typesetting_is_a_group(library):
+    """416 dialogue lines the same; ~20 sign lines differ in end time, tags and text."""
+    talk = _talk(1, 416)
+    signs_a = [(30 + i * 40, 33 + i * 40, f"{{\\move(10,10,{i},20)}}Sign A{i}") for i in range(10)]
+    signs_a += [(35 + i * 40, 36 + i * 40, "♪") for i in range(10)]
+    signs_b = [(30 + i * 40, 39 + i * 40, f"{{\\move(10,10,{i},90)}}Sign B{i}") for i in range(10)]
+    signs_b += [(35 + i * 40, 38 + i * 40, f"Board text {i}") for i in range(10)]
+    longer_ends = [(a, b + 0.7, text) for a, b, text in talk]
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _styled_ass(talk, signs_a)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _styled_ass(longer_ends, signs_b)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert {m.video for m in group.members} == {e1, e2}
+    assert group.similarity >= 0.95
+    assert group.dialogue_lines >= 416
+
+
+def test_a_few_changed_lines_are_a_near_group_and_say_so(library):
+    talk = _talk(2, 300)
+    edited = [
+        (a, b, text + " (v2)") if i % 25 == 0 else (a, b, text)
+        for i, (a, b, text) in enumerate(talk)
+    ]
+    _episode(library, "Show - S01E01", {"de.ass": _styled_ass(talk)})
+    _episode(library, "Show - S01E02", {"de.ass": _styled_ass(edited)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.match == "near"
+    assert 0.9 <= group.similarity < 1.0
+
+
+def test_identical_dialogue_is_the_exact_class(library):
+    _episode(library, "Show - S01E01", {"de.ass": _ass(31)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(31, header="Other")})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.match == "exact" and group.similarity == 1.0
+
+
+def test_two_episodes_that_share_recap_and_opening_lines_are_not_grouped(library):
+    recap = _talk(3, 40, start=5.0)
+    one = recap + _talk(4, 260, start=200.0)
+    two = recap + _talk(5, 260, start=200.0)
+    _episode(library, "Show - S01E01", {"de.ass": _styled_ass(one)})
+    _episode(library, "Show - S01E02", {"de.ass": _styled_ass(two)})
+    assert audit.scan_duplicate_dialogue().groups == []
+
+
+def test_near_matching_does_not_compare_every_pair(library):
+    """Candidates come from sketch buckets: 40 different episodes cost no pair check."""
+    for i in range(1, 41):
+        _episode(library, f"Show - S01E{i:02d}", {"de.ass": _styled_ass(_talk(100 + i, 80))})
+    with patch.object(audit, "_jaccard", wraps=audit._jaccard) as jaccard:
+        assert audit.scan_duplicate_dialogue().groups == []
+    assert jaccard.call_count < 40
+
+
+# --- groups without provenance: the embedded track says which member fits its video -----
+
+
+def _srt_at(starts):
+    def ts(s):
+        ms = int(s * 1000)
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+    return "\n".join(
+        f"{i + 1}\n{ts(t)} --> {ts(t + 2)}\nSpoken line number {i}\n" for i, t in enumerate(starts)
+    ).encode()
+
+
+def _times(seed, n=200):
+    rng = random.Random(seed)
+    t, out = 5.0, []
+    for _ in range(n):
+        t += rng.uniform(2.5, 9.0)
+        out.append(round(t, 2))
+    return out
+
+
+def test_the_embedded_track_names_the_likely_owner_without_deciding(library):
+    """'The Familiar of Zero' S01E03 = S02E03: the same .de.srt, no download history."""
+    own, other = _times(41), _times(42)
+    e1 = _episode(library, "Show - S01E03", {"de.srt": _srt_at(own)})
+    e2 = _episode(library, "Show - S02E03", {"de.srt": _srt_at(own)})
+    tracks = {e1: {"en": (0, own)}, e2: {"en": (0, other)}}
+    with patch(
+        "services.language_agreement_audit._embedded_by_language",
+        side_effect=lambda video, skip, budget: tracks[video],
+    ):
+        (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    by_video = {m.video: m for m in group.members}
+    assert group.undecided is True  # a hint, never a verdict
+    assert by_video[e1].likely_owner is True and by_video[e1].flagged is False
+    assert by_video[e2].likely_owner is False and by_video[e2].flagged is True
+    assert by_video[e1].embedded_lift > by_video[e2].embedded_lift
+    assert [m.episode for m in group.members] == ["S01E03", "S02E03"]
+
+
+def test_without_an_embedded_track_the_ranking_stays_as_it_was(library):
+    _episode(library, "Show - S01E03", {"de.srt": _srt_at(_times(43))})
+    e2 = _episode(library, "Show - S02E03", {"de.srt": _srt_at(_times(43))})
+    with patch("services.language_agreement_audit._embedded_by_language", return_value={}):
+        (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    assert not any(m.likely_owner for m in group.members)
+    assert [m.video for m in group.members if m.flagged] == [e2]
+
+
+def test_the_fingerprints_survive_a_restart(library, monkeypatch):
+    """Real data: 4 minutes per 4000 files on a NAS — a restart must not start over."""
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "config_dir", str(library / "cfg"), raising=False)
+    _episode(library, "Show - S01E01", {"de.ass": _ass(51)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(51)})
+    assert audit.scan_duplicate_dialogue().files_read == 2
+    assert (library / "cfg" / "cache" / audit.CACHE_FILE).is_file()
+    # a new process: nothing in memory
+    audit.clear_cache()
+    monkeypatch.setattr(audit, "_cache_loaded", False)
+    again = audit.scan_duplicate_dialogue()
+    assert again.files_read == 0 and len(again.groups) == 1
+
+
+def test_a_near_group_is_found_from_saved_sketches_too(library, monkeypatch):
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "config_dir", str(library / "cfg"), raising=False)
+    talk = _talk(6, 300)
+    edited = [(a, b, t + " x") if i % 30 == 0 else (a, b, t) for i, (a, b, t) in enumerate(talk)]
+    _episode(library, "Show - S01E01", {"de.ass": _styled_ass(talk)})
+    _episode(library, "Show - S01E02", {"de.ass": _styled_ass(edited)})
+    audit.scan_duplicate_dialogue()
+    audit.clear_cache()
+    monkeypatch.setattr(audit, "_cache_loaded", False)
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.match == "near"
