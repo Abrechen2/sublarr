@@ -208,3 +208,51 @@ def test_a_download_after_a_manual_save_is_sublarrs_again(library):
     with patch("services.suspect_sidecars.requeue_videos"):
         assert quarantine_for_upgrade(str(video)) == 1
     assert not path.exists()
+
+
+# --- review 5 #8: a record for the video is not ownership of whatever sits there now ----
+
+
+def _set_mtime(path, when):
+    import os
+
+    os.utime(path, (when.timestamp(), when.timestamp()))
+
+
+def test_a_sidecar_that_arrived_after_sublarrs_download_stays(library):
+    """Sonarr imported a same-named subtitle with the new release, or the user put one
+    there: it was written long after the download Sublarr recorded for the old video."""
+    from datetime import timedelta
+
+    video = _video(library)
+    german = _downloaded(video, "de")
+    german.write_text(SRT.replace("Hallo", "Neu"))
+    _set_mtime(german, datetime.now(UTC) + timedelta(hours=3))
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert german.exists()
+    requeue.assert_not_called()
+
+
+def test_a_sidecar_older_than_sublarrs_record_stays(library):
+    """A file unpacked with its release keeps the release's date: not the file the
+    download row describes either."""
+    from datetime import timedelta
+
+    video = _video(library)
+    french = _extracted(video, "fr")
+    _set_mtime(french, datetime.now(UTC) - timedelta(days=2))
+    with patch("services.suspect_sidecars.requeue_videos"):
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert french.exists()
+
+
+def test_a_sidecar_whose_age_cannot_be_read_stays(library):
+    video = _video(library)
+    german = _downloaded(video, "de")
+    with (
+        patch("services.upgrade_sidecars._mtime", return_value=None),
+        patch("services.suspect_sidecars.requeue_videos"),
+    ):
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert german.exists()
