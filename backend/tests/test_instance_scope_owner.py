@@ -15,8 +15,12 @@ from services import instance_scope
 from services.instance_scope import default_instance_name, scope_for
 
 
-def _sonarr(names):
-    return patch("config.get_sonarr_instances", return_value=[{"name": n} for n in names])
+def _sonarr(names, urls=None):
+    urls = urls or {}
+    return patch(
+        "config.get_sonarr_instances",
+        return_value=[{"name": n, "url": urls.get(n, f"http://{n.lower()}:8989")} for n in names],
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -54,13 +58,31 @@ def test_adding_a_second_instance_keeps_the_first_as_owner():
 
 
 def test_renaming_the_only_instance_keeps_its_rows():
-    with _sonarr(["Old"]):
+    """Same address under a new name: it is the same Sonarr."""
+    with _sonarr(["Old"], {"Old": "http://sonarr:8989"}):
         assert scope_for("series", "Old") == ""
     instance_scope.forget_owner_cache()
-    with _sonarr(["New"]):
+    with _sonarr(["New"], {"New": "http://sonarr:8989/"}):
         assert scope_for("series", "New") == ""
-        # and it stays the owner afterwards
         assert default_instance_name("series") == "New"
+
+
+def test_removing_the_owner_never_hands_its_rows_to_the_instance_that_is_left():
+    """Codex review (council): [A, B] -> [B] is a removal, not a rename of A to B."""
+    with _sonarr(["A", "B"]):
+        assert scope_for("series", "A") == ""
+    instance_scope.forget_owner_cache()
+    with _sonarr(["B"]):
+        assert scope_for("series", "B") == "B"
+        assert scope_for("series", "A") == ""  # A's rows stay A's
+
+
+def test_a_pin_written_as_a_plain_name_still_reads():
+    """The first RC stored the bare name."""
+    instance_scope._write_pin_raw("series", "Legacy")
+    with _sonarr(["Legacy", "Other"]):
+        assert scope_for("series", "Legacy") == ""
+        assert scope_for("series", "Other") == "Other"
 
 
 def test_removing_the_owner_when_others_remain_does_not_promote_one_of_them():

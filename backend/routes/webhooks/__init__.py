@@ -125,6 +125,38 @@ def instance_for_webhook(kind: str, payload: dict | None, url_instance: str | No
     return None
 
 
+def resolve_webhook_instance(
+    kind: str, payload: dict | None, url_instance: str | None
+) -> tuple[str | None, str | None]:
+    """``(instance, error)`` for a webhook.
+
+    With several instances configured, a name that matches none of them (a typo in
+    ``?instance=``, a differently named instance in the payload) is an error: falling back
+    to the default instance would scan another title with the same number. Without any
+    name the default instance is used as before, and the log says how to name it.
+    """
+    import config
+
+    getter = config.get_radarr_instances if kind == "movie" else config.get_sonarr_instances
+    try:
+        configured = len(getter() or [])
+    except Exception:  # noqa: BLE001
+        configured = 0
+    instance = instance_for_webhook(kind, payload, url_instance)
+    if instance is not None or configured < 2:
+        return instance, None
+    named = url_instance or (payload or {}).get("instanceName")
+    if named:
+        return None, f"unknown instance {named!r}; use the exact name of a configured instance"
+    logger.warning(
+        "%s webhook without an instance name while %d instances are configured: using the "
+        "default instance. Add ?instance=<name> to the webhook URL.",
+        kind,
+        configured,
+    )
+    return None, None
+
+
 def _spawn_pipeline(
     file_path: str,
     title: str,

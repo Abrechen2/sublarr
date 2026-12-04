@@ -18,7 +18,10 @@ from db.repositories.profiles import ProfileRepository
 from extensions import db
 from services.standalone_owner_keys import get_row, row_for_write
 
-_TWO = [{"name": "Sonarr 1"}, {"name": "Sonarr 4K"}]
+_TWO = [
+    {"name": "Sonarr 1", "url": "http://s1:8989", "api_key": "k"},
+    {"name": "Sonarr 4K", "url": "http://s2:8989", "api_key": "k"},
+]
 
 
 def _now():
@@ -29,7 +32,13 @@ def _now():
 def two_instances(app_ctx):
     with (
         patch("config.get_sonarr_instances", return_value=_TWO),
-        patch("config.get_radarr_instances", return_value=[{"name": "R1"}, {"name": "R2"}]),
+        patch(
+            "config.get_radarr_instances",
+            return_value=[
+                {"name": "R1", "url": "http://r1", "api_key": "k"},
+                {"name": "R2", "url": "http://r2", "api_key": "k"},
+            ],
+        ),
     ):
         yield app_ctx
 
@@ -102,3 +111,15 @@ def test_fansub_preferences_are_per_instance(two_instances):
     assert repo.get_fansub_prefs(12, "Sonarr 4K") is None
     assert repo.get_fansub_prefs(12, "Sonarr 1") is not None
     assert db.session.query(FansubPreference).count() == 1
+
+
+def test_a_standalone_title_keeps_the_default_key_whatever_instance_name_it_carries(two_instances):
+    """Negative ids are owner keys of standalone titles, not Sonarr ids (council review)."""
+    repo = ProfileRepository()
+    pid = _profile("standalone-profile")
+    repo.set_series_profile(-3, pid)  # how the UI writes it
+    assert repo.get_series_profile(-3, "standalone")["name"] == "standalone-profile"
+    row = row_for_write(SeriesSettings, -3, "standalone", updated_at=_now())
+    db.session.commit()
+    assert row.instance_name == ""
+    assert get_row(SeriesSettings, -3, "standalone") is row

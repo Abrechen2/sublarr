@@ -345,12 +345,12 @@ class ProfileRepository(BaseRepository):
         self, sonarr_series_id: int, profile_id: int, instance_name: str | None = None
     ):
         """Assign a language profile to a series of ``instance_name`` (None = default)."""
-        from services.instance_scope import scope_for
+        from services.instance_scope import scope_for_key
         from services.standalone_owner_keys import SERIES, claim
 
         claim(sonarr_series_id, SERIES)
         entry = SeriesLanguageProfile(
-            instance_name=scope_for(SERIES, instance_name),
+            instance_name=scope_for_key(SERIES, sonarr_series_id, instance_name),
             sonarr_series_id=sonarr_series_id,
             profile_id=profile_id,
         )
@@ -375,13 +375,14 @@ class ProfileRepository(BaseRepository):
         self, sonarr_series_id: int, instance_name: str | None = None
     ) -> bool:
         """Remove a series profile assignment. Returns True if deleted."""
-        from services.instance_scope import scope_for
+        from services.instance_scope import scope_for_key
         from services.standalone_owner_keys import SERIES, claim
 
         claim(sonarr_series_id, SERIES)
         stmt = delete(SeriesLanguageProfile).where(
             SeriesLanguageProfile.sonarr_series_id == sonarr_series_id,
-            SeriesLanguageProfile.instance_name == scope_for(SERIES, instance_name),
+            SeriesLanguageProfile.instance_name
+            == scope_for_key(SERIES, sonarr_series_id, instance_name),
         )
         result = self.session.execute(stmt)
         self._commit()
@@ -393,12 +394,12 @@ class ProfileRepository(BaseRepository):
         self, radarr_movie_id: int, profile_id: int, instance_name: str | None = None
     ):
         """Assign a language profile to a movie of ``instance_name`` (None = default)."""
-        from services.instance_scope import scope_for
+        from services.instance_scope import scope_for_key
         from services.standalone_owner_keys import MOVIE, claim
 
         claim(radarr_movie_id, MOVIE)
         entry = MovieLanguageProfile(
-            instance_name=scope_for(MOVIE, instance_name),
+            instance_name=scope_for_key(MOVIE, radarr_movie_id, instance_name),
             radarr_movie_id=radarr_movie_id,
             profile_id=profile_id,
         )
@@ -420,13 +421,14 @@ class ProfileRepository(BaseRepository):
 
     def remove_movie_profile(self, radarr_movie_id: int, instance_name: str | None = None) -> bool:
         """Remove a movie profile assignment. Returns True if deleted."""
-        from services.instance_scope import scope_for
+        from services.instance_scope import scope_for_key
         from services.standalone_owner_keys import MOVIE, claim
 
         claim(radarr_movie_id, MOVIE)
         stmt = delete(MovieLanguageProfile).where(
             MovieLanguageProfile.radarr_movie_id == radarr_movie_id,
-            MovieLanguageProfile.instance_name == scope_for(MOVIE, instance_name),
+            MovieLanguageProfile.instance_name
+            == scope_for_key(MOVIE, radarr_movie_id, instance_name),
         )
         result = self.session.execute(stmt)
         self._commit()

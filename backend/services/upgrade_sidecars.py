@@ -33,15 +33,23 @@ def _provenance(video_path: str):
     from db.models.providers import SidecarOrigin, SubtitleDownload
     from extensions import db
 
-    downloads = [
-        (canon(lang), (fmt or "").lower().lstrip("."), (kind or "full"), source or "provider")
-        for lang, fmt, kind, source in db.session.query(
+    # The newest row per (language, format, type) decides: a manual save after a download
+    # makes the file the user's, a download after a manual save makes it Sublarr's again.
+    newest: dict[tuple, str] = {}
+    for lang, fmt, kind, source in (
+        db.session.query(
             SubtitleDownload.language,
             SubtitleDownload.format,
             SubtitleDownload.subtitle_type,
             SubtitleDownload.source,
-        ).filter(SubtitleDownload.file_path == video_path)
-    ]
+        )
+        .filter(SubtitleDownload.file_path == video_path)
+        .order_by(SubtitleDownload.id)
+    ):
+        newest[(canon(lang), (fmt or "").lower().lstrip("."), kind or "full")] = (
+            source or "provider"
+        )
+    downloads = [(lang, fmt, kind, source) for (lang, fmt, kind), source in newest.items()]
     origins = {
         canon(lang)
         for (lang,) in db.session.query(SidecarOrigin.language).filter(

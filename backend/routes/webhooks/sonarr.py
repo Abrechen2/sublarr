@@ -7,8 +7,8 @@ from routes.webhooks import (
     _log_pathless_download,
     _spawn_pipeline,
     bp,
-    instance_for_webhook,
     logger,
+    resolve_webhook_instance,
     webhook_authorized,
 )
 
@@ -137,7 +137,11 @@ def webhook_sonarr():
 
         quarantine_for_upgrade(file_path)
 
-    instance = instance_for_webhook("series", data, request.args.get("instance"))
+    instance, instance_error = resolve_webhook_instance(
+        "series", data, request.args.get("instance")
+    )
+    if instance_error:
+        return jsonify({"error": instance_error}), 400
     _spawn_pipeline(file_path, title, series_id=series_id, instance_name=instance)
 
     s = get_settings()

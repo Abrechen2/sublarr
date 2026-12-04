@@ -55,9 +55,11 @@ class FansubPreferenceRepository(BaseRepository):
         from services.standalone_owner_keys import SERIES, claim
 
         claimed = claim(series_id, SERIES) is not None
-        from services.instance_scope import scope_for
+        from services.instance_scope import scope_for_key
 
-        row = self.session.get(FansubPreference, (scope_for(SERIES, instance_name), series_id))
+        row = self.session.get(
+            FansubPreference, (scope_for_key(SERIES, series_id, instance_name), series_id)
+        )
         if row:
             self.session.delete(row)
             logger.debug("Series %d fansub prefs deleted", series_id)

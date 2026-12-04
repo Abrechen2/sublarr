@@ -35,7 +35,14 @@ def _instances(kind: str) -> list[dict]:
     return list(getter() or [])
 
 
-def _read_pin(kind: str) -> str | None:
+def _norm_url(url: str | None) -> str:
+    return (url or "").strip().rstrip("/").lower()
+
+
+def _read_pin(kind: str) -> dict | None:
+    """The pinned owner: ``{"name": ..., "url": ...}``; a bare name (first RC) is read too."""
+    import json
+
     from sqlalchemy.orm import Session
 
     from db.models.core import ConfigEntry
@@ -43,10 +50,18 @@ def _read_pin(kind: str) -> str | None:
 
     with Session(db.engine) as session:
         entry = session.get(ConfigEntry, _OWNER_KEY.format(kind=kind))
-        return entry.value if entry is not None else None
+    if entry is None:
+        return None
+    try:
+        data = json.loads(entry.value)
+        if isinstance(data, dict) and "name" in data:
+            return {"name": str(data["name"]), "url": str(data.get("url") or "")}
+    except (TypeError, ValueError):
+        pass
+    return {"name": entry.value, "url": ""}
 
 
-def _write_pin(kind: str, owner: str) -> None:
+def _write_pin_raw(kind: str, value: str) -> None:
     from datetime import UTC, datetime
 
     from sqlalchemy.orm import Session
@@ -58,20 +73,28 @@ def _write_pin(kind: str, owner: str) -> None:
     # uncommitted work on the shared one.
     with Session(db.engine) as session:
         session.merge(
-            ConfigEntry(key=_OWNER_KEY.format(kind=kind), value=owner, updated_at=datetime.now(UTC))
+            ConfigEntry(key=_OWNER_KEY.format(kind=kind), value=value, updated_at=datetime.now(UTC))
         )
         session.commit()
 
 
-def _owner(kind: str, names: list[str]) -> str | None:
+def _write_pin(kind: str, owner: dict) -> None:
+    import json
+
+    _write_pin_raw(kind, json.dumps({"name": owner["name"], "url": owner.get("url") or ""}))
+
+
+def _owner(kind: str, instances: list[dict]) -> str | None:
     """The instance that owns the default ("") key, pinned the first time it is needed.
 
     Never derived from the current list order or count: with [A, B] A/12 is stored as
     ("", 12); reordering to [B, A] or removing B must not hand those rows to another
-    instance (Codex review of 1.24.0). The pin is a config entry. The one exception is a
-    rename: when the pinned owner is gone and exactly one instance remains, that instance
-    takes over, so renaming the only instance keeps its data.
+    instance. The pin holds the name and the address. The one thing that moves it is a
+    rename: the pinned owner is gone, exactly one instance remains and it has the same
+    address. Removing the owner while another instance stays is a removal, never a rename:
+    the remaining instance keeps its own key and the owner's rows stay the owner's.
     """
+    names = [i.get("name") or "" for i in instances]
     with _owner_lock:
         owner = _owner_cache.get(kind)
     if owner is not None and (owner in names or len(names) != 1):
@@ -79,29 +102,40 @@ def _owner(kind: str, names: list[str]) -> str | None:
     try:
         pinned = _read_pin(kind)
         if pinned is None:
-            if not names:
+            if not instances:
                 return None
-            pinned = names[0]
+            pinned = {"name": names[0], "url": instances[0].get("url") or ""}
             _write_pin(kind, pinned)
-        elif pinned not in names and len(names) == 1:
-            pinned = names[0]
-            _write_pin(kind, pinned)
+        elif pinned["name"] not in names and len(instances) == 1:
+            only = instances[0]
+            if pinned["url"] and _norm_url(only.get("url")) == _norm_url(pinned["url"]):
+                pinned = {"name": names[0], "url": only.get("url") or ""}
+                _write_pin(kind, pinned)
     except Exception as exc:  # noqa: BLE001 — no database (tests, early boot): first instance
         logger.debug("instance owner pin unavailable: %s", exc)
         return names[0] if names else None
     with _owner_lock:
-        _owner_cache[kind] = pinned
-    return pinned
+        _owner_cache[kind] = pinned["name"]
+    return pinned["name"]
+
+
+def ensure_pinned() -> None:
+    """Pin the owners now, at start-up, so no later request decides it by being first."""
+    for kind in ("series", "movie"):
+        try:
+            _owner(kind, _instances(kind))
+        except Exception as exc:  # noqa: BLE001
+            logger.debug("could not pin the %s instance owner: %s", kind, exc)
 
 
 def default_instance_name(kind: str) -> str | None:
     """Name of the instance that owns the default key of ``kind`` ("series" or "movie")."""
     try:
-        names = [i.get("name") or "" for i in _instances(kind)]
+        instances = _instances(kind)
     except Exception as exc:  # noqa: BLE001 — see scope_for
         logger.debug("instance lookup failed: %s", exc)
         return None
-    return _owner(kind, names)
+    return _owner(kind, instances)
 
 
 def scope_for(kind: str, instance_name: str | None) -> str:
@@ -113,13 +147,24 @@ def scope_for(kind: str, instance_name: str | None) -> str:
     if not instance_name:
         return ""
     try:
-        names = [i.get("name") or "" for i in _instances(kind)]
+        instances = _instances(kind)
     except Exception as exc:  # noqa: BLE001
         logger.debug("instance lookup failed, using the default scope: %s", exc)
         return ""
-    if not names:
+    if not instances:
         return ""
-    return "" if instance_name == _owner(kind, names) else instance_name
+    return "" if instance_name == _owner(kind, instances) else instance_name
+
+
+def scope_for_key(kind: str, key: int | None, instance_name: str | None) -> str:
+    """``scope_for`` for one title: a negative key is a standalone title's owner key.
+
+    Standalone titles belong to no Sonarr/Radarr, so whatever instance name a row carries
+    they stay under the default key where the UI and the standalone scanner write them.
+    """
+    if key is not None and int(key) < 0:
+        return ""
+    return scope_for(kind, instance_name)
 
 
 def scope_matches(kind: str, scope_column, instance_column):

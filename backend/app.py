@@ -555,6 +555,15 @@ def create_app(testing=False):
         except Exception as _e:
             logger.warning("Database guardrails skipped: %s", _e)
 
+        # Pin which Sonarr/Radarr instance owns the default key of the id-keyed tables now,
+        # so no later request decides it by being first (Forgejo #69).
+        try:
+            from services.instance_scope import ensure_pinned
+
+            ensure_pinned()
+        except Exception as _e:
+            logger.warning("Instance owner pin skipped: %s", _e)
+
         # Initialize FTS5 search tables (virtual tables for global search)
         from db.search import init_search_tables, rebuild_search_index
 

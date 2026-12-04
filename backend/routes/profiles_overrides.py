@@ -56,10 +56,12 @@ def _instance() -> str | None:
     return request.args.get("instance") or None
 
 
-def _scope(kind: str) -> str:
-    from services.instance_scope import scope_for
+def _scope(kind: str, key: int | None = None) -> str:
+    """The stored scope for this request's instance; a standalone owner key (negative) is
+    never an instance's."""
+    from services.instance_scope import scope_for_key
 
-    return scope_for(kind, _instance())
+    return scope_for_key(kind, key, _instance())
 
 
 # ─── /scopes ─────────────────────────────────────────────────────────────────
@@ -527,7 +529,7 @@ def patch_movie(movie_id: int):
 @require_api_key
 def reset_series(series_id: int):
     claimed = claim(series_id, SERIES) is not None
-    ss = db.session.get(SeriesSettings, (_scope(SERIES), series_id))
+    ss = db.session.get(SeriesSettings, (_scope(SERIES, series_id), series_id))
     if ss is None:
         if claimed:
             db.session.commit()
@@ -544,7 +546,7 @@ def reset_series(series_id: int):
 @require_api_key
 def reset_movie(movie_id: int):
     claimed = claim(movie_id, MOVIE) is not None
-    ms = db.session.get(MovieSettings, (_scope(MOVIE), movie_id))
+    ms = db.session.get(MovieSettings, (_scope(MOVIE, movie_id), movie_id))
     if ms is None:
         if claimed:
             db.session.commit()
@@ -568,11 +570,11 @@ def create_override_series(series_id: int):
     Returns 201 if a new row was created, 200 if one already existed.
     """
     claim(series_id, SERIES)
-    existed = db.session.get(SeriesSettings, (_scope(SERIES), series_id)) is not None
+    existed = db.session.get(SeriesSettings, (_scope(SERIES, series_id), series_id)) is not None
     db.session.commit()
     if not existed:
         ss = SeriesSettings(
-            instance_name=_scope(SERIES),
+            instance_name=_scope(SERIES, series_id),
             sonarr_series_id=series_id,
             updated_at=datetime.now(UTC),
         )
@@ -586,7 +588,7 @@ def create_override_series(series_id: int):
 def delete_series_settings(series_id: int):
     """Drop the series_settings row for *series_id* (idempotent)."""
     claim(series_id, SERIES)
-    ss = db.session.get(SeriesSettings, (_scope(SERIES), series_id))
+    ss = db.session.get(SeriesSettings, (_scope(SERIES, series_id), series_id))
     if ss is not None:
         db.session.delete(ss)
     db.session.commit()
@@ -601,11 +603,11 @@ def create_override_movie(movie_id: int):
     Returns 201 if a new row was created, 200 if one already existed.
     """
     claim(movie_id, MOVIE)
-    existed = db.session.get(MovieSettings, (_scope(MOVIE), movie_id)) is not None
+    existed = db.session.get(MovieSettings, (_scope(MOVIE, movie_id), movie_id)) is not None
     db.session.commit()
     if not existed:
         ms = MovieSettings(
-            instance_name=_scope(MOVIE),
+            instance_name=_scope(MOVIE, movie_id),
             radarr_movie_id=movie_id,
             updated_at=datetime.now(UTC),
         )
@@ -619,7 +621,7 @@ def create_override_movie(movie_id: int):
 def delete_movie_settings(movie_id: int):
     """Drop the movie_settings row for *movie_id* (idempotent)."""
     claim(movie_id, MOVIE)
-    ms = db.session.get(MovieSettings, (_scope(MOVIE), movie_id))
+    ms = db.session.get(MovieSettings, (_scope(MOVIE, movie_id), movie_id))
     if ms is not None:
         db.session.delete(ms)
     db.session.commit()

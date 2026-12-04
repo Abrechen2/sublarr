@@ -186,3 +186,25 @@ def test_a_manual_save_is_the_users_file(library):
         assert quarantine_for_upgrade(str(video)) == 0
     assert path.exists()
     requeue.assert_not_called()
+
+
+def test_a_manual_replacement_after_a_download_is_the_users_file(library):
+    """Codex review: the older provider row must not outvote the newer manual one."""
+    video = _video(library)
+    path = _downloaded(video, "en")
+    record_subtitle_download("opensubtitles", "id-m2", "en", "srt", str(video), 50, source="manual")
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert path.exists()
+    requeue.assert_not_called()
+
+
+def test_a_download_after_a_manual_save_is_sublarrs_again(library):
+    video = _video(library)
+    path = video.with_suffix(".en.srt")
+    path.write_text(SRT)
+    record_subtitle_download("opensubtitles", "id-m3", "en", "srt", str(video), 50, source="manual")
+    record_subtitle_download("opensubtitles", "id-p3", "en", "srt", str(video), 90)
+    with patch("services.suspect_sidecars.requeue_videos"):
+        assert quarantine_for_upgrade(str(video)) == 1
+    assert not path.exists()

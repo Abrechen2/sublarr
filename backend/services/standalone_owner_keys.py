@@ -274,9 +274,9 @@ def get_row(model, key: int | None, instance_name: str | None = None):
     """
     if not key:
         return None
-    from services.instance_scope import scope_for
+    from services.instance_scope import scope_for_key
 
-    scope = scope_for(_kind_of(model), instance_name)
+    scope = scope_for_key(_kind_of(model), key, instance_name)
     session = _session()
     row = session.get(model, (scope, int(key)))
     if row is not None:
@@ -290,10 +290,10 @@ def row_for_write(model, key: int, instance_name: str | None = None, **defaults)
 
     The new row is added to the session, not committed.
     """
-    from services.instance_scope import scope_for
+    from services.instance_scope import scope_for_key
 
     claim(key, _kind_of(model))
-    scope = scope_for(_kind_of(model), instance_name)
+    scope = scope_for_key(_kind_of(model), key, instance_name)
     session = _session()
     row = session.get(model, (scope, int(key)))
     if row is None:
