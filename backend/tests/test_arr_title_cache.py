@@ -37,7 +37,7 @@ def test_get_sonarr_series_titles_aggregates_across_instances():
         def json(self):
             return self._payload
 
-    def _fake_get(url, headers, timeout):
+    def _fake_get(url, headers, timeout, **_):
         if url.startswith("http://a"):
             return _Resp([{"id": 1, "title": "Frieren"}, {"id": 2, "title": "Cowboy Bebop"}])
         return _Resp([{"id": 3, "title": "Akiba"}])
@@ -53,7 +53,7 @@ def test_get_sonarr_series_titles_aggregates_across_instances():
 def test_get_sonarr_series_titles_swallows_request_errors():
     fake_instances = [{"name": "A", "url": "http://a", "api_key": "k"}]
 
-    def _fake_get(url, headers, timeout):
+    def _fake_get(url, headers, timeout, **_):
         raise arr_title_cache.requests.ConnectionError("nope")
 
     with (
@@ -75,7 +75,7 @@ def test_get_sonarr_series_titles_uses_cache_on_repeat_calls():
         def json(self):
             return [{"id": 1, "title": "X"}]
 
-    def _fake_get(url, headers, timeout):
+    def _fake_get(url, headers, timeout, **_):
         call_count["n"] += 1
         return _Resp()
 
@@ -100,7 +100,7 @@ def test_get_radarr_movie_titles_uses_movie_path():
         def json(self):
             return []
 
-    def _fake_get(url, headers, timeout):
+    def _fake_get(url, headers, timeout, **_):
         captured_url["u"] = url
         return _Resp()
 
