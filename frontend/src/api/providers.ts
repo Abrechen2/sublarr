@@ -1,5 +1,7 @@
 import { api } from './core'
-import type { ProviderInfo, ProviderStats, ProviderHealthItem } from '@/lib/types'
+import type {
+  ProviderInfo, ProviderStats, ProviderHealthItem, ProviderLeaderboard,
+} from '@/lib/types'
 
 // ─── Providers ───────────────────────────────────────────────────────────────
 
@@ -38,6 +40,11 @@ export async function testProvider(
 
 export async function getProviderStats(): Promise<ProviderStats> {
   const { data } = await api.get('/providers/stats')
+  return data
+}
+
+export async function getProviderLeaderboard(days: number): Promise<ProviderLeaderboard> {
+  const { data } = await api.get('/providers/leaderboard', { params: { days } })
   return data
 }
 

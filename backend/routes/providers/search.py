@@ -336,3 +336,36 @@ def provider_health():
         )
 
     return jsonify({"providers": health_data})
+
+
+@bp.route("/providers/leaderboard", methods=["GET"])
+def provider_leaderboard():
+    """Rank the providers by the subtitles that stayed.
+
+    Built from the download history; a download counts as in use while it is the
+    newest subtitle for its video, language and type.
+    ---
+    get:
+      tags:
+        - Providers
+      summary: Provider leaderboard
+      parameters:
+        - in: query
+          name: days
+          schema: {type: integer, minimum: 1, maximum: 3650}
+          description: Window in days (default 90).
+      responses:
+        200:
+          description: Providers, best first
+        400:
+          description: days is not a number
+    """
+    from services.provider_leaderboard import build_leaderboard
+
+    raw = request.args.get("days", "90")
+    try:
+        days = int(raw)
+    except ValueError:
+        return jsonify({"error": "days must be a whole number"}), 400
+    days = max(1, min(days, 3650))
+    return jsonify({"days": days, "providers": build_leaderboard(days=days)})

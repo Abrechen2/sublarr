@@ -160,3 +160,19 @@ export interface MediaServerTestResult {
   healthy: boolean;
   message: string;
 }
+
+export interface ProviderLeaderboardEntry {
+  rank: number
+  provider: string
+  downloads: number
+  in_use: number
+  in_use_share: number
+  avg_score: number
+  ass_share: number
+  last_download_at: string | null
+}
+
+export interface ProviderLeaderboard {
+  days: number
+  providers: ProviderLeaderboardEntry[]
+}

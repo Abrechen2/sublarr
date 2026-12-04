@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getProviders, testProvider, getProviderStats, clearProviderCache, getProviderHealth,
+  getProviderLeaderboard,
   getScoringWeights, updateScoringWeights, resetScoringWeights,
   getProviderModifiers, updateProviderModifiers,
   getScoringPresets, importScoringPreset,
@@ -48,6 +49,14 @@ export function useProviderStats() {
   return useQuery({
     queryKey: ['provider-stats'],
     queryFn: getProviderStats,
+  })
+}
+
+export function useProviderLeaderboard(days: number) {
+  return useQuery({
+    queryKey: ['provider-leaderboard', days],
+    queryFn: () => getProviderLeaderboard(days),
+    staleTime: 60_000,
   })
 }
 
