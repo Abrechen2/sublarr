@@ -36,9 +36,9 @@ def _instances(kind: str) -> list[dict]:
 
 
 def _read_pin(kind: str) -> str | None:
-    from db.models.core import ConfigEntry
     from sqlalchemy.orm import Session
 
+    from db.models.core import ConfigEntry
     from extensions import db
 
     with Session(db.engine) as session:
@@ -49,9 +49,9 @@ def _read_pin(kind: str) -> str | None:
 def _write_pin(kind: str, owner: str) -> None:
     from datetime import UTC, datetime
 
-    from db.models.core import ConfigEntry
     from sqlalchemy.orm import Session
 
+    from db.models.core import ConfigEntry
     from extensions import db
 
     # A session of its own: the caller may be in the middle of a scan or a request with

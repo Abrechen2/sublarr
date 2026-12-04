@@ -1650,7 +1650,7 @@ def _end_targeted_pass(item_id: int, revive_targets: list[str] | None, dry_run: 
     try:
         from services.wanted_revive import finish_targeted_pass
 
-        finish_targeted_pass(item_id)
+        finish_targeted_pass(item_id, used=revive_targets)
     except Exception:  # noqa: BLE001
         logger.warning("Wanted %d: could not end the targeted pass", item_id, exc_info=True)
 

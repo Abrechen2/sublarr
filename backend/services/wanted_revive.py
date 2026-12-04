@@ -141,12 +141,13 @@ def targeted_providers(item: dict, profile_allowed: list[str] | None) -> list[st
     return usable or None
 
 
-def finish_targeted_pass(item_id: int) -> None:
+def finish_targeted_pass(item_id: int, used: list[str] | None = None) -> None:
     """End the one targeted pass: clear the target, and after a genuine miss put
     the item back to exhausted so it does not fall through to normal rotation.
 
     A pass nobody answered (provider error, stop) keeps the target — it has
-    not happened yet. Found rows are normally deleted already.
+    not happened yet. Found rows are normally deleted already. ``used`` are the
+    providers the pass asked: one added to the item meanwhile is still pending.
     """
     from config import peek_settings
     from db.repositories.wanted import WantedRepository
@@ -159,7 +160,9 @@ def finish_targeted_pass(item_id: int) -> None:
         repo.end_targeted_pass(item_id)
     elif item.get("failure_kind") in ("no_result", "no_result_slow"):
         cap = getattr(peek_settings(), "wanted_max_search_attempts", 3)
-        repo.end_targeted_pass(item_id, park_at_count=max(cap, item.get("search_count") or 0))
+        repo.end_targeted_pass(
+            item_id, park_at_count=max(cap, item.get("search_count") or 0), used=used
+        )
 
 
 def revive_exhausted_by_age() -> int:
@@ -191,9 +194,45 @@ def revive_after_provider_change(provider_names: list[str] | None = None) -> int
 
     settings = peek_settings()
     names = ", ".join(provider_names or []) or "provider configuration changed"
-    return _revive(
+    revived = _revive(
         idle_since=None,
         limit=getattr(settings, "wanted_revive_max_per_run", 200),
         reason=names,
         trigger_providers=list(provider_names or []),
     )
+    if provider_names and _targeting_enabled(settings):
+        _merge_into_pending(list(provider_names), settings)
+    return revived
+
+
+def _merge_into_pending(provider_names: list[str], settings) -> int:
+    """Add the new trigger to items that still wait for their targeted pass.
+
+    A second provider enabled before the first one's search ran used to be lost: the
+    item was no longer exhausted, so the revive skipped it, and its pass asked only the
+    first provider. The new provider joins the target when it can serve the item.
+    """
+    from db.repositories.wanted import WantedRepository
+    from providers import get_provider_manager
+
+    repo = WantedRepository()
+    manager = get_provider_manager()
+    providers = {n: manager.get_provider(n) for n in provider_names}
+    merged = 0
+    for item in repo.find_pending_revive():
+        try:
+            current = [n for n in json.loads(item["revive_providers"]) if isinstance(n, str)]
+        except (TypeError, ValueError):
+            continue
+        add = [
+            n
+            for n in provider_names
+            if n not in current
+            and (providers[n] is None or _provider_serves(providers[n], item, settings))
+        ]
+        if add:
+            repo.set_revive_providers(item["id"], [*current, *add])
+            merged += 1
+    if merged:
+        logger.info("wanted revive: %d pending item(s) got the new provider(s) added", merged)
+    return merged

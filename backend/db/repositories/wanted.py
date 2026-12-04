@@ -720,13 +720,62 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         self._commit()
         return result.rowcount
 
-    def end_targeted_pass(self, item_id: int, *, park_at_count: int | None = None) -> bool:
+    def find_pending_revive(self) -> list[dict]:
+        """Items waiting for their targeted pass: ``{id, target_language, revive_providers}``."""
+        rows = self.session.execute(
+            select(WantedItem.id, WantedItem.target_language, WantedItem.revive_providers).where(
+                WantedItem.revive_providers.isnot(None)
+            )
+        ).all()
+        return [{"id": r[0], "target_language": r[1], "revive_providers": r[2]} for r in rows]
+
+    def set_revive_providers(self, item_id: int, names: list[str]) -> None:
+        self.session.execute(
+            update(WantedItem)
+            .where(WantedItem.id == item_id)
+            .values(revive_providers=json.dumps(names))
+        )
+        self._commit()
+
+    def end_targeted_pass(
+        self,
+        item_id: int,
+        *,
+        park_at_count: int | None = None,
+        used: list[str] | None = None,
+    ) -> bool:
         """Clear ``revive_providers`` after the one targeted search pass.
+
+        ``used`` are the providers the pass really asked. A provider that was added to the
+        item meanwhile (a second one enabled during the pass) has not been asked: it stays
+        as the next target and the item goes back into rotation for it.
 
         ``park_at_count`` puts a missed item back where the revive found it:
         at the attempt cap with no retry window, which ``is_exhausted`` reads
         as given up. Not slow-mode: that would hide it from the next revive.
         """
+        if used is not None:
+            current = self.session.execute(
+                select(WantedItem.revive_providers).where(WantedItem.id == item_id)
+            ).scalar_one_or_none()
+            try:
+                names = [n for n in json.loads(current or "[]") if isinstance(n, str)]
+            except (TypeError, ValueError):
+                names = []
+            remaining = [n for n in names if n not in set(used)]
+            if remaining:
+                result = self.session.execute(
+                    update(WantedItem)
+                    .where(WantedItem.id == item_id)
+                    .values(
+                        revive_providers=json.dumps(remaining),
+                        search_count=0,
+                        failure_kind=None,
+                        retry_after=None,
+                    )
+                )
+                self._commit()
+                return bool(result.rowcount)
         values: dict = {"revive_providers": None}
         if park_at_count is not None:
             values.update(

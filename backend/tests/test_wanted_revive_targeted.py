@@ -283,3 +283,68 @@ def test_search_flipped_item_queries_only_the_revived_provider(revive_env, monke
     finally:
         db.session.delete(row)
         db.session.commit()
+
+
+class TestASecondProviderIsNotLost:
+    """Codex review of 1.24.0, finding 3: a trigger arriving before or during the pass."""
+
+    def test_a_second_activation_before_the_search_is_merged(self, revive_env):
+        revive_env["manager"] = _Manager({"a": _Prov({"de"}), "b": _Prov({"de"})})
+        row = _seed(file_path="/two.mkv")
+        try:
+            revive_env["mod"].revive_after_provider_change(["a"])
+            assert _providers_of(row) == ["a"]
+            revive_env["mod"].revive_after_provider_change(["b"])
+            assert _providers_of(row) == ["a", "b"]
+        finally:
+            db.session.delete(row)
+            db.session.commit()
+
+    def test_a_merged_provider_that_cannot_serve_the_item_is_not_added(self, revive_env):
+        revive_env["manager"] = _Manager({"a": _Prov({"de"}), "b": _Prov({"fr"})})
+        row = _seed(file_path="/two2.mkv")
+        try:
+            revive_env["mod"].revive_after_provider_change(["a"])
+            revive_env["mod"].revive_after_provider_change(["b"])
+            assert _providers_of(row) == ["a"]
+        finally:
+            db.session.delete(row)
+            db.session.commit()
+
+    def test_a_provider_added_during_the_pass_is_searched_next(self, revive_env):
+        """The pass queried only A; B arrived meanwhile and has not been asked yet."""
+        from services.wanted_revive import finish_targeted_pass
+
+        row = _seed(
+            file_path="/mid.mkv",
+            search_count=1,
+            failure_kind="no_result",
+            revive_providers=json.dumps(["a", "b"]),
+        )
+        try:
+            finish_targeted_pass(row.id, used=["a"])
+            db.session.refresh(row)
+            assert json.loads(row.revive_providers) == ["b"]
+            assert row.search_count == 0  # back in rotation for the B pass
+            assert row.failure_kind is None
+        finally:
+            db.session.delete(row)
+            db.session.commit()
+
+    def test_when_everything_was_asked_the_item_is_parked_as_before(self, revive_env):
+        from services.wanted_revive import finish_targeted_pass
+
+        row = _seed(
+            file_path="/all.mkv",
+            search_count=1,
+            failure_kind="no_result",
+            revive_providers=json.dumps(["a"]),
+        )
+        try:
+            finish_targeted_pass(row.id, used=["a"])
+            db.session.refresh(row)
+            assert row.revive_providers is None
+            assert row.search_count >= 3
+        finally:
+            db.session.delete(row)
+            db.session.commit()

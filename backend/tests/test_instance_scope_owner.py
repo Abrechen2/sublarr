@@ -72,7 +72,10 @@ def test_removing_the_owner_when_others_remain_does_not_promote_one_of_them():
 
 
 def test_movies_and_series_pin_separately():
-    with _sonarr(["S1", "S2"]), patch("config.get_radarr_instances", return_value=[{"name": "R1"}, {"name": "R2"}]):
+    with (
+        _sonarr(["S1", "S2"]),
+        patch("config.get_radarr_instances", return_value=[{"name": "R1"}, {"name": "R2"}]),
+    ):
         assert scope_for("series", "S1") == ""
         assert scope_for("movie", "R1") == ""
         assert scope_for("movie", "R2") == "R2"
