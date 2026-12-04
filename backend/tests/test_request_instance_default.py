@@ -63,9 +63,19 @@ def test_a_single_instance_install_names_nothing():
         assert _ask() is None
 
 
-def test_a_removed_owner_names_nothing_instead_of_another_instance():
+def test_a_removed_owner_resolves_to_the_first_remaining_instance():
     with _names("A", "B"):
         instance_scope.ensure_pinned()
     instance_scope.forget_owner_cache()
     with _names("B", "C"):
-        assert _ask() is None
+        assert _ask() == "B"
+        # and its scope is its own key, never the removed owner's ""
+        assert instance_scope.scope_for("series", "B") == "B"
+
+
+def test_a_removed_owner_with_one_instance_left_names_it():
+    with _names("A", "B"):
+        instance_scope.ensure_pinned()
+    instance_scope.forget_owner_cache()
+    with _names("B"):
+        assert _ask() == "B"

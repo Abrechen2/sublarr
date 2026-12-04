@@ -42,8 +42,11 @@ def request_instance(kind: str, param: str = "instance") -> str | None:
     A configured name in the query parameter wins. Without one, a setup with several
     instances means the owner of the default key (pinned, not "the first in the list"), so
     the client and the stored scope name the same instance after a reorder. A single
-    instance, a removed owner or no request: None, which is what single-instance installs
-    always used.
+    instance that owns the default key, or no request, is None: what single-instance
+    installs always used. When the pinned owner is no longer configured, the first
+    remaining instance is named explicitly (never None): the client and the scope lookup
+    then both use that instance's own key, and the removed owner's "" rows are neither
+    read nor overwritten through another instance.
     """
     if not has_request_context():  # helpers also run outside a request: the default instance
         return None
@@ -51,9 +54,11 @@ def request_instance(kind: str, param: str = "instance") -> str | None:
     if named:
         return named
     names = configured_instance_names(kind)
-    if len(names) < 2:
+    if not names:
         return None
     from services.instance_scope import default_instance_name
 
     owner = default_instance_name(kind)
-    return owner if owner in names else None
+    if owner in names:
+        return owner if len(names) >= 2 else None
+    return names[0]

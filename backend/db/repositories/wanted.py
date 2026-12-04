@@ -956,19 +956,11 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         """The instance filter of a lookup for ONE title: None means the default instance.
 
         Ids repeat across instances, so a per-title lookup must never see another
-        instance's row. With a single instance configured every row is that
-        instance's, and nothing is filtered (an install behaves as it always did).
+        instance's row, not even once only one instance is left configured: rows of a
+        removed instance stay in the table. None is the default (owner) instance.
         """
-        import config
         from services.instance_scope import instance_filter
 
-        getter = config.get_radarr_instances if kind == "movie" else config.get_sonarr_instances
-        try:
-            configured = len(getter() or [])
-        except Exception:  # noqa: BLE001 — unreadable configuration: do not filter
-            configured = 0
-        if instance_name is None and configured < 2:
-            return []
         return [instance_filter(kind, WantedItem.instance_name, instance_name)]
 
     @staticmethod
