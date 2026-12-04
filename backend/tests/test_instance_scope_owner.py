@@ -121,3 +121,20 @@ def test_ensure_pinned_without_instances_pins_nothing():
     with _sonarr([]), patch("config.get_radarr_instances", return_value=[]):
         ensure_pinned()
     assert _read_pin("series") is None
+
+
+def test_a_case_different_path_is_another_service_not_a_rename():
+    """Codex review: http://proxy/SONARR and http://proxy/sonarr can be two instances."""
+    with _sonarr(["A", "B"], {"A": "http://proxy/SONARR", "B": "http://proxy/sonarr"}):
+        assert scope_for("series", "A") == ""
+    instance_scope.forget_owner_cache()
+    with _sonarr(["B"], {"B": "http://proxy/sonarr"}):
+        assert scope_for("series", "B") == "B"
+
+
+def test_scheme_and_host_case_do_not_matter_for_a_rename():
+    with _sonarr(["Old"], {"Old": "HTTP://Sonarr.Lan:8989/api/"}):
+        assert scope_for("series", "Old") == ""
+    instance_scope.forget_owner_cache()
+    with _sonarr(["New"], {"New": "http://sonarr.lan:8989/api"}):
+        assert scope_for("series", "New") == ""

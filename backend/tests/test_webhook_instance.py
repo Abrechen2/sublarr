@@ -136,3 +136,40 @@ def test_without_a_name_the_default_is_used_but_the_log_says_how_to_fix_it(caplo
     with caplog.at_level("WARNING"):
         assert resolve_webhook_instance("series", {}, None) == (None, None)
     assert "?instance=" in caplog.text
+
+
+@pytest.mark.parametrize("kind", ["sonarr", "radarr"])
+def test_an_unknown_instance_is_refused_before_anything_is_moved(
+    app_ctx, tmp_path, monkeypatch, kind
+):
+    """Codex review: the quarantine ran before the instance was resolved and refused."""
+    from config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "media_path", str(tmp_path), raising=False)
+    monkeypatch.setattr(settings, "webhook_secret", "s3cret", raising=False)
+    monkeypatch.setattr(settings, "upgrade_quarantine_sidecars", True, raising=False)
+    video = tmp_path / "Ep.mkv"
+    video.write_bytes(b"x")
+    body = {
+        "eventType": "Download",
+        "isUpgrade": True,
+        "series": {"id": 5},
+        "episodeFile": {"path": str(video)},
+    }
+    if kind == "radarr":
+        body = {
+            "eventType": "Download",
+            "isUpgrade": True,
+            "movie": {"id": 5},
+            "movieFile": {"path": str(video)},
+        }
+    with (
+        patch(f"routes.webhooks.{kind}._spawn_pipeline"),
+        patch("services.upgrade_sidecars.quarantine_for_upgrade") as quarantine,
+    ):
+        resp = app_ctx.test_client().post(
+            f"/api/v1/webhook/{kind}?instance=typo", json=body, headers={"X-Api-Key": "s3cret"}
+        )
+    assert resp.status_code == 400
+    quarantine.assert_not_called()

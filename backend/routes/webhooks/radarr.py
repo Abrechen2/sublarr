@@ -152,15 +152,15 @@ def webhook_radarr():
 
     logger.info("Radarr webhook: %s - %s (movie_id=%s)", title, file_path, movie_id)
 
+    instance, instance_error = resolve_webhook_instance("movie", data, request.args.get("instance"))
+    if instance_error:
+        return jsonify({"error": instance_error}), 400
     if data.get("isUpgrade") and _s.upgrade_quarantine_sidecars:
         # The video was replaced: what Sublarr saved for the old one no longer fits.
         from services.upgrade_sidecars import quarantine_for_upgrade
 
         quarantine_for_upgrade(file_path)
 
-    instance, instance_error = resolve_webhook_instance("movie", data, request.args.get("instance"))
-    if instance_error:
-        return jsonify({"error": instance_error}), 400
     _spawn_pipeline(file_path, title, movie_id=movie_id, instance_name=instance)
 
     s = get_settings()

@@ -131,17 +131,17 @@ def webhook_sonarr():
 
     logger.info("Sonarr webhook: %s", title)
 
+    instance, instance_error = resolve_webhook_instance(
+        "series", data, request.args.get("instance")
+    )
+    if instance_error:
+        return jsonify({"error": instance_error}), 400
     if data.get("isUpgrade") and _s.upgrade_quarantine_sidecars:
         # The video was replaced: what Sublarr saved for the old one no longer fits.
         from services.upgrade_sidecars import quarantine_for_upgrade
 
         quarantine_for_upgrade(file_path)
 
-    instance, instance_error = resolve_webhook_instance(
-        "series", data, request.args.get("instance")
-    )
-    if instance_error:
-        return jsonify({"error": instance_error}), 400
     _spawn_pipeline(file_path, title, series_id=series_id, instance_name=instance)
 
     s = get_settings()

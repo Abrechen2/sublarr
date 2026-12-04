@@ -243,3 +243,47 @@ def test_the_enricher_reads_the_absolute_order_of_the_items_instance(two_instanc
         with patch.object(AnidbRepository, "get_anidb_absolute", return_value=77):
             _resolve_anidb_absolute_episode(query, dict(item, instance_name=instance))
         assert query.absolute_episode == expected
+
+
+class TestTheSweepResolvesTheDefaultKeyToTheOwner:
+    """Codex review: reordering to [B, A] must not send A's protected rows to B's client."""
+
+    def _probe(self, names):
+        from unittest.mock import patch
+
+        from services import instance_scope
+        from services.foreign_tracks.policy import _ArrProbe
+
+        instance_scope.forget_owner_cache()
+        calls = []
+        instances = [{"name": n, "url": f"http://{n.lower()}"} for n in names]
+        patcher = (
+            patch("config.get_sonarr_instances", return_value=instances),
+            patch(
+                "sonarr_client.get_sonarr_client",
+                side_effect=lambda n=None: calls.append(n) or object(),
+            ),
+        )
+        return _ArrProbe("series", ""), calls, patcher
+
+    def test_the_pinned_owner_keeps_its_client_after_a_reorder(self, app_ctx):
+        from services import instance_scope
+
+        probe, calls, (p1, p2) = self._probe(["A", "B"])
+        with p1, p2:
+            instance_scope.ensure_pinned()
+        probe, calls, (p1, p2) = self._probe(["B", "A"])
+        with p1, p2:
+            assert probe._get_client() is not None
+        assert calls == ["A"]
+
+    def test_a_removed_owner_has_no_client_not_the_first_ones(self, app_ctx):
+        from services import instance_scope
+
+        probe, calls, (p1, p2) = self._probe(["A", "B"])
+        with p1, p2:
+            instance_scope.ensure_pinned()
+        probe, calls, (p1, p2) = self._probe(["B"])
+        with p1, p2:
+            assert probe._get_client() is None
+        assert calls == []

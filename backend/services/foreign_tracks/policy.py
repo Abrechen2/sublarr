@@ -156,16 +156,35 @@ class _ArrProbe:
 
     def _get_client(self):
         if not self._resolved:
-            if self.kind == "series":
-                from sonarr_client import get_sonarr_client
-
-                self._client = get_sonarr_client(self.instance_name or None)
-            else:
-                from radarr_client import get_radarr_client
-
-                self._client = get_radarr_client(self.instance_name or None)
+            self._client = self._client_for(self._owner_name())
             self._resolved = True
         return self._client
+
+    def _owner_name(self) -> str | None:
+        """The instance this probe answers for. The default key ("") belongs to the pinned
+        owner, not to whichever instance is first in the list today (Forgejo #69)."""
+        from services.instance_scope import default_instance_name
+
+        return self.instance_name or default_instance_name(self.kind)
+
+    def _client_for(self, name: str | None):
+        """That instance's client; None when it is no longer configured — never the
+        first instance's client in its place."""
+        import config
+
+        getter = (
+            config.get_sonarr_instances if self.kind == "series" else config.get_radarr_instances
+        )
+        configured = {i.get("name") or "" for i in (getter() or [])}
+        if name and configured and name not in configured:
+            return None
+        if self.kind == "series":
+            from sonarr_client import get_sonarr_client
+
+            return get_sonarr_client(name or None)
+        from radarr_client import get_radarr_client
+
+        return get_radarr_client(name or None)
 
     def _is_healthy(self, client) -> bool:
         if self._healthy is None:

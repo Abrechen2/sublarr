@@ -36,7 +36,14 @@ def _instances(kind: str) -> list[dict]:
 
 
 def _norm_url(url: str | None) -> str:
-    return (url or "").strip().rstrip("/").lower()
+    """Scheme and host are case-insensitive, the path is not: behind one reverse proxy
+    ``/SONARR`` and ``/sonarr`` can be two instances."""
+    import urllib.parse
+
+    parsed = urllib.parse.urlparse((url or "").strip())
+    host = (parsed.hostname or "").lower()
+    port = f":{parsed.port}" if parsed.port else ""
+    return f"{parsed.scheme.lower()}://{host}{port}{parsed.path.rstrip('/')}"
 
 
 def _read_pin(kind: str) -> dict | None:
