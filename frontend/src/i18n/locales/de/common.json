@@ -1022,7 +1022,15 @@
     "settingLabel": "Nutzungsstatistik",
     "privacyLink": "Datenschutzerklärung",
     "privacyUrl": "https://www.abrechen2.de/sublarr/datenschutz/#nutzungsstatistik",
-    "controller": "Verantwortlich: Dennis Wittke"
+    "controller": "Verantwortlich: Dennis Wittke",
+    "transparency": {
+      "statusOn": "Aktiv: Sublarr sendet etwa einmal täglich die unten gezeigten Daten. Zum Abschalten den Haken oben entfernen — deine Daten werden dann gelöscht.",
+      "statusOff": "Aus (Opt-in): Es wird nichts gesendet. Zum Einschalten den Haken oben setzen.",
+      "installId": "Installations-ID",
+      "lastPayload": "Zuletzt gesendete Daten (exakt so übertragen):",
+      "sentAt": "Gesendet am {{when}}",
+      "none": "Noch nichts gesendet."
+    }
   },
   "repair": {
     "wrong_episode": {
