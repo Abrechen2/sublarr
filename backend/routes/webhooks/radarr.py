@@ -151,6 +151,12 @@ def webhook_radarr():
 
     logger.info("Radarr webhook: %s - %s (movie_id=%s)", title, file_path, movie_id)
 
+    if data.get("isUpgrade") and _s.upgrade_quarantine_sidecars:
+        # The video was replaced: what Sublarr saved for the old one no longer fits.
+        from services.upgrade_sidecars import quarantine_for_upgrade
+
+        quarantine_for_upgrade(file_path)
+
     _spawn_pipeline(file_path, title, movie_id=movie_id)
 
     s = get_settings()

@@ -1,0 +1,154 @@
+"""Sidecars Sublarr wrote for the old video are put aside on an upgrade (Forgejo #85).
+
+Sonarr deletes only the sidecars it tracks together with the old video. The ones
+it does not know stay under the same name and now belong to another release.
+With the setting on, an upgrade webhook moves every sidecar Sublarr itself wrote
+(a download row or an origin row exists) to the trash and searches again; a
+subtitle the user or Sonarr's own import put there is left alone.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from unittest.mock import patch
+
+import pytest
+
+from db.models.providers import SidecarOrigin
+from db.providers import record_subtitle_download
+from extensions import db
+from services import suspect_sidecars
+from services.upgrade_sidecars import quarantine_for_upgrade
+
+SRT = "1\n00:00:01,000 --> 00:00:02,000\nHallo\n"
+
+
+@pytest.fixture
+def library(app_ctx, tmp_path, monkeypatch):
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(tmp_path), raising=False)
+    suspect_sidecars.invalidate_cache()
+    yield tmp_path
+    suspect_sidecars.invalidate_cache()
+
+
+def _video(folder, name="Show - S01E01 WEBDL-1080p"):
+    video = folder / f"{name}.mkv"
+    video.write_bytes(b"x")
+    return video
+
+
+def _downloaded(video, lang, fmt="srt"):
+    path = video.with_suffix(f".{lang}.{fmt}")
+    path.write_text(SRT)
+    record_subtitle_download("opensubtitles", f"id-{lang}", lang, fmt, str(video), 96)
+    return path
+
+
+def _extracted(video, lang):
+    path = video.with_suffix(f".{lang}.srt")
+    path.write_text(SRT)
+    db.session.add(
+        SidecarOrigin(
+            video_path=str(video), language=lang, origin="extraction", recorded_at=datetime.now(UTC)
+        )
+    )
+    db.session.commit()
+    return path
+
+
+def test_sidecars_sublarr_wrote_are_moved_and_searched_again(library):
+    video = _video(library)
+    german = _downloaded(video, "de")
+    french = _extracted(video, "fr")
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 2
+    assert not german.exists() and not french.exists()
+    (call,) = requeue.call_args_list
+    assert sorted(call.args[0]) == [(str(video), "de"), (str(video), "fr")]
+
+
+def test_a_sidecar_without_provenance_stays(library):
+    video = _video(library)
+    sonarr_import = video.with_suffix(".en.srt")
+    sonarr_import.write_text(SRT)
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert sonarr_import.exists()
+    requeue.assert_not_called()
+
+
+def test_only_this_videos_sidecars_are_touched(library):
+    video = _video(library)
+    other = _video(library, "Show - S01E02 WEBDL-1080p")
+    keep = _downloaded(other, "de")
+    _downloaded(video, "de")
+    with patch("services.suspect_sidecars.requeue_videos"):
+        quarantine_for_upgrade(str(video))
+    assert keep.exists()
+
+
+def test_the_moved_file_is_restorable_from_the_trash(library):
+    video = _video(library)
+    german = _downloaded(video, "de")
+    with patch("services.suspect_sidecars.requeue_videos"):
+        quarantine_for_upgrade(str(video))
+    trashed = [p for p in library.rglob("*.de.srt") if p != german]
+    assert trashed and ".sublarr" in str(trashed[0])
+
+
+class _Hook:
+    """The webhook route with the pipeline and the quarantine replaced."""
+
+    def __init__(self, app_ctx, tmp_path, monkeypatch, enabled):
+        from config import get_settings
+
+        settings = get_settings()
+        monkeypatch.setattr(settings, "media_path", str(tmp_path), raising=False)
+        monkeypatch.setattr(settings, "upgrade_quarantine_sidecars", enabled, raising=False)
+        monkeypatch.setattr(settings, "webhook_secret", "s3cret", raising=False)
+        self.client = app_ctx.test_client()
+        self.video = _video(tmp_path)
+
+    def post(self, kind, upgrade):
+        body = {"eventType": "Download", "isUpgrade": upgrade}
+        if kind == "sonarr":
+            body.update(
+                {"series": {"id": 1, "title": "Show"}, "episodeFile": {"path": str(self.video)}}
+            )
+        else:
+            body.update(
+                {"movie": {"id": 1, "title": "Film"}, "movieFile": {"path": str(self.video)}}
+            )
+        with (
+            patch("routes.webhooks._spawn_pipeline"),
+            patch("routes.webhooks.sonarr._spawn_pipeline", create=True),
+            patch("routes.webhooks.radarr._spawn_pipeline", create=True),
+            patch("services.upgrade_sidecars.quarantine_for_upgrade") as quarantine,
+        ):
+            self.response = self.client.post(
+                f"/api/v1/webhook/{kind}", json=body, headers={"X-Api-Key": "s3cret"}
+            )
+        return quarantine
+
+
+@pytest.mark.parametrize("kind", ["sonarr", "radarr"])
+def test_the_webhook_quarantines_on_an_upgrade_when_enabled(app_ctx, tmp_path, monkeypatch, kind):
+    hook = _Hook(app_ctx, tmp_path, monkeypatch, enabled=True)
+    hook.post(kind, upgrade=True).assert_called_once_with(str(hook.video))
+
+
+@pytest.mark.parametrize("kind", ["sonarr", "radarr"])
+def test_a_first_import_is_no_upgrade(app_ctx, tmp_path, monkeypatch, kind):
+    hook = _Hook(app_ctx, tmp_path, monkeypatch, enabled=True)
+    hook.post(kind, upgrade=False).assert_not_called()
+
+
+@pytest.mark.parametrize("kind", ["sonarr", "radarr"])
+def test_the_setting_is_off_by_default(app_ctx, tmp_path, monkeypatch, kind):
+    from config_settings import UISettings
+
+    assert UISettings.model_fields["upgrade_quarantine_sidecars"].default is False
+    hook = _Hook(app_ctx, tmp_path, monkeypatch, enabled=False)
+    hook.post(kind, upgrade=True).assert_not_called()

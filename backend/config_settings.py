@@ -565,6 +565,10 @@ class UISettings(BaseModel):
     # missing, and let the health sweep shift or quarantine sidecars on disk.
     # Off by default: an update never changes what Sublarr does to a library.
     auto_repair_enabled: bool = False
+    # When Sonarr/Radarr report an upgrade (a new release replaced the video), the
+    # subtitles Sublarr wrote for the old one go to the trash and are searched again
+    # (services.upgrade_sidecars). Off by default: it moves files on its own.
+    upgrade_quarantine_sidecars: bool = False
 
     # Decision Log — record the full selection pipeline per wanted-item search
     # (provider hits/skips, filter rejections, final pick) and store it on the

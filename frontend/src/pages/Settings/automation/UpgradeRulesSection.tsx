@@ -139,6 +139,19 @@ export function UpgradeRulesContent() {
           disabled={updateConfig.isPending}
         />
       </FormGroup>
+
+      <FormGroup
+        label={tS('automation_page.upgrade_quarantine')}
+        hint={tS('automation_page.upgrade_quarantine_hint')}
+        htmlFor="upgrade-quarantine-sidecars"
+        data-testid="form-group-upgrade-quarantine-sidecars"
+      >
+        <Toggle
+          checked={boolVal(config, 'upgrade_quarantine_sidecars', false)}
+          onChange={(v) => save({ upgrade_quarantine_sidecars: v })}
+          disabled={updateConfig.isPending}
+        />
+      </FormGroup>
     </div>
   )
 }

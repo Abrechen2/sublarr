@@ -234,6 +234,7 @@ class ScanningSettings(_SettingsView):
             "upgrade_protect_user_modified",
             "upgrade_scan_interval_hours",
             "auto_repair_enabled",
+            "upgrade_quarantine_sidecars",
             "hi_removal_enabled",
             "hi_preference",
             "credit_threshold_sec",

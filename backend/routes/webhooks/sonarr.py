@@ -130,6 +130,12 @@ def webhook_sonarr():
 
     logger.info("Sonarr webhook: %s", title)
 
+    if data.get("isUpgrade") and _s.upgrade_quarantine_sidecars:
+        # The video was replaced: what Sublarr saved for the old one no longer fits.
+        from services.upgrade_sidecars import quarantine_for_upgrade
+
+        quarantine_for_upgrade(file_path)
+
     _spawn_pipeline(file_path, title, series_id=series_id)
 
     s = get_settings()
