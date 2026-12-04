@@ -5,7 +5,7 @@ rewritten by and dismissed through every instance that has that id. The new colu
 holds the instance scope ("" = the default instance, which is what every earlier row
 belongs to), so no data changes.
 
-Revision ID: inst3_health_findings_instance_name
+Revision ID: inst3_health_instance
 Revises: inst2_queue_instance_name
 """
 
@@ -14,7 +14,7 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "inst3_health_findings_instance_name"
+revision = "inst3_health_instance"
 down_revision = "inst2_queue_instance_name"
 branch_labels = None
 depends_on = None
