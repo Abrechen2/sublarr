@@ -21,6 +21,7 @@ import re
 import sqlite3
 import threading
 import time
+import uuid
 from datetime import UTC, datetime
 
 from database_backup_postgres import (  # noqa: F401 — re-exported for back-compat
@@ -174,9 +175,17 @@ class DatabaseBackup(_PostgresBackupMixin):
         timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         filename = f"sublarr_{label}_{timestamp}.db"
         dest = os.path.join(self.backup_dir, filename)
-        # Written under a temporary name and renamed at the end, so a crash or a
-        # full disk never leaves a half-written file that looks like a backup.
-        partial = dest + ".part"
+        # A second backup of the same label in the same second must not share the
+        # destination or the temporary file of the first one.
+        counter = 1
+        while os.path.exists(dest):
+            filename = f"sublarr_{label}_{timestamp}_{counter}.db"
+            dest = os.path.join(self.backup_dir, filename)
+            counter += 1
+        # Written under a temporary name of its own and renamed at the end, so a
+        # crash or a full disk never leaves a half-written file that looks like a
+        # backup, and a failure only ever removes what this call created.
+        partial = f"{dest}.{uuid.uuid4().hex[:8]}.part"
 
         try:
             source = sqlite3.connect(self.db_path)
@@ -191,11 +200,9 @@ class DatabaseBackup(_PostgresBackupMixin):
                 source.close()
             os.replace(partial, dest)
         except Exception as exc:
-            # Clean up partial file
-            for leftover in (partial, dest):
-                if os.path.exists(leftover):
-                    with contextlib.suppress(OSError):
-                        os.remove(leftover)
+            if os.path.exists(partial):
+                with contextlib.suppress(OSError):
+                    os.remove(partial)
             raise DatabaseBackupError(
                 f"SQLite backup failed: {exc}",
                 context={"dest": dest},
@@ -241,7 +248,9 @@ class DatabaseBackup(_PostgresBackupMixin):
         Matches both SQLite (.db) and PostgreSQL (.pgdump) backup files.
         """
         backups: list[dict] = []
-        pattern = re.compile(r"^sublarr_(daily|weekly|monthly|manual)_(\d{8}_\d{6})\.(db|pgdump)$")
+        pattern = re.compile(
+            r"^sublarr_(daily|weekly|monthly|manual)_(\d{8}_\d{6})(?:_\d+)?\.(db|pgdump)$"
+        )
 
         if not os.path.isdir(self.backup_dir):
             return backups

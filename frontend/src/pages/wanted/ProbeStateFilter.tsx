@@ -18,12 +18,11 @@ export function ProbeStateFilter({ counts, active, onChange }: ProbeStateFilterP
           <button
             key={state}
             onClick={() => { onChange(isActive ? undefined : state) }}
-            className="px-3 py-1.5 rounded-md text-xs font-medium transition-all duration-150"
-            style={{
-              backgroundColor: isActive ? 'var(--accent-bg)' : 'var(--bg-surface)',
-              color: isActive ? 'var(--accent)' : 'var(--text-secondary)',
-              border: `1px solid ${isActive ? 'var(--accent-dim)' : 'var(--border)'}`,
-            }}
+            className={`rounded-md border px-3 py-1.5 text-xs font-medium transition-all duration-150 ${
+              isActive
+                ? 'border-accent-dim bg-accent-bg text-accent'
+                : 'border-border bg-surface text-secondary'
+            }`}
           >
             {t(`wanted.probe.${state}`)} ({counts[state] ?? 0})
           </button>

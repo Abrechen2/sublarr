@@ -33,8 +33,7 @@ export function UsageStatsTransparency({ consent }: { consent: string }) {
             </p>
           )}
           <pre
-            className="text-xs overflow-auto rounded p-2"
-            style={{ background: 'var(--bg-surface)', maxHeight: 280 }}
+            className="max-h-72 overflow-auto rounded bg-surface p-2 text-xs"
             data-testid="usage-stats-last-payload"
           >
             {JSON.stringify(data.last_payload, null, 2)}

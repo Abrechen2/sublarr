@@ -152,3 +152,37 @@ def test_the_setting_is_off_by_default(app_ctx, tmp_path, monkeypatch, kind):
     assert UISettings.model_fields["upgrade_quarantine_sidecars"].default is False
     hook = _Hook(app_ctx, tmp_path, monkeypatch, enabled=False)
     hook.post(kind, upgrade=True).assert_not_called()
+
+
+def test_a_forced_sidecar_the_user_made_stays_next_to_a_downloaded_full_one(library):
+    """Provenance is per sidecar: a download row for .en.srt says nothing about .en.forced.srt."""
+    video = _video(library)
+    full = _downloaded(video, "en")
+    forced = video.with_suffix(".en.forced.srt")
+    forced.write_text(SRT)
+    with patch("services.suspect_sidecars.requeue_videos"):
+        quarantine_for_upgrade(str(video))
+    assert not full.exists()
+    assert forced.exists()
+
+
+def test_another_format_of_the_language_stays(library):
+    video = _video(library)
+    srt = _downloaded(video, "en", "srt")
+    ass = video.with_suffix(".en.ass")
+    ass.write_text("[Script Info]\n")
+    with patch("services.suspect_sidecars.requeue_videos"):
+        quarantine_for_upgrade(str(video))
+    assert not srt.exists()
+    assert ass.exists()
+
+
+def test_a_manual_save_is_the_users_file(library):
+    video = _video(library)
+    path = video.with_suffix(".de.srt")
+    path.write_text(SRT)
+    record_subtitle_download("opensubtitles", "id-m", "de", "srt", str(video), 50, source="manual")
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert path.exists()
+    requeue.assert_not_called()

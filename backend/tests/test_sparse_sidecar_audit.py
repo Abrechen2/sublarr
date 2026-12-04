@@ -58,6 +58,9 @@ def _ass(count: int, style: str) -> bytes:
 @pytest.fixture
 def library(app_ctx, tmp_path, monkeypatch):
     monkeypatch.setattr("subtitle_plausibility.video_duration_s", lambda path: _DURATION)
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(tmp_path), raising=False)
     return tmp_path
 
 
@@ -130,14 +133,16 @@ def test_the_language_filter_restricts_the_scan(library):
     assert {f.language for f in scan_sparse_sidecars(language="en")} == {"en"}
 
 
-def test_requeue_searches_again_and_deletes_nothing(library):
+def test_requeue_moves_the_file_to_the_restorable_trash_and_searches_again(library):
+    """It must not depend on auto-repair: a sparse file that stays is still 'present'."""
     video = _episode(library, "Show - S01E09", sidecar=_srt(3))
     sidecar = library / "Show - S01E09.de.srt"
     findings = scan_sparse_sidecars()
     with patch("services.suspect_sidecars.requeue_videos") as requeue:
         assert requeue_findings(findings) == 1
     requeue.assert_called_once_with([(video, "de")])
-    assert sidecar.exists()
+    assert not sidecar.exists()
+    assert any(".sublarr" in str(p) for p in library.rglob("Show - S01E09.de.srt"))
 
 
 def test_requeue_skips_unclear_findings(library):

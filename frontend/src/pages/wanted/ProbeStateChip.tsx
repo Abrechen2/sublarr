@@ -1,10 +1,10 @@
 import { useTranslation } from 'react-i18next'
 import type { ProbeState } from '@/types/wanted'
 
-const STATE_COLOR: Record<ProbeState, string> = {
-  verified: 'var(--success)',
-  analyzing: 'var(--warning)',
-  unanalyzable: 'var(--error)',
+const STATE_CLASSES: Record<ProbeState, string> = {
+  verified: 'border-success bg-success-bg text-success',
+  analyzing: 'border-warning bg-warning-bg text-warning',
+  unanalyzable: 'border-error bg-error-bg text-error',
 }
 
 interface ProbeStateChipProps {
@@ -16,17 +16,11 @@ interface ProbeStateChipProps {
 export function ProbeStateChip({ state, reason }: ProbeStateChipProps) {
   const { t } = useTranslation('library')
   if (!state) return null
-  const color = STATE_COLOR[state]
   const reasonText = reason ? t(`wanted.probe.reason_${reason}`, reason) : ''
   return (
     <span
       data-testid="probe-state-chip"
-      className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-medium"
-      style={{
-        color,
-        border: `1px solid ${color}`,
-        backgroundColor: `color-mix(in srgb, ${color} 8%, transparent)`,
-      }}
+      className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium ${STATE_CLASSES[state]}`}
     >
       {t(`wanted.probe.${state}`)}
       {reasonText && ` · ${reasonText}`}

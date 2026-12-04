@@ -163,3 +163,135 @@ def test_health_endpoint_carries_database_block(client):
     assert {"backend", "quick_check", "persistent_volume", "needs_attention"} <= set(
         body["database"]
     )
+
+
+def test_two_backups_in_the_same_second_do_not_share_a_file(tmp_path):
+    """Same label and timestamp used to share destination and .part (code review, finding 2)."""
+    import sqlite3
+    from unittest.mock import patch
+
+    from database_backup import DatabaseBackup
+
+    src = tmp_path / "live.db"
+    sqlite3.connect(src).executescript("CREATE TABLE t (x); INSERT INTO t VALUES (1);")
+    out = tmp_path / "out"
+    backup = DatabaseBackup(str(src), str(out))
+    frozen = __import__("datetime").datetime(
+        2026, 12, 5, 10, 0, 0, tzinfo=__import__("datetime").UTC
+    )
+    with patch("database_backup.datetime") as clock:
+        clock.now.return_value = frozen
+        first = backup.create_backup("daily")
+        second = backup.create_backup("daily")
+    assert first["path"] != second["path"]
+    assert sorted(p.suffix for p in out.iterdir()) == [".db", ".db"]
+
+
+def test_a_failing_backup_never_removes_another_ones_file(tmp_path):
+    import sqlite3
+    from unittest.mock import patch
+
+    from database_backup import DatabaseBackup, DatabaseBackupError
+
+    src = tmp_path / "live.db"
+    sqlite3.connect(src).executescript("CREATE TABLE t (x);")
+    out = tmp_path / "out"
+    backup = DatabaseBackup(str(src), str(out))
+    good = backup.create_backup("daily")["path"]
+    with (
+        patch("database_backup.os.replace", side_effect=OSError("disk full")),
+        pytest.raises(DatabaseBackupError),
+    ):
+        backup.create_backup("daily")
+    assert __import__("os").path.exists(good)
+    assert not list(out.glob("*.part"))
+
+
+def test_the_suffixed_backup_is_listed_for_rotation(tmp_path):
+    import sqlite3
+    from unittest.mock import patch
+
+    from database_backup import DatabaseBackup
+
+    src = tmp_path / "live.db"
+    sqlite3.connect(src).executescript("CREATE TABLE t (x);")
+    backup = DatabaseBackup(str(src), str(tmp_path / "out"))
+    frozen = __import__("datetime").datetime(
+        2026, 12, 5, 10, 0, 0, tzinfo=__import__("datetime").UTC
+    )
+    with patch("database_backup.datetime") as clock:
+        clock.now.return_value = frozen
+        backup.create_backup("daily")
+        backup.create_backup("daily")
+    names = sorted(b["filename"] for b in backup.list_backups())
+    assert names == ["sublarr_daily_20261205_100000.db", "sublarr_daily_20261205_100000_1.db"]
+
+
+def test_a_database_locked_beyond_the_timeout_is_not_called_corrupt(tmp_path):
+    """sqlite3.OperationalError is a DatabaseError; a busy file is not a damaged one."""
+    src = tmp_path / "busy.db"
+    sqlite3.connect(src).executescript("CREATE TABLE t (x);")
+    locker = sqlite3.connect(src, isolation_level=None)
+    locker.execute("BEGIN EXCLUSIVE")
+    try:
+        result = g.run_quick_check(str(src), timeout=0.1)
+    finally:
+        locker.execute("ROLLBACK")
+        locker.close()
+    assert result["status"] == "error"
+    assert "locked" in result["message"].lower()
+
+
+def test_a_file_that_is_no_database_still_counts_as_failed(tmp_path):
+    bad = tmp_path / "x.db"
+    bad.write_bytes(b"not a database at all" * 50)
+    assert g.run_quick_check(str(bad))["status"] == "failed"
+
+
+def test_an_error_does_not_raise_the_alarm():
+    g._state.clear()
+    g._state.update(
+        backend="sqlite",
+        quick_check={"status": "error", "message": "locked", "checked_at": None},
+        persistent_volume={"persistent": True, "reason": "dedicated_mount"},
+    )
+    assert g.get_database_block()["needs_attention"] is False
+
+
+def test_postgres_has_no_local_volume_to_judge(tmp_path):
+    block = g.run_boot_checks(str(tmp_path / "unused.db"), "/config", postgres=True)
+    assert block["persistent_volume"]["persistent"] is None
+    assert block["persistent_volume"]["reason"] == "postgresql"
+    assert block["needs_attention"] is False
+
+
+_TMPFS_MOUNTS = (
+    "1 0 0:1 / / rw - overlay overlay rw\n2 1 0:2 / /config rw - tmpfs tmpfs rw,size=65536k\n"
+)
+
+
+def test_a_tmpfs_mount_is_not_persistent():
+    result = g.check_persistent_volume("/config", mountinfo=_TMPFS_MOUNTS, in_container=True)
+    assert result["persistent"] is False
+    assert result["reason"] == "volatile_mount"
+
+
+def test_a_bind_mount_of_a_disk_is_persistent():
+    mounts = (
+        "1 0 0:1 / / rw - overlay overlay rw\n2 1 8:1 /appdata /config rw - ext4 /dev/sda1 rw\n"
+    )
+    assert (
+        g.check_persistent_volume("/config", mountinfo=mounts, in_container=True)["persistent"]
+        is True
+    )
+
+
+def test_the_active_sqlite_file_comes_from_the_engine_url():
+    from sqlalchemy.engine import make_url
+
+    assert (
+        g.active_sqlite_path(make_url("sqlite:////data/live.db"), "/config/sublarr.db")
+        == "/data/live.db"
+    )
+    assert g.active_sqlite_path(make_url("sqlite://"), "/config/sublarr.db") == "/config/sublarr.db"
+    assert g.active_sqlite_path(None, "/config/sublarr.db") == "/config/sublarr.db"

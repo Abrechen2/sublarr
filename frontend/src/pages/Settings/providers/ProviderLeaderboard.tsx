@@ -32,7 +32,7 @@ export function ProviderLeaderboard() {
           </select>
         </label>
         {isLoading && <p className="text-xs text-muted">{t('providers_collection.leaderboard_loading')}</p>}
-        {isError && <p className="text-xs text-danger">{t('providers_collection.leaderboard_error')}</p>}
+        {isError && <p className="text-xs text-error">{t('providers_collection.leaderboard_error')}</p>}
         {!isLoading && !isError && rows.length === 0 && (
           <p className="text-xs text-muted">{t('providers_collection.leaderboard_empty')}</p>
         )}

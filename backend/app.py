@@ -548,7 +548,10 @@ def create_app(testing=False):
             from database_guardrails import run_boot_checks
 
             _pg = bool(settings.database_url) and not settings.database_url.startswith("sqlite")
-            run_boot_checks(settings.db_path, os.path.dirname(settings.db_path), postgres=_pg)
+            from database_guardrails import active_sqlite_path
+
+            _db_file = active_sqlite_path(sa_db.engine.url, settings.db_path)
+            run_boot_checks(_db_file, os.path.dirname(_db_file), postgres=_pg)
         except Exception as _e:
             logger.warning("Database guardrails skipped: %s", _e)
 

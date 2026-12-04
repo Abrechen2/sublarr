@@ -15,8 +15,8 @@ a stray extra in a language nobody asked for is not its business. A finding is
                   karaoke-heavy fansub ASS looks like that, and so does a style the
                   classifier does not know; it is listed, never requeued.
 
-Requeueing deletes nothing: the sparse file stays until a validated replacement
-overwrites it (the replace guard does not let a sparse file protect itself).
+Requeueing moves the sparse file to the restorable subtitle trash and searches the
+language again.
 """
 
 from __future__ import annotations
@@ -150,13 +150,19 @@ def scan_sparse_sidecars(language: str | None = None) -> list[SparseSidecarFindi
 
 
 def requeue_findings(findings: list[SparseSidecarFinding]) -> int:
-    """Search again for each sparse or truncated finding; returns how many.
+    """Put each sparse or truncated sidecar in the restorable trash and search again.
 
-    ``unclear`` findings are left alone. Nothing is deleted.
+    Returns how many (video, language) pairs were requeued. ``unclear`` findings are
+    left alone. A sparse file that stays on disk still counts as the language's
+    subtitle for the scanner unless automatic repair is on, so the search would never
+    be asked for a replacement; the trash is restorable.
     """
+    from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
 
-    pairs = sorted({(f.video, f.language) for f in findings if f.verdict in REQUEUE_VERDICTS})
+    chosen = [f for f in findings if f.verdict in REQUEUE_VERDICTS]
+    moved = set(trash_batch([f.sidecar for f in chosen]))
+    pairs = sorted({(f.video, f.language) for f in chosen if f.sidecar in moved})
     if pairs:
         requeue_videos(pairs)
     logger.info("sparse-sidecar audit: %d of %d findings requeued", len(pairs), len(findings))

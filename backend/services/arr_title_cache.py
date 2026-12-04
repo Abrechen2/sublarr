@@ -54,6 +54,7 @@ def _fetch_arr_titles(instances: list[dict[str, Any]], path: str, id_field: str)
             resp = get_with_checked_redirects(
                 f"{url}{path}",
                 headers={"X-Api-Key": api_key},
+                allow_loopback=True,
                 timeout=_HTTP_TIMEOUT_SECS,
             )
             resp.raise_for_status()

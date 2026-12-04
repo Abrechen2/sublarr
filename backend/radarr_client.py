@@ -105,7 +105,12 @@ class RadarrClient:
         for attempt in range(1, MAX_RETRIES + 1):
             try:
                 resp = get_with_checked_redirects(
-                    url, session=self.session, check_first_hop=False, params=params, timeout=timeout
+                    url,
+                    session=self.session,
+                    allow_loopback=True,
+                    check_first_hop=False,
+                    params=params,
+                    timeout=timeout,
                 )
                 # Handle rate limiting (429) before raise_for_status
                 if resp.status_code == 429:
@@ -231,6 +236,7 @@ class RadarrClient:
             resp = get_with_checked_redirects(
                 f"{self.url}/api/v3/movie/{movie_id}",
                 session=self.session,
+                allow_loopback=True,
                 check_first_hop=False,
                 timeout=REQUEST_TIMEOUT,
             )

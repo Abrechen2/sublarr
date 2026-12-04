@@ -142,3 +142,34 @@ def write_manifest(
     from utils.atomic_write import atomic_write_bytes
 
     atomic_write_bytes(manifest_path, json.dumps(manifest, indent=2).encode("utf-8"))
+
+
+def trash_batch(paths: list[str]) -> list[str]:
+    """Move ``paths`` into one restorable trash batch; returns those moved.
+
+    The manifest names a file before it is moved (a batch without one never shows
+    on the trash page). A file the trash refuses stays where it is.
+    """
+    from config import get_settings
+
+    media_path = getattr(get_settings(), "media_path", "/media")
+    batch_id = uuid.uuid4().hex
+    batch_dir = get_batch_dir(media_path, batch_id)
+    entries: list[dict] = []
+    moved: list[str] = []
+    for path in paths:
+        planned = {"original": path, "trashed": os.path.join(batch_dir, os.path.basename(path))}
+        try:
+            write_manifest(batch_dir, batch_id, [*entries, planned])
+        except OSError as exc:
+            logger.warning("sidecar trash: no manifest, %s stays: %s", path, exc)
+            break
+        trashed, error = trash_sidecar(path, media_path, batch_dir)
+        if error:
+            logger.warning("sidecar trash: could not trash %s: %s", path, error)
+            continue
+        entries.append({"original": path, "trashed": trashed})
+        moved.append(path)
+    if entries:
+        write_manifest(batch_dir, batch_id, entries)
+    return moved

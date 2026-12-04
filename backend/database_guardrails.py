@@ -22,6 +22,8 @@ logger = logging.getLogger(__name__)
 _MOUNTINFO_PATH = "/proc/self/mountinfo"
 # Filesystems a container runtime uses for its throw-away root layer.
 _EPHEMERAL_ROOT_FSTYPES = frozenset({"overlay", "aufs"})
+# A dedicated mount of one of these is gone with the container, too (--tmpfs /config).
+_VOLATILE_FSTYPES = frozenset({"tmpfs", "ramfs"})
 _QUICK_CHECK_MAX_LINES = 5
 
 _state: dict = {}
@@ -31,18 +33,35 @@ def _now() -> str:
     return datetime.now(UTC).isoformat()
 
 
-def run_quick_check(db_path: str) -> dict:
+def active_sqlite_path(engine_url, fallback: str) -> str:
+    """The SQLite file the engine really uses, else ``fallback`` (``db_path``).
+
+    ``database_url`` can name another file than ``db_path``; checking the unused one
+    would report "ok" for a database nobody reads.
+    """
+    database = getattr(engine_url, "database", None)
+    if database and database != ":memory:":
+        return str(database)
+    return fallback
+
+
+def run_quick_check(db_path: str, timeout: float = 10) -> dict:
     """Run ``PRAGMA quick_check`` on a SQLite file without ever creating it."""
     result = {"status": "error", "message": "", "checked_at": _now()}
     if not db_path or not os.path.isfile(db_path):
         result["message"] = "database file not found"
         return result
     try:
-        conn = sqlite3.connect(db_path, timeout=10)
+        conn = sqlite3.connect(db_path, timeout=timeout)
         try:
             rows = conn.execute("PRAGMA quick_check").fetchall()
         finally:
             conn.close()
+    except sqlite3.OperationalError as exc:
+        # Locked, busy, cannot open: the file may be perfectly fine. A subclass of
+        # DatabaseError, so it has to be caught first.
+        result["message"] = str(exc)
+        return result
     except sqlite3.DatabaseError as exc:
         # "file is not a database" / "malformed" — the file itself is damaged.
         result.update(status="failed", message=str(exc))
@@ -119,6 +138,8 @@ def check_persistent_volume(
         return {"persistent": None, "reason": "no_matching_mount"}
     mount_point, fstype = best
     if mount_point != "/":
+        if fstype in _VOLATILE_FSTYPES:
+            return {"persistent": False, "reason": "volatile_mount", "mount_point": mount_point}
         return {"persistent": True, "reason": "dedicated_mount", "mount_point": mount_point}
     if fstype in _EPHEMERAL_ROOT_FSTYPES:
         return {"persistent": False, "reason": "container_root_layer"}
@@ -137,7 +158,11 @@ def run_boot_checks(db_path: str, data_dir: str, postgres: bool) -> dict:
                 "else writes to it.",
                 quick["message"],
             )
-    volume = check_persistent_volume(data_dir)
+    if postgres:
+        # The database lives on a server; the local data dir says nothing about it.
+        volume = {"persistent": None, "reason": "postgresql"}
+    else:
+        volume = check_persistent_volume(data_dir)
     if volume["persistent"] is False:
         logger.error(
             "The data directory %s is not on a persistent volume: the database is lost "

@@ -9,7 +9,7 @@ compared. ``lift`` is how much better the pair matches than chance (one track mo
 by several seconds). Two translations of one episode lift high even when they split
 lines differently; another episode, or a constant shift of several seconds, lifts
 near zero. The audit reads only; the requeue searches the language the user picked
-again and deletes nothing.
+again; the file goes to the restorable trash.
 """
 
 from __future__ import annotations
@@ -173,17 +173,23 @@ def scan_language_agreement(language: str | None = None) -> list[AgreementFindin
 
 
 def requeue_findings(chosen: list[tuple[str, str]]) -> int:
-    """Search again for the (video, language) pairs the user picked.
+    """Trash the picked language's sidecar of each (video, language) and search again.
 
-    Only pairs the audit still reports count, so the request cannot name an
-    arbitrary file. Nothing is deleted.
+    Only pairs the audit still reports count, so the request cannot name an arbitrary
+    file. The file goes to the restorable subtitle trash: a sidecar that stays counts
+    as the language's subtitle for the scanner, so the search would never be asked for
+    another one.
     """
+    from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
 
-    allowed = {
-        (f.video, lang) for f in scan_language_agreement() for lang in (f.language_a, f.language_b)
-    }
-    pairs = sorted({pair for pair in chosen if pair in allowed})
+    paths: dict[tuple[str, str], str] = {}
+    for f in scan_language_agreement():
+        paths[(f.video, f.language_a)] = f.sidecar_a
+        paths[(f.video, f.language_b)] = f.sidecar_b
+    wanted = sorted({pair for pair in chosen if pair in paths})
+    moved = set(trash_batch([paths[pair] for pair in wanted]))
+    pairs = [pair for pair in wanted if paths[pair] in moved]
     if pairs:
         requeue_videos(pairs)
     logger.info("language-agreement audit: %d of %d chosen requeued", len(pairs), len(chosen))

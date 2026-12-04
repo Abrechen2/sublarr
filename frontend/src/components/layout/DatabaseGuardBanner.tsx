@@ -35,11 +35,11 @@ export function DatabaseGuardBanner() {
     <div
       data-testid="database-guard-banner"
       role="alert"
-      className="relative z-30 flex flex-wrap items-center justify-center gap-2 border-b border-red-400/30 bg-red-500/10 px-4 py-2 text-center text-xs text-red-300"
+      className="relative z-30 flex flex-wrap items-center justify-center gap-2 border-b border-error/30 bg-error-bg px-4 py-2 text-center text-xs text-error"
     >
       <span
         data-testid="database-guard-pill"
-        className="rounded-full bg-red-500 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white"
+        className="rounded-full bg-error px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-white"
       >
         {t('databaseGuard.pill')}
       </span>
@@ -54,7 +54,7 @@ export function DatabaseGuardBanner() {
         data-testid="database-guard-backup"
         onClick={backupNow}
         disabled={state.kind === 'busy'}
-        className="rounded-full border border-red-400/40 px-2 py-0.5 hover:bg-red-400/10 disabled:opacity-60"
+        className="rounded-full border border-error/40 px-2 py-0.5 hover:bg-error/10 disabled:opacity-60"
       >
         {state.kind === 'busy' ? t('databaseGuard.backingUp') : t('databaseGuard.backupNow')}
       </button>

@@ -61,6 +61,9 @@ def test_a_constant_shift_is_visible_as_an_offset():
 
 @pytest.fixture
 def library(app_ctx, tmp_path, monkeypatch):
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(tmp_path), raising=False)
     return tmp_path
 
 
@@ -112,13 +115,15 @@ def test_a_single_language_has_nothing_to_compare(library):
     assert scan_language_agreement() == []
 
 
-def test_requeue_searches_the_chosen_language_and_deletes_nothing(library):
+def test_requeue_trashes_the_chosen_language_only_and_searches_it_again(library):
     video = _episode(library, "Show - S01E05", {"de": _episode_times(10), "en": _episode_times(11)})
-    sidecar = library / "Show - S01E05.de.srt"
+    german, english = library / "Show - S01E05.de.srt", library / "Show - S01E05.en.srt"
     with patch("services.suspect_sidecars.requeue_videos") as requeue:
         assert requeue_findings([(video, "de")]) == 1
     requeue.assert_called_once_with([(video, "de")])
-    assert sidecar.exists()
+    assert not german.exists()
+    assert english.exists()
+    assert any(".sublarr" in str(p) for p in library.rglob("Show - S01E05.de.srt"))
 
 
 def test_requeue_ignores_a_pair_the_audit_does_not_report(library):

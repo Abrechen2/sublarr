@@ -19,62 +19,57 @@ Called from the Sonarr and Radarr webhooks on an upgrade, behind
 from __future__ import annotations
 
 import logging
-import os
 
 logger = logging.getLogger(__name__)
 
 
-def _languages_with_provenance(video_path: str) -> set[str]:
+def _provenance(video_path: str):
+    """(download rows, origin rows) Sublarr recorded for ``video_path``.
+
+    Download rows: (language, format, subtitle_type, source). Origin rows (extractions
+    and syncs of a genuine sidecar): the language.
+    """
+    from config_language_data import normalize_language_code as canon
     from db.models.providers import SidecarOrigin, SubtitleDownload
     from extensions import db
 
-    languages = {
-        lang
-        for (lang,) in db.session.query(SubtitleDownload.language).filter(
-            SubtitleDownload.file_path == video_path
-        )
-    }
-    languages.update(
-        lang
+    downloads = [
+        (canon(lang), (fmt or "").lower().lstrip("."), (kind or "full"), source or "provider")
+        for lang, fmt, kind, source in db.session.query(
+            SubtitleDownload.language,
+            SubtitleDownload.format,
+            SubtitleDownload.subtitle_type,
+            SubtitleDownload.source,
+        ).filter(SubtitleDownload.file_path == video_path)
+    ]
+    origins = {
+        canon(lang)
         for (lang,) in db.session.query(SidecarOrigin.language).filter(
             SidecarOrigin.video_path == video_path
         )
-    )
-    return languages
+    }
+    return downloads, origins
 
 
-def _trash_batch(paths: list[str]) -> list[str]:
-    """Move ``paths`` into one restorable trash batch; returns those moved.
+def _is_sublarrs(sidecar: dict, downloads, origins) -> bool:
+    """Whether Sublarr itself wrote this very file.
 
-    The manifest names a file before it is moved (a batch without one never shows
-    on the trash page). A file the trash refuses stays where it is.
+    Provenance is per sidecar, not per language: a download row for ``.en.srt`` says
+    nothing about a ``.en.forced.srt`` or a ``.en.ass`` the user put there, and a
+    subtitle saved by hand in the editor (source "manual") is the user's.
     """
-    import uuid
+    from config_language_data import normalize_language_code as canon
 
-    from config import get_settings
-    from services.sidecar_trash import get_batch_dir, trash_sidecar, write_manifest
-
-    media_path = getattr(get_settings(), "media_path", "/media")
-    batch_id = uuid.uuid4().hex
-    batch_dir = get_batch_dir(media_path, batch_id)
-    entries: list[dict] = []
-    moved: list[str] = []
-    for path in paths:
-        planned = {"original": path, "trashed": os.path.join(batch_dir, os.path.basename(path))}
-        try:
-            write_manifest(batch_dir, batch_id, [*entries, planned])
-        except OSError as exc:
-            logger.warning("upgrade: no trash manifest, %s stays: %s", path, exc)
-            break
-        trashed, error = trash_sidecar(path, media_path, batch_dir)
-        if error:
-            logger.warning("upgrade: could not trash %s: %s", path, error)
-            continue
-        entries.append({"original": path, "trashed": trashed})
-        moved.append(path)
-    if entries:
-        write_manifest(batch_dir, batch_id, entries)
-    return moved
+    lang = canon(sidecar.get("language") or "")
+    fmt = (sidecar.get("format") or "").lower().lstrip(".")
+    modifier = sidecar.get("modifier")
+    kind = modifier or "full"
+    for d_lang, d_fmt, d_kind, source in downloads:
+        if d_lang == lang and d_fmt == fmt and d_kind == kind and source != "manual":
+            return True
+    # An extraction or a sync of a genuine sidecar is recorded by language only: it
+    # covers the full sidecar, never a forced/hearing-impaired variant.
+    return not modifier and lang in origins
 
 
 def quarantine_for_upgrade(video_path: str) -> int:
@@ -86,18 +81,18 @@ def quarantine_for_upgrade(video_path: str) -> int:
     try:
         from config_language_data import normalize_language_code as canonical_language
         from services.sidecar_scan import scan_subtitle_sidecars
+        from services.sidecar_trash import trash_batch
         from services.suspect_sidecars import requeue_videos
 
-        written = _languages_with_provenance(video_path)
-        if not written:
+        downloads, origins = _provenance(video_path)
+        if not downloads and not origins:
             return 0
-        owned = {canonical_language(lang) for lang in written}
         stale = [
             sidecar
             for sidecar in scan_subtitle_sidecars(video_path)
-            if sidecar.get("language") and canonical_language(sidecar["language"]) in owned
+            if sidecar.get("language") and _is_sublarrs(sidecar, downloads, origins)
         ]
-        moved = _trash_batch([sidecar["path"] for sidecar in stale])
+        moved = trash_batch([sidecar["path"] for sidecar in stale])
         if moved:
             moved_set = set(moved)
             languages = {canonical_language(s["language"]) for s in stale if s["path"] in moved_set}

@@ -6,9 +6,9 @@ GET  /api/v1/repair/status  — progress of the running pass
 GET  /api/v1/repair/wrong-episodes          — saved subtitles of another episode
 POST /api/v1/repair/wrong-episodes/requeue  — block them for their video and search again
 GET  /api/v1/repair/sparse-sidecars          — full sidecars with almost no dialogue, or cut off
-POST /api/v1/repair/sparse-sidecars/requeue  — search those episodes again (deletes nothing)
+POST /api/v1/repair/sparse-sidecars/requeue  — trash those sidecars (restorable) and search again
 GET  /api/v1/repair/language-agreement       — episodes whose languages do not time-match
-POST /api/v1/repair/language-agreement/requeue  — search the chosen language again (deletes nothing)
+POST /api/v1/repair/language-agreement/requeue  — trash the chosen language's sidecar (restorable), search again
 """
 
 import logging
@@ -216,7 +216,7 @@ _sparse_requeue_lock = threading.Lock()
 
 @bp.route("/sparse-sidecars/requeue", methods=["POST"])
 def requeue_sparse_sidecars():
-    """Search again for every sparse or truncated sidecar; the files stay until replaced.
+    """Move every sparse or truncated sidecar to the restorable trash and search again.
 
     The findings are computed here, not taken from the request. ``unclear``
     findings (karaoke-heavy ASS the dialogue counter cannot judge) are skipped.
@@ -279,7 +279,7 @@ def language_agreement():
 
 @bp.route("/language-agreement/requeue", methods=["POST"])
 def requeue_language_agreement():
-    """Search the picked (video, language) pairs again; nothing is deleted.
+    """Trash the picked (video, language) sidecars (restorable) and search again.
 
     Only pairs the audit still reports are accepted.
     ---

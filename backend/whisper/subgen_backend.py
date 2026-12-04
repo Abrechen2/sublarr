@@ -190,6 +190,7 @@ class SubgenBackend(WhisperBackend):
             try:
                 resp = get_with_checked_redirects(
                     f"{self.endpoint}{path}",
+                    allow_loopback=True,
                     timeout=10,
                 )
                 if resp.status_code == 200:
