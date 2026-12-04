@@ -87,6 +87,7 @@ export async function requeueWrongEpisodes(language?: string): Promise<void> {
 export interface DuplicateDialogueMember {
   video: string
   sidecar: string
+  /** S01E02, from the video's name; empty when it names no episode. */
   episode: string
   modified_at: number
   size_bytes: number
@@ -95,6 +96,10 @@ export interface DuplicateDialogueMember {
   release: string
   /** The audit suggests trashing this one. */
   flagged: boolean
+  /** How well the lines fit the video's own embedded track; null without one. */
+  embedded_lift?: number | null
+  /** The embedded track says this member belongs to its video (a hint only). */
+  likely_owner?: boolean
 }
 
 export interface DuplicateDialogueGroup {
@@ -104,22 +109,51 @@ export interface DuplicateDialogueGroup {
   dialogue_lines: number
   /** The releases do not say which member is wrong: the user picks. */
   undecided: boolean
+  /** The same spoken lines, or nearly the same (then `similarity` < 1). */
+  match?: 'exact' | 'near'
+  similarity?: number
   members: DuplicateDialogueMember[]
 }
 
+/** Progress of an audit that runs in the background. */
+export interface AuditJob {
+  running: boolean
+  done: number
+  total: number
+  files_read: number
+  cancel_requested: boolean
+  started_at: string | null
+  finished_at: string | null
+  error: string
+}
+
+/** The last finished result of the audit, plus the running pass. */
 export interface DuplicateDialogueScan {
   count: number
   groups: DuplicateDialogueGroup[]
   files_read: number
-  /** The pass stopped at its file cap; scanning again continues. */
   capped: boolean
+  /** The last pass was stopped early: the groups are those found until then. */
+  cancelled: boolean
+  /** False until one pass has finished. */
+  scanned: boolean
+  finished_at: string | null
+  params: { language?: string | null; instance?: string | null }
+  job: AuditJob
 }
 
-export async function scanDuplicateDialogue(language?: string): Promise<DuplicateDialogueScan> {
-  const { data } = await api.get('/repair/duplicate-dialogue', {
-    params: language ? { language } : {},
-  })
+/** Last result and progress. Never scans: `runDuplicateDialogue` does, in the background. */
+export async function getDuplicateDialogue(): Promise<DuplicateDialogueScan> {
+  const { data } = await api.get('/repair/duplicate-dialogue')
   return data
+}
+
+export async function runDuplicateDialogue(language?: string): Promise<void> {
+  await api.post('/repair/duplicate-dialogue/run', language ? { language } : {})
+}
+
+export async function cancelDuplicateDialogue(): Promise<void> {
+  await api.post('/repair/duplicate-dialogue/cancel')
 }
 
 /** Trash the picked sidecars (restorable) and search their languages again. */

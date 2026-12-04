@@ -16,6 +16,15 @@ vi.mock('@/api/system/repair', () => ({
     Promise.resolve({ running: false, done: 0, total: 0, deferred: 0, local_only: false }),
   scanWrongEpisodes: vi.fn(),
   requeueWrongEpisodes: vi.fn(),
+  // The duplicate-dialogue panel shows its last result on mount (never a scan).
+  getDuplicateDialogue: () =>
+    Promise.resolve({
+      count: 0, groups: [], files_read: 0, capped: false, cancelled: false, scanned: false,
+      finished_at: null, params: {}, job: { running: false, done: 0, total: 0, files_read: 0, error: '' },
+    }),
+  runDuplicateDialogue: vi.fn(),
+  cancelDuplicateDialogue: vi.fn(),
+  requeueDuplicateDialogue: vi.fn(),
 }));
 
 const scan = {

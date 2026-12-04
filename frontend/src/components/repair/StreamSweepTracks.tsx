@@ -12,7 +12,7 @@ import type { SweepTrack } from '@/api/system/streamSweep'
 const ROWS_SHOWN = 200
 
 /** `a;b:detail` → the translated parts, joined. */
-export function reasonLabel(t: TFunction, reason: string): string {
+function reasonLabel(t: TFunction, reason: string): string {
   return reason
     .split(';')
     .filter(Boolean)

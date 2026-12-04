@@ -5,43 +5,65 @@ import { DuplicateDialoguePanel } from '../DuplicateDialoguePanel';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (k: string, o?: { count?: number }) => (o?.count !== undefined ? `${k}:${o.count}` : k),
+    t: (k: string, o?: Record<string, unknown>) => (o ? `${k}:${JSON.stringify(o)}` : k),
   }),
 }));
 
-const mockScan = vi.fn();
+const mockGet = vi.fn();
+const mockRun = vi.fn();
+const mockCancel = vi.fn();
 const mockRequeue = vi.fn();
 vi.mock('@/api/system/repair', () => ({
-  scanDuplicateDialogue: (language?: string) => mockScan(language),
+  getDuplicateDialogue: () => mockGet(),
+  runDuplicateDialogue: (language?: string) => mockRun(language),
+  cancelDuplicateDialogue: () => mockCancel(),
   requeueDuplicateDialogue: (paths: string[]) => mockRequeue(paths),
 }));
 
-const member = (n: number, over = {}) => ({
-  video: `/tv/Show/Show - S01E0${n}.mkv`,
-  sidecar: `/tv/Show/Show - S01E0${n}.de.ass`,
-  episode: `S01E0${n}`,
+const member = (series: string, n: number, over = {}) => ({
+  video: `/tv/${series}/${series} - S01E${String(n).padStart(2, '0')}.mkv`,
+  sidecar: `/tv/${series}/${series} - S01E${String(n).padStart(2, '0')}.de.ass`,
+  episode: `S01E${String(n).padStart(2, '0')}`,
   modified_at: 1,
   size_bytes: 10,
   provenance: 'unknown',
   release: '',
   flagged: false,
+  embedded_lift: null,
+  likely_owner: false,
   ...over,
 });
 
-const decided = {
-  series: 'Show',
+const decidedGroup = (series = 'Show') => ({
+  series,
   language: 'de',
   format: 'ass',
   dialogue_lines: 416,
   undecided: false,
-  members: [member(1, { provenance: 'match' }), member(2, { provenance: 'mismatch', flagged: true })],
-};
-const undecided = {
-  ...decided,
-  series: 'Other',
+  match: 'exact',
+  similarity: 1,
+  members: [
+    member(series, 1, { provenance: 'match' }),
+    member(series, 2, { provenance: 'mismatch', flagged: true }),
+  ],
+});
+const undecidedGroup = {
+  ...decidedGroup('Other'),
   undecided: true,
-  members: [member(3), member(4, { flagged: true })],
+  members: [member('Other', 3, { likely_owner: true, embedded_lift: 0.8 }), member('Other', 4, { flagged: true, embedded_lift: 0.01 })],
 };
+
+const idleJob = {
+  running: false, done: 0, total: 0, files_read: 0, cancel_requested: false,
+  started_at: null, finished_at: null, error: '',
+};
+
+function result(groups: unknown[], over: Record<string, unknown> = {}) {
+  return {
+    count: groups.length, groups, files_read: 2, capped: false, cancelled: false,
+    scanned: true, finished_at: '2026-12-04T10:00:00+00:00', params: {}, job: idleJob, ...over,
+  };
+}
 
 function renderPanel(language = 'de') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -52,64 +74,118 @@ function renderPanel(language = 'de') {
   );
 }
 
+const requeueButton = () => screen.getByRole('button', { name: /repair\.duplicate_dialogue\.requeue:/ });
+
 describe('DuplicateDialoguePanel', () => {
   beforeEach(() => {
-    mockScan.mockReset();
+    mockGet.mockReset();
+    mockRun.mockReset().mockResolvedValue(undefined);
+    mockCancel.mockReset().mockResolvedValue(undefined);
     mockRequeue.mockReset();
   });
 
-  it('scans only on demand and lists every member of a group', async () => {
-    mockScan.mockResolvedValue({ count: 1, groups: [decided], files_read: 2, capped: false });
+  it('shows the last result without scanning and starts a pass only on demand', async () => {
+    mockGet.mockResolvedValue(result([decidedGroup()]));
     renderPanel();
-    expect(mockScan).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('repair.duplicate_dialogue.scan'));
     expect(await screen.findByText('Show - S01E01.de.ass')).toBeTruthy();
     expect(screen.getByText('Show - S01E02.de.ass')).toBeTruthy();
-    expect(mockScan).toHaveBeenCalledWith('de');
+    expect(mockRun).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('repair.duplicate_dialogue.scan'));
+    await waitFor(() => expect(mockRun).toHaveBeenCalledWith('de'));
   });
 
-  it('pre-selects the flagged member of a decided group only and sends the picked paths', async () => {
-    mockScan.mockResolvedValue({
-      count: 2,
-      groups: [decided, undecided],
-      files_read: 4,
-      capped: false,
-    });
-    mockRequeue.mockResolvedValue({ requeued: 1 });
-    renderPanel();
-    fireEvent.click(screen.getByText('repair.duplicate_dialogue.scan'));
-    await screen.findByText('Show - S01E02.de.ass');
-    expect(screen.getAllByText('repair.duplicate_dialogue.undecided')).toHaveLength(1);
-
-    fireEvent.click(screen.getByText('repair.duplicate_dialogue.requeue:1'));
-    await waitFor(() =>
-      expect(mockRequeue).toHaveBeenCalledWith(['/tv/Show/Show - S01E02.de.ass']),
+  it('shows the progress of a running pass and can stop it', async () => {
+    mockGet.mockResolvedValue(
+      result([], { scanned: false, job: { ...idleJob, running: true, done: 40, total: 4000, files_read: 37 } }),
     );
-  });
-
-  it('lets the user pick a member of an undecided group', async () => {
-    mockScan.mockResolvedValue({ count: 1, groups: [undecided], files_read: 2, capped: false });
-    mockRequeue.mockResolvedValue({ requeued: 1 });
     renderPanel();
-    fireEvent.click(screen.getByText('repair.duplicate_dialogue.scan'));
-    await screen.findByText('Show - S01E03.de.ass');
     expect(
-      (screen.getByText('repair.duplicate_dialogue.requeue:0').closest('button') as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
-
-    fireEvent.click(screen.getByLabelText('Show - S01E03.de.ass'));
-    fireEvent.click(screen.getByText('repair.duplicate_dialogue.requeue:1'));
-    await waitFor(() =>
-      expect(mockRequeue).toHaveBeenCalledWith(['/tv/Show/Show - S01E03.de.ass']),
-    );
+      await screen.findByText('repair.duplicate_dialogue.progress:{"done":40,"total":4000,"files":37}'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText('repair.duplicate_dialogue.stop'));
+    await waitFor(() => expect(mockCancel).toHaveBeenCalled());
   });
 
-  it('says when the pass stopped at its cap and when nothing was found', async () => {
-    mockScan.mockResolvedValue({ count: 0, groups: [], files_read: 4000, capped: true });
+  it('labels every member with its episode and marks the likely owner', async () => {
+    mockGet.mockResolvedValue(result([undecidedGroup]));
     renderPanel();
-    fireEvent.click(screen.getByText('repair.duplicate_dialogue.scan'));
-    expect(await screen.findByText('repair.duplicate_dialogue.none')).toBeTruthy();
-    expect(screen.getByText('repair.duplicate_dialogue.capped')).toBeTruthy();
+    expect(await screen.findByText('S01E03')).toBeTruthy();
+    expect(screen.getByText('S01E04')).toBeTruthy();
+    expect(screen.getAllByText('repair.duplicate_dialogue.likely_owner')).toHaveLength(1);
+    expect(screen.getByText('repair.duplicate_dialogue.undecided')).toBeTruthy();
+  });
+
+  it('says so when a group is only nearly the same', async () => {
+    mockGet.mockResolvedValue(result([{ ...decidedGroup(), match: 'near', similarity: 0.953 }]));
+    renderPanel();
+    expect(await screen.findByText('repair.duplicate_dialogue.near:{"percent":95}')).toBeTruthy();
+  });
+
+  it('pre-selects the flagged files of decided groups on the shown page only', async () => {
+    const groups = Array.from({ length: 30 }, (_, i) => decidedGroup(`Show${String(i).padStart(2, '0')}`));
+    mockGet.mockResolvedValue(result(groups));
+    mockRequeue.mockResolvedValue({ requeued: 25 });
+    renderPanel();
+    await screen.findByText('Show00 - S01E02.de.ass');
+    // 30 groups are flagged, 25 are on the page: 25 are selected, not 30
+    expect(requeueButton().textContent).toContain('"count":25');
+    expect(screen.queryByText('Show29 - S01E02.de.ass')).toBeNull();
+
+    fireEvent.click(screen.getByText('repair.duplicate_dialogue.next'));
+    expect(await screen.findByText('Show29 - S01E02.de.ass')).toBeTruthy();
+    expect(requeueButton().textContent).toContain('"count":5');
+  });
+
+  it('never pre-selects in an undecided group', async () => {
+    mockGet.mockResolvedValue(result([undecidedGroup]));
+    renderPanel();
+    await screen.findByText('Other - S01E04.de.ass');
+    expect((requeueButton() as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('asks for confirmation with the number before anything is moved', async () => {
+    mockGet.mockResolvedValue(result([decidedGroup()]));
+    mockRequeue.mockResolvedValue({ requeued: 1 });
+    renderPanel();
+    await screen.findByText('Show - S01E02.de.ass');
+    fireEvent.click(requeueButton());
+    expect(await screen.findByText('repair.duplicate_dialogue.confirm_message:{"count":1}')).toBeTruthy();
+    expect(mockRequeue).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('repair.duplicate_dialogue.confirm_button'));
+    await waitFor(() => expect(mockRequeue).toHaveBeenCalledWith(['/tv/Show/Show - S01E02.de.ass']));
+    expect(await screen.findByText('repair.duplicate_dialogue.requeued:{"count":1}')).toBeTruthy();
+  });
+
+  it('does not claim success when nothing was requeued', async () => {
+    mockGet.mockResolvedValue(result([decidedGroup()]));
+    mockRequeue.mockResolvedValue({ requeued: 0 });
+    renderPanel();
+    await screen.findByText('Show - S01E02.de.ass');
+    fireEvent.click(requeueButton());
+    fireEvent.click(await screen.findByText('repair.duplicate_dialogue.confirm_button'));
+    expect(await screen.findByText('repair.duplicate_dialogue.requeued_none')).toBeTruthy();
+    expect(screen.queryByText(/repair\.duplicate_dialogue\.requeued:/)).toBeNull();
+  });
+
+  it('reports a failed requeue', async () => {
+    mockGet.mockResolvedValue(result([decidedGroup()]));
+    mockRequeue.mockRejectedValue(new Error('boom'));
+    renderPanel();
+    await screen.findByText('Show - S01E02.de.ass');
+    fireEvent.click(requeueButton());
+    fireEvent.click(await screen.findByText('repair.duplicate_dialogue.confirm_button'));
+    expect(await screen.findByText('repair.duplicate_dialogue.requeue_failed')).toBeTruthy();
+  });
+
+  it('reports when the result cannot be loaded or the pass failed', async () => {
+    mockGet.mockRejectedValue(new Error('down'));
+    renderPanel();
+    expect(await screen.findByText('repair.duplicate_dialogue.load_failed')).toBeTruthy();
+  });
+
+  it('shows the error of a failed pass', async () => {
+    mockGet.mockResolvedValue(result([], { job: { ...idleJob, error: 'boom' } }));
+    renderPanel();
+    expect(await screen.findByText('repair.duplicate_dialogue.scan_failed:{"error":"boom"}')).toBeTruthy();
   });
 });
