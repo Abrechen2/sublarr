@@ -8,6 +8,7 @@ All security-sensitive operations should use these helpers.
 import hashlib
 import ipaddress
 import os
+import re
 import socket
 import urllib.parse
 import zipfile
@@ -361,6 +362,36 @@ def validate_service_url(url: str, *, allow_loopback: bool = False) -> tuple[boo
 _MAX_CHECKED_REDIRECTS = 5
 
 
+_UNSAFE_URL_CHARS = re.compile(r"[\x00-\x20\x7f\\]")
+
+
+def _refuse_ambiguous_url(url: str) -> None:
+    """Refuse a redirect target the checks and the HTTP client could read differently.
+
+    ``urlparse`` (used for the checks) and urllib3 (used by ``requests``) disagree about
+    backslashes, spaces, control characters and user-info in the authority, so a
+    ``Location`` like ``http://127.0.0.1:5000\\@169.254.169.254/`` may pass the check as
+    one host and connect to another. A target with such a character, with credentials,
+    or whose host or port the two parsers read differently is refused.
+    """
+    if _UNSAFE_URL_CHARS.search(url):
+        raise ValueError("Redirect target contains characters that parse ambiguously")
+    parsed = urllib.parse.urlparse(url)
+    if "@" in parsed.netloc:
+        raise ValueError("Redirect target carries credentials in the authority")
+    try:
+        from urllib3.util import parse_url
+
+        other = parse_url(url)
+        port = parsed.port
+    except Exception as exc:  # noqa: BLE001 — anything either parser rejects is refused
+        raise ValueError(f"Redirect target does not parse: {exc}") from exc
+    if (other.host or "").lower().strip("[]") != (parsed.hostname or "").lower() or (
+        other.port is not None and other.port != port
+    ):
+        raise ValueError("Redirect target is read differently by two URL parsers")
+
+
 def _origin(url: str) -> tuple[str, str, int | None]:
     """(scheme, host, effective port) of ``url``."""
     parsed = urllib.parse.urlparse(url)
@@ -422,6 +453,8 @@ def get_with_checked_redirects(
     for hop in range(_MAX_CHECKED_REDIRECTS + 1):
         if https_only and urllib.parse.urlparse(url).scheme != "https":
             raise ValueError(f"Only HTTPS is allowed: {url}")
+        if hop > 0:
+            _refuse_ambiguous_url(url)
         here = _origin(url)
         same_service = _same_service(origin, here)
         if session is not None and not same_service:

@@ -206,3 +206,30 @@ def test_the_http_to_https_upgrade_on_the_same_host_still_works(start, target):
     with patch("requests.get", side_effect=[_redirect_to(target), _final()]) as get:
         get_with_checked_redirects(start, allow_loopback=True)
     assert get.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        "http://127.0.0.1:5000\\@169.254.169.254/",
+        "http://169.254.169.254\\.127.0.0.1/",
+        "http://user@169.254.169.254/",
+        "http://127.0.0.1:5000/a b",
+        "http://127.0.0.1:5000/\r\nX: y",
+    ],
+)
+def test_a_url_the_two_parsers_could_read_differently_is_refused(location):
+    """urlparse and urllib3 (what requests uses) must not disagree about host or port."""
+    with (
+        patch("requests.get", side_effect=[_redirect_to(location), _final()]),
+        pytest.raises(ValueError),
+    ):
+        get_with_checked_redirects("http://127.0.0.1:5000/x", allow_loopback=True)
+
+
+def test_an_ordinary_redirect_target_is_not_affected():
+    with patch(
+        "requests.get", side_effect=[_redirect_to("http://127.0.0.1:5000/y?a=1#frag"), _final()]
+    ) as get:
+        get_with_checked_redirects("http://127.0.0.1:5000/x", allow_loopback=True)
+    assert get.call_count == 2
