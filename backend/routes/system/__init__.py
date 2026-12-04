@@ -13,6 +13,7 @@ from routes.system import (  # noqa: E402, F401
     health_library,
     logs,
     maintenance,
+    path_mapping,
     notifications,
     setup,
     statistics,

@@ -73,6 +73,19 @@ class MediaServer(ABC):
         """
         ...
 
+    def get_library_roots(self) -> list[str]:
+        """Library root folders as the media server reports them (optional)."""
+        return []
+
+    def get_library_item_folders(self, limit: int = 500) -> list[dict]:
+        """Folders of up to ``limit`` series/movies as ``{"folder", "type"}``.
+
+        ``type`` is ``"series"`` or ``"movie"``. Backends that cannot list their
+        library return ``[]``; one that is unreachable raises, so the caller can
+        tell "nothing there" from "could not ask".
+        """
+        return []
+
     @abstractmethod
     def refresh_library(self) -> RefreshResult:
         """Trigger a full library scan (fallback).

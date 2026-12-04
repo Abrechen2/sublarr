@@ -161,6 +161,31 @@ class PlexServer(MediaServer):
 
         return report
 
+    def get_library_roots(self) -> list[str]:
+        """Root folders of every show/movie library section."""
+        sections = self._get_server().library.sections()
+        return [
+            loc
+            for sec in sections
+            if sec.type in ("show", "movie")
+            for loc in getattr(sec, "locations", None) or []
+        ]
+
+    def get_library_item_folders(self, limit: int = 500) -> list[dict]:
+        """Series folders and movie folders (the directory of the movie file)."""
+        folders: list[dict] = []
+        for sec in self._get_server().library.sections():
+            if sec.type not in ("show", "movie") or len(folders) >= limit:
+                continue
+            for item in sec.search(maxresults=limit - len(folders)):
+                for loc in (getattr(item, "locations", None) or [])[:1]:
+                    if sec.type == "show":
+                        folders.append({"folder": loc, "type": "series"})
+                    else:
+                        cut = max(loc.rfind("/"), loc.rfind("\\"))
+                        folders.append({"folder": loc[:cut] if cut > 0 else loc, "type": "movie"})
+        return folders
+
     def refresh_item(
         self, file_path: str, item_type: str = "", library_fallback: bool = True
     ) -> RefreshResult:

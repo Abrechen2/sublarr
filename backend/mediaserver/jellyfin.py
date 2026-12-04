@@ -291,3 +291,36 @@ class JellyfinEmbyServer(MediaServer):
         if result and result.get("Path"):
             return result["Path"]
         return None
+
+    def get_library_roots(self) -> list[str]:
+        """Library root folders from ``/Library/VirtualFolders``."""
+        folders = self._get("/Library/VirtualFolders")
+        if not isinstance(folders, list):
+            raise RuntimeError("media server did not answer")
+        return [loc for f in folders for loc in f.get("Locations") or [] if loc]
+
+    def get_library_item_folders(self, limit: int = 500) -> list[dict]:
+        """Series folders and movie folders (the directory of the movie file)."""
+        result = self._get(
+            "/Items",
+            params={
+                "Recursive": True,
+                "IncludeItemTypes": "Series,Movie",
+                "Fields": "Path",
+                "Limit": limit,
+            },
+        )
+        if not isinstance(result, dict):
+            raise RuntimeError("media server did not answer")
+        folders = []
+        for item in result.get("Items") or []:
+            path = item.get("Path")
+            if not path:
+                continue
+            if item.get("Type") == "Series":
+                folders.append({"folder": path, "type": "series"})
+            elif item.get("Type") == "Movie":
+                # A movie's Path is the file; its folder is what *arr reports.
+                cut = max(path.rfind("/"), path.rfind("\\"))
+                folders.append({"folder": path[:cut] if cut > 0 else path, "type": "movie"})
+        return folders
