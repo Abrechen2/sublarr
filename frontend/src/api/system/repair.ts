@@ -82,3 +82,48 @@ export async function scanWrongEpisodes(
 export async function requeueWrongEpisodes(language?: string): Promise<void> {
   await api.post('/repair/wrong-episodes/requeue', language ? { language } : {})
 }
+
+/** One sidecar of a group of episodes that hold the same dialogue. */
+export interface DuplicateDialogueMember {
+  video: string
+  sidecar: string
+  episode: string
+  modified_at: number
+  size_bytes: number
+  /** Whether the winning release names this member's own episode. */
+  provenance: 'match' | 'mismatch' | 'unknown'
+  release: string
+  /** The audit suggests trashing this one. */
+  flagged: boolean
+}
+
+export interface DuplicateDialogueGroup {
+  series: string
+  language: string
+  format: string
+  dialogue_lines: number
+  /** The releases do not say which member is wrong: the user picks. */
+  undecided: boolean
+  members: DuplicateDialogueMember[]
+}
+
+export interface DuplicateDialogueScan {
+  count: number
+  groups: DuplicateDialogueGroup[]
+  files_read: number
+  /** The pass stopped at its file cap; scanning again continues. */
+  capped: boolean
+}
+
+export async function scanDuplicateDialogue(language?: string): Promise<DuplicateDialogueScan> {
+  const { data } = await api.get('/repair/duplicate-dialogue', {
+    params: language ? { language } : {},
+  })
+  return data
+}
+
+/** Trash the picked sidecars (restorable) and search their languages again. */
+export async function requeueDuplicateDialogue(paths: string[]): Promise<{ requeued: number }> {
+  const { data } = await api.post('/repair/duplicate-dialogue/requeue', { paths })
+  return data
+}

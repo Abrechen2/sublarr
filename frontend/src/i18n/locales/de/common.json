@@ -1043,6 +1043,22 @@
     }
   },
   "repair": {
+    "duplicate_dialogue": {
+      "title": "Gleiche Dialoge in mehreren Folgen",
+      "intro": "Zwei Folgen derselben Serie haben nie denselben Dialog. Hier stehen Untertitel-Dateien, deren Text und Zeiten in mehreren Folgen identisch sind – eine davon gehört zu einer anderen Folge. Wo der Release-Name der Download-Historie die Folge benennt, ist der falsche Treffer vorausgewählt; sonst steht die Gruppe auf „unklar“ und du wählst die Datei selbst. Erneut suchen verschiebt die Dateien in den Untertitel-Papierkorb (dort lassen sie sich wiederherstellen) und startet eine neue Suche.",
+      "scan": "Prüfen",
+      "requeue": "Erneut suchen ({{count}})",
+      "requeued": "Gestartet – die Folgen stehen gleich wieder in der Wanted-Liste.",
+      "requeue_failed": "Konnte nicht gestartet werden.",
+      "none": "Keine Folgen mit gleichem Dialog gefunden.",
+      "found": "{{count}} Gruppen mit gleichem Dialog:",
+      "more": "… und {{count}} weitere.",
+      "undecided": "unklar",
+      "provenance_match": "Release passt zur Folge",
+      "provenance_mismatch": "Release nennt eine andere Folge",
+      "provenance_unknown": "Herkunft unbekannt",
+      "capped": "Die Prüfung hat ihr Dateilimit erreicht – noch einmal prüfen, um fortzufahren."
+    },
     "wrong_episode": {
       "title": "Untertitel einer anderen Folge",
       "intro": "Untertitel, die vor der Folgenprüfung gespeichert wurden, gehören manchmal zu einer anderen Folge – etwa die zwölfte Folge der ersten Staffel bei S02E12. Die Suche sieht gespeicherte Untertitel nie wieder an. Hier werden sie anhand des Release-Namens gefunden. Erneut suchen sperrt den Untertitel nur für diese Folge, verschiebt die Datei in den Untertitel-Papierkorb (dort lässt sie sich wiederherstellen) und startet eine neue Suche.",

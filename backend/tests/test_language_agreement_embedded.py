@@ -178,12 +178,14 @@ def test_extraction_is_capped_per_request_and_cached_by_mtime(library):
 def test_requeue_trashes_only_the_sidecar_never_the_embedded_side(library):
     video = _video(library, "Show - S01E08", {"de": _times(14)})
     sidecar = library / "Show - S01E08.de.srt"
-    with _Tracks([_stream(0, "eng")], {0: _times(15)}):
-        with patch("services.suspect_sidecars.requeue_videos") as requeue:
-            assert audit.requeue_findings([(video, "en")]) == 0
-            requeue.assert_not_called()
-            assert sidecar.exists()
-            assert audit.requeue_findings([(video, "de")]) == 1
+    with (
+        _Tracks([_stream(0, "eng")], {0: _times(15)}),
+        patch("services.suspect_sidecars.requeue_videos") as requeue,
+    ):
+        assert audit.requeue_findings([(video, "en")]) == 0
+        requeue.assert_not_called()
+        assert sidecar.exists()
+        assert audit.requeue_findings([(video, "de")]) == 1
     requeue.assert_called_once_with([(video, "de")])
     assert not sidecar.exists()
 
