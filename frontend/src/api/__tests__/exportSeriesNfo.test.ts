@@ -16,7 +16,14 @@ import { exportSeriesNfo } from '../library'
 describe('exportSeriesNfo', () => {
   it('posts to the series export route and returns the counts', async () => {
     const res = await exportSeriesNfo(7)
-    expect(post).toHaveBeenCalledWith('/series/7/subtitles/export-nfo')
+    expect(post).toHaveBeenCalledWith('/series/7/subtitles/export-nfo', undefined, { params: undefined })
     expect(res.exported).toBe(2)
+  })
+
+  it('names the instance the series belongs to', async () => {
+    await exportSeriesNfo(7, 'Sonarr 4K')
+    expect(post).toHaveBeenLastCalledWith('/series/7/subtitles/export-nfo', undefined, {
+      params: { instance: 'Sonarr 4K' },
+    })
   })
 })
