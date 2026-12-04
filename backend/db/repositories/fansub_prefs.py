@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 class FansubPreferenceRepository(BaseRepository):
     """Read/write fansub group preferences for a series."""
 
-    def get_fansub_prefs(self, series_id: int) -> dict | None:
+    def get_fansub_prefs(self, series_id: int, instance_name: str | None = None) -> dict | None:
         """Return fansub prefs for series_id, or None if not set.
 
         A standalone owner key without its own row reads the pre-1.18 row
@@ -20,7 +20,7 @@ class FansubPreferenceRepository(BaseRepository):
         """
         from services.standalone_owner_keys import get_row
 
-        row = get_row(FansubPreference, series_id)
+        row = get_row(FansubPreference, series_id, instance_name)
         if row is None:
             return None
         return {
@@ -36,12 +36,13 @@ class FansubPreferenceRepository(BaseRepository):
         preferred: list[str],
         excluded: list[str],
         bonus: int,
+        instance_name: str | None = None,
     ) -> None:
         """Upsert fansub preferences for series_id."""
         from services.standalone_owner_keys import row_for_write
 
         now = self._now()
-        row = row_for_write(FansubPreference, series_id, updated_at=now)
+        row = row_for_write(FansubPreference, series_id, instance_name, updated_at=now)
         row.preferred_groups_json = json.dumps(preferred)
         row.excluded_groups_json = json.dumps(excluded)
         row.bonus = bonus
@@ -49,12 +50,14 @@ class FansubPreferenceRepository(BaseRepository):
         self._commit()
         logger.debug("Series %d fansub prefs updated", series_id)
 
-    def delete_fansub_prefs(self, series_id: int) -> None:
+    def delete_fansub_prefs(self, series_id: int, instance_name: str | None = None) -> None:
         """Remove fansub preferences row for series_id (no-op if absent)."""
         from services.standalone_owner_keys import SERIES, claim
 
         claimed = claim(series_id, SERIES) is not None
-        row = self.session.get(FansubPreference, series_id)
+        from services.instance_scope import scope_for
+
+        row = self.session.get(FansubPreference, (scope_for(SERIES, instance_name), series_id))
         if row:
             self.session.delete(row)
             logger.debug("Series %d fansub prefs deleted", series_id)

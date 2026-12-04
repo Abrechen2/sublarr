@@ -7,6 +7,7 @@ from routes.webhooks import (
     _log_pathless_download,
     _spawn_pipeline,
     bp,
+    instance_for_webhook,
     logger,
     webhook_authorized,
 )
@@ -157,7 +158,8 @@ def webhook_radarr():
 
         quarantine_for_upgrade(file_path)
 
-    _spawn_pipeline(file_path, title, movie_id=movie_id)
+    instance = instance_for_webhook("movie", data, request.args.get("instance"))
+    _spawn_pipeline(file_path, title, movie_id=movie_id, instance_name=instance)
 
     s = get_settings()
     return jsonify(

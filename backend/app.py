@@ -211,6 +211,13 @@ def _patch_pre_alembic_columns(engine, inspect_fn) -> None:
             ", ".join(f"{s.split()[2]}.{s.split()[5]}" for s in derived),
         )
 
+    # The instance_name primary-key column of the id-keyed tables cannot be added by
+    # ALTER TABLE; the migration's own function rebuilds those tables (Forgejo #69).
+    from db.untracked_columns import scope_instance_tables
+
+    if scope_instance_tables(engine):
+        _log.warning("Pre-Alembic DB: scoped the id-keyed tables by Sonarr/Radarr instance")
+
     if patches:
         _log.info("Pre-Alembic DB: patched %d missing column(s)", len(patches))
 

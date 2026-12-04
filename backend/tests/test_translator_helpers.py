@@ -395,7 +395,7 @@ class TestResolveBackendForContext:
         backend, chain = _resolve_backend_for_context({"sonarr_series_id": 5}, "de")
         assert backend == "deepl"
         assert chain == ["deepl", "ollama"]
-        mock_series.assert_called_once_with(5)
+        mock_series.assert_called_once_with(5, None)
 
     @patch("db.profiles.get_default_profile")
     @patch("db.profiles.get_movie_profile")

@@ -416,13 +416,20 @@ def assign_profile_to_item(data: dict) -> dict:
     if not profile:
         raise ProfileNotFoundError("Profile not found")
 
+    instance = data.get("instance") or None
+    if instance is not None and not isinstance(instance, str):
+        raise ProfileValidationError("instance must be a string")
+
     key = _assignment_key(item_type, arr_id)
     if item_type == "series":
-        assign_series_profile(key, profile_id)
+        assign_series_profile(key, profile_id, instance)
     else:  # validated to be "movie" above
-        assign_movie_profile(key, profile_id)
+        assign_movie_profile(key, profile_id, instance)
 
-    return {"status": "assigned", "type": item_type, "arr_id": arr_id, "profile_id": profile_id}
+    result = {"status": "assigned", "type": item_type, "arr_id": arr_id, "profile_id": profile_id}
+    if instance:
+        result["instance"] = instance
+    return result
 
 
 def set_default_for_all(profile_id: int) -> dict:

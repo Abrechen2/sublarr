@@ -255,7 +255,9 @@ def test_unmonitored_episode_rows_are_deleted_by_the_scan(app_ctx, monkeypatch):
     sonarr = SimpleNamespace(
         url="http://sonarr", get_tags=lambda: [], list_episodes=lambda sid: episodes
     )
-    monkeypatch.setattr(scanner, "get_series_profile", lambda sid: {"target_languages": ["de"]})
+    monkeypatch.setattr(
+        scanner, "get_series_profile", lambda sid, instance=None: {"target_languages": ["de"]}
+    )
 
     scanner.scan_sonarr_series(
         sonarr,

@@ -114,7 +114,12 @@ def _series_min_attempts_config() -> dict[int, int]:
             _select(
                 SeriesSettings.sonarr_series_id,
                 SeriesSettings.min_attempts_per_day,
-            ).where(SeriesSettings.min_attempts_per_day > 0)
+            ).where(
+                SeriesSettings.min_attempts_per_day > 0,
+                # The default instance only: the result is keyed by the bare series id
+                # (Forgejo #69), another instance's override must not hit its namesake.
+                SeriesSettings.instance_name == "",
+            )
         ).all()
     except Exception as exc:  # noqa: BLE001
         logger.warning("series_min_attempts_config fetch failed: %s", exc)

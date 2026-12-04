@@ -341,19 +341,23 @@ class ProfileRepository(BaseRepository):
 
     # ---- Series profile assignments ----
 
-    def set_series_profile(self, sonarr_series_id: int, profile_id: int):
-        """Assign a language profile to a series."""
+    def set_series_profile(
+        self, sonarr_series_id: int, profile_id: int, instance_name: str | None = None
+    ):
+        """Assign a language profile to a series of ``instance_name`` (None = default)."""
+        from services.instance_scope import scope_for
         from services.standalone_owner_keys import SERIES, claim
 
         claim(sonarr_series_id, SERIES)
         entry = SeriesLanguageProfile(
+            instance_name=scope_for(SERIES, instance_name),
             sonarr_series_id=sonarr_series_id,
             profile_id=profile_id,
         )
         self.session.merge(entry)
         self._commit()
 
-    def get_series_profile(self, sonarr_series_id: int) -> dict:
+    def get_series_profile(self, sonarr_series_id: int, instance_name: str | None = None) -> dict:
         """Get the language profile assigned to a series. Falls back to default.
 
         A standalone owner key without its own row reads the title's pre-1.18
@@ -361,19 +365,23 @@ class ProfileRepository(BaseRepository):
         """
         from services.standalone_owner_keys import get_row
 
-        mapping = get_row(SeriesLanguageProfile, sonarr_series_id)
+        mapping = get_row(SeriesLanguageProfile, sonarr_series_id, instance_name)
         row = self.session.get(LanguageProfile, mapping.profile_id) if mapping else None
         if row:
             return self._row_to_profile(row)
         return self.get_default_profile()
 
-    def remove_series_profile(self, sonarr_series_id: int) -> bool:
+    def remove_series_profile(
+        self, sonarr_series_id: int, instance_name: str | None = None
+    ) -> bool:
         """Remove a series profile assignment. Returns True if deleted."""
+        from services.instance_scope import scope_for
         from services.standalone_owner_keys import SERIES, claim
 
         claim(sonarr_series_id, SERIES)
         stmt = delete(SeriesLanguageProfile).where(
-            SeriesLanguageProfile.sonarr_series_id == sonarr_series_id
+            SeriesLanguageProfile.sonarr_series_id == sonarr_series_id,
+            SeriesLanguageProfile.instance_name == scope_for(SERIES, instance_name),
         )
         result = self.session.execute(stmt)
         self._commit()
@@ -381,38 +389,44 @@ class ProfileRepository(BaseRepository):
 
     # ---- Movie profile assignments ----
 
-    def set_movie_profile(self, radarr_movie_id: int, profile_id: int):
-        """Assign a language profile to a movie."""
+    def set_movie_profile(
+        self, radarr_movie_id: int, profile_id: int, instance_name: str | None = None
+    ):
+        """Assign a language profile to a movie of ``instance_name`` (None = default)."""
+        from services.instance_scope import scope_for
         from services.standalone_owner_keys import MOVIE, claim
 
         claim(radarr_movie_id, MOVIE)
         entry = MovieLanguageProfile(
+            instance_name=scope_for(MOVIE, instance_name),
             radarr_movie_id=radarr_movie_id,
             profile_id=profile_id,
         )
         self.session.merge(entry)
         self._commit()
 
-    def get_movie_profile(self, radarr_movie_id: int) -> dict:
+    def get_movie_profile(self, radarr_movie_id: int, instance_name: str | None = None) -> dict:
         """Get the language profile assigned to a movie. Falls back to default.
 
         Same pre-1.18 fallback for standalone owner keys as series.
         """
         from services.standalone_owner_keys import get_row
 
-        mapping = get_row(MovieLanguageProfile, radarr_movie_id)
+        mapping = get_row(MovieLanguageProfile, radarr_movie_id, instance_name)
         row = self.session.get(LanguageProfile, mapping.profile_id) if mapping else None
         if row:
             return self._row_to_profile(row)
         return self.get_default_profile()
 
-    def remove_movie_profile(self, radarr_movie_id: int) -> bool:
+    def remove_movie_profile(self, radarr_movie_id: int, instance_name: str | None = None) -> bool:
         """Remove a movie profile assignment. Returns True if deleted."""
+        from services.instance_scope import scope_for
         from services.standalone_owner_keys import MOVIE, claim
 
         claim(radarr_movie_id, MOVIE)
         stmt = delete(MovieLanguageProfile).where(
-            MovieLanguageProfile.radarr_movie_id == radarr_movie_id
+            MovieLanguageProfile.radarr_movie_id == radarr_movie_id,
+            MovieLanguageProfile.instance_name == scope_for(MOVIE, instance_name),
         )
         result = self.session.execute(stmt)
         self._commit()
@@ -420,18 +434,24 @@ class ProfileRepository(BaseRepository):
 
     # ---- Profile assignments overview ----
 
-    def get_profile_assignments(self) -> dict:
-        """Return {series: [...], movies: [...]} for all assignments."""
+    def get_profile_assignments(self, instance_name: str | None = None) -> dict:
+        """Return {series: {id: profile}, movies: {id: profile}} for one instance.
+
+        ``instance_name`` None is the default instance: ids of different instances
+        would collide in one dict (Forgejo #69).
+        """
+        from services.instance_scope import scope_for
+
         series_stmt = select(
             SeriesLanguageProfile.sonarr_series_id,
             SeriesLanguageProfile.profile_id,
-        )
+        ).where(SeriesLanguageProfile.instance_name == scope_for("series", instance_name))
         series_rows = self.session.execute(series_stmt).all()
 
         movie_stmt = select(
             MovieLanguageProfile.radarr_movie_id,
             MovieLanguageProfile.profile_id,
-        )
+        ).where(MovieLanguageProfile.instance_name == scope_for("movie", instance_name))
         movie_rows = self.session.execute(movie_stmt).all()
 
         return {
@@ -439,15 +459,21 @@ class ProfileRepository(BaseRepository):
             "movies": {row[0]: row[1] for row in movie_rows},
         }
 
-    def get_series_profile_map(self) -> dict:
-        """Get all series -> {profile_id, profile_name} map for library enrichment."""
-        stmt = select(
-            SeriesLanguageProfile.sonarr_series_id,
-            LanguageProfile.id,
-            LanguageProfile.name,
-        ).join(
-            LanguageProfile,
-            SeriesLanguageProfile.profile_id == LanguageProfile.id,
+    def get_series_profile_map(self, instance_name: str | None = None) -> dict:
+        """Get series -> {profile_id, profile_name} for one instance (library enrichment)."""
+        from services.instance_scope import scope_for
+
+        stmt = (
+            select(
+                SeriesLanguageProfile.sonarr_series_id,
+                LanguageProfile.id,
+                LanguageProfile.name,
+            )
+            .join(
+                LanguageProfile,
+                SeriesLanguageProfile.profile_id == LanguageProfile.id,
+            )
+            .where(SeriesLanguageProfile.instance_name == scope_for("series", instance_name))
         )
         rows = self.session.execute(stmt).all()
         out = {row[0]: {"profile_id": row[1], "profile_name": row[2]} for row in rows}

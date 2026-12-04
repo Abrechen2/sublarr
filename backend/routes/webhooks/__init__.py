@@ -105,8 +105,32 @@ def _log_pathless_download(service: str, event_type: str, data: dict) -> None:
     )
 
 
+def instance_for_webhook(kind: str, payload: dict | None, url_instance: str | None) -> str | None:
+    """The configured Sonarr/Radarr instance that sent a webhook, or None for the default.
+
+    ``?instance=`` on the webhook URL wins, then the ``instanceName`` Sonarr v4 and
+    Radarr v5 put in the payload. A name that is not configured is ignored, so a
+    stranger's payload cannot select an arbitrary key (Forgejo #69).
+    """
+    import config
+
+    getter = config.get_radarr_instances if kind == "movie" else config.get_sonarr_instances
+    try:
+        known = {str(i.get("name") or "") for i in (getter() or [])}
+    except Exception:  # noqa: BLE001 — unreadable configuration: the default instance
+        return None
+    for candidate in (url_instance, (payload or {}).get("instanceName")):
+        if isinstance(candidate, str) and candidate in known:
+            return candidate
+    return None
+
+
 def _spawn_pipeline(
-    file_path: str, title: str, series_id: int = None, movie_id: int = None
+    file_path: str,
+    title: str,
+    series_id: int = None,
+    movie_id: int = None,
+    instance_name: str | None = None,
 ) -> None:
     """Start the auto-pipeline on a daemon thread with a Flask app context.
 
@@ -136,6 +160,7 @@ def _spawn_pipeline(
                     series_id,
                     movie_id,
                     settings_snapshot=settings_snapshot,
+                    instance_name=instance_name,
                 )
             except Exception as exc:
                 logger.exception("Webhook pipeline crashed for %s: %s", file_path, exc)
@@ -154,7 +179,7 @@ def _spawn_pipeline(
     submit_background(_run)
 
 
-def _arr_exclusion(series_id, movie_id, settings) -> str | None:
+def _arr_exclusion(series_id, movie_id, settings, instance_name=None) -> str | None:
     """Why the series/movie is excluded from automatic work (Forgejo #83)."""
     from services.arr_exclusions import movie_exclusion, series_exclusion, tag_labels
 
@@ -162,7 +187,7 @@ def _arr_exclusion(series_id, movie_id, settings) -> str | None:
         if series_id:
             from sonarr_client import get_sonarr_client
 
-            sonarr = get_sonarr_client()
+            sonarr = get_sonarr_client(instance_name)
             series = sonarr.get_series_by_id(series_id) if sonarr else None
             if series:
                 labels = tag_labels(sonarr, getattr(settings, "sonarr_exclude_tags", ""))
@@ -170,7 +195,7 @@ def _arr_exclusion(series_id, movie_id, settings) -> str | None:
         elif movie_id:
             from radarr_client import get_radarr_client
 
-            radarr = get_radarr_client()
+            radarr = get_radarr_client(instance_name)
             movie = radarr.get_movie_by_id(movie_id) if radarr else None
             if movie:
                 labels = tag_labels(radarr, getattr(settings, "radarr_exclude_tags", ""))
@@ -187,6 +212,7 @@ def _webhook_auto_pipeline(
     series_id: int = None,
     movie_id: int = None,
     settings_snapshot=None,
+    instance_name: str | None = None,
 ):
     """Full webhook automation pipeline: delay -> scan -> search -> translate.
 
@@ -221,7 +247,7 @@ def _webhook_auto_pipeline(
 
     result_info = {"file_path": file_path, "title": title, "steps": []}
 
-    excluded = _arr_exclusion(series_id, movie_id, s)
+    excluded = _arr_exclusion(series_id, movie_id, s, instance_name)
     if excluded:
         logger.info("Webhook pipeline: skipping %s (%s)", title, excluded)
         result_info["steps"].append({"skipped": excluded})
@@ -232,7 +258,7 @@ def _webhook_auto_pipeline(
     if s.webhook_auto_scan and series_id:
         try:
             scanner = get_scanner()
-            scan_result = scanner.scan_series(series_id)
+            scan_result = scanner.scan_series(series_id, instance_name=instance_name)
             result_info["steps"].append({"scan": scan_result})
             logger.info("Webhook pipeline: scan complete for series %d", series_id)
         except Exception as e:
@@ -241,7 +267,7 @@ def _webhook_auto_pipeline(
     elif s.webhook_auto_scan and movie_id:
         try:
             scanner = get_scanner()
-            scan_result = scanner.scan_movie(movie_id)
+            scan_result = scanner.scan_movie(movie_id, instance_name=instance_name)
             result_info["steps"].append({"scan": scan_result})
             logger.info("Webhook pipeline: scan complete for movie %d", movie_id)
         except Exception as e:

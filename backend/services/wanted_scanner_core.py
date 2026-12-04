@@ -387,8 +387,9 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
 
         return {**get_standalone_scanner().process_single_file(path), "movie_id": movie_id}
 
-    def scan_series(self, series_id: int) -> dict:
-        """Scan a single Sonarr series, or a standalone one (negative id)."""
+    def scan_series(self, series_id: int, instance_name: str | None = None) -> dict:
+        """Scan a single Sonarr series of ``instance_name`` (None: the default one), or a
+        standalone one (negative id)."""
         if not self._scan_lock.acquire(blocking=False):
             return {"error": "scan_already_running"}
 
@@ -403,12 +404,16 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
             if standalone is not None:
                 return standalone
 
-            sonarr = get_sonarr_client()
+            sonarr = get_sonarr_client(instance_name)
             if not sonarr:
                 return {"error": "sonarr_not_configured"}
 
             added, updated, _ = scan_sonarr_series(
-                sonarr, series_id, settings, auto_extract_fn=self._maybe_auto_extract
+                sonarr,
+                series_id,
+                settings,
+                auto_extract_fn=self._maybe_auto_extract,
+                instance_name=instance_name,
             )
             duration = round(time.time() - start, 1)
 
@@ -425,8 +430,9 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
             self._scanning = False
             self._scan_lock.release()
 
-    def scan_movie(self, movie_id: int) -> dict:
-        """Scan a single Radarr movie, or a standalone one (negative id)."""
+    def scan_movie(self, movie_id: int, instance_name: str | None = None) -> dict:
+        """Scan a single Radarr movie of ``instance_name`` (None: the default one), or a
+        standalone one (negative id)."""
         if not self._scan_lock.acquire(blocking=False):
             return {"error": "scan_already_running"}
 
@@ -441,7 +447,7 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
             if standalone is not None:
                 return standalone
 
-            radarr = get_radarr_client()
+            radarr = get_radarr_client(instance_name)
             if not radarr:
                 return {"error": "radarr_not_configured"}
 
@@ -450,7 +456,11 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
                 return {"error": f"movie_{movie_id}_not_found"}
 
             added, updated, _ = scan_radarr_movie(
-                radarr, movie, settings, auto_extract_fn=self._maybe_auto_extract
+                radarr,
+                movie,
+                settings,
+                auto_extract_fn=self._maybe_auto_extract,
+                instance_name=instance_name,
             )
             duration = round(time.time() - start, 1)
 

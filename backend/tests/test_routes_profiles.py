@@ -294,7 +294,7 @@ class TestAssignProfile:
                 json={"type": "series", "arr_id": 42, "profile_id": 1},
             )
         assert resp.status_code == 200
-        mock_assign.assert_called_once_with(42, 1)
+        mock_assign.assert_called_once_with(42, 1, None)
         data = resp.get_json()
         assert data["status"] == "assigned"
         assert data["type"] == "series"
@@ -311,7 +311,7 @@ class TestAssignProfile:
                 json={"type": "movie", "arr_id": 99, "profile_id": 1},
             )
         assert resp.status_code == 200
-        mock_assign.assert_called_once_with(99, 1)
+        mock_assign.assert_called_once_with(99, 1, None)
         data = resp.get_json()
         assert data["status"] == "assigned"
         assert data["type"] == "movie"

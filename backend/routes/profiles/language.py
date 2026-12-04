@@ -399,7 +399,14 @@ def assign_profile_bulk():
     failed: list[dict] = []
     for arr_id in arr_ids:
         try:
-            assign_profile_to_item({"type": item_type, "arr_id": arr_id, "profile_id": profile_id})
+            assign_profile_to_item(
+                {
+                    "type": item_type,
+                    "arr_id": arr_id,
+                    "profile_id": profile_id,
+                    "instance": data.get("instance"),
+                }
+            )
             assigned += 1
         except (ProfileValidationError, ProfileNotFoundError) as exc:
             failed.append({"arr_id": arr_id, "error": str(exc)})  # user-facing-error

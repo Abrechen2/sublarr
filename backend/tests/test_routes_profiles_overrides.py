@@ -193,10 +193,10 @@ def test_get_scopes_excludes_series_without_settings_or_mapping(client, sample_p
 def test_post_create_override_series_inserts_empty_row(client, sample_profiles_data):
     from db.models.core import SeriesSettings
 
-    assert SeriesSettings.query.get(7777) is None
+    assert sa_db.session.get(SeriesSettings, ("", 7777)) is None
     resp = client.post("/api/v1/profiles-overrides/series/7777/create-override")
     assert resp.status_code in (200, 201)
-    assert SeriesSettings.query.get(7777) is not None
+    assert sa_db.session.get(SeriesSettings, ("", 7777)) is not None
 
 
 def test_post_create_override_series_is_idempotent(client, sample_profiles_data):
@@ -209,10 +209,10 @@ def test_delete_series_drops_settings_row(client, sample_profiles_data):
     client.post("/api/v1/profiles-overrides/series/8888/create-override")
     from db.models.core import SeriesSettings
 
-    assert SeriesSettings.query.get(8888) is not None
+    assert sa_db.session.get(SeriesSettings, ("", 8888)) is not None
     resp = client.delete("/api/v1/profiles-overrides/series/8888")
     assert resp.status_code == 200
-    assert SeriesSettings.query.get(8888) is None
+    assert sa_db.session.get(SeriesSettings, ("", 8888)) is None
 
 
 def test_delete_series_idempotent_on_missing(client, sample_profiles_data):
@@ -223,10 +223,10 @@ def test_delete_series_idempotent_on_missing(client, sample_profiles_data):
 def test_post_create_override_movie_inserts_empty_row(client, sample_profiles_data):
     from db.models.core import MovieSettings
 
-    assert MovieSettings.query.get(6666) is None
+    assert sa_db.session.get(MovieSettings, ("", 6666)) is None
     resp = client.post("/api/v1/profiles-overrides/movie/6666/create-override")
     assert resp.status_code in (200, 201)
-    assert MovieSettings.query.get(6666) is not None
+    assert sa_db.session.get(MovieSettings, ("", 6666)) is not None
 
 
 def test_delete_movie_drops_settings_row(client, sample_profiles_data):
@@ -235,7 +235,7 @@ def test_delete_movie_drops_settings_row(client, sample_profiles_data):
     assert resp.status_code == 200
     from db.models.core import MovieSettings
 
-    assert MovieSettings.query.get(3333) is None
+    assert sa_db.session.get(MovieSettings, ("", 3333)) is None
 
 
 def test_get_resolved_movie_known_to_radarr_only_returns_200(client, sample_profiles_data):

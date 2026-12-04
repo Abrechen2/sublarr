@@ -265,10 +265,16 @@ def override_paths() -> OverrideSet:
     probes = {"series": _ArrProbe("series"), "movie": _ArrProbe("movie")}
 
     rows = _settings_rows(
-        "series", db.session.query(SeriesSettings).all(), "sonarr_series_id", probes["series"]
+        "series",
+        db.session.query(SeriesSettings).filter_by(instance_name="").all(),
+        "sonarr_series_id",
+        probes["series"],
     )
     rows += _settings_rows(
-        "movie", db.session.query(MovieSettings).all(), "radarr_movie_id", probes["movie"]
+        "movie",
+        db.session.query(MovieSettings).filter_by(instance_name="").all(),
+        "radarr_movie_id",
+        probes["movie"],
     )
     for kind, title_id, row in rows:
         switched_off = _is_switched_off(row)

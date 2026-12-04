@@ -11,7 +11,7 @@ def _set_requirement(series_id: int, value: str | None) -> None:
     from extensions import db
 
     now = datetime.now(UTC)
-    row = db.session.get(SeriesSettings, series_id)
+    row = db.session.get(SeriesSettings, ("", series_id))
     if row is None:
         row = SeriesSettings(
             sonarr_series_id=series_id,

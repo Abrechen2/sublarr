@@ -259,34 +259,45 @@ def _kind_of(model) -> str:
     return MOVIE if model.__tablename__.startswith("movie_") else SERIES
 
 
-def get_row(model, key: int | None):
+def _key_column(model) -> str:
+    """Name of the title-id primary-key column (the other one is ``instance_name``)."""
+    return next(c.name for c in model.__mapper__.primary_key if c.name != "instance_name")
+
+
+def get_row(model, key: int | None, instance_name: str | None = None):
     """The row of a one-row-per-title table for ``key``, with the legacy fallback.
 
     ``model`` is SeriesSettings, MovieSettings, SeriesLanguageProfile,
-    MovieLanguageProfile or FansubPreference. A positive key is a plain
-    primary-key lookup.
+    MovieLanguageProfile or FansubPreference. ``instance_name`` is the Sonarr/Radarr
+    instance the id belongs to; None (and the first configured instance) is the default
+    instance (Forgejo #69).
     """
     if not key:
         return None
+    from services.instance_scope import scope_for
+
+    scope = scope_for(_kind_of(model), instance_name)
     session = _session()
-    row = session.get(model, int(key))
+    row = session.get(model, (scope, int(key)))
     if row is not None:
         return row
     legacy = legacy_key(key, _kind_of(model))
-    return session.get(model, legacy) if legacy is not None else None
+    return session.get(model, (scope, legacy)) if legacy is not None else None
 
 
-def row_for_write(model, key: int, **defaults):
+def row_for_write(model, key: int, instance_name: str | None = None, **defaults):
     """The row to change for ``key``: claims the title first, creates it if missing.
 
     The new row is added to the session, not committed.
     """
+    from services.instance_scope import scope_for
+
     claim(key, _kind_of(model))
+    scope = scope_for(_kind_of(model), instance_name)
     session = _session()
-    row = session.get(model, int(key))
+    row = session.get(model, (scope, int(key)))
     if row is None:
-        key_col = model.__mapper__.primary_key[0].name
-        row = model(**{key_col: int(key)}, **defaults)
+        row = model(**{_key_column(model): int(key), "instance_name": scope}, **defaults)
         session.add(row)
     return row
 
@@ -313,7 +324,7 @@ def _copy_single_rows(kind: str, owner_key: int, legacy: int) -> int:
     copied = 0
     for model, key_col in _single_row_models(kind):
         table = model.__table__
-        if session.get(model, owner_key) is not None:
+        if session.get(model, ("", owner_key)) is not None:
             continue
         others = [c.name for c in table.columns if c.name != key_col]
         result = session.execute(

@@ -102,12 +102,17 @@ def _load_profile_filters(item: dict, item_id: int) -> dict:
         # Sonarr/Radarr ids, or the owner key (negated id) of a standalone title.
         _series_key = series_key_for_item(item)
         _movie_key = movie_key_for_item(item)
+        _instance = (
+            item.get("instance_name")
+            if isinstance(item, dict)
+            else getattr(item, "instance_name", None)
+        ) or None
         if _series_key is not None:
-            _slp = get_row(SeriesLanguageProfile, _series_key)
+            _slp = get_row(SeriesLanguageProfile, _series_key, _instance)
             if _slp:
                 _profile_obj = _db.session.get(LanguageProfile, _slp.profile_id)
         elif _movie_key is not None:
-            _mlp = get_row(MovieLanguageProfile, _movie_key)
+            _mlp = get_row(MovieLanguageProfile, _movie_key, _instance)
             if _mlp:
                 _profile_obj = _db.session.get(LanguageProfile, _mlp.profile_id)
         if _profile_obj is None:
