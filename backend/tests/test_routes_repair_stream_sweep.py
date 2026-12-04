@@ -8,8 +8,6 @@ from unittest.mock import patch
 
 import pytest
 
-from db.models.core import WantedItem
-from extensions import db
 from services import embedded_sweep as sweep
 from services import embedded_sweep_job as job
 from services.foreign_tracks.select import TrackPolicy
@@ -33,23 +31,6 @@ def _rules():
     return sweep.KeepRules({"de"}, set(_get_language_tags("de")), False, TrackPolicy())
 
 
-def _wanted(path, series_id, instance, lang="de"):
-    now = datetime.now(UTC)
-    db.session.add(
-        WantedItem(
-            item_type="episode",
-            sonarr_series_id=series_id,
-            title="t",
-            file_path=path,
-            status="wanted",
-            added_at=now,
-            updated_at=now,
-            instance_name=instance,
-            target_language=lang,
-        )
-    )
-
-
 @pytest.fixture
 def library(client, tmp_path):
     videos = []
@@ -57,13 +38,14 @@ def library(client, tmp_path):
         path = tmp_path / f"ep{n}.mkv"
         path.write_bytes(b"x")
         videos.append(str(path))
-    with client.application.app_context():
-        _wanted(videos[0], 5, "main")
-        _wanted(videos[1], 5, "second")
-        _wanted(videos[2], 6, "main")
-        db.session.commit()
+    listing = {
+        "|sonarr|5": [videos[0]],
+        "second|sonarr|5": [videos[1]],
+        "|sonarr|6": [videos[2]],
+    }
     streams = {"streams": [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")]}
     patches = [
+        patch("services.library_videos.library_videos", return_value=listing),
         patch.object(sweep, "_probe", return_value=streams),
         patch.object(sweep, "resolve_rules", return_value=_rules()),
         patch("config.get_sonarr_instances", return_value=[{"name": "main"}, {"name": "second"}]),

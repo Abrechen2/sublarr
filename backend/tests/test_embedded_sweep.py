@@ -9,8 +9,6 @@ from unittest.mock import patch
 
 import pytest
 
-from db.models.core import WantedItem
-from extensions import db
 from services import embedded_sweep as sweep
 from services.foreign_tracks.select import TrackPolicy
 
@@ -340,46 +338,57 @@ def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
 # --- scoping --------------------------------------------------------------------------
 
 
-def _wanted(path, series_id, instance, lang="de", **kw):
-    now = datetime.now(UTC)
-    db.session.add(
-        WantedItem(
-            item_type="episode",
-            sonarr_series_id=series_id,
-            title="t",
-            file_path=path,
-            status="wanted",
-            added_at=now,
-            updated_at=now,
-            instance_name=instance,
-            target_language=lang,
-            **kw,
-        )
-    )
+def _listing(instance=None):
+    """A fake library: series 5 on two instances, series 6 on the default one."""
+    full = {
+        "|sonarr|5": ["/m/a/ep1.mkv"],
+        "second|sonarr|5": ["/m/b/ep1.mkv"],
+        "|sonarr|6": ["/m/c/ep1.mkv"],
+        "|standalone|5": ["/m/s/ep1.mkv"],
+    }
+    if instance:
+        return {k: v for k, v in full.items() if k.startswith(f"{instance}|")}
+    return full
 
 
-def test_series_scope_is_instance_scoped(app_ctx):
-    _wanted("/m/a/ep1.mkv", 5, "main")
-    _wanted("/m/a/ep1.mkv", 5, "main", "en")  # second target language, same video
-    _wanted("/m/b/ep1.mkv", 5, "second")
-    _wanted("/m/c/ep1.mkv", 6, "main")
-    db.session.commit()
-    configured = [{"name": "main"}, {"name": "second"}]
+@pytest.fixture
+def library():
+    with patch("services.library_videos.library_videos", side_effect=_listing):
+        yield
+
+
+def test_videos_without_a_wanted_row_are_listed_and_planned(app_ctx, library, video):
+    # no WantedItem row exists at all: the library listing alone finds the video
+    items = sweep.list_videos({"type": "all"})
+    assert "/m/a/ep1.mkv" in [i["file_path"] for i in items]
+    item = {"file_path": video, "sonarr_series_id": 5, "instance_name": None}
     with (
-        patch("config.get_sonarr_instances", return_value=configured),
+        patch.object(sweep, "_probe", return_value={"streams": [_stream(2, "ass", "eng")]}),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+    ):
+        plan = sweep.plan_video(item)
+    assert plan.tracks[0].extract and plan.tracks[0].language == "en"
+
+
+def test_series_scope_is_instance_scoped(app_ctx, library):
+    # ids are only unique per instance: series 5 of "second" is another series than the default's
+    main = sweep.list_videos({"type": "series", "series_id": 5, "instance": None})
+    with (
+        patch("config.get_sonarr_instances", return_value=[{"name": "main"}, {"name": "second"}]),
         patch("services.instance_scope.default_instance_name", return_value="main"),
     ):
-        main = sweep.list_videos({"type": "series", "series_id": 5, "instance": "main"})
         second = sweep.list_videos({"type": "series", "series_id": 5, "instance": "second"})
-        everything = sweep.list_videos({"type": "all"})
+        main_named = sweep.list_videos({"type": "series", "series_id": 5, "instance": "main"})
+    assert [i["file_path"] for i in main_named] == ["/m/a/ep1.mkv"]
+    standalone = sweep.list_videos({"type": "series", "series_id": -5})
     assert [i["file_path"] for i in main] == ["/m/a/ep1.mkv"]
     assert [i["file_path"] for i in second] == ["/m/b/ep1.mkv"]
-    assert [i["file_path"] for i in everything] == ["/m/a/ep1.mkv", "/m/b/ep1.mkv", "/m/c/ep1.mkv"]
+    assert second[0]["instance_name"] == "second" and second[0]["sonarr_series_id"] == 5
+    assert [i["file_path"] for i in standalone] == ["/m/s/ep1.mkv"]
+    assert standalone[0]["standalone_series_id"] == 5 and standalone[0]["sonarr_series_id"] is None
 
 
-def test_video_scope_only_reaches_tracked_files(app_ctx):
-    _wanted("/m/a/ep1.mkv", 5, "")
-    db.session.commit()
+def test_video_scope_only_reaches_listed_files(app_ctx, library):
     assert sweep.list_videos({"type": "video", "path": "/etc/passwd"}) == []
     assert len(sweep.list_videos({"type": "video", "path": "/m/a/ep1.mkv"})) == 1
 

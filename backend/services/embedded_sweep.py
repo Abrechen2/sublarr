@@ -369,51 +369,56 @@ def plan_video(item: dict, *, use_cache: bool = True) -> VideoPlan:
 # ---------------------------------------------------------------------------
 
 
-def _item_dict(row) -> dict:
+def _item_dict(video) -> dict:
+    """The item dict the profile and keep-set resolution reads, for a library video."""
     return {
-        "id": row.id,
-        "file_path": row.file_path,
-        "item_type": row.item_type,
-        "sonarr_series_id": row.sonarr_series_id,
-        "radarr_movie_id": row.radarr_movie_id,
-        "standalone_series_id": row.standalone_series_id,
-        "standalone_movie_id": row.standalone_movie_id,
-        "instance_name": row.instance_name or None,
-        "target_language": row.target_language or None,
+        "file_path": video.path,
+        "item_type": "episode",
+        "sonarr_series_id": video.series_id if video.kind == "sonarr" else None,
+        "standalone_series_id": video.series_id if video.kind == "standalone" else None,
+        "radarr_movie_id": None,
+        "standalone_movie_id": None,
+        "instance_name": video.instance,
+        "target_language": None,
     }
 
 
 def list_videos(scope: dict) -> list[dict]:
-    """One item dict per distinct video of ``scope``, sorted by path.
+    """One item dict per episode video of ``scope``, sorted by path (a stable cursor order).
 
     ``scope``: ``{"type": "all"}``, ``{"type": "series", "series_id": int, "instance": str|None}``
-    (a negative id is a standalone series) or ``{"type": "video", "path": str}``. The videos
-    are the ones Sublarr tracks (wanted items of any status), so a path from a request can
-    never reach a file outside the library. An instance narrows a series to that instance's
-    rows, because ids are only unique per instance.
+    (a negative id is a standalone series) or ``{"type": "video", "path": str}`` (a file or a
+    folder). The videos come from the library listing, not from wanted rows, so a series whose
+    subtitles are all present is covered too. An instance narrows a series to that instance,
+    because ids are only unique per instance.
     """
-    from db.models.core import WantedItem
-    from extensions import db
-    from services.instance_scope import instance_filter
+    from services.library_videos import iter_library_videos
 
-    query = db.session.query(WantedItem).filter(WantedItem.file_path.isnot(None))
     kind = scope.get("type", "all")
-    if kind == "video":
-        query = query.filter(WantedItem.file_path == scope.get("path"))
+    if kind == "all":
+        videos = iter_library_videos()
+    elif kind == "video":
+        videos = iter_library_videos(path=scope.get("path"))
     elif kind == "series":
+        from services.instance_scope import scope_for
+
         series_id = int(scope["series_id"])
-        if series_id < 0:
-            query = query.filter(WantedItem.standalone_series_id == -series_id)
-        else:
-            query = query.filter(
-                WantedItem.sonarr_series_id == series_id,
-                instance_filter("series", WantedItem.instance_name, scope.get("instance")),
-            )
-    elif kind != "all":
+        standalone = series_id < 0
+        # Ids are only unique per instance: the default instance is scope "" (None here).
+        wanted_instance = (
+            None if standalone else (scope_for("series", scope.get("instance")) or None)
+        )
+        videos = (
+            v
+            for v in iter_library_videos(series_id=abs(series_id))
+            if v.kind == ("standalone" if standalone else "sonarr")
+            and (standalone or v.instance == wanted_instance)
+        )
+    else:
         raise ValueError(f"unknown scope {kind!r}")
     items: dict[str, dict] = {}
-    for row in query.order_by(WantedItem.id):
-        items.setdefault(row.file_path, _item_dict(row))
+    for video in videos:
+        items.setdefault(video.path, _item_dict(video))
     return [items[path] for path in sorted(items)]
 
 
