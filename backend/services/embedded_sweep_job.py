@@ -2,8 +2,12 @@
 
 One run at a time (two would race on the same files). A real run saves its cursor
 after every batch; ``resume`` continues behind it when scope and flags are the same.
+``limit`` caps one run, counted behind the cursor: a run that stops at its limit (or
+is cancelled) is not finished, reports how many videos remain, and the next resume
+goes on from there. Only a run that reached the end of the list starts over.
 Running again after a restart is harmless anyway: videos that are done plan to nothing.
-A dry run never touches a file and never moves the cursor.
+A dry run never touches a file and never moves the cursor; with ``resume`` it looks at
+the videos the next real run would take.
 """
 
 from __future__ import annotations
@@ -37,6 +41,10 @@ class JobState:
     scope: dict = field(default_factory=dict)
     total: int = 0
     done: int = 0
+    #: Videos of the scope behind this run's last one: what a resume still has to do.
+    remaining: int = 0
+    #: Planned tracks by action, over the videos done so far (the dry run's result).
+    planned: dict = field(default_factory=lambda: dict.fromkeys(sweep.ACTIONS, 0))
     extracted: int = 0
     removed: int = 0
     kept_unverified: int = 0
@@ -124,10 +132,11 @@ def start(
 
     if not dry_run:
         sweep.check_allowed(extract=extract, remove=remove)
-    if resume and not dry_run:
+    if resume:
         cursor = _saved_cursor(scope, extract, remove)
         if cursor:
             items = [i for i in items if i["file_path"] > cursor]
+    in_scope = len(items)
     if limit:
         items = items[:limit]
     pause = THROTTLE_S if throttle_s is None else throttle_s
@@ -142,13 +151,14 @@ def start(
             remove=remove,
             scope=scope,
             total=len(items),
+            remaining=in_scope - len(items),
             started_at=datetime.now(UTC).isoformat(),
         )
 
     def _run():
         with app.app_context():
             try:
-                _execute(items, pause)
+                _execute(items, pause, in_scope)
             except Exception as exc:  # noqa: BLE001 — a crash must not leave it "running"
                 logger.exception("stream sweep failed: %s", exc)
                 _state.error = str(exc)[:200]
@@ -176,17 +186,26 @@ def _record(result: sweep.VideoResult) -> None:
     elif result.status == "failed":
         _state.failed += 1
     _state.last_file = result.video
-    _state.recent.insert(
-        0, {"file": result.video, "status": result.status, "detail": result.detail}
-    )
+    entry = {"file": result.video, "status": result.status, "detail": result.detail}
+    if result.plan is not None:
+        for track in result.plan.tracks:
+            _state.planned[track.action] = _state.planned.get(track.action, 0) + 1
+        if _state.dry_run:
+            # The dry run's whole point: what would happen, per track.
+            entry["tracks"] = [t.as_dict() for t in result.plan.tracks]
+    _state.recent.insert(0, entry)
     del _state.recent[RECENT:]
 
 
-def _execute(items: list[dict], pause: float) -> None:
+def _execute(items: list[dict], pause: float, in_scope: int | None = None) -> None:
+    """Work through ``items``; ``in_scope`` is how many videos lay behind the cursor."""
+    in_scope = len(items) if in_scope is None else in_scope
+    cancelled = False
     for start in range(0, len(items), BATCH_SIZE):
         for item in items[start : start + BATCH_SIZE]:
             if _state.cancel_requested:
-                return
+                cancelled = True
+                break
             result = sweep.apply_plan(
                 item, extract=_state.extract, remove=_state.remove, dry_run=_state.dry_run
             )
@@ -194,7 +213,12 @@ def _execute(items: list[dict], pause: float) -> None:
             _state.cursor = item["file_path"]
             if pause and not _state.dry_run:
                 time.sleep(pause)
+        if cancelled:
+            _state.remaining = in_scope - _state.done
+            break
         if not _state.dry_run:
             _save_cursor(finished=False)
-    if not _state.dry_run:
-        _save_cursor(finished=True)
+    if not _state.dry_run and _state.cursor:
+        # Finished only when the list is exhausted: a run cut short by its limit or by
+        # the user leaves the cursor for the next resume.
+        _save_cursor(finished=_state.remaining <= 0)

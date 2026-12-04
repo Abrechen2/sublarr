@@ -121,6 +121,9 @@ def preview():
 @bp.route("/run", methods=["POST"])
 def run():
     """Start a sweep in the background. ``dry_run`` defaults to true.
+
+    ``limit`` caps this run; ``resume`` continues behind the last run of the same scope
+    and actions. ``remaining`` is how many videos are left for the next resume.
     ---
     post:
       summary: Run the embedded track sweep
@@ -164,7 +167,14 @@ def run():
     if not started:
         return jsonify({"error": "a sweep is already running", "code": "busy"}), 409
     state = job.get_state()
-    return jsonify({"status": "started", "dry_run": dry_run, "total": state["total"]}), 202
+    return jsonify(
+        {
+            "status": "started",
+            "dry_run": dry_run,
+            "total": state["total"],
+            "remaining": state["remaining"],
+        }
+    ), 202
 
 
 @bp.route("/status", methods=["GET"])

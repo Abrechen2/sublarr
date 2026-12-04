@@ -165,19 +165,68 @@ def test_run_is_instance_scoped(client, library, settings_on):
     assert job.get_state()["recent"][0]["file"] == library[1]
 
 
-def test_run_resumes_behind_the_saved_cursor(client, library, settings_on, monkeypatch):
+def _real_runs(monkeypatch):
     monkeypatch.setattr(job, "THROTTLE_S", 0)
-    body = {"extract": True, "dry_run": False}
-    with (
+    return (
         patch.object(sweep, "_extract_tracks", return_value=0),
         patch.object(sweep, "is_being_written", return_value=False),
-    ):
-        client.post(f"{URL}/run", json={**body, "limit": 1})
-        # the first run finished its slice; saved as unfinished by a crash:
-        job._state.cursor = sorted(library)[0]
-        job._save_cursor(finished=False)
-        resp = client.post(f"{URL}/run", json={**body, "resume": True})
+    )
+
+
+def test_a_run_cut_short_by_its_limit_is_not_finished(client, library, settings_on, monkeypatch):
+    """Review 5 #3: 'whole library' with a limit must go on, not start over or stop."""
+    body = {"extract": True, "dry_run": False, "limit": 1, "resume": True}
+    done = []
+    a, b = _real_runs(monkeypatch)
+    with a, b:
+        for expected_remaining in (2, 1, 0):
+            resp = client.post(f"{URL}/run", json=body)
+            assert resp.get_json()["remaining"] == expected_remaining
+            state = job.get_state()
+            assert state["total"] == 1 and state["remaining"] == expected_remaining
+            done.append(state["last_file"])
+        # the list is exhausted: the next run starts over
+        client.post(f"{URL}/run", json=body)
+        done.append(job.get_state()["last_file"])
+    assert done == [*sorted(library), sorted(library)[0]]
+
+
+def test_the_limit_counts_behind_the_cursor(client, library, settings_on, monkeypatch):
+    a, b = _real_runs(monkeypatch)
+    with a, b:
+        client.post(f"{URL}/run", json={"extract": True, "dry_run": False, "limit": 1})
+        resp = client.post(
+            f"{URL}/run", json={"extract": True, "dry_run": False, "limit": 5, "resume": True}
+        )
+    assert resp.get_json()["total"] == 2 and resp.get_json()["remaining"] == 0
+
+
+def test_a_cancelled_run_keeps_its_cursor_for_the_resume(
+    client, library, settings_on, monkeypatch
+):
+    body = {"extract": True, "dry_run": False, "resume": True}
+    a, b = _real_runs(monkeypatch)
+
+    def cancel_after_first(item, **kw):
+        job._state.cancel_requested = True
+        return sweep.VideoResult(video=item["file_path"])
+
+    with a, b:
+        with patch.object(sweep, "apply_plan", side_effect=cancel_after_first):
+            client.post(f"{URL}/run", json=body)
+        assert job.get_state()["done"] == 1 and job.get_state()["remaining"] == 2
+        resp = client.post(f"{URL}/run", json=body)
     assert resp.get_json()["total"] == 2
+
+
+def test_a_dry_run_reports_the_plan_and_moves_no_cursor(client, library, settings_on):
+    """Review 5 #13: the dry run shows what would happen, per track."""
+    client.post(f"{URL}/run", json={"extract": True, "remove": True, "limit": 2})
+    state = client.get(f"{URL}/status").get_json()
+    assert state["dry_run"] is True and state["remaining"] == 1
+    assert state["planned"]["extract_remove"] == 2 and state["planned"]["extract"] == 2
+    assert [t["action"] for t in state["recent"][0]["tracks"]] == ["extract_remove", "extract"]
+    assert job._saved_cursor({"type": "all"}, True, True) == ""
 
 
 def test_a_second_run_is_refused_while_one_runs(client, library, settings_on):
