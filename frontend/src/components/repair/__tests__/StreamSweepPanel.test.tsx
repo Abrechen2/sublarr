@@ -5,7 +5,12 @@ import { StreamSweepPanel } from '../StreamSweepPanel';
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (k: string, o?: Record<string, number>) => (o ? `${k}:${JSON.stringify(o)}` : k),
+    t: (k: string, o?: Record<string, unknown>) => {
+      if (!o) return k;
+      // reason codes fall back to the raw code, like i18next does for a missing key
+      if ('defaultValue' in o) return k.startsWith('repair.stream_sweep.reason.') ? `${k}|${o.detail}` : String(o.defaultValue);
+      return `${k}:${JSON.stringify(o)}`;
+    },
   }),
 }));
 
@@ -22,6 +27,7 @@ vi.mock('@/api/system/streamSweep', () => ({
 const idleStatus = {
   running: false, dry_run: true, total: 0, done: 0, extracted: 0, removed: 0,
   kept_unverified: 0, skipped: 0, failed: 0, last_file: '', error: '',
+  remaining: 0, planned: { extract: 0, extract_remove: 0, remove: 0, keep: 0, skip: 0 }, recent: [],
   allow_extract: true, allow_remove: false,
 };
 
@@ -108,5 +114,75 @@ describe('StreamSweepPanel', () => {
     await screen.findByText('Show - S01E01.mkv');
     fireEvent.click(screen.getByText('repair.stream_sweep.dry_run'));
     expect(await screen.findByText('repair.stream_sweep.refused')).toBeTruthy();
+  });
+
+  // --- review 5 #3 / #13 ---
+
+  it('always asks the backend to resume behind the last run', async () => {
+    mockPreview.mockResolvedValue(page());
+    mockRun.mockResolvedValue({ total: 1, remaining: 0 });
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.stream_sweep.dry_run'));
+    await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
+    expect(mockRun.mock.calls[0][1]).toMatchObject({ resume: true, limit: 500 });
+  });
+
+  it('says how many videos are left after a run that stopped at its limit', async () => {
+    mockStatus.mockResolvedValue({ ...idleStatus, dry_run: false, total: 500, done: 500, remaining: 1234 });
+    renderPanel();
+    expect(await screen.findByText('repair.stream_sweep.remaining:{"count":1234}')).toBeTruthy();
+  });
+
+  it('shows the plan of a finished dry run', async () => {
+    mockStatus.mockResolvedValue({
+      ...idleStatus, total: 1, done: 1,
+      planned: { extract: 1, extract_remove: 1, remove: 0, keep: 0, skip: 0 },
+      recent: [{ file: '/tv/Show/Show - S01E02.mkv', status: 'dry_run', detail: '', tracks: page().videos[0].tracks }],
+    });
+    renderPanel();
+    expect(await screen.findByText('repair.stream_sweep.dry_run_plan')).toBeTruthy();
+    expect(screen.getByText('Show - S01E02.mkv')).toBeTruthy();
+    expect(screen.getByText('ja')).toBeTruthy();
+  });
+
+  it('reports a failed preview', async () => {
+    mockPreview.mockRejectedValue(new Error('boom'));
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.stream_sweep.preview'));
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('repair.stream_sweep.preview_failed')).toBeTruthy();
+  });
+
+  it('drops the preview when the series id changes', async () => {
+    mockPreview.mockResolvedValue(page());
+    renderPanel();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'series' } });
+    fireEvent.change(screen.getByPlaceholderText('repair.stream_sweep.series_id'), { target: { value: '5' } });
+    fireEvent.click(screen.getByText('repair.stream_sweep.preview'));
+    await screen.findByText('Show - S01E01.mkv');
+    fireEvent.change(screen.getByPlaceholderText('repair.stream_sweep.series_id'), { target: { value: '6' } });
+    expect(screen.queryByText('Show - S01E01.mkv')).toBeNull();
+  });
+
+  it('drops the preview when the path changes', async () => {
+    mockPreview.mockResolvedValue(page());
+    renderPanel();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'video' } });
+    fireEvent.change(screen.getByPlaceholderText('repair.stream_sweep.path'), { target: { value: '/tv/a.mkv' } });
+    fireEvent.click(screen.getByText('repair.stream_sweep.preview'));
+    await screen.findByText('Show - S01E01.mkv');
+    fireEvent.change(screen.getByPlaceholderText('repair.stream_sweep.path'), { target: { value: '/tv/b.mkv' } });
+    expect(screen.queryByText('Show - S01E01.mkv')).toBeNull();
+  });
+
+  it('translates reason codes, part by part', async () => {
+    mockPreview.mockResolvedValue(page());
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.stream_sweep.preview'));
+    expect(
+      await screen.findByText(
+        'repair.stream_sweep.reason.unwanted_language| · repair.stream_sweep.reason.extract_first|',
+      ),
+    ).toBeTruthy();
   });
 });

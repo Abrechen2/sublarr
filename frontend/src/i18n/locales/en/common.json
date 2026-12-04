@@ -1094,7 +1094,7 @@
     "deferred": "Deferred (needs a download)",
     "stream_sweep": {
       "title": "Clean up embedded tracks",
-      "intro": "Writes every embedded text subtitle of each video as a sidecar next to the file, independent of the wanted list. Tracks in languages the profile does not want can then be removed from the container, but only with a verified sidecar (not empty, readable, at least 90 % of the dialogue lines) and never the last subtitle track. Image subtitles (PGS, VobSub) are skipped. Preview first, then run.",
+      "intro": "Writes every embedded text subtitle of each video as a sidecar next to the file, independent of the wanted list. Tracks in languages the profile does not want can then be removed from the container, but only with a verified sidecar (not empty, readable, as many dialogue lines at the same times as the track) and never the last subtitle track. Image subtitles (PGS, VobSub) are skipped. Preview first, then run.",
       "scope": "Scope",
       "scope_all": "Whole library",
       "scope_series": "One series",
@@ -1134,7 +1134,36 @@
       "refused": "Refused: the action is not allowed in the settings.",
       "busy": "A run is already in progress.",
       "failed": "Could not be started.",
-      "stop": "Stop"
+      "stop": "Stop",
+      "preview_failed": "The preview could not be loaded. Check the scope and try again.",
+      "remaining_one": "{{count}} video is still to do — \"Run\" or \"Dry run\" continues there.",
+      "remaining_other": "{{count}} videos are still to do — \"Run\" or \"Dry run\" continues there.",
+      "dry_run_plan": "Result of the dry run (nothing was changed)",
+      "dry_run_plan_shown_one": "Tracks of the last video checked:",
+      "dry_run_plan_shown_other": "Tracks of the last {{count}} videos checked:",
+      "reason": {
+        "no_sidecar": "no sidecar yet",
+        "sidecar_exists": "sidecar already exists",
+        "sidecar_unusable": "the file under the sidecar name is empty or unreadable",
+        "image_format": "image subtitles (PGS/VobSub) cannot be extracted",
+        "unsupported_codec": "format not supported ({{detail}})",
+        "forced_variant": "forced/signs track, no sidecar name of its own",
+        "duplicate_language_format": "another track of the same language and format",
+        "unwanted_language": "language not in the profile",
+        "extract_first": "extracted first",
+        "no_sidecar_for_track": "language not in the profile, but no sidecar of its own — stays",
+        "last_subtitle_track": "would be the last subtitle track — stays",
+        "file_too_large": "file larger than the removal limit",
+        "profile_unresolved": "language profile cannot be resolved — nothing is removed",
+        "sidecar_missing": "sidecar missing",
+        "sidecar_empty": "sidecar is empty",
+        "sidecar_unreadable": "sidecar unreadable",
+        "track_unmeasurable": "the track could not be checked",
+        "sidecar_incomplete": "sidecar has too few dialogue lines ({{detail}})",
+        "sidecar_larger": "sidecar has far more dialogue lines than the track ({{detail}})",
+        "sidecar_differs": "sidecar timing does not match the track (agreement {{detail}})",
+        "origin_unrecorded": "the sidecar origin could not be recorded — track stays"
+      }
     }
   },
   "score_breakdown": {

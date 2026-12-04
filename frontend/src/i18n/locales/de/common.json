@@ -1094,7 +1094,7 @@
     "deferred": "Verschoben (Download nötig)",
     "stream_sweep": {
       "title": "Eingebettete Spuren aufräumen",
-      "intro": "Legt von jedem Video alle eingebetteten Text-Untertitel als Sidecar neben die Datei – unabhängig von der Wanted-Liste. Spuren in Sprachen, die das Profil nicht will, können danach aus dem Container entfernt werden, aber nur mit geprüftem Sidecar (nicht leer, lesbar, mindestens 90 % der Dialogzeilen) und nie die letzte Untertitelspur. Bild-Untertitel (PGS, VobSub) werden übersprungen. Erst die Vorschau, dann ausführen.",
+      "intro": "Legt von jedem Video alle eingebetteten Text-Untertitel als Sidecar neben die Datei – unabhängig von der Wanted-Liste. Spuren in Sprachen, die das Profil nicht will, können danach aus dem Container entfernt werden, aber nur mit geprüftem Sidecar (nicht leer, lesbar, gleich viele Dialogzeilen zu denselben Zeiten wie die Spur) und nie die letzte Untertitelspur. Bild-Untertitel (PGS, VobSub) werden übersprungen. Erst die Vorschau, dann ausführen.",
       "scope": "Umfang",
       "scope_all": "Ganze Bibliothek",
       "scope_series": "Eine Serie",
@@ -1134,7 +1134,36 @@
       "refused": "Abgelehnt: Die Aktion ist in den Einstellungen nicht erlaubt.",
       "busy": "Es läuft bereits ein Durchlauf.",
       "failed": "Konnte nicht gestartet werden.",
-      "stop": "Stoppen"
+      "stop": "Stoppen",
+      "preview_failed": "Die Vorschau konnte nicht geladen werden. Umfang prüfen und erneut versuchen.",
+      "remaining_one": "{{count}} Video steht noch aus – „Ausführen“ oder „Probelauf“ macht dort weiter.",
+      "remaining_other": "{{count}} Videos stehen noch aus – „Ausführen“ oder „Probelauf“ macht dort weiter.",
+      "dry_run_plan": "Ergebnis des Probelaufs (nichts wurde geändert)",
+      "dry_run_plan_shown_one": "Spuren des zuletzt geprüften Videos:",
+      "dry_run_plan_shown_other": "Spuren der letzten {{count}} geprüften Videos:",
+      "reason": {
+        "no_sidecar": "kein Sidecar vorhanden",
+        "sidecar_exists": "Sidecar ist schon da",
+        "sidecar_unusable": "Datei unter dem Sidecar-Namen ist leer oder unlesbar",
+        "image_format": "Bild-Untertitel (PGS/VobSub) lassen sich nicht extrahieren",
+        "unsupported_codec": "Format wird nicht unterstützt ({{detail}})",
+        "forced_variant": "Forced-/Schilder-Spur, kein eigener Sidecar-Name",
+        "duplicate_language_format": "weitere Spur derselben Sprache und desselben Formats",
+        "unwanted_language": "Sprache nicht im Profil",
+        "extract_first": "wird zuerst extrahiert",
+        "no_sidecar_for_track": "Sprache nicht im Profil, aber ohne eigenen Sidecar – bleibt",
+        "last_subtitle_track": "wäre die letzte Untertitelspur – bleibt",
+        "file_too_large": "Datei größer als das Limit fürs Entfernen",
+        "profile_unresolved": "Sprachprofil nicht ermittelbar – nichts wird entfernt",
+        "sidecar_missing": "Sidecar fehlt",
+        "sidecar_empty": "Sidecar ist leer",
+        "sidecar_unreadable": "Sidecar nicht lesbar",
+        "track_unmeasurable": "Spur ließ sich nicht prüfen",
+        "sidecar_incomplete": "Sidecar hat zu wenige Dialogzeilen ({{detail}})",
+        "sidecar_larger": "Sidecar hat deutlich mehr Dialogzeilen als die Spur ({{detail}})",
+        "sidecar_differs": "Sidecar passt zeitlich nicht zur Spur (Übereinstimmung {{detail}})",
+        "origin_unrecorded": "Herkunft des Sidecars konnte nicht vermerkt werden – Spur bleibt"
+      }
     }
   },
   "score_breakdown": {

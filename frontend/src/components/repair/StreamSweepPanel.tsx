@@ -4,7 +4,9 @@
  *
  * Previewing is free (it probes one page of videos and writes nothing). A run
  * is a dry run first; the real run asks for confirmation with the numbers, and
- * each action needs its setting switched on under Stream management.
+ * each action needs its setting switched on under Stream management. One run
+ * takes up to RUN_LIMIT videos; the next one resumes behind it, so "whole
+ * library" really reaches the end, and the panel says how many are left.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -19,8 +21,8 @@ import {
   type SweepScope,
 } from '@/api/system/streamSweep'
 import { ConfirmModal } from '@/components/shared/ConfirmModal'
+import { StreamSweepTracks } from './StreamSweepTracks'
 
-const ROWS_SHOWN = 200
 const RUN_LIMIT = 500
 
 type ScopeKind = SweepScope['scope']
@@ -81,7 +83,8 @@ export function StreamSweepPanel() {
 
   const start = useMutation({
     mutationFn: (dry_run: boolean) =>
-      runSweep(scope, { extract, remove: doRemove, dry_run, limit: RUN_LIMIT }),
+      // resume: a run that stopped at its limit goes on where it ended.
+      runSweep(scope, { extract, remove: doRemove, dry_run, limit: RUN_LIMIT, resume: true }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['stream-sweep-status'] }),
     onSettled: () => setConfirming(false),
   })
@@ -101,10 +104,22 @@ export function StreamSweepPanel() {
   const canRun = scopeReady && !nothingChosen && !running && !start.isPending
   const pct = status && status.total > 0 ? Math.round((status.done / status.total) * 100) : 0
 
+  // A preview belongs to the scope it was made for: any change of it drops the plan.
+  const resetPreview = load.reset
+  const dropPreview = () => {
+    setPreview(null)
+    resetPreview()
+  }
   const changeScope = (next: ScopeKind) => {
     setKind(next)
-    setPreview(null)
+    dropPreview()
   }
+  const dryRunRows =
+    status && status.dry_run && !running
+      ? [...(status.recent ?? [])]
+          .reverse()
+          .flatMap((v) => (v.tracks ?? []).map((track) => ({ video: v.file, track })))
+      : []
 
   let startError = ''
   if (start.isError) {
@@ -139,13 +154,19 @@ export function StreamSweepPanel() {
           <>
             <input
               value={seriesId}
-              onChange={(e) => setSeriesId(e.target.value)}
+              onChange={(e) => {
+                setSeriesId(e.target.value)
+                dropPreview()
+              }}
               placeholder={t('repair.stream_sweep.series_id')}
               className="w-28 rounded border border-border bg-page px-2 py-1 text-xs"
             />
             <input
               value={instance}
-              onChange={(e) => setInstance(e.target.value)}
+              onChange={(e) => {
+                setInstance(e.target.value)
+                dropPreview()
+              }}
               placeholder={t('repair.stream_sweep.instance')}
               className="w-40 rounded border border-border bg-page px-2 py-1 text-xs"
             />
@@ -154,7 +175,10 @@ export function StreamSweepPanel() {
         {kind === 'video' && (
           <input
             value={path}
-            onChange={(e) => setPath(e.target.value)}
+            onChange={(e) => {
+              setPath(e.target.value)
+              dropPreview()
+            }}
             placeholder={t('repair.stream_sweep.path')}
             className="w-80 max-w-full rounded border border-border bg-page px-2 py-1 text-xs"
           />
@@ -190,6 +214,12 @@ export function StreamSweepPanel() {
         )}
       </div>
 
+      {load.isError && (
+        <p role="alert" className="text-[11px] text-error">
+          {t('repair.stream_sweep.preview_failed')}
+        </p>
+      )}
+
       {preview && (
         <div className="rounded-md border border-border bg-page p-3 text-xs space-y-2">
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
@@ -205,39 +235,7 @@ export function StreamSweepPanel() {
               total: preview.total_videos,
             })}
           </p>
-          {rows.length === 0 ? (
-            <p className="text-muted">{t('repair.stream_sweep.none')}</p>
-          ) : (
-            <div className="max-h-64 overflow-auto">
-              <table className="w-full text-left">
-                <thead className="text-muted">
-                  <tr>
-                    <th className="pr-3 font-medium">{t('repair.stream_sweep.col_video')}</th>
-                    <th className="pr-3 font-medium">{t('repair.stream_sweep.col_track')}</th>
-                    <th className="pr-3 font-medium">{t('repair.stream_sweep.col_language')}</th>
-                    <th className="pr-3 font-medium">{t('repair.stream_sweep.col_action')}</th>
-                    <th className="font-medium">{t('repair.stream_sweep.col_reason')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, ROWS_SHOWN).map(({ video, track }, i, shown) => (
-                    <tr key={`${video}:${track.sub_index}`} className="align-top">
-                      <td className="pr-3 break-all text-foreground">
-                        {i > 0 && shown[i - 1].video === video ? '' : video.split('/').pop()}
-                      </td>
-                      <td className="pr-3">
-                        #{track.sub_index} {track.codec}
-                        {track.kind !== 'full' ? ` (${track.kind})` : ''}
-                      </td>
-                      <td className="pr-3">{track.language}</td>
-                      <td className="pr-3">{t(`repair.stream_sweep.action.${track.action}`)}</td>
-                      <td className="text-muted">{track.reason}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <StreamSweepTracks rows={rows} />
           {preview.next_offset !== null && (
             <button
               onClick={() => load.mutate(preview.next_offset as number)}
@@ -298,6 +296,28 @@ export function StreamSweepPanel() {
             })}
           </p>
           {status.error && <p className="text-[11px] text-error">{status.error}</p>}
+          {!running && status.remaining > 0 && (
+            <p className="text-[11px] text-warning">
+              {t('repair.stream_sweep.remaining', { count: status.remaining })}
+            </p>
+          )}
+          {status.dry_run && !running && status.done > 0 && (
+            <div className="space-y-2 border-t border-border pt-2">
+              <p className="text-foreground font-medium">{t('repair.stream_sweep.dry_run_plan')}</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+                {(Object.keys(status.planned ?? {}) as (keyof typeof status.planned)[]).map((a) => (
+                  <span key={a}>
+                    {t(`repair.stream_sweep.action.${a}`)}:{' '}
+                    <span className="text-foreground">{status.planned[a]}</span>
+                  </span>
+                ))}
+              </div>
+              <p className="text-[11px] text-muted">
+                {t('repair.stream_sweep.dry_run_plan_shown', { count: status.recent?.length ?? 0 })}
+              </p>
+              <StreamSweepTracks rows={dryRunRows} />
+            </div>
+          )}
         </div>
       )}
 

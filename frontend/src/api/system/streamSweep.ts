@@ -50,6 +50,12 @@ export interface SweepStatus {
   kept_unverified: number
   skipped: number
   failed: number
+  /** Videos of the scope the next run still has to do (it resumes behind this one). */
+  remaining: number
+  /** Planned tracks by action over the videos done so far: the dry run's result. */
+  planned: Record<SweepAction, number>
+  /** The last videos; a dry run carries their per-track plan. */
+  recent: { file: string; status: string; detail: string; tracks?: SweepTrack[] }[]
   last_file: string
   error: string
   allow_extract: boolean
@@ -63,8 +69,8 @@ export async function previewSweep(scope: SweepScope, offset = 0): Promise<Sweep
 
 export async function runSweep(
   scope: SweepScope,
-  opts: { extract: boolean; remove: boolean; dry_run: boolean; limit?: number },
-): Promise<{ total: number }> {
+  opts: { extract: boolean; remove: boolean; dry_run: boolean; limit?: number; resume?: boolean },
+): Promise<{ total: number; remaining: number }> {
   const { data } = await api.post('/repair/stream-sweep/run', { ...scope, ...opts })
   return data
 }
