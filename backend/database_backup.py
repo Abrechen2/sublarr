@@ -174,19 +174,28 @@ class DatabaseBackup(_PostgresBackupMixin):
         timestamp = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
         filename = f"sublarr_{label}_{timestamp}.db"
         dest = os.path.join(self.backup_dir, filename)
+        # Written under a temporary name and renamed at the end, so a crash or a
+        # full disk never leaves a half-written file that looks like a backup.
+        partial = dest + ".part"
 
         try:
             source = sqlite3.connect(self.db_path)
-            target = sqlite3.connect(dest)
-            with target:
-                source.backup(target)
-            source.close()
-            target.close()
+            try:
+                target = sqlite3.connect(partial)
+                try:
+                    with target:
+                        source.backup(target)
+                finally:
+                    target.close()
+            finally:
+                source.close()
+            os.replace(partial, dest)
         except Exception as exc:
             # Clean up partial file
-            if os.path.exists(dest):
-                with contextlib.suppress(OSError):
-                    os.remove(dest)
+            for leftover in (partial, dest):
+                if os.path.exists(leftover):
+                    with contextlib.suppress(OSError):
+                        os.remove(leftover)
             raise DatabaseBackupError(
                 f"SQLite backup failed: {exc}",
                 context={"dest": dest},

@@ -4,8 +4,10 @@ See docs/superpowers/specs/2026-07-09-anonymous-usage-stats-design.md.
 Telemetry is best-effort and opt-in — it must never affect the running app.
 """
 
+import json
 import logging
 import platform
+import re
 import uuid
 from datetime import UTC, datetime
 
@@ -16,6 +18,47 @@ logger = logging.getLogger(__name__)
 CONSENT_KEY = "usage_stats_consent"
 INSTALL_ID_KEY = "usage_stats_install_id"
 _VALID_CONSENT = {"unset", "granted", "denied"}
+
+LAST_SENT_KEY = "usage_stats_last_sent"
+
+# One list, two users: ``build_usage_payload`` drops any group that contains one
+# of these keys, and the regression test asserts the finished payload is clean.
+# Categories: file paths, titles, URLs, API keys/secrets, IPs, hostnames.
+FORBIDDEN_PAYLOAD_FIELDS = frozenset(
+    {
+        "path",
+        "paths",
+        "file_path",
+        "filepath",
+        "folder",
+        "root_folder",
+        "title",
+        "titles",
+        "series_title",
+        "movie_title",
+        "filename",
+        "url",
+        "urls",
+        "base_url",
+        "api_key",
+        "apikey",
+        "token",
+        "secret",
+        "password",
+        "ip",
+        "ip_address",
+        "host",
+        "hostname",
+        "domain",
+        "mac",
+        "username",
+        "email",
+    }
+)
+_URL_VALUE = re.compile(r"[a-z][a-z0-9+.-]*://", re.IGNORECASE)
+_IPV4_VALUE = re.compile(r"^\d{1,3}(\.\d{1,3}){3}(:\d+)?$")
+
+_last_sent_cache: dict | None = None
 
 _ARCH_MAP = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}
 
@@ -38,6 +81,67 @@ def set_consent(value: str) -> None:
     from db.config import save_config_entry
 
     save_config_entry(CONSENT_KEY, value)
+    if value == "denied":
+        clear_last_sent()
+
+
+def find_forbidden_fields(payload, _prefix: str = "") -> list[str]:
+    """Return dotted locations of forbidden keys or URL/IP-looking values."""
+    found: list[str] = []
+    if isinstance(payload, dict):
+        for key, value in payload.items():
+            where = f"{_prefix}{key}"
+            if str(key).lower() in FORBIDDEN_PAYLOAD_FIELDS:
+                found.append(where)
+            else:
+                found.extend(find_forbidden_fields(value, f"{where}."))
+    elif isinstance(payload, list):
+        for i, value in enumerate(payload):
+            found.extend(find_forbidden_fields(value, f"{_prefix}{i}."))
+    elif isinstance(payload, str) and (_URL_VALUE.search(payload) or _IPV4_VALUE.match(payload)):
+        found.append(_prefix.rstrip("."))
+    return found
+
+
+def record_last_sent(payload: dict) -> None:
+    """Remember the exact payload that was transmitted (memory + config DB).
+
+    Stores nothing beyond the payload itself and the send time.
+    """
+    global _last_sent_cache
+    from db.config import save_config_entry
+
+    record = {"payload": payload, "sent_at": datetime.now(UTC).isoformat()}
+    _last_sent_cache = record
+    try:
+        save_config_entry(LAST_SENT_KEY, json.dumps(record))
+    except Exception as e:
+        logger.debug("usage-stats: could not persist the last payload: %s", e)
+
+
+def get_last_sent() -> dict | None:
+    """Return ``{"payload", "sent_at"}`` of the last transmission, or None."""
+    from db.config import get_config_entry
+
+    try:
+        raw = get_config_entry(LAST_SENT_KEY)
+        if raw:
+            record = json.loads(raw)
+            if isinstance(record, dict) and isinstance(record.get("payload"), dict):
+                return record
+        return None
+    except Exception as e:
+        logger.debug("usage-stats: could not read the last payload: %s", e)
+        return _last_sent_cache
+
+
+def clear_last_sent() -> None:
+    """Forget the stored payload (consent withdrawn)."""
+    global _last_sent_cache
+    _last_sent_cache = None
+    from db.config import save_config_entry
+
+    save_config_entry(LAST_SENT_KEY, "")
 
 
 def get_or_create_install_id() -> str:
@@ -468,7 +572,12 @@ def build_usage_payload() -> dict:
         ("auto_disabled_count", _auto_disabled_count),
     ):
         try:
-            payload[key] = builder()
+            group = builder()
+            leaked = find_forbidden_fields(group, f"{key}.")
+            if leaked:
+                logger.warning("usage-stats: dropping %s group, forbidden fields: %s", key, leaked)
+                continue
+            payload[key] = group
         except Exception as e:
             logger.debug("usage-stats: skipping %s group: %s", key, e)
     return payload
@@ -527,6 +636,8 @@ def usage_stats_tick() -> None:
         endpoint = get_stats_endpoint()
         if not endpoint:
             return
-        send_ping(build_usage_payload(), endpoint)
+        payload = build_usage_payload()
+        if send_ping(payload, endpoint):
+            record_last_sent(payload)
     except Exception as e:
         logger.debug("usage_stats_tick error: %s", e)

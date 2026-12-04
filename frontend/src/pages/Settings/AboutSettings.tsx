@@ -2,6 +2,7 @@ import { Heart, Github, AlertCircle, Info, MessageCircle, Users, Sparkles, BarCh
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useUsageStatsConsent } from '@/hooks/useUsageStatsConsent'
+import { UsageStatsTransparency } from '@/components/usage-stats/UsageStatsTransparency'
 import { UsageStatsLegalNote } from '@/components/usage-stats/UsageStatsLegalNote'
 import { WhatsNewModal } from '@/components/layout/WhatsNewModal'
 import { WHATS_NEW, versionKey } from '@/content/whatsNew'
@@ -116,6 +117,7 @@ export function AboutSettings() {
             <div className="mt-2">
               <UsageStatsLegalNote />
             </div>
+            <UsageStatsTransparency consent={usageConsent} />
           </SettingsSection>
         </div>
         </section>

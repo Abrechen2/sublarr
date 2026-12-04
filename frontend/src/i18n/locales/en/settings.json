@@ -251,7 +251,20 @@
     "remove_mapping": "Remove mapping",
     "test_failed": "Path mapping test failed",
     "add_mapping": "Add Mapping",
-    "test": "Test"
+    "test": "Test",
+    "suggest": {
+      "button": "Suggest from media server",
+      "apply": "Apply",
+      "failed": "Could not load suggestions. Enter the paths by hand.",
+      "evidence_arr": "Path from {{source}}",
+      "evidence_server": "Path from {{server}}",
+      "unverified": "This path is not visible inside Sublarr. Check that the folder is also mounted in Sublarr's container.",
+      "reason_no_media_server": "No media server configured. Enter the paths by hand.",
+      "reason_no_arr": "Neither Sonarr nor Radarr is configured. Enter the paths by hand.",
+      "reason_no_matching_folders": "No folders known to both the media server and Sonarr/Radarr were found. Enter the paths by hand.",
+      "reason_already_identical": "The paths are already identical, no mapping is needed.",
+      "reason_media_server_unreachable": "The media server is unreachable. Enter the paths by hand."
+    }
   },
   "instances": {
     "title": "{{label}} Instances",

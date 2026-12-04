@@ -1022,7 +1022,15 @@
     "settingLabel": "Usage statistics",
     "privacyLink": "Privacy policy",
     "privacyUrl": "https://www.abrechen2.de/en/sublarr/privacy/#usage-statistics",
-    "controller": "Controller: Dennis Wittke"
+    "controller": "Controller: Dennis Wittke",
+    "transparency": {
+      "statusOn": "On: Sublarr sends the data shown below about once a day. To turn it off, clear the checkbox above — your data is then deleted.",
+      "statusOff": "Off (opt-in): nothing is sent. To turn it on, tick the checkbox above.",
+      "installId": "Install ID",
+      "lastPayload": "Last data sent (transmitted exactly like this):",
+      "sentAt": "Sent at {{when}}",
+      "none": "Nothing sent yet."
+    }
   },
   "repair": {
     "wrong_episode": {
@@ -1197,5 +1205,14 @@
   "providers": {
     "resultRate": "Hit rate",
     "downloadRate": "Download rate"
+  },
+  "databaseGuard": {
+    "pill": "Database warning",
+    "corrupt": "The database check failed ({{message}}). Back it up now, before anything else writes to it, then restore from an older backup.",
+    "ephemeral": "The data directory is not on a persistent volume: after every container recreate Sublarr starts from an empty database. Mount a volume on /config.",
+    "backupNow": "Back up now",
+    "backingUp": "Backing up …",
+    "backupDone": "Backup created: {{name}}",
+    "backupFailed": "Backup failed"
   }
 }

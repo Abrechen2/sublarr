@@ -11,6 +11,8 @@ from services.background_tasks import submit_background
 from services.usage_stats import (
     forget_install,
     get_consent,
+    get_last_sent,
+    get_or_create_install_id,
     get_stats_endpoint,
     set_consent,
     usage_stats_tick,
@@ -57,3 +59,18 @@ def usage_stats_consent_set():
 
         submit_background(_forget)
     return jsonify({"consent": value})
+
+
+@bp.route("/usage-stats/last-payload", methods=["GET"])
+def usage_stats_last_payload():
+    """The exact JSON of the last transmitted payload, for the Settings panel."""
+    last = get_last_sent() or {}
+    return jsonify(
+        {
+            "consent": get_consent(),
+            "install_id": get_or_create_install_id(),
+            "endpoint_configured": bool(get_stats_endpoint()),
+            "last_payload": last.get("payload"),
+            "sent_at": last.get("sent_at"),
+        }
+    )

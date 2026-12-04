@@ -1022,7 +1022,15 @@
     "settingLabel": "Nutzungsstatistik",
     "privacyLink": "Datenschutzerklärung",
     "privacyUrl": "https://www.abrechen2.de/sublarr/datenschutz/#nutzungsstatistik",
-    "controller": "Verantwortlich: Dennis Wittke"
+    "controller": "Verantwortlich: Dennis Wittke",
+    "transparency": {
+      "statusOn": "Aktiv: Sublarr sendet etwa einmal täglich die unten gezeigten Daten. Zum Abschalten den Haken oben entfernen — deine Daten werden dann gelöscht.",
+      "statusOff": "Aus (Opt-in): Es wird nichts gesendet. Zum Einschalten den Haken oben setzen.",
+      "installId": "Installations-ID",
+      "lastPayload": "Zuletzt gesendete Daten (exakt so übertragen):",
+      "sentAt": "Gesendet am {{when}}",
+      "none": "Noch nichts gesendet."
+    }
   },
   "repair": {
     "wrong_episode": {
@@ -1197,5 +1205,14 @@
   "providers": {
     "resultRate": "Treffer-Quote",
     "downloadRate": "Download-Quote"
+  },
+  "databaseGuard": {
+    "pill": "Datenbank-Warnung",
+    "corrupt": "Die Datenbank-Prüfung ist fehlgeschlagen ({{message}}). Sichere sie jetzt, bevor etwas anderes schreibt, und stelle sie danach aus einer älteren Sicherung wieder her.",
+    "ephemeral": "Das Datenverzeichnis liegt nicht auf einem dauerhaften Volume: Nach jedem Neuerstellen des Containers beginnt Sublarr mit einer leeren Datenbank. Binde ein Volume auf /config ein.",
+    "backupNow": "Jetzt sichern",
+    "backingUp": "Sichere …",
+    "backupDone": "Sicherung erstellt: {{name}}",
+    "backupFailed": "Sicherung fehlgeschlagen"
   }
 }

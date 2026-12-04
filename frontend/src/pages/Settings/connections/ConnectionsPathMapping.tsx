@@ -20,6 +20,7 @@ import { useConfig, useDebouncedConfigSave } from '@/hooks/useApi'
 import { strVal } from '@/lib/configUtils'
 
 import { PathMappingEditor } from '../PathMappingEditor'
+import { PathMappingSuggestions } from '../PathMappingSuggestions'
 
 export function PathMappingSection() {
   const { t } = useTranslation('settings')
@@ -34,6 +35,10 @@ export function PathMappingSection() {
       icon={<FolderTree size={16} style={{ color: 'var(--accent)' }} />}
     >
       <PathMappingEditor
+        value={strVal(config, 'path_mapping', '')}
+        onChange={(path_mapping) => save({ path_mapping })}
+      />
+      <PathMappingSuggestions
         value={strVal(config, 'path_mapping', '')}
         onChange={(path_mapping) => save({ path_mapping })}
       />
