@@ -167,7 +167,7 @@ def test_the_release_that_names_the_episode_is_kept(library):
 
 
 def test_without_provenance_the_group_is_undecided(library):
-    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(9)})
+    _episode(library, "Show - S01E01", {"de.ass": _ass(9)})
     e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(9)})
     old = datetime.now().timestamp() - 1000
     os.utime(library / "Show - S01E01.de.ass", (old, old))

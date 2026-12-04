@@ -10,12 +10,21 @@ by several seconds). Two translations of one episode lift high even when they sp
 lines differently; another episode, or a constant shift of several seconds, lifts
 near zero. The audit reads only; the requeue searches the language the user picked
 again; the file goes to the restorable trash.
+
+A sidecar is also compared with an embedded text track of another language when the
+video has no sidecar in that language (prod 2026-12: E01 held a ``.de.ass`` while its
+embedded English track belonged to the episode). The track is extracted to a
+temporary file, never into the library, and its start times are cached by the video's
+mtime and size; one request extracts at most ``MAX_EMBEDDED_EXTRACTS`` tracks. The
+requeue only ever acts on the sidecar side.
 """
 
 from __future__ import annotations
 
 import bisect
 import logging
+import os
+import threading
 from dataclasses import asdict, dataclass
 from itertools import combinations
 
@@ -31,6 +40,23 @@ _BASELINE_SHIFTS = (-30.0, -21.0, -13.0, -8.0, 8.0, 13.0, 21.0, 30.0)
 _SEARCH_SHIFTS = tuple(x / 4 for x in range(-80, 81) if x != 0)
 #: Fewer dialogue lines than this say too little about an episode.
 MIN_LINES = 60
+#: Embedded tracks extracted (ffmpeg) in one request; later requests continue from the cache.
+MAX_EMBEDDED_EXTRACTS = 40
+#: Remembered embedded tracks; the caches are dropped when they grow past this.
+_CACHE_LIMIT = 20000
+
+SOURCE_SIDECAR = "sidecar"
+SOURCE_EMBEDDED = "embedded"
+
+_streams_cache: dict[tuple[str, int, int], list[dict]] = {}
+_starts_cache: dict[tuple[str, int, int, int], list[float] | None] = {}
+_cache_lock = threading.Lock()
+
+
+def clear_embedded_cache() -> None:
+    with _cache_lock:
+        _streams_cache.clear()
+        _starts_cache.clear()
 
 
 @dataclass(frozen=True)
@@ -54,6 +80,10 @@ class AgreementFinding:
     offset_s: float | None
     lines_a: int
     lines_b: int
+    #: Where side B came from: ``sidecar`` or ``embedded`` (a track of the video, then
+    #: ``sidecar_b`` is empty and ``stream_b`` is its subtitle-stream index).
+    source_b: str = SOURCE_SIDECAR
+    stream_b: int | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -130,40 +160,154 @@ def _full_sidecars_by_language(video: str) -> dict[str, tuple[str, list[float]]]
     return best
 
 
-def _findings_for(video: str) -> list[AgreementFinding]:
+def _finding(video, lang_a, path_a, a, lang_b, path_b, b, **extra) -> AgreementFinding | None:
+    result = agreement(a, b, with_offset=True)
+    if result.lift >= MIN_LIFT:
+        return None
+    return AgreementFinding(
+        video=video,
+        language_a=lang_a,
+        language_b=lang_b,
+        sidecar_a=path_a,
+        sidecar_b=path_b,
+        share=round(result.share, 3),
+        baseline=round(result.baseline, 3),
+        lift=round(result.lift, 3),
+        offset_s=result.offset_s,
+        lines_a=len(a),
+        lines_b=len(b),
+        **extra,
+    )
+
+
+def _video_stamp(video: str) -> tuple[str, int, int] | None:
+    try:
+        st = os.stat(video)
+    except OSError:
+        return None
+    return video, st.st_mtime_ns, st.st_size
+
+
+def _text_streams(stamp: tuple[str, int, int]) -> list[dict]:
+    """The video's subtitle streams (text codecs, not forced), cached by mtime and size."""
+    from services.subtitle_health.raw_io import is_text_codec, list_subtitle_streams
+
+    with _cache_lock:
+        if stamp in _streams_cache:
+            return _streams_cache[stamp]
+    streams = [
+        s
+        for s in list_subtitle_streams(stamp[0])
+        if is_text_codec(s["codec"]) and not s.get("forced")
+    ]
+    with _cache_lock:
+        if len(_streams_cache) >= _CACHE_LIMIT:
+            _streams_cache.clear()
+        _streams_cache[stamp] = streams
+    return streams
+
+
+def _embedded_starts(stamp: tuple[str, int, int], stream: dict, budget: list[int]):
+    """Dialogue start times of one embedded track, or None (unreadable, short, over budget)."""
+    from services.subtitle_health.raw_io import extract_track_raw
+
+    key = (*stamp, stream["sub_index"])
+    with _cache_lock:
+        if key in _starts_cache:
+            return _starts_cache[key]
+    if budget[0] <= 0:
+        return None  # left for the next request; not cached
+    budget[0] -= 1
+    starts = None
+    try:
+        from subtitle_dialogue import dialogue_starts
+
+        found = dialogue_starts(extract_track_raw(stamp[0], stream["sub_index"], stream["codec"]))
+        starts = found if found and len(found) >= MIN_LINES else None
+    except Exception as exc:  # noqa: BLE001 — an unreadable track is no verdict
+        logger.debug(
+            "language-agreement audit: track %s of %s: %s", stream["sub_index"], stamp[0], exc
+        )
+    with _cache_lock:
+        if len(_starts_cache) >= _CACHE_LIMIT:
+            _starts_cache.clear()
+        _starts_cache[key] = starts
+    return starts
+
+
+def _embedded_by_language(
+    video: str, skip: set[str], budget: list[int]
+) -> dict[str, tuple[int, list[float]]]:
+    """``{language: (stream index, start times)}`` of the text tracks in languages not in ``skip``.
+
+    One track per language: the first one that is not forced and holds enough dialogue.
+    """
+    from config_language_data import normalize_language_code
+
+    stamp = _video_stamp(video)
+    if stamp is None:
+        return {}
+    found: dict[str, tuple[int, list[float]]] = {}
+    for stream in _text_streams(stamp):
+        if not stream.get("lang") or stream["lang"] == "und":
+            continue
+        lang = normalize_language_code(stream["lang"])
+        if lang in skip or lang in found:
+            continue
+        starts = _embedded_starts(stamp, stream, budget)
+        if starts:
+            found[lang] = (stream["sub_index"], starts)
+    return found
+
+
+def _findings_for(video: str, budget: list[int] | None = None) -> list[AgreementFinding]:
     sidecars = _full_sidecars_by_language(video)
     out = []
     for (lang_a, (path_a, a)), (lang_b, (path_b, b)) in combinations(sorted(sidecars.items()), 2):
-        result = agreement(a, b, with_offset=True)
-        if result.lift < MIN_LIFT:
-            out.append(
-                AgreementFinding(
-                    video=video,
-                    language_a=lang_a,
-                    language_b=lang_b,
-                    sidecar_a=path_a,
-                    sidecar_b=path_b,
-                    share=round(result.share, 3),
-                    baseline=round(result.baseline, 3),
-                    lift=round(result.lift, 3),
-                    offset_s=result.offset_s,
-                    lines_a=len(a),
-                    lines_b=len(b),
+        finding = _finding(video, lang_a, path_a, a, lang_b, path_b, b)
+        if finding:
+            out.append(finding)
+    if sidecars and budget is not None:
+        try:
+            embedded = _embedded_by_language(video, set(sidecars), budget)
+        except Exception as exc:  # noqa: BLE001 — no probe, no embedded comparison
+            logger.debug("language-agreement audit: no embedded tracks for %s: %s", video, exc)
+            embedded = {}
+        for lang_a, (path_a, a) in sorted(sidecars.items()):
+            for lang_b, (index, b) in sorted(embedded.items()):
+                finding = _finding(
+                    video,
+                    lang_a,
+                    path_a,
+                    a,
+                    lang_b,
+                    "",
+                    b,
+                    source_b=SOURCE_EMBEDDED,
+                    stream_b=index,
                 )
-            )
+                if finding:
+                    out.append(finding)
     return out
 
 
-def scan_language_agreement(language: str | None = None) -> list[AgreementFinding]:
-    """Pairs of languages that do not time-match, over every wanted video."""
+def scan_language_agreement(
+    language: str | None = None, max_extracts: int = MAX_EMBEDDED_EXTRACTS
+) -> list[AgreementFinding]:
+    """Pairs of languages that do not time-match, over every wanted video.
+
+    Sidecars are also compared with embedded tracks; at most ``max_extracts`` tracks
+    are extracted per call, the rest is picked up by the next call from the cache.
+    """
     from db.models.core import WantedItem
     from extensions import db
 
     videos = sorted({fp for (fp,) in db.session.query(WantedItem.file_path).distinct()})
     findings: list[AgreementFinding] = []
+    budget = [max_extracts]
     for video in videos:
         try:
-            for finding in _findings_for(video):
+            for finding in _findings_for(video, budget):
                 if language and language not in (finding.language_a, finding.language_b):
                     continue
                 findings.append(finding)
@@ -186,7 +330,8 @@ def requeue_findings(chosen: list[tuple[str, str]]) -> int:
     paths: dict[tuple[str, str], str] = {}
     for f in scan_language_agreement():
         paths[(f.video, f.language_a)] = f.sidecar_a
-        paths[(f.video, f.language_b)] = f.sidecar_b
+        if f.source_b == SOURCE_SIDECAR:  # an embedded track is never touched
+            paths[(f.video, f.language_b)] = f.sidecar_b
     wanted = sorted({pair for pair in chosen if pair in paths})
     moved = set(trash_batch([paths[pair] for pair in wanted]))
     pairs = [pair for pair in wanted if paths[pair] in moved]
