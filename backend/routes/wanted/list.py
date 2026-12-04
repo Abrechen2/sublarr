@@ -54,6 +54,11 @@ def list_wanted():
             type: integer
           description: Filter by Sonarr series ID
         - in: query
+          name: radarr_movie_id
+          schema:
+            type: integer
+          description: Filter by Radarr movie ID (of the instance named by ?instance=)
+        - in: query
           name: subtitle_type
           schema:
             type: string
@@ -104,7 +109,7 @@ def list_wanted():
                     type: integer
     """
     from db.wanted import get_wanted_items
-    from routes._instance import SERIES, request_instance
+    from routes._instance import MOVIE, SERIES, request_instance
     from utils.pagination import page_args
 
     page, per_page = page_args(max_per_page=9999)
@@ -112,6 +117,7 @@ def list_wanted():
     status_filter = request.args.get("status")
     series_id = request.args.get("series_id", type=int)
     movie_id = request.args.get("movie_id", type=int)
+    radarr_movie_id = request.args.get("radarr_movie_id", type=int)
     subtitle_type = request.args.get("subtitle_type")
     sort_by = request.args.get("sort_by", "added_at")
     sort_dir = request.args.get("sort_dir", "desc")
@@ -154,6 +160,8 @@ def list_wanted():
         standalone_series=series_ref is not None and series_ref.is_standalone,
         probe_state=probe_state,
         instance_name=request_instance(SERIES),
+        radarr_movie_id=radarr_movie_id,
+        movie_instance_name=request_instance(MOVIE) if radarr_movie_id is not None else None,
     )
     return jsonify(result)
 

@@ -131,3 +131,30 @@ def test_rows_of_a_removed_instance_stay_out_of_a_series_lookup(two_wanted):
         rows = get_wanted_for_series(12)
     assert [i["id"] for i in listed["data"]] == [ids["Sonarr 1"]]
     assert [r["id"] for r in rows] == [ids["Sonarr 1"]]
+
+
+def test_radarr_movie_filter_is_not_the_standalone_filter(two_wanted, tmp_path):
+    client, _ = two_wanted
+    ids = {}
+    for name in ("R1", "R2"):
+        ids[name], _ = upsert_wanted_item(
+            "movie",
+            str(tmp_path / f"{name}.mkv"),
+            title=name,
+            radarr_movie_id=12,
+            target_language="de",
+            instance_name=name,
+        )
+    standalone, _ = upsert_wanted_item(
+        "movie",
+        str(tmp_path / "solo.mkv"),
+        title="solo",
+        standalone_movie_id=12,
+        target_language="de",
+    )
+    own = client.get("/api/v1/wanted?radarr_movie_id=12&instance=R2").get_json()
+    default = client.get("/api/v1/wanted?radarr_movie_id=12").get_json()
+    solo = client.get("/api/v1/wanted?movie_id=-12").get_json()
+    assert [i["id"] for i in own["data"]] == [ids["R2"]]
+    assert [i["id"] for i in default["data"]] == [ids["R1"]]
+    assert [i["id"] for i in solo["data"]] == [standalone]

@@ -96,10 +96,14 @@ def get_wanted_items(
     standalone_series: bool = False,
     probe_state: str = None,
     instance_name: str | None = None,
+    radarr_movie_id: int | None = None,
+    movie_instance_name: str | None = None,
 ) -> dict:
     """Get paginated wanted items with optional filters, sorting, and text search.
 
-    ``standalone_series`` makes ``series_id`` match ``standalone_series_id``.
+    ``standalone_series`` makes ``series_id`` match ``standalone_series_id``;
+    ``movie_id`` is a standalone movie, ``radarr_movie_id`` a Radarr one of
+    ``movie_instance_name``.
     """
     return _get_repo().get_wanted_items(
         page,
@@ -115,6 +119,8 @@ def get_wanted_items(
         standalone_series=standalone_series,
         probe_state=probe_state,
         instance_name=instance_name,
+        radarr_movie_id=radarr_movie_id,
+        movie_instance_name=movie_instance_name,
     )
 
 

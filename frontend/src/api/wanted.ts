@@ -42,13 +42,16 @@ export async function getWantedItems(
   subtitleType?: string, movieId?: number, sonarrSeriesId?: number,
   search?: string, sortBy?: string, sortDir?: string,
   probeState?: string,
-  instance?: string | null
+  instance?: string | null,
+  radarrMovieId?: number
 ): Promise<PaginatedWanted> {
   const params: Record<string, unknown> = { page, per_page: perPage }
   if (itemType) params.item_type = itemType
   if (status) params.status = status
   if (subtitleType) params.subtitle_type = subtitleType
+  // movie_id is a standalone movie; a Radarr movie is radarr_movie_id of its instance (#69).
   if (movieId != null) params.movie_id = movieId
+  if (radarrMovieId != null) params.radarr_movie_id = radarrMovieId
   if (sonarrSeriesId != null) params.series_id = sonarrSeriesId
   if (search) params.search = search
   if (sortBy) params.sort_by = sortBy

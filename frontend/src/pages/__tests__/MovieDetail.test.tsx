@@ -159,6 +159,14 @@ describe('MovieDetailPage — instance (#69)', () => {
     expect(mockUseMovieSubtitles).toHaveBeenCalledWith(42, 'Radarr 4K')
   })
 
+  it('asks for the Radarr movie of that instance, not for a standalone movie', () => {
+    renderPage('42', '?instance=Radarr%204K')
+    // (page, perPage, type, status, subtitleType, fetchAll, movieId, seriesId, instance, radarrMovieId)
+    expect(mockUseWantedItems).toHaveBeenCalledWith(
+      1, 50, 'movie', undefined, undefined, false, undefined, undefined, 'Radarr 4K', 42,
+    )
+  })
+
   it('names no instance without one in the URL', () => {
     renderPage()
     expect(mockUseMovieDetail).toHaveBeenCalledWith(42, undefined)

@@ -81,8 +81,13 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         standalone_series: bool = False,
         probe_state: str = None,
         instance_name: str | None = None,
+        radarr_movie_id: int | None = None,
+        movie_instance_name: str | None = None,
     ) -> dict:
         """Get paginated wanted items with optional filters, sorting, and text search.
+
+        ``movie_id`` is a standalone movie; ``radarr_movie_id`` a Radarr movie of the
+        instance ``movie_instance_name`` (None = the default one, #69).
 
         A Sonarr ``series_id`` names a title of one instance (#69): the list is then
         always scoped to ``instance_name`` (None = the default instance). Without a
@@ -117,6 +122,9 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
                 conditions.extend(self._title_clause("series", instance_name))
         if movie_id is not None:
             conditions.append(WantedItem.standalone_movie_id == movie_id)
+        if radarr_movie_id is not None:
+            conditions.append(WantedItem.radarr_movie_id == radarr_movie_id)
+            conditions.extend(self._title_clause("movie", movie_instance_name))
         if subtitle_type:
             conditions.append(WantedItem.subtitle_type == subtitle_type)
         if probe_state == PROBE_UNCLASSIFIED:

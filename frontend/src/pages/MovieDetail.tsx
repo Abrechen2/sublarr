@@ -84,10 +84,15 @@ function MovieHero({ movie }: { movie: MovieDetail }) {
 
 // ─── MovieWantedSection ───────────────────────────────────────────────────────
 
-function MovieWantedSection({ movieId }: { movieId: number }) {
+function MovieWantedSection({ movieId, instance }: { movieId: number; instance?: string | null }) {
   const { t } = useTranslation('library')
+  // A negative id is a standalone movie; a positive one is a Radarr movie of `instance` (#69).
+  const standalone = movieId < 0
   const { data: wanted, isLoading } = useWantedItems(
-    1, 50, 'movie', undefined, undefined, false, movieId
+    1, 50, 'movie', undefined, undefined, false,
+    standalone ? movieId : undefined, undefined,
+    standalone ? undefined : instance,
+    standalone ? undefined : movieId,
   )
   const search = useSearchWantedItem()
   const updateStatus = useUpdateWantedStatus()
@@ -313,7 +318,7 @@ export function MovieDetailPage() {
       <MovieSubtitlesSection movieId={movie.id} instance={instance} />
 
       {/* Missing subtitles / wanted items */}
-      <MovieWantedSection movieId={movie.id} />
+      <MovieWantedSection movieId={movie.id} instance={instance} />
     </div>
   )
 }
