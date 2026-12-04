@@ -709,5 +709,5 @@ def test_bulk_series_scope_with_sonarr_ignores_standalone(client, monkeypatch):
     ):
         resp = client.post("/api/v1/tools/auto-sync/bulk", json={"scope": "series", "series_id": 3})
     assert resp.status_code == 202
-    mock_sonarr.assert_called_once_with(3)
+    mock_sonarr.assert_called_once_with(3, None)
     mock_sa.assert_not_called()

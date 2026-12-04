@@ -16,6 +16,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from error_utils import internal_error_response
 from extensions import limiter
+from routes._instance import SERIES, validated_instance
 
 bp = Blueprint("video_sync", __name__, url_prefix="/api/v1/tools")
 logger = logging.getLogger(__name__)
@@ -297,11 +298,11 @@ def auto_sync():
 _BULK_VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".wmv", ".flv", ".webm", ".ts"}
 
 
-def _bulk_videos_from_sonarr(series_id: int | None) -> list[str]:
-    """Return Sonarr-managed video paths (one series or the full library)."""
+def _bulk_videos_from_sonarr(series_id: int | None, instance: str | None = None) -> list[str]:
+    """Return Sonarr-managed video paths (one series or the full library) of one instance."""
     from sonarr_client import get_sonarr_client
 
-    client = get_sonarr_client()
+    client = get_sonarr_client(instance)
     if client is None:
         return []
     if series_id is not None:
@@ -387,6 +388,8 @@ def auto_sync_bulk():
     data = request.get_json(force=True, silent=True) or {}
     scope = data.get("scope", "series")
     series_id = data.get("series_id")
+    # Ids repeat across Sonarr instances: the series (or library) is this instance's.
+    instance = validated_instance(SERIES, data.get("instance"))
     engine = data.get("engine", "ffsubsync")
 
     if engine not in ("ffsubsync", "alass"):
@@ -423,11 +426,11 @@ def auto_sync_bulk():
             series_paths = _bulk_videos_from_standalone(series_ref.id)
             sources["standalone"] = len(series_paths)
         else:
-            series_paths = _bulk_videos_from_sonarr(series_id)
+            series_paths = _bulk_videos_from_sonarr(series_id, instance)
             sources["sonarr"] = len(series_paths)
         raw_paths.extend(series_paths)
     if scope in ("library", "all"):
-        sonarr_paths = _bulk_videos_from_sonarr(None)
+        sonarr_paths = _bulk_videos_from_sonarr(None, instance)
         raw_paths.extend(sonarr_paths)
         sources["sonarr"] = len(sonarr_paths)
     if scope == "library" and standalone_mode:

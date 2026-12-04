@@ -136,3 +136,16 @@ def test_episode_and_movie_sidecars_follow_the_instance(two_series, tmp_path):
     assert [s["language"] for s in ep["subtitles"]] == ["fr"]
     assert [s["language"] for s in mv["subtitles"]] == ["fr"]
     assert [s["language"] for s in mv_default["subtitles"]] == ["de"]
+
+
+def test_bulk_sync_of_a_series_reads_the_instances_files(two_series):
+    client, clients, _ = two_series
+    with patch("routes.video_sync._submit_sync") as submit:
+        resp = client.post(
+            "/api/v1/tools/auto-sync/bulk",
+            json={"scope": "series", "series_id": 12, "instance": "Sonarr 4K"},
+        )
+    assert resp.status_code == 202
+    clients["Sonarr 4K"].get_episode_files_by_series.assert_called_with(12)
+    clients["Sonarr 1"].get_episode_files_by_series.assert_not_called()
+    assert submit.call_count == 1
