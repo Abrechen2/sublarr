@@ -37,7 +37,23 @@ def validated_instance(kind: str, name: str | None) -> str | None:
 
 
 def request_instance(kind: str, param: str = "instance") -> str | None:
-    """The validated instance named by the request's query parameter, or None."""
+    """The instance a request addresses, or None for the single instance.
+
+    A configured name in the query parameter wins. Without one, a setup with several
+    instances means the owner of the default key (pinned, not "the first in the list"), so
+    the client and the stored scope name the same instance after a reorder. A single
+    instance, a removed owner or no request: None, which is what single-instance installs
+    always used.
+    """
     if not has_request_context():  # helpers also run outside a request: the default instance
         return None
-    return validated_instance(kind, request.args.get(param))
+    named = validated_instance(kind, request.args.get(param))
+    if named:
+        return named
+    names = configured_instance_names(kind)
+    if len(names) < 2:
+        return None
+    from services.instance_scope import default_instance_name
+
+    owner = default_instance_name(kind)
+    return owner if owner in names else None
