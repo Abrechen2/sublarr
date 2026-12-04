@@ -80,8 +80,14 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         *,
         standalone_series: bool = False,
         probe_state: str = None,
+        instance_name: str | None = None,
     ) -> dict:
-        """Get paginated wanted items with optional filters, sorting, and text search."""
+        """Get paginated wanted items with optional filters, sorting, and text search.
+
+        A Sonarr ``series_id`` names a title of one instance (#69): the list is then
+        always scoped to ``instance_name`` (None = the default instance). Without a
+        series the list spans every instance.
+        """
         # Clamp before arithmetic. An unclamped page reached Postgres as
         # OFFSET -50 and answered HTTP 500 on prod (2026-09-03,
         # GET /api/v1/wanted?page=0); an unclamped per_page divides by zero in
@@ -107,6 +113,8 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
                 else WantedItem.sonarr_series_id
             )
             conditions.append(series_col == series_id)
+            if not standalone_series:
+                conditions.extend(self._title_clause("series", instance_name))
         if movie_id is not None:
             conditions.append(WantedItem.standalone_movie_id == movie_id)
         if subtitle_type:
@@ -501,10 +509,14 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         self._commit()
         return result.rowcount or 0
 
-    def get_wanted_for_series(self, series_id: int, *, standalone: bool = False) -> list:
-        """Get all wanted items for a Sonarr series, or a standalone one."""
+    def get_wanted_for_series(
+        self, series_id: int, *, standalone: bool = False, instance_name: str | None = None
+    ) -> list:
+        """Get all wanted items for a Sonarr series (of one instance, #69), or a standalone one."""
         col = WantedItem.standalone_series_id if standalone else WantedItem.sonarr_series_id
         stmt = select(WantedItem).where(col == series_id)
+        if not standalone:
+            stmt = stmt.where(*self._title_clause("series", instance_name))
         rows = self.session.execute(stmt).scalars().all()
         return [self._row_to_wanted(r) for r in rows]
 
@@ -546,9 +558,12 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
             out[r.sonarr_series_id].append(self._row_to_wanted(r))
         return out
 
-    def get_wanted_for_movie(self, radarr_movie_id: int) -> list:
-        """Get all wanted items for a specific movie."""
-        stmt = select(WantedItem).where(WantedItem.radarr_movie_id == radarr_movie_id)
+    def get_wanted_for_movie(self, radarr_movie_id: int, instance_name: str | None = None) -> list:
+        """Get all wanted items for a specific movie (of one Radarr instance, #69)."""
+        stmt = select(WantedItem).where(
+            WantedItem.radarr_movie_id == radarr_movie_id,
+            *self._title_clause("movie", instance_name),
+        )
         rows = self.session.execute(stmt).scalars().all()
         return [self._row_to_wanted(r) for r in rows]
 
@@ -899,7 +914,7 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         """Find a wanted item for a specific episode + language (of one Sonarr instance, #69)."""
         stmt = select(WantedItem).where(
             WantedItem.sonarr_episode_id == sonarr_episode_id,
-            *self._instance_clause(instance_name),
+            *self._title_clause("series", instance_name),
         )
         if target_language:
             stmt = stmt.where(WantedItem.target_language == target_language)
@@ -935,6 +950,26 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         )
         rows = self.session.execute(stmt).all()
         return {row[0]: row[1] for row in rows}
+
+    @staticmethod
+    def _title_clause(kind: str, instance_name: str | None) -> list:
+        """The instance filter of a lookup for ONE title: None means the default instance.
+
+        Ids repeat across instances, so a per-title lookup must never see another
+        instance's row. With a single instance configured every row is that
+        instance's, and nothing is filtered (an install behaves as it always did).
+        """
+        import config
+        from services.instance_scope import instance_filter
+
+        getter = config.get_radarr_instances if kind == "movie" else config.get_sonarr_instances
+        try:
+            configured = len(getter() or [])
+        except Exception:  # noqa: BLE001 — unreadable configuration: do not filter
+            configured = 0
+        if instance_name is None and configured < 2:
+            return []
+        return [instance_filter(kind, WantedItem.instance_name, instance_name)]
 
     @staticmethod
     def _instance_clause(instance_name: str | None) -> list:

@@ -10,6 +10,7 @@ from flask import current_app, jsonify, request
 
 from events import emit_event
 from extensions import socketio
+from routes._instance import SERIES, validated_instance
 from routes.batch_state import wanted_batch_lock, wanted_batch_state
 from routes.wanted import _series_wanted, bp
 from services.background_tasks import submit_background
@@ -184,6 +185,8 @@ def wanted_batch_search():
             return jsonify({"error": "Wanted batch already running"}), 409
 
         data = request.get_json(silent=True) or {}
+        # Ids repeat across Sonarr instances: series ids belong to this one (None = default).
+        instance = validated_instance(SERIES, data.get("instance"))
         item_ids = data.get("item_ids")
         series_id = data.get("series_id")
 
@@ -193,7 +196,7 @@ def wanted_batch_search():
 
         # If series_id provided, resolve to item IDs for that series
         if series_id and not item_ids:
-            series_items = _series_wanted(series_id)
+            series_items = _series_wanted(series_id, instance)
             item_ids = [
                 item["id"] for item in series_items if item.get("status") in ("wanted", "failed")
             ]
@@ -209,7 +212,7 @@ def wanted_batch_search():
         if series_ids and not item_ids:
             collected: list[int] = []
             for sid in series_ids:
-                series_items = _series_wanted(sid)
+                series_items = _series_wanted(sid, instance)
                 collected.extend(
                     item["id"]
                     for item in series_items

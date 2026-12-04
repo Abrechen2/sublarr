@@ -152,6 +152,7 @@ def batch_extract():
           description: item_ids missing or empty
     """
     from db.wanted import get_wanted_item, get_wanted_items
+    from routes._instance import SERIES, validated_instance
 
     data = request.get_json(force=True, silent=True) or {}
     item_ids = data.get("item_ids", [])
@@ -160,7 +161,12 @@ def batch_extract():
 
     # Allow caller to pass series_id to extract all wanted items for that series
     if not item_ids and series_id:
-        page = get_wanted_items(page=1, per_page=500, series_id=int(series_id))
+        page = get_wanted_items(
+            page=1,
+            per_page=500,
+            series_id=int(series_id),
+            instance_name=validated_instance(SERIES, data.get("instance")),
+        )
         item_ids = [it["id"] for it in page.get("data", [])]
 
     # Allow empty body to extract all wanted items with missing or embedded subtitles.

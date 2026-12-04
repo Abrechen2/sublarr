@@ -515,7 +515,14 @@ def scan_sonarr_series(
             "Wanted scan: Sonarr did not list the episodes of %s — keeping its rows",
             series_title,
         )
-        return 0, 0, {row["file_path"] for row in get_wanted_for_series(series_id)}
+        return (
+            0,
+            0,
+            {
+                row["file_path"]
+                for row in get_wanted_for_series(series_id, instance_name=instance_name or None)
+            },
+        )
     if not episodes:
         return 0, 0, set()
 

@@ -5,10 +5,10 @@ from flask import Blueprint
 bp = Blueprint("wanted", __name__, url_prefix="/api/v1")
 
 
-def _series_wanted(series_id: int) -> list:
+def _series_wanted(series_id: int, instance: str | None = None) -> list:
     """Wanted items of a series id: negative = standalone series, positive =
     Sonarr's, or a legacy standalone id without Sonarr (the rule the series
-    detail uses, see services.media_ids)."""
+    detail uses, see services.media_ids). ``instance`` is the Sonarr instance the id belongs to."""
     from db.wanted import get_wanted_for_series
     from services.media_ids import resolve_series_ref
 
@@ -16,7 +16,7 @@ def _series_wanted(series_id: int) -> list:
         ref = resolve_series_ref(int(series_id))
     except (TypeError, ValueError, OverflowError):
         return []
-    return get_wanted_for_series(ref.id, standalone=ref.is_standalone)
+    return get_wanted_for_series(ref.id, standalone=ref.is_standalone, instance_name=instance)
 
 
 import routes.wanted.automation  # noqa: E402, F401

@@ -104,6 +104,7 @@ def list_wanted():
                     type: integer
     """
     from db.wanted import get_wanted_items
+    from routes._instance import SERIES, request_instance
     from utils.pagination import page_args
 
     page, per_page = page_args(max_per_page=9999)
@@ -152,6 +153,7 @@ def list_wanted():
         # legacy standalone id (the rule the series detail uses).
         standalone_series=series_ref is not None and series_ref.is_standalone,
         probe_state=probe_state,
+        instance_name=request_instance(SERIES),
     )
     return jsonify(result)
 

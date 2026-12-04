@@ -450,35 +450,29 @@ def enrich_movie_detail(movie: dict, movie_id: int) -> dict:
     return movie
 
 
-def get_radarr_movie_fallback(movie_id: int) -> dict | None:
+def get_radarr_movie_fallback(movie_id: int, instance: str | None = None) -> dict | None:
     """Try to fetch a movie from Radarr as a fallback when not in standalone DB.
 
+    ``instance`` is the Radarr instance the id belongs to (None: the default one, #69).
     Returns a normalised movie dict, or None.
     """
     try:
         from radarr_client import get_radarr_client
 
-        radarr = get_radarr_client()
+        radarr = get_radarr_client(instance)
         if not radarr:
             return None
         radarr_movie = radarr.get_movie_by_id(movie_id)
         if not radarr_movie:
             return None
-        from db import get_db
         from db.profiles import get_movie_profile
+        from db.wanted import get_wanted_for_movie
         from services.movie_video_path import radarr_movie_video_path
 
-        wanted_count = (
-            get_db()
-            .execute(
-                text(
-                    "SELECT COUNT(*) FROM wanted_items WHERE radarr_movie_id=:mid AND status='wanted'"
-                ),
-                {"mid": movie_id},
-            )
-            .scalar()
+        wanted_count = sum(
+            1 for row in get_wanted_for_movie(movie_id, instance) if row.get("status") == "wanted"
         )
-        profile = get_movie_profile(movie_id) or {}
+        profile = get_movie_profile(movie_id, instance) or {}
         poster = next(
             (
                 img.get("remoteUrl", "")

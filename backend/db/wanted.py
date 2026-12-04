@@ -95,6 +95,7 @@ def get_wanted_items(
     *,
     standalone_series: bool = False,
     probe_state: str = None,
+    instance_name: str | None = None,
 ) -> dict:
     """Get paginated wanted items with optional filters, sorting, and text search.
 
@@ -113,6 +114,7 @@ def get_wanted_items(
         search=search,
         standalone_series=standalone_series,
         probe_state=probe_state,
+        instance_name=instance_name,
     )
 
 
@@ -286,9 +288,18 @@ def get_series_low_score_counts(
     )
 
 
-def get_wanted_for_series(series_id: int, *, standalone: bool = False) -> list:
-    """Get all wanted items for a Sonarr series (or a standalone one)."""
-    return _get_repo().get_wanted_for_series(series_id, standalone=standalone)
+def get_wanted_for_series(
+    series_id: int, *, standalone: bool = False, instance_name: str | None = None
+) -> list:
+    """Get all wanted items for a Sonarr series of one instance (or a standalone one)."""
+    return _get_repo().get_wanted_for_series(
+        series_id, standalone=standalone, instance_name=instance_name
+    )
+
+
+def get_wanted_for_movie(radarr_movie_id: int, instance_name: str | None = None) -> list:
+    """Get all wanted items for a Radarr movie of one instance."""
+    return _get_repo().get_wanted_for_movie(radarr_movie_id, instance_name)
 
 
 def get_wanted_by_subtitle_type() -> dict:

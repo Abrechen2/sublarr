@@ -246,6 +246,7 @@ def batch_probe():
           description: Probe already running
     """
     from db.wanted import get_wanted_items
+    from routes._instance import SERIES, validated_instance
 
     data = request.get_json(force=True, silent=True) or {}
     series_id = data.get("series_id")
@@ -257,7 +258,12 @@ def batch_probe():
         _batch_probe_state["running"] = True
 
     try:
-        page = get_wanted_items(page=1, per_page=5000, series_id=series_id)
+        page = get_wanted_items(
+            page=1,
+            per_page=5000,
+            series_id=series_id,
+            instance_name=validated_instance(SERIES, data.get("instance")),
+        )
         items = [it for it in page.get("data", []) if not it.get("existing_sub")]
     except Exception:
         with _batch_probe_lock:

@@ -7,6 +7,7 @@ import logging
 from flask import jsonify, redirect, send_file
 
 from extensions import limiter
+from routes._instance import MOVIE, request_instance
 from routes.standalone import bp
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,7 @@ def get_movie(movie_id):
     # without Radarr it is a standalone row id (pre-1.18 links).
     ref = resolve_movie_ref(movie_id)
     if ref.kind == RADARR:
-        fallback = get_radarr_movie_fallback(movie_id)
+        fallback = get_radarr_movie_fallback(movie_id, request_instance(MOVIE))
         if fallback:
             return jsonify(fallback)
         return jsonify({"error": "Movie not found"}), 404
@@ -93,7 +94,9 @@ def get_movie(movie_id):
     if not movie:
         # Legacy positive id: the old order tried Radarr last (a no-op
         # without a Radarr client).
-        fallback = get_radarr_movie_fallback(movie_id) if movie_id > 0 else None
+        fallback = (
+            get_radarr_movie_fallback(movie_id, request_instance(MOVIE)) if movie_id > 0 else None
+        )
         if fallback:
             return jsonify(fallback)
         return jsonify({"error": "Movie not found"}), 404
