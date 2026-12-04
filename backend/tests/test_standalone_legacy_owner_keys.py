@@ -263,7 +263,7 @@ def test_first_write_copies_legacy_rows_and_wins(app_ctx, no_arr):
     _seed_legacy()
     SeriesAudioRepository().set_audio_track_pref(-3, 5)
 
-    row = db.session.get(SeriesSettings, -3)
+    row = db.session.get(SeriesSettings, ("", -3))
     assert row is not None and row.preferred_audio_track_index == 5
     # The other settings came along instead of resetting to defaults.
     assert row.cleanup_foreign_tracks is False
@@ -396,7 +396,7 @@ def test_override_patch_after_fallback_keeps_the_other_settings(client, no_arr):
         from db.models.core import SeriesSettings
         from extensions import db
 
-        row = db.session.get(SeriesSettings, -3)
+        row = db.session.get(SeriesSettings, ("", -3))
         assert row.cutoff_language_override == "de"
         assert row.preferred_audio_track_index == 2
         _legacy_rows_intact()
@@ -409,8 +409,8 @@ def test_sonarr_mode_writes_stay_on_positive_ids(app_ctx, with_arr):
 
     _seed_legacy()
     SeriesAudioRepository().set_audio_track_pref(3, 7)
-    assert db.session.get(SeriesSettings, 3).preferred_audio_track_index == 7
-    assert db.session.get(SeriesSettings, -3) is None
+    assert db.session.get(SeriesSettings, ("", 3)).preferred_audio_track_index == 7
+    assert db.session.get(SeriesSettings, ("", -3)) is None
     assert (
         db.session.execute(sa.text("SELECT COUNT(*) FROM standalone_legacy_claims")).scalar() == 0
     )

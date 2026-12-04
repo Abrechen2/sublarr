@@ -105,14 +105,20 @@ def get_default_profile() -> dict:
 # ---- Series profile assignments ----
 
 
-def get_series_profile(sonarr_series_id: int) -> dict:
-    """Get the language profile assigned to a series. Falls back to default."""
-    return _get_repo().get_series_profile(sonarr_series_id)
+def get_series_profile(sonarr_series_id: int, instance_name: str | None = None) -> dict:
+    """Get the language profile assigned to a series. Falls back to default.
+
+    ``instance_name`` is the Sonarr instance the id belongs to (None: the default one).
+    """
+    return _get_repo().get_series_profile(sonarr_series_id, instance_name)
 
 
-def get_movie_profile(radarr_movie_id: int) -> dict:
-    """Get the language profile assigned to a movie. Falls back to default."""
-    return _get_repo().get_movie_profile(radarr_movie_id)
+def get_movie_profile(radarr_movie_id: int, instance_name: str | None = None) -> dict:
+    """Get the language profile assigned to a movie. Falls back to default.
+
+    ``instance_name`` is the Radarr instance the id belongs to (None: the default one).
+    """
+    return _get_repo().get_movie_profile(radarr_movie_id, instance_name)
 
 
 def get_profile_for_item(item: dict | None) -> dict:
@@ -125,40 +131,41 @@ def get_profile_for_item(item: dict | None) -> dict:
     """
     from services.media_ids import movie_key_for_item, series_key_for_item
 
+    instance_name = (item or {}).get("instance_name") or None
     series_key = series_key_for_item(item)
     if series_key is not None:
-        return get_series_profile(series_key)
+        return get_series_profile(series_key, instance_name)
     movie_key = movie_key_for_item(item)
     if movie_key is not None:
-        return get_movie_profile(movie_key)
+        return get_movie_profile(movie_key, instance_name)
     return get_default_profile()
 
 
-def assign_series_profile(sonarr_series_id: int, profile_id: int):
-    """Assign a language profile to a series."""
-    return _get_repo().set_series_profile(sonarr_series_id, profile_id)
+def assign_series_profile(sonarr_series_id: int, profile_id: int, instance_name: str | None = None):
+    """Assign a language profile to a series of ``instance_name`` (None: the default one)."""
+    return _get_repo().set_series_profile(sonarr_series_id, profile_id, instance_name)
 
 
-def assign_movie_profile(radarr_movie_id: int, profile_id: int):
-    """Assign a language profile to a movie."""
-    return _get_repo().set_movie_profile(radarr_movie_id, profile_id)
+def assign_movie_profile(radarr_movie_id: int, profile_id: int, instance_name: str | None = None):
+    """Assign a language profile to a movie of ``instance_name`` (None: the default one)."""
+    return _get_repo().set_movie_profile(radarr_movie_id, profile_id, instance_name)
 
 
-def get_series_profile_assignments() -> dict:
-    """Get all series -> profile_id assignments."""
-    result = _get_repo().get_profile_assignments()
+def get_series_profile_assignments(instance_name: str | None = None) -> dict:
+    """Get the series -> profile_id assignments of one instance (None: the default one)."""
+    result = _get_repo().get_profile_assignments(instance_name)
     return result.get("series", {})
 
 
-def get_movie_profile_assignments() -> dict:
-    """Get all movie -> profile_id assignments."""
-    result = _get_repo().get_profile_assignments()
+def get_movie_profile_assignments(instance_name: str | None = None) -> dict:
+    """Get the movie -> profile_id assignments of one instance (None: the default one)."""
+    result = _get_repo().get_profile_assignments(instance_name)
     return result.get("movies", {})
 
 
-def get_series_profile_map() -> dict:
-    """Get all series -> {profile_id, profile_name} map for library enrichment."""
-    return _get_repo().get_series_profile_map()
+def get_series_profile_map(instance_name: str | None = None) -> dict:
+    """Get the series -> {profile_id, profile_name} map of one instance for library enrichment."""
+    return _get_repo().get_series_profile_map(instance_name)
 
 
 def get_series_missing_counts() -> dict:

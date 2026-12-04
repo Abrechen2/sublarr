@@ -165,7 +165,9 @@ class AnidbRepository(BaseRepository):
         """
         rows = (
             self.session.execute(
-                select(SeriesSettings.sonarr_series_id).where(SeriesSettings.absolute_order == 1)
+                select(SeriesSettings.sonarr_series_id).where(
+                    SeriesSettings.absolute_order == 1, SeriesSettings.instance_name == ""
+                )
             )
             .scalars()
             .all()

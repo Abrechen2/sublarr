@@ -14,7 +14,7 @@ import logging
 import os
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import asc, case, delete, desc, func, or_, select, update
+from sqlalchemy import and_, asc, case, delete, desc, func, or_, select, update
 
 from db.models.core import SeriesSettings, WantedItem
 from db.probe_state import PROBE_STATES, PROBE_UNCLASSIFIED
@@ -218,9 +218,14 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
 
         stmt = select(WantedItem).where(WantedItem.status == "wanted")
         if priority_weighting:
+            from services.instance_scope import scope_matches
+
             stmt = stmt.outerjoin(
                 SeriesSettings,
-                SeriesSettings.sonarr_series_id == WantedItem.sonarr_series_id,
+                and_(
+                    SeriesSettings.sonarr_series_id == WantedItem.sonarr_series_id,
+                    scope_matches("series", SeriesSettings.instance_name, WantedItem.instance_name),
+                ),
             )
 
         order_clauses: list = []

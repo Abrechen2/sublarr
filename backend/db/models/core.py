@@ -252,6 +252,12 @@ class SeriesLanguageProfile(db.Model):
 
     __tablename__ = "series_language_profiles"
 
+    # The Sonarr/Radarr instance the id belongs to. "" is the default instance (the
+    # first configured one, whatever it is called): rows written before instances were
+    # scoped belong to it and are never rewritten (Forgejo #69).
+    instance_name: Mapped[str] = mapped_column(
+        String(100), primary_key=True, default="", server_default=""
+    )
     sonarr_series_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     profile_id: Mapped[int] = mapped_column(
         Integer,
@@ -265,6 +271,12 @@ class MovieLanguageProfile(db.Model):
 
     __tablename__ = "movie_language_profiles"
 
+    # The Sonarr/Radarr instance the id belongs to. "" is the default instance (the
+    # first configured one, whatever it is called): rows written before instances were
+    # scoped belong to it and are never rewritten (Forgejo #69).
+    instance_name: Mapped[str] = mapped_column(
+        String(100), primary_key=True, default="", server_default=""
+    )
     radarr_movie_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     profile_id: Mapped[int] = mapped_column(
         Integer,
@@ -441,6 +453,12 @@ class SeriesSettings(db.Model):
 
     __tablename__ = "series_settings"
 
+    # The Sonarr/Radarr instance the id belongs to. "" is the default instance (the
+    # first configured one, whatever it is called): rows written before instances were
+    # scoped belong to it and are never rewritten (Forgejo #69).
+    instance_name: Mapped[str] = mapped_column(
+        String(100), primary_key=True, default="", server_default=""
+    )
     sonarr_series_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     absolute_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)  # 0=off, 1=on
     preferred_audio_track_index: Mapped[int | None] = mapped_column(
@@ -499,6 +517,12 @@ class MovieSettings(db.Model):
 
     __tablename__ = "movie_settings"
 
+    # The Sonarr/Radarr instance the id belongs to. "" is the default instance (the
+    # first configured one, whatever it is called): rows written before instances were
+    # scoped belong to it and are never rewritten (Forgejo #69).
+    instance_name: Mapped[str] = mapped_column(
+        String(100), primary_key=True, default="", server_default=""
+    )
     radarr_movie_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     preferred_audio_track_index: Mapped[int | None] = mapped_column(
         Integer, nullable=True, default=None
@@ -636,6 +660,12 @@ class FansubPreference(db.Model):
 
     __tablename__ = "fansub_preferences"
 
+    # The Sonarr/Radarr instance the id belongs to. "" is the default instance (the
+    # first configured one, whatever it is called): rows written before instances were
+    # scoped belong to it and are never rewritten (Forgejo #69).
+    instance_name: Mapped[str] = mapped_column(
+        String(100), primary_key=True, default="", server_default=""
+    )
     sonarr_series_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     preferred_groups_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     excluded_groups_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")

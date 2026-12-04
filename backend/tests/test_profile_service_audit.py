@@ -246,7 +246,7 @@ class TestAssignProfileInputValidation:
             patch("db.profiles.assign_series_profile") as mock_assign,
         ):
             result = assign_profile_to_item({"type": "series", "arr_id": 5, "profile_id": 1})
-        mock_assign.assert_called_once_with(5, 1)
+        mock_assign.assert_called_once_with(5, 1, None)
         assert result["status"] == "assigned"
 
 

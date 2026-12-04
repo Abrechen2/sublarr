@@ -52,23 +52,6 @@ logger = logging.getLogger(__name__)
 PROBE_REFUSED = object()
 
 
-def _profile_ids_shared(source: str) -> bool:
-    """Whether several Sonarr (or Radarr) instances share one profile id space.
-
-    Profile assignments are keyed by the bare series/movie id, and two
-    instances number their titles independently: series 12 of one instance
-    reads the profile of series 12 of the other. Rows are then never dropped
-    for "not in the profile", since the profile may be another title's.
-    """
-    try:
-        from config import get_radarr_instances, get_sonarr_instances
-
-        instances = get_sonarr_instances() if source == "sonarr" else get_radarr_instances()
-        return len(instances or []) > 1
-    except Exception:
-        return True  # cannot tell: keep rows
-
-
 _PROBEABLE_EXTENSIONS = (".mkv", ".mp4", ".m4v")
 
 
@@ -400,7 +383,7 @@ def scan_radarr_movie(
 
     scanned_paths.add(mapped_path)
 
-    profile = get_movie_profile(movie_id)
+    profile = get_movie_profile(movie_id, instance_name)
     target_languages = profile.get("target_languages", [settings.target_language])
     target_language_names = profile.get("target_language_names", [settings.target_language_name])
     keep_seeking_mt = bool(profile.get("mt_keep_seeking_original"))
@@ -490,9 +473,8 @@ def scan_radarr_movie(
                 else:
                     added += 1
 
-    if not _profile_ids_shared("radarr"):
-        _drop_pending(unwanted)
-        _drop_other_languages(scanned_paths, target_languages)
+    _drop_pending(unwanted)
+    _drop_other_languages(scanned_paths, target_languages)
     return added, updated, scanned_paths
 
 
@@ -537,7 +519,7 @@ def scan_sonarr_series(
     if not episodes:
         return 0, 0, set()
 
-    profile = get_series_profile(series_id)
+    profile = get_series_profile(series_id, instance_name)
     target_languages = profile.get("target_languages", [settings.target_language])
     target_language_names = profile.get("target_language_names", [settings.target_language_name])
     keep_seeking_mt = bool(profile.get("mt_keep_seeking_original"))
@@ -702,7 +684,6 @@ def scan_sonarr_series(
                     else:
                         added += 1
 
-    if not _profile_ids_shared("sonarr"):
-        _drop_pending(unwanted)
-        _drop_other_languages(scanned_paths, target_languages)
+    _drop_pending(unwanted)
+    _drop_other_languages(scanned_paths, target_languages)
     return added, updated, scanned_paths

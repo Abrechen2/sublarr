@@ -72,3 +72,32 @@ def missing_column_ddl(inspector, metadata: sa.MetaData, dialect) -> list[str]:
                 continue
             statements.append(column_ddl(table.name, column, dialect))
     return statements
+
+
+def scope_instance_tables(engine) -> bool:
+    """Give the id-keyed tables their ``instance_name`` primary-key column (Forgejo #69).
+
+    ``missing_column_ddl`` never adds a key column, so an Alembic-untracked database
+    would keep the old single-column keys while the models expect the composite one.
+    The Alembic migration's own function does the rebuild; it skips tables that already
+    have the column, so this is safe on every start. Returns True when a table changed.
+    """
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+
+    from db.migrations.versions.inst1_instance_scoped_ids import TABLES, upgrade_scope
+
+    def _pending(conn) -> bool:
+        insp = sa.inspect(conn)
+        return any(
+            insp.has_table(table)
+            and not any(c["name"] == "instance_name" for c in insp.get_columns(table))
+            for table, _ in TABLES
+        )
+
+    with engine.begin() as conn:
+        if not _pending(conn):
+            return False
+        with Operations.context(MigrationContext.configure(conn)):
+            upgrade_scope()
+    return True

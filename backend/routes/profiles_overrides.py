@@ -48,6 +48,20 @@ bp = Blueprint("profiles_overrides", __name__, url_prefix="/api/v1/profiles-over
 bp.url_value_preprocessor(owner_key_url_values)
 
 
+def _instance() -> str | None:
+    """The Sonarr/Radarr instance a request addresses (``?instance=``); None is the default one.
+
+    Ids are only unique per instance (Forgejo #69).
+    """
+    return request.args.get("instance") or None
+
+
+def _scope(kind: str) -> str:
+    from services.instance_scope import scope_for
+
+    return scope_for(kind, _instance())
+
+
 # ─── /scopes ─────────────────────────────────────────────────────────────────
 
 
@@ -63,10 +77,18 @@ def get_scopes():
     # Build profile_id → list of series/movies via the mapping tables.
     # Pre-1.18 rows a standalone title still reads are listed by owner key.
     series_map = legacy_ids_as_owner_keys(
-        SERIES, [(m.sonarr_series_id, m.profile_id) for m in SeriesLanguageProfile.query.all()]
+        SERIES,
+        [
+            (m.sonarr_series_id, m.profile_id)
+            for m in SeriesLanguageProfile.query.filter_by(instance_name=_scope(SERIES)).all()
+        ],
     )
     movie_map = legacy_ids_as_owner_keys(
-        MOVIE, [(m.radarr_movie_id, m.profile_id) for m in MovieLanguageProfile.query.all()]
+        MOVIE,
+        [
+            (m.radarr_movie_id, m.profile_id)
+            for m in MovieLanguageProfile.query.filter_by(instance_name=_scope(MOVIE)).all()
+        ],
     )
     series_by_profile: dict[int, list[int]] = {}
     movie_by_profile: dict[int, list[int]] = {}
@@ -100,13 +122,21 @@ def get_scopes():
     settings_series_ids: set[int] = {
         key
         for key, _ in legacy_ids_as_owner_keys(
-            SERIES, [(int(ss.sonarr_series_id), None) for ss in SeriesSettings.query.all()]
+            SERIES,
+            [
+                (int(ss.sonarr_series_id), None)
+                for ss in SeriesSettings.query.filter_by(instance_name=_scope(SERIES)).all()
+            ],
         )
     }
     settings_movie_ids: set[int] = {
         key
         for key, _ in legacy_ids_as_owner_keys(
-            MOVIE, [(int(ms.radarr_movie_id), None) for ms in MovieSettings.query.all()]
+            MOVIE,
+            [
+                (int(ms.radarr_movie_id), None)
+                for ms in MovieSettings.query.filter_by(instance_name=_scope(MOVIE)).all()
+            ],
         )
     }
     eligible_series_ids: set[int] = assigned_series_ids | settings_series_ids
@@ -286,7 +316,9 @@ def _series_known_to_sublarr(series_id: int) -> bool:
     row, wanted-item row, or standalone-library row exists for it."""
     from sqlalchemy import text
 
-    if get_row(SeriesLanguageProfile, series_id) or get_row(SeriesSettings, series_id):
+    if get_row(SeriesLanguageProfile, series_id, _instance()) or get_row(
+        SeriesSettings, series_id, _instance()
+    ):
         return True
     if series_id < 0:
         # Owner key of a standalone series (docs/specs/standalone-ids.md).
@@ -350,8 +382,8 @@ def get_resolved_series(series_id: int):
         return jsonify({"error": "series not found"}), 404
 
     title = _series_title(series_id)
-    mapping = get_row(SeriesLanguageProfile, series_id)
-    series = get_row(SeriesSettings, series_id)
+    mapping = get_row(SeriesLanguageProfile, series_id, _instance())
+    series = get_row(SeriesSettings, series_id, _instance())
     profile = LanguageProfile.query.get(mapping.profile_id) if mapping else None
     cfg = get_settings()
     settings = resolve_for_series(series=series, profile=profile, global_cfg=cfg)
@@ -361,7 +393,9 @@ def get_resolved_series(series_id: int):
 def _movie_known_to_sublarr(movie_id: int) -> bool:
     from sqlalchemy import text
 
-    if get_row(MovieLanguageProfile, movie_id) or get_row(MovieSettings, movie_id):
+    if get_row(MovieLanguageProfile, movie_id, _instance()) or get_row(
+        MovieSettings, movie_id, _instance()
+    ):
         return True
     if movie_id < 0:
         queries = ("SELECT 1 FROM standalone_movies WHERE id = :id LIMIT 1",)
@@ -413,8 +447,8 @@ def get_resolved_movie(movie_id: int):
         return jsonify({"error": "movie not found"}), 404
 
     title = _movie_title(movie_id)
-    mapping = get_row(MovieLanguageProfile, movie_id)
-    movie = get_row(MovieSettings, movie_id)
+    mapping = get_row(MovieLanguageProfile, movie_id, _instance())
+    movie = get_row(MovieSettings, movie_id, _instance())
     profile = LanguageProfile.query.get(mapping.profile_id) if mapping else None
     cfg = get_settings()
     settings = resolve_for_movie(movie=movie, profile=profile, global_cfg=cfg)
@@ -459,7 +493,7 @@ def patch_series(series_id: int):
             {"error": "validation failed", "details": e.errors(include_context=False)}
         ), 422
 
-    ss = row_for_write(SeriesSettings, series_id, updated_at=datetime.now(UTC))
+    ss = row_for_write(SeriesSettings, series_id, _instance(), updated_at=datetime.now(UTC))
 
     for field_name, value in patch.changes.items():
         col = _column_name_for_field(field_name)
@@ -479,7 +513,7 @@ def patch_movie(movie_id: int):
             {"error": "validation failed", "details": e.errors(include_context=False)}
         ), 422
 
-    ms = row_for_write(MovieSettings, movie_id, updated_at=datetime.now(UTC))
+    ms = row_for_write(MovieSettings, movie_id, _instance(), updated_at=datetime.now(UTC))
 
     for field_name, value in patch.changes.items():
         col = _column_name_for_field(field_name)
@@ -493,7 +527,7 @@ def patch_movie(movie_id: int):
 @require_api_key
 def reset_series(series_id: int):
     claimed = claim(series_id, SERIES) is not None
-    ss = SeriesSettings.query.get(series_id)
+    ss = db.session.get(SeriesSettings, (_scope(SERIES), series_id))
     if ss is None:
         if claimed:
             db.session.commit()
@@ -510,7 +544,7 @@ def reset_series(series_id: int):
 @require_api_key
 def reset_movie(movie_id: int):
     claimed = claim(movie_id, MOVIE) is not None
-    ms = MovieSettings.query.get(movie_id)
+    ms = db.session.get(MovieSettings, (_scope(MOVIE), movie_id))
     if ms is None:
         if claimed:
             db.session.commit()
@@ -534,10 +568,11 @@ def create_override_series(series_id: int):
     Returns 201 if a new row was created, 200 if one already existed.
     """
     claim(series_id, SERIES)
-    existed = SeriesSettings.query.get(series_id) is not None
+    existed = db.session.get(SeriesSettings, (_scope(SERIES), series_id)) is not None
     db.session.commit()
     if not existed:
         ss = SeriesSettings(
+            instance_name=_scope(SERIES),
             sonarr_series_id=series_id,
             updated_at=datetime.now(UTC),
         )
@@ -551,7 +586,7 @@ def create_override_series(series_id: int):
 def delete_series_settings(series_id: int):
     """Drop the series_settings row for *series_id* (idempotent)."""
     claim(series_id, SERIES)
-    ss = SeriesSettings.query.get(series_id)
+    ss = db.session.get(SeriesSettings, (_scope(SERIES), series_id))
     if ss is not None:
         db.session.delete(ss)
     db.session.commit()
@@ -566,10 +601,11 @@ def create_override_movie(movie_id: int):
     Returns 201 if a new row was created, 200 if one already existed.
     """
     claim(movie_id, MOVIE)
-    existed = MovieSettings.query.get(movie_id) is not None
+    existed = db.session.get(MovieSettings, (_scope(MOVIE), movie_id)) is not None
     db.session.commit()
     if not existed:
         ms = MovieSettings(
+            instance_name=_scope(MOVIE),
             radarr_movie_id=movie_id,
             updated_at=datetime.now(UTC),
         )
@@ -583,7 +619,7 @@ def create_override_movie(movie_id: int):
 def delete_movie_settings(movie_id: int):
     """Drop the movie_settings row for *movie_id* (idempotent)."""
     claim(movie_id, MOVIE)
-    ms = MovieSettings.query.get(movie_id)
+    ms = db.session.get(MovieSettings, (_scope(MOVIE), movie_id))
     if ms is not None:
         db.session.delete(ms)
     db.session.commit()
