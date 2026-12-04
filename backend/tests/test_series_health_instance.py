@@ -39,8 +39,6 @@ def test_the_route_hands_the_instance_to_the_background_scan(client):
 
 
 def test_run_series_scan_passes_the_instance_on():
-    with patch(
-        "services.subtitle_health.series_scan._episode_targets", return_value=[]
-    ) as targets:
+    with patch("services.subtitle_health.series_scan._episode_targets", return_value=[]) as targets:
         run_series_scan(12, "B")
     targets.assert_called_once_with(12, "B")

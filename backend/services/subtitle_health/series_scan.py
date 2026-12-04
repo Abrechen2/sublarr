@@ -43,7 +43,9 @@ def _target_languages() -> list[str]:
         return []
 
 
-def _episode_targets(series_id: int, instance: str | None = None) -> list[tuple[int, str | None]] | dict:
+def _episode_targets(
+    series_id: int, instance: str | None = None
+) -> list[tuple[int, str | None]] | dict:
     """``[(episode id, video path)]`` for the series, or an error summary dict."""
     # Same id rule as services.media_ids.resolve_series_ref, with this
     # module's client lookup.
