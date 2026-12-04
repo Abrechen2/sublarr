@@ -26,7 +26,7 @@ from helpers import check_media, outer
 from security_utils import is_safe_path
 
 @bp.route("/a", methods=["POST"])
-def direct(): 
+def direct():
     p = request.get_json().get("file_path")
     if not is_safe_path(p, "/media"):
         return 403
