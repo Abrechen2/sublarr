@@ -16,14 +16,15 @@ a stray extra in a language nobody asked for is not its business. A finding is
                   classifier does not know; it is listed, never requeued.
 
 Requeueing moves the sparse file to the restorable subtitle trash and searches the
-language again.
+language again. A language can have a sidecar in several formats; all of them go, or the
+one left behind would still count as the language's subtitle.
 """
 
 from __future__ import annotations
 
 import logging
 import os
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,8 @@ class SparseSidecarFinding:
     last_event_s: float | None
     duration_s: float
     reason: str
+    #: The language's sidecars in other formats, all of them cut short as well.
+    other_sidecars: tuple[str, ...] = ()
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -113,16 +116,21 @@ def _finding_for(video: str, language: str) -> SparseSidecarFinding | None:
     duration = subtitle_plausibility.video_duration_s(video)
     if not duration or duration < MIN_VIDEO_S:
         return None
-    found = None
+    found: list[SparseSidecarFinding] = []
     for fmt in _SIDECAR_FORMATS:
         path = find_existing_target_file(video, language, fmt)
-        if not path or not os.path.isfile(path):
+        if not path or not os.path.isfile(path) or any(f.sidecar == path for f in found):
             continue
         finding = _judge(path, video, language, duration)
         if finding is None:
             return None  # one complete sidecar of the language is enough
-        found = found or finding
-    return found
+        found.append(finding)
+    if not found:
+        return None
+    # A format the counter cannot judge may be the full subtitle: then nothing is requeued.
+    lead = next((f for f in found if f.verdict not in REQUEUE_VERDICTS), found[0])
+    others = tuple(f.sidecar for f in found if f is not lead)
+    return replace(lead, other_sidecars=others)
 
 
 def scan_sparse_sidecars(language: str | None = None) -> list[SparseSidecarFinding]:
@@ -161,8 +169,16 @@ def requeue_findings(findings: list[SparseSidecarFinding]) -> int:
     from services.suspect_sidecars import requeue_videos
 
     chosen = [f for f in findings if f.verdict in REQUEUE_VERDICTS]
-    moved = set(trash_batch([f.sidecar for f in chosen]))
-    pairs = sorted({(f.video, f.language) for f in chosen if f.sidecar in moved})
+    moved = set(trash_batch([path for f in chosen for path in (f.sidecar, *f.other_sidecars)]))
+    # Searched again only when every format is out of the way: one left on disk would
+    # still count as the language's subtitle.
+    pairs = sorted(
+        {
+            (f.video, f.language)
+            for f in chosen
+            if all(path in moved for path in (f.sidecar, *f.other_sidecars))
+        }
+    )
     if pairs:
         requeue_videos(pairs)
     logger.info("sparse-sidecar audit: %d of %d findings requeued", len(pairs), len(findings))

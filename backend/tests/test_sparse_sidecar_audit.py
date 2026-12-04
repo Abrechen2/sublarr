@@ -8,6 +8,8 @@ zero, and requeues without deleting anything.
 
 from __future__ import annotations
 
+import os
+
 from datetime import UTC, datetime
 from unittest.mock import patch
 
@@ -152,12 +154,71 @@ def test_requeue_skips_unclear_findings(library):
     requeue.assert_not_called()
 
 
+def _ass_sparse(count: int) -> bytes:
+    return _ass(count, "Default").replace(b"{\\k20}la{\\k20}la", b"Word")
+
+
+def test_every_format_of_the_language_goes_to_the_trash(library):
+    """Review 5 #10: a sparse .de.ass left behind still counts as the German subtitle."""
+    video = _episode(library, "Show - S01E12", sidecar=_srt(3))
+    (library / "Show - S01E12.de.ass").write_bytes(_ass_sparse(3))
+    (finding,) = scan_sparse_sidecars()
+    assert sorted(os.path.basename(p) for p in (finding.sidecar, *finding.other_sidecars)) == [
+        "Show - S01E12.de.ass",
+        "Show - S01E12.de.srt",
+    ]
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings([finding]) == 1
+    requeue.assert_called_once_with([(video, "de")])
+    assert not (library / "Show - S01E12.de.srt").exists()
+    assert not (library / "Show - S01E12.de.ass").exists()
+
+
+def test_an_unclear_format_next_to_a_sparse_one_keeps_both(library):
+    _episode(library, "Show - S01E13", sidecar=_srt(3))
+    (library / "Show - S01E13.de.ass").write_bytes(_ass(400, "OP"))
+    (finding,) = scan_sparse_sidecars()
+    assert finding.verdict == "unclear"
+    with patch("services.suspect_sidecars.requeue_videos"):
+        assert requeue_findings([finding]) == 0
+    assert (library / "Show - S01E13.de.srt").exists()
+
+
+def _wait_for_requeue():
+    from routes import repair
+
+    assert repair._sparse_requeue_lock.acquire(timeout=10)
+    repair._sparse_requeue_lock.release()
+
+
 def test_the_routes_list_and_requeue(app_ctx, library):
     client = app_ctx.test_client()
     _episode(library, "Show - S01E11", sidecar=_srt(3))
+    _episode(library, "Show - S01E14", sidecar=_srt(3))
     listing = client.get("/api/v1/repair/sparse-sidecars").get_json()
-    assert listing["count"] == 1
+    assert listing["count"] == 2
     assert listing["findings"][0]["verdict"] == "sparse"
-    with patch("services.sparse_sidecar_audit.requeue_findings", return_value=1):
-        resp = client.post("/api/v1/repair/sparse-sidecars/requeue", json={})
-    assert resp.status_code == 202
+    picked = str(library / "Show - S01E14.de.srt")
+    with patch("services.suspect_sidecars.requeue_videos"):
+        resp = client.post("/api/v1/repair/sparse-sidecars/requeue", json={"paths": [picked]})
+        _wait_for_requeue()
+    assert resp.status_code == 202 and resp.get_json()["count"] == 1
+    assert not os.path.exists(picked)
+    assert (library / "Show - S01E11.de.srt").exists()
+
+
+def test_requeue_without_a_selection_or_a_confirmed_count_is_refused(app_ctx, library):
+    """Review 5 #10: no bulk trash of every finding on a bare POST."""
+    client = app_ctx.test_client()
+    _episode(library, "Show - S01E15", sidecar=_srt(3))
+    url = "/api/v1/repair/sparse-sidecars/requeue"
+    assert client.post(url, json={}).status_code == 400
+    assert client.post(url, json={"paths": "x"}).status_code == 400
+    stale = client.post(url, json={"confirm_count": 5})
+    assert stale.status_code == 409 and stale.get_json()["count"] == 1
+    assert (library / "Show - S01E15.de.srt").exists()
+    with patch("services.suspect_sidecars.requeue_videos"):
+        ok = client.post(url, json={"confirm_count": 1})
+        _wait_for_requeue()
+    assert ok.status_code == 202
+    assert not (library / "Show - S01E15.de.srt").exists()

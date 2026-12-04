@@ -218,31 +218,60 @@ _sparse_requeue_lock = threading.Lock()
 
 @bp.route("/sparse-sidecars/requeue", methods=["POST"])
 def requeue_sparse_sidecars():
-    """Move every sparse or truncated sidecar to the restorable trash and search again.
+    """Move the picked sparse or truncated sidecars to the restorable trash and search again.
 
-    The findings are computed here, not taken from the request. ``unclear``
-    findings (karaoke-heavy ASS the dialogue counter cannot judge) are skipped.
+    Needs an explicit selection: ``{"paths": [...]}`` (the ``sidecar`` of each finding to
+    take) or ``{"confirm_count": n}`` for all of them, where ``n`` must be the number the
+    audit reports right now. The findings are computed here; a path only selects among
+    them. ``unclear`` findings (karaoke-heavy ASS the dialogue counter cannot judge) are
+    never taken.
     ---
     post:
       summary: Requeue sparse and truncated sidecars
       responses:
         202:
           description: Started
+        400:
+          description: Neither paths nor confirm_count given, or malformed
         409:
-          description: Already running
+          description: Already running, or confirm_count is not the current number
     """
+    from services.sparse_sidecar_audit import REQUEUE_VERDICTS, scan_sparse_sidecars
+
     body = request.get_json(silent=True) or {}
     language = body.get("language") or None
+    paths = body.get("paths")
+    confirm_count = body.get("confirm_count")
+    if paths is not None:
+        if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+            return jsonify({"error": "paths must be a non-empty list of sidecar paths"}), 400
+    elif not isinstance(confirm_count, int) or isinstance(confirm_count, bool):
+        return jsonify({"error": "give paths, or confirm_count for all findings"}), 400
     if not _sparse_requeue_lock.acquire(blocking=False):
         return jsonify({"error": "a requeue is already running"}), 409
+    try:
+        findings = [
+            f for f in scan_sparse_sidecars(language=language) if f.verdict in REQUEUE_VERDICTS
+        ]
+        if paths is not None:
+            picked = set(paths)
+            findings = [f for f in findings if f.sidecar in picked]
+        elif confirm_count != len(findings):
+            _sparse_requeue_lock.release()
+            return jsonify(
+                {"error": "the number of findings has changed", "count": len(findings)}
+            ), 409
+    except Exception:
+        _sparse_requeue_lock.release()
+        raise
     app = current_app._get_current_object()
 
     def _run():
         try:
             with app.app_context():
-                from services.sparse_sidecar_audit import requeue_findings, scan_sparse_sidecars
+                from services.sparse_sidecar_audit import requeue_findings
 
-                requeue_findings(scan_sparse_sidecars(language=language))
+                requeue_findings(findings)
         except Exception as exc:  # noqa: BLE001 — a background thread must log, not die silently
             logger.exception("sparse-sidecar requeue failed: %s", exc)
         finally:
@@ -253,7 +282,7 @@ def requeue_sparse_sidecars():
     except Exception:
         _sparse_requeue_lock.release()
         raise
-    return jsonify({"status": "started", "language": language}), 202
+    return jsonify({"status": "started", "language": language, "count": len(findings)}), 202
 
 
 @bp.route("/language-agreement", methods=["GET"])
