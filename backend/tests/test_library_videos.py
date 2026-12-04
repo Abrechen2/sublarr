@@ -122,3 +122,35 @@ def test_instances_are_kept_apart_and_the_filter_picks_one(library):
     assert [v for vs in only.values() for v in vs] == ["/m/B - S01E01.mkv"]
     assert v1
     assert random  # keep the import used by the shared helpers
+
+
+def test_iter_library_videos_yields_path_instance_series_and_episode(library):
+    client, videos = _sonarr(library, ["Show - S01E01", "Show - S02E05"])
+    a, b = _patched(client)
+    with a, b:
+        rows = list(lib.iter_library_videos())
+        one = list(lib.iter_library_videos(series_id=7))
+        none = list(lib.iter_library_videos(series_id=8))
+        by_path = list(lib.iter_library_videos(path=videos[1]))
+        folder = list(lib.iter_library_videos(path=str(library)))
+    assert [(r.path, r.kind, r.series_id, r.season, r.episode) for r in rows] == [
+        (videos[0], "sonarr", 7, 1, 1),
+        (videos[1], "sonarr", 7, 2, 5),
+    ]
+    assert rows[0].instance is None  # the default instance
+    assert len(one) == 2 and none == []
+    assert [r.path for r in by_path] == [videos[1]]
+    assert len(folder) == 2
+
+
+def test_iter_library_videos_names_a_further_instance(library):
+    one, _ = _sonarr(library, ["A - S01E01"])
+    two = FakeSonarr([{"id": 3, "title": "B", "path": "/x"}], {3: ["/m/B - S01E01.mkv"]})
+    clients = {"S1": one, "S2": two}
+    instances = [{"name": n, "url": "u", "api_key": "k"} for n in clients]
+    with (
+        patch("config.get_sonarr_instances", return_value=instances),
+        patch("sonarr_client.get_sonarr_client", side_effect=lambda n=None: clients[n]),
+    ):
+        rows = list(lib.iter_library_videos(instance="S2"))
+    assert [(r.instance, r.series_id) for r in rows] == [("S2", 3)]

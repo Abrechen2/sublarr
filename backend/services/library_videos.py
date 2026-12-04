@@ -20,6 +20,8 @@ import logging
 import os
 import threading
 import time
+from collections.abc import Iterator
+from dataclasses import dataclass
 
 from services.standalone_owner_keys import SERIES
 
@@ -143,3 +145,67 @@ def library_videos(instance: str | None = None) -> dict[str, list[str]]:
     with _cache_lock:
         _cache[instance] = (now, listing)
     return listing
+
+
+@dataclass(frozen=True)
+class LibraryVideo:
+    path: str
+    #: The Sonarr instance name; None for the default instance and for standalone series.
+    instance: str | None
+    #: ``sonarr`` or ``standalone`` ("folder" for a wanted row without a series).
+    kind: str
+    #: The Sonarr series id or the standalone series row id; None for ``folder``.
+    series_id: int | None
+    #: Parsed from the file name; None when it names no episode.
+    season: int | None
+    episode: int | None
+    series_key: str
+
+
+def _numbering(path: str) -> tuple[int | None, int | None]:
+    try:
+        from providers.episode_gate import parse_claims
+
+        claims = parse_claims(os.path.basename(path))
+        if claims.season_episodes:
+            season, episodes = claims.season_episodes[0]
+            return season, min(episodes)
+    except Exception as exc:  # noqa: BLE001 — a name without numbering is a valid answer
+        logger.debug("library listing: cannot parse %s: %s", path, exc)
+    return None, None
+
+
+def _under(path: str, base: str) -> bool:
+    base = base.rstrip("/\\")
+    return path == base or path.startswith(base + "/") or path.startswith(base + "\\")
+
+
+def iter_library_videos(
+    instance: str | None = None,
+    series_id: int | None = None,
+    path: str | None = None,
+) -> Iterator[LibraryVideo]:
+    """Every episode video of the library, the one enumerator the audits and sweeps share.
+
+    ``instance`` limits it to one Sonarr instance (default: all, plus standalone series),
+    ``series_id`` to one Sonarr or standalone series id, ``path`` to a video or a
+    folder. Sources are described in the module docstring; the listing is cached.
+    """
+    for key, videos in library_videos(instance).items():
+        scope, kind, raw_id = key.split("|", 2)
+        sid = int(raw_id) if kind != "folder" and raw_id.lstrip("-").isdigit() else None
+        if series_id is not None and sid != series_id:
+            continue
+        for video in videos:
+            if path and not _under(video, path):
+                continue
+            season, episode = _numbering(video)
+            yield LibraryVideo(
+                path=video,
+                instance=scope or None,
+                kind=kind,
+                series_id=sid,
+                season=season,
+                episode=episode,
+                series_key=key,
+            )
