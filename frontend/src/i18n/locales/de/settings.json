@@ -1051,6 +1051,8 @@
     "mt_detection_desc": "Strafe und Konfidenzschwelle für die Erkennung maschineller Übersetzung feinabstimmen."
   },
   "backup_tab": {
+    "scope_note": "Sublarr legt von sich aus keine geplanten Sicherungen an. Sichere /config (SQLite) oder die PostgreSQL-Datenbank selbst. Liegt /config in einem benannten Docker-Volume, überspringen viele Backup-Werkzeuge es.",
+    "scope_note_link": "So sicherst du Sublarr",
     "create_title": "Vollständiges Backup erstellen",
     "create_desc": "Erstellt ein ZIP-Archiv mit Datenbank und Konfiguration.",
     "creating": "Erstelle...",

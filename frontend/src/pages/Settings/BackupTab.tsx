@@ -87,6 +87,21 @@ export function BackupTab() {
 
   return (
     <div className="space-y-4">
+      <p
+        className="rounded-lg p-3 text-xs"
+        style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}
+        data-testid="backup-scope-note"
+      >
+        {t('backup_tab.scope_note')}{' '}
+        <a
+          href="https://sublarr.de/docs/getting-started/backups/"
+          target="_blank"
+          rel="noreferrer"
+          style={{ color: 'var(--accent)' }}
+        >
+          {t('backup_tab.scope_note_link')}
+        </a>
+      </p>
       {/* Create Backup */}
       <div className="rounded-lg p-5" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
         <h3 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>

@@ -1051,6 +1051,8 @@
     "mt_detection_desc": "Fine-tune the penalty and confidence threshold for machine-translation detection."
   },
   "backup_tab": {
+    "scope_note": "Sublarr does not run scheduled backups on its own. Back up /config (SQLite) or the PostgreSQL database yourself. If /config sits in a named Docker volume, many backup tools skip it.",
+    "scope_note_link": "How to back up Sublarr",
     "create_title": "Create Full Backup",
     "create_desc": "Creates a ZIP archive containing the database and configuration.",
     "creating": "Creating...",

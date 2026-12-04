@@ -414,3 +414,33 @@ def test_download_test_writes_no_history(client, mock_provider_manager):
         )
 
     assert recorded.call_count == 0
+
+
+def test_search_refuses_a_file_path_outside_the_media_library(client, mock_provider_manager):
+    """The providers hash and probe that file; a path outside the library is no media file."""
+    resp = client.post(
+        "/api/v1/providers/search",
+        json={"series_title": "Show", "file_path": "/etc/passwd", "language": "de"},
+    )
+    assert resp.status_code == 403
+    mock_provider_manager.search.assert_not_called()
+
+
+def test_search_maps_a_path_as_sonarr_reports_it(
+    client, mock_provider_manager, tmp_path, monkeypatch
+):
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(tmp_path), raising=False)
+    local = tmp_path / "tv"
+    local.mkdir()
+    video = local / "Ep.mkv"
+    video.write_bytes(b"x")
+    client.put("/api/v1/config", json={"path_mapping": f"/data/tv={local}"})
+    mock_provider_manager.search.return_value = []
+    resp = client.post(
+        "/api/v1/providers/search",
+        json={"series_title": "Show", "file_path": "/data/tv/Ep.mkv", "language": "de"},
+    )
+    assert resp.status_code == 200
+    assert mock_provider_manager.search.call_args.args[0].file_path == str(video)

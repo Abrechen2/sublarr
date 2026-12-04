@@ -91,8 +91,19 @@ def search_providers():
 
     data = request.get_json() or {}
 
+    # Providers hash and probe this file, so it must be a media file of the library
+    # (the path as Sonarr reports it is mapped like on every other route).
+    file_path = data.get("file_path", "") or ""
+    if file_path:
+        from config import map_path
+        from security_utils import is_safe_path
+
+        file_path = map_path(file_path)
+        if not is_safe_path(file_path, get_settings().media_path):
+            return jsonify({"error": "Access denied"}), 403
+
     query = VideoQuery(
-        file_path=data.get("file_path", ""),
+        file_path=file_path,
         series_title=data.get("series_title", ""),
         title=data.get("title", ""),
         season=data.get("season"),

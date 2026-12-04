@@ -5,6 +5,59 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.0] - 2026-12-05
+
+### Added
+- **Old subtitles are set aside when a video is upgraded (opt-in)** — new setting
+  `upgrade_quarantine_sidecars`, off by default. When Sonarr or Radarr report that a
+  new release replaced the video, the subtitles Sublarr itself saved for the old one
+  go to the restorable trash and the languages are searched again; an embedded track
+  of the new video counts as present. Sonarr deletes only the sidecars it tracks, so
+  the others stayed under the same name and no longer fitted (Horimiya, 2026-12-04).
+  Subtitles Sublarr did not write are left alone.
+- **Provider ranking** — `GET /api/v1/providers/leaderboard` and a collapsible table
+  in the provider settings rank the providers by the downloads that are still the
+  newest subtitle of their video, with average score and ASS share.
+- **Audit for episodes whose languages do not time-match** — `GET
+  /api/v1/repair/language-agreement` compares the dialogue times of each language
+  pair of a video against chance. Same-episode pairs lift 0.41-0.57, pairs from
+  different episodes at most 0.04 in a check on real files; a constant offset is
+  reported. `POST .../requeue` searches the language you pick again and deletes
+  nothing.
+- **Database guard at start-up** — SQLite `quick_check` on every boot and a check
+  whether the data directory is a persistent mount, in a new `database` block of the
+  health answer, with a red banner and a "Back up now" button. The backup is written
+  to a temporary file and moved into place, so a failure never leaves half a file.
+- **Path-mapping suggestion** — `GET /api/v1/path-mapping/suggest` and a button in the
+  path settings propose `remote=local` pairs from the library folders of Emby,
+  Jellyfin or Plex, matched by series and movie folder name. The field is filled, you
+  still check it.
+- **Telemetry you can inspect** — Settings show the exact payload that was last sent
+  and the install ID. One list of forbidden fields feeds the builder and a test, so
+  paths, titles, URLs, keys, IPs and host names can never join the payload. Telemetry
+  stays opt-in.
+- **Key pool prompt** — when a provider credential in Settings changes and the pool
+  holds exactly one key for it, Sublarr asks whether to replace that key as well.
+- **Bazarr defaults preset** — a bundled scoring preset with Bazarr's own weights. The
+  bundled presets are now called "Sublarr Anime/TV/Movies" (stored profiles keep
+  working: old names resolve). Bazarr's minimum scores and auto-sync thresholds have
+  no field in Sublarr and are not part of the preset.
+- **Path-route lint (report only)** — `tools/lint_path_routes_use_is_safe_path.py`
+  lists routes that read a path from the request without `is_safe_path`.
+
+### Fixed
+- **Provider search read any file path** — `POST /api/v1/providers/search` handed the
+  request's `file_path` to the providers, which hash and probe it. The path is now
+  mapped like on every other route and refused with 403 outside the media library.
+- **Redirects of GET calls to configured services are checked** — Sonarr, Radarr,
+  Emby/Jellyfin, Ollama's health check, LibreTranslate and subgen follow a redirect
+  only to the same host (http to https stays possible), so a redirect cannot carry an
+  API key to another host or into the network.
+
+### Docs
+- A page "Backing up Sublarr" (named-volume trap, persistence check) and a note in the
+  backup settings: Sublarr runs no scheduled backups of its own.
+
 ## [1.23.0] - 2026-12-04
 
 ### Added

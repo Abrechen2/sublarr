@@ -98,6 +98,7 @@ vi.mock('@/hooks/useApi', () => ({
 
 vi.mock('@/hooks/useProvidersApi', () => ({
   useProviderHealth: () => ({ data: undefined, isLoading: false }),
+  useProviderLeaderboard: () => ({ data: { days: 90, providers: [] }, isLoading: false, isError: false }),
 }))
 
 // ─── Toast ────────────────────────────────────────────────────────────────────
