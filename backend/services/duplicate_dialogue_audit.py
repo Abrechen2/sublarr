@@ -245,8 +245,12 @@ def _normalise(text: str) -> str:
     return _SPACE.sub(" ", _TAG.sub("", text)).strip().casefold()
 
 
-def _line_hashes(content: bytes) -> frozenset[int] | None:
-    """One hash per spoken line (start time and text); None when unreadable."""
+def spoken_lines(content: bytes) -> tuple[list[tuple[int, str]], int, bool] | None:
+    """``(spoken lines, visible events, is ASS)``; None when unreadable.
+
+    A spoken line is ``(start ms, normalised text)``. Typesetting is left out: sign,
+    song and type styles, positioned or drawn lines, lines that are only a symbol.
+    """
     import subtitle_dialogue as sd
 
     parsed = sd._parse(content)
@@ -259,8 +263,9 @@ def _line_hashes(content: bytes) -> frozenset[int] | None:
             from ass_utils import classify_styles
 
             dialog_styles, _signs = classify_styles(subs)
-        keys = set()
+        lines, visible = [], 0
         for event, plain, is_dialogue in sd._visible_events(subs, dialog_styles):
+            visible += 1
             if not is_dialogue:
                 continue
             if is_ass and (
@@ -270,10 +275,19 @@ def _line_hashes(content: bytes) -> frozenset[int] | None:
             text = _normalise(plain)
             if len(text) < 2 or not any(ch.isalnum() for ch in text):
                 continue  # a note, a dash: nothing an episode is told apart by
-            keys.add(f"{round(event.start / _TIME_STEP_MS)}|{text}")
+            lines.append((event.start, text))
     except Exception as exc:  # noqa: BLE001 — no fingerprint rather than a failed audit
         logger.debug("duplicate-dialogue audit: lines unreadable: %s", exc)
         return None
+    return lines, visible, is_ass
+
+
+def _line_hashes(content: bytes) -> frozenset[int] | None:
+    """One hash per spoken line (start time and text); None when unreadable."""
+    found = spoken_lines(content)
+    if found is None:
+        return None
+    keys = {f"{round(start / _TIME_STEP_MS)}|{text}" for start, text in found[0]}
     return frozenset(
         int.from_bytes(hashlib.blake2b(key.encode("utf-8"), digest_size=8).digest(), "big")
         for key in keys
