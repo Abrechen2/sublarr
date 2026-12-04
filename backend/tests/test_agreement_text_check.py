@@ -70,12 +70,20 @@ def library(app_ctx, tmp_path, monkeypatch):
     monkeypatch.setattr(get_settings(), "media_path", str(tmp_path), raising=False)
     audit.clear_embedded_cache()
     tc.clear_cache()
+    DURATIONS.clear()
+    monkeypatch.setattr(audit, "_duration", DURATIONS.get)
     return tmp_path
+
+
+#: Every test video ends half a second after the last line of its earliest-ending
+#: sidecar: a sidecar shifted by seconds runs past the end, which names it.
+DURATIONS: dict[str, float] = {}
 
 
 def _video(folder, name, sidecars: dict[str, tuple[list[float], list[str]]]):
     video = folder / f"{name}.mkv"
     video.write_bytes(b"x")
+    DURATIONS[str(video)] = min(starts[-1] for starts, _texts in sidecars.values()) + 0.5
     for lang, (starts, texts) in sidecars.items():
         (folder / f"{name}.{lang}.srt").write_bytes(_srt(starts, texts))
     now = datetime.now(UTC)
@@ -94,11 +102,19 @@ def _video(folder, name, sidecars: dict[str, tuple[list[float], list[str]]]):
     return str(video)
 
 
+def _other_episode(seed: int, fits: list[float]) -> list[float]:
+    """Another episode's lines, the last two starting after the video of ``fits`` ended."""
+    return [t for t in _times(seed) if t < fits[-1]] + [fits[-1] + 10, fits[-1] + 14]
+
+
 def test_any_pair_of_languages_is_compared_by_timing_alone(library):
-    video = _video(library, "Show - S01E01", {"ja": (_times(1), JA), "fr": (_times(2), FR)})
+    japanese = _times(1)
+    video = _video(
+        library, "Show - S01E01", {"ja": (japanese, JA), "fr": (_other_episode(2, japanese), FR)}
+    )
     (finding,) = audit.scan_language_agreement()
     assert finding.video == video
-    assert {finding.language_a, finding.language_b} == {"ja", "fr"}
+    assert (finding.language_a, finding.language_b) == ("fr", "ja")
     assert finding.text_check is None
 
 
@@ -144,7 +160,7 @@ def test_the_check_translates_the_first_lines_of_one_side_into_the_others_langua
     assert finding.video == video
     assert finding.text_check["status"] == "similar"
     assert finding.text_check["similarity"] > 0.9
-    assert fake.calls == [(FR[:3], "fr", "ja")]  # the sidecars sort fr before ja
+    assert fake.calls == [(FR[:3], "fr", "ja")]  # the named file's lines, into the other language
 
 
 def test_different_text_is_reported_as_different(library):
@@ -174,7 +190,10 @@ def test_it_is_off_unless_asked_for(library):
 
 
 def test_a_clear_timing_miss_is_never_text_checked(library):
-    _video(library, "Show - S01E07", {"ja": (_times(8), JA), "fr": (_times(9), FR)})
+    japanese = _times(8)
+    _video(
+        library, "Show - S01E07", {"ja": (japanese, JA), "fr": (_other_episode(9, japanese), FR)}
+    )
     fake = FakeTranslator()
     (finding,) = audit.scan_language_agreement(text_check=True, translate=fake)
     assert finding.text_check is None

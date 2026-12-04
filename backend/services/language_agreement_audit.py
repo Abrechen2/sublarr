@@ -1,22 +1,32 @@
-"""Find episodes whose subtitles in two languages do not time-match.
+"""Find the subtitle of an episode that does not belong to it, and say which file it is.
 
 Prod 2026-12: Clevatess S02 had season-1 subtitles saved for its episodes; the name
 check cannot see a file whose name looks right. Its times do give it away: the
-lines of a subtitle from another episode fall where the other language has none.
+lines of a subtitle from another episode fall where the video does not speak.
 
-For every wanted video the dialogue start times of each pair of full sidecars are
-compared. ``lift`` is how much better the pair matches than chance (one track moved
-by several seconds). Two translations of one episode lift high even when they split
-lines differently; another episode, or a constant shift of several seconds, lifts
-near zero. The audit reads only; the requeue searches the language the user picked
-again; the file goes to the restorable trash.
+The first version compared every pair of sidecars and reported each pair that did
+not time-match: 782 findings on 19 008 videos, and 1 of 40 sampled was a fault of
+the flagged file. Two releases differ by a second, split lines differently or carry
+typesetting, and of two files that really disagree the timing cannot name the wrong
+one. A finding now needs a witness from the video (``services.agreement_evidence``):
 
-A sidecar is also compared with an embedded text track of another language when the
-video has no sidecar in that language (prod 2026-12: E01 held a ``.de.ass`` while its
-embedded English track belonged to the episode). The track is extracted to a
-temporary file, never into the library, and its start times are cached by the video's
-mtime and size; one request extracts at most ``MAX_EMBEDDED_EXTRACTS`` tracks. The
-requeue only ever acts on the sidecar side.
+* an embedded text track of any language — a sidecar that matches none of them at
+  any offset is ``wrong_episode_or_content``, one that matches at a constant shift
+  of seconds is ``misaligned`` (prod 2026-12: E01 held a ``.de.ass`` while its
+  embedded English track belonged to the episode);
+* the video's length — of two sidecars that disagree, the one whose lines start
+  after the video ended, or that holds a fraction of the dialogue;
+* the same dialogue next to another episode of the series.
+
+Every finding carries ``culprit`` (the sidecar the evidence names), ``kind`` and
+``evidence``. A disagreement without a witness is only counted (``unclear``). The
+audit reads only; nothing is ever acted on by itself. The requeue takes the culprits
+the user picked, moves them to the restorable trash and searches the language again.
+
+Embedded tracks are extracted to a temporary file, never into the library, and cached
+(``services.agreement_tracks``). A pass extracts at most ``max_extracts`` tracks, the
+videos whose sidecars disagree first; a video whose tracks are still unread has no
+verdict yet and is counted as ``pending`` for the next pass.
 """
 
 from __future__ import annotations
@@ -24,42 +34,35 @@ from __future__ import annotations
 import bisect
 import logging
 import os
-import threading
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, replace
 from itertools import combinations
+
+from services import agreement_tracks as tracks
+from services.agreement_evidence import AGREE, Verdict, align, judge_video, relation
+from services.agreement_tracks import MIN_LINES, embedded_head  # noqa: F401 — used by callers
 
 logger = logging.getLogger(__name__)
 
 TOLERANCE_S = 0.6
-#: A pair whose match beats the by-chance level by less than this does not time-match.
+#: Legacy measure (``agreement``): a pair whose match at shift 0 beats the by-chance
+#: level by less than this does not time-match. Still used by the duplicate audit.
 MIN_LIFT = 0.15
 #: Shifts (seconds) of one track that stand for "no relation": the match left at those
 #: is what chance gives for this density of lines.
 _BASELINE_SHIFTS = (-30.0, -21.0, -13.0, -8.0, 8.0, 13.0, 21.0, 30.0)
 #: Shifts tried when looking for a constant offset between two tracks of one episode.
 _SEARCH_SHIFTS = tuple(x / 4 for x in range(-80, 81) if x != 0)
-#: Fewer dialogue lines than this say too little about an episode.
-MIN_LINES = 60
-#: Dialogue lines kept per embedded track for the text tiebreaker.
-HEAD_LINES = 30
-#: Embedded tracks extracted (ffmpeg) in one request; later requests continue from the cache.
+#: Embedded tracks extracted (ffmpeg) by one plain call; later calls continue from the cache.
 MAX_EMBEDDED_EXTRACTS = 40
-#: Remembered embedded tracks; the caches are dropped when they grow past this.
-_CACHE_LIMIT = 20000
+#: The same for one pass of the background job (about ten seconds per track on a NAS).
+JOB_EMBEDDED_EXTRACTS = 1000
 
 SOURCE_SIDECAR = "sidecar"
 SOURCE_EMBEDDED = "embedded"
 
-_streams_cache: dict[tuple[str, int, int], list[dict]] = {}
-#: ``(start times, first dialogue lines)`` of an embedded track; the lines feed the text tiebreaker.
-_starts_cache: dict[tuple[str, int, int, int], tuple[list[float], list[str]] | None] = {}
-_cache_lock = threading.Lock()
-
 
 def clear_embedded_cache() -> None:
-    with _cache_lock:
-        _streams_cache.clear()
-        _starts_cache.clear()
+    tracks.clear_cache()
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,8 @@ class Agreement:
 
 @dataclass(frozen=True)
 class AgreementFinding:
+    """One sidecar the evidence names. Side A is the culprit, side B what it was held against."""
+
     video: str
     language_a: str
     language_b: str
@@ -80,6 +85,7 @@ class AgreementFinding:
     share: float
     baseline: float
     lift: float
+    #: How late the culprit is against side B (``misaligned`` only).
     offset_s: float | None
     lines_a: int
     lines_b: int
@@ -89,9 +95,40 @@ class AgreementFinding:
     stream_b: int | None = None
     #: Only set by the optional text tiebreaker (``services.agreement_text_check``).
     text_check: dict | None = None
+    #: ``wrong_episode_or_content`` or ``misaligned``.
+    kind: str = ""
+    #: The sidecar the evidence names (always ``sidecar_a``).
+    culprit: str = ""
+    #: Evidence codes, see ``services.agreement_evidence``.
+    evidence: tuple[str, ...] = ()
+    #: The other episode's video that holds the same dialogue (twin evidence only).
+    twin_of: str = ""
+    duration_s: float | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
+
+
+@dataclass
+class AgreementScan:
+    findings: list[AgreementFinding] = field(default_factory=list)
+    #: Disagreements no witness could attribute: counted, never listed, never actionable.
+    unclear: int = 0
+    #: Videos without a verdict yet: their embedded tracks are read by a later pass.
+    pending: int = 0
+    #: Videos judged (those with at least one full sidecar).
+    videos: int = 0
+    cancelled: bool = False
+
+    def as_dict(self) -> dict:
+        return {
+            "count": len(self.findings),
+            "findings": [f.as_dict() for f in self.findings],
+            "unclear": self.unclear,
+            "pending": self.pending,
+            "videos": self.videos,
+            "cancelled": self.cancelled,
+        }
 
 
 def _one_way(a: list[float], b: list[float], shift: float) -> float:
@@ -148,99 +185,6 @@ def _starts(path: str) -> list[float] | None:
         return None
 
 
-def _full_sidecars_by_language(video: str) -> dict[str, tuple[str, list[float]]]:
-    from config_language_data import normalize_language_code
-    from services.sidecar_scan import scan_subtitle_sidecars
-
-    best: dict[str, tuple[str, list[float]]] = {}
-    for sidecar in scan_subtitle_sidecars(video):
-        if sidecar.get("modifier") or not sidecar.get("language") or sidecar.get("combined"):
-            continue
-        starts = _starts(sidecar["path"])
-        if not starts or len(starts) < MIN_LINES:
-            continue
-        lang = normalize_language_code(sidecar["language"])
-        if lang not in best or len(starts) > len(best[lang][1]):
-            best[lang] = (sidecar["path"], starts)
-    return best
-
-
-def _finding(video, lang_a, path_a, a, lang_b, path_b, b, **extra) -> AgreementFinding | None:
-    result = agreement(a, b, with_offset=True)
-    if result.lift >= MIN_LIFT:
-        return None
-    return AgreementFinding(
-        video=video,
-        language_a=lang_a,
-        language_b=lang_b,
-        sidecar_a=path_a,
-        sidecar_b=path_b,
-        share=round(result.share, 3),
-        baseline=round(result.baseline, 3),
-        lift=round(result.lift, 3),
-        offset_s=result.offset_s,
-        lines_a=len(a),
-        lines_b=len(b),
-        **extra,
-    )
-
-
-def _video_stamp(video: str) -> tuple[str, int, int] | None:
-    try:
-        st = os.stat(video)
-    except OSError:
-        return None
-    return video, st.st_mtime_ns, st.st_size
-
-
-def _text_streams(stamp: tuple[str, int, int]) -> list[dict]:
-    """The video's subtitle streams (text codecs, not forced), cached by mtime and size."""
-    from services.subtitle_health.raw_io import is_text_codec, list_subtitle_streams
-
-    with _cache_lock:
-        if stamp in _streams_cache:
-            return _streams_cache[stamp]
-    streams = [
-        s
-        for s in list_subtitle_streams(stamp[0])
-        if is_text_codec(s["codec"]) and not s.get("forced")
-    ]
-    with _cache_lock:
-        if len(_streams_cache) >= _CACHE_LIMIT:
-            _streams_cache.clear()
-        _streams_cache[stamp] = streams
-    return streams
-
-
-def _embedded_starts(stamp: tuple[str, int, int], stream: dict, budget: list[int]):
-    """Dialogue start times of one embedded track, or None (unreadable, short, over budget)."""
-    from services.subtitle_health.raw_io import extract_track_raw
-
-    key = (*stamp, stream["sub_index"])
-    with _cache_lock:
-        if key in _starts_cache:
-            return _starts_cache[key]
-    if budget[0] <= 0:
-        return None  # left for the next request; not cached
-    budget[0] -= 1
-    starts = None
-    try:
-        from subtitle_dialogue import dialogue_events
-
-        found = dialogue_events(extract_track_raw(stamp[0], stream["sub_index"], stream["codec"]))
-        if found and len(found) >= MIN_LINES:
-            starts = ([e[0] / 1000.0 for e in found], [e[2] for e in found[:HEAD_LINES]])
-    except Exception as exc:  # noqa: BLE001 — an unreadable track is no verdict
-        logger.debug(
-            "language-agreement audit: track %s of %s: %s", stream["sub_index"], stamp[0], exc
-        )
-    with _cache_lock:
-        if len(_starts_cache) >= _CACHE_LIMIT:
-            _starts_cache.clear()
-        _starts_cache[key] = starts
-    return starts
-
-
 def _embedded_by_language(
     video: str, skip: set[str], budget: list[int]
 ) -> dict[str, tuple[int, list[float]]]:
@@ -248,64 +192,125 @@ def _embedded_by_language(
 
     One track per language: the first one that is not forced and holds enough dialogue.
     """
-    from config_language_data import normalize_language_code
-
-    stamp = _video_stamp(video)
-    if stamp is None:
-        return {}
     found: dict[str, tuple[int, list[float]]] = {}
-    for stream in _text_streams(stamp):
-        if not stream.get("lang") or stream["lang"] == "und":
-            continue
-        lang = normalize_language_code(stream["lang"])
-        if lang in skip or lang in found:
-            continue
-        cached = _embedded_starts(stamp, stream, budget)
-        if cached:
-            found[lang] = (stream["sub_index"], cached[0])
+    for track in tracks.embedded_tracks(video, budget)[0]:
+        if track.language != "und" and track.language not in skip | set(found):
+            found[track.language] = (track.stream, list(track.starts))
     return found
 
 
-def embedded_head(video: str, stream_index: int) -> list[str]:
-    """First dialogue lines of an embedded track already extracted by this process."""
-    stamp = _video_stamp(video)
-    with _cache_lock:
-        cached = _starts_cache.get((*stamp, stream_index)) if stamp else None
-    return cached[1] if cached else []
+def _duration(video: str) -> float | None:
+    from subtitle_plausibility import video_duration_s
+
+    return video_duration_s(video)
 
 
-def _findings_for(video: str, budget: list[int] | None = None) -> list[AgreementFinding]:
-    sidecars = _full_sidecars_by_language(video)
-    out = []
-    for (lang_a, (path_a, a)), (lang_b, (path_b, b)) in combinations(sorted(sidecars.items()), 2):
-        finding = _finding(video, lang_a, path_a, a, lang_b, path_b, b)
-        if finding:
-            out.append(finding)
-    if sidecars and budget is not None:
+def _disputed(sidecars) -> bool:
+    """Two sidecars of the video do not agree: an open question a witness can answer."""
+    return any(relation(align(a.starts, b.starts)) != AGREE for a, b in combinations(sidecars, 2))
+
+
+@dataclass
+class _Judged:
+    verdicts: list[Verdict] = field(default_factory=list)
+    unclear: int = 0
+    pending: bool = False
+    sidecars: list = field(default_factory=list)
+    duration_s: float | None = None
+
+
+def _evidence_for(
+    video: str, budget: list[int] | None, twins: dict[str, str] | None = None, sidecars=None
+) -> _Judged:
+    """The verdicts for one video. ``twins`` maps a sidecar to the other episode holding
+    the same dialogue; ``budget`` None leaves the embedded tracks out."""
+    if sidecars is None:
+        sidecars = tracks.sidecar_tracks(video)
+    if not sidecars:
+        return _Judged()
+    if twins:
+        sidecars = [replace(s, twin_of=twins.get(s.path, "")) for s in sidecars]
+    embedded, pending = [], False
+    if budget is not None:
         try:
-            embedded = _embedded_by_language(video, set(sidecars), budget)
-        except Exception as exc:  # noqa: BLE001 — no probe, no embedded comparison
+            embedded, pending = tracks.embedded_tracks(video, budget)
+        except Exception as exc:  # noqa: BLE001 — no probe, no embedded witness
             logger.debug("language-agreement audit: no embedded tracks for %s: %s", video, exc)
-            embedded = {}
-        for lang_a, (path_a, a) in sorted(sidecars.items()):
-            for lang_b, (index, b) in sorted(embedded.items()):
-                finding = _finding(
-                    video,
-                    lang_a,
-                    path_a,
-                    a,
-                    lang_b,
-                    "",
-                    b,
-                    source_b=SOURCE_EMBEDDED,
-                    stream_b=index,
-                )
-                if finding:
-                    out.append(finding)
-    return out
+    if pending:
+        return _Judged(pending=True, sidecars=sidecars)
+    duration = _duration(video)
+    verdicts, unclear = judge_video(sidecars, embedded, duration)
+    return _Judged(verdicts, unclear, False, sidecars, duration)
 
 
-def scan_language_agreement(
+def _finding(video: str, verdict: Verdict, duration_s: float | None) -> AgreementFinding:
+    culprit, reference, alignment = verdict.culprit, verdict.reference, verdict.alignment
+    embedded = reference.stream is not None
+    return AgreementFinding(
+        video=video,
+        language_a=culprit.language,
+        language_b=reference.language,
+        sidecar_a=culprit.path,
+        sidecar_b=reference.path,
+        share=alignment.share,
+        baseline=alignment.baseline,
+        lift=alignment.lift,
+        offset_s=verdict.offset_s,
+        lines_a=culprit.lines,
+        lines_b=reference.lines,
+        source_b=SOURCE_EMBEDDED if embedded else SOURCE_SIDECAR,
+        stream_b=reference.stream,
+        kind=verdict.kind,
+        culprit=culprit.path,
+        evidence=verdict.evidence,
+        twin_of=culprit.twin_of,
+        duration_s=round(duration_s, 1) if duration_s else None,
+    )
+
+
+def _findings_of(video: str, judged: _Judged) -> list[AgreementFinding]:
+    return [_finding(video, verdict, judged.duration_s) for verdict in judged.verdicts]
+
+
+def _other_episode(video: str, candidates: list[str], series_of: dict[str, str]) -> str:
+    """The first of ``candidates`` that is another episode of the video's series."""
+    from services.duplicate_dialogue_audit import _numbering
+
+    own = _numbering(video)
+    for other in candidates:
+        if other == video or series_of.get(other) != series_of.get(video):
+            continue
+        numbering = _numbering(other)
+        if own is not None and numbering is not None and numbering != own:
+            return other
+    return ""
+
+
+def _judge_with_twins(
+    open_videos: dict[str, _Judged],
+    holders: dict[tuple[str, str], list[str]],
+    series_of: dict[str, str],
+    budget: list[int],
+) -> None:
+    """Judge the unattributed videos again, knowing which sidecar is another episode's copy.
+
+    A copy only counts when the other episode is not itself in doubt: two episodes that
+    hold the same file and both disagree with their other language name nobody.
+    """
+    for video, judged in open_videos.items():
+        twins = {}
+        for sidecar in judged.sidecars:
+            others = [v for v in holders.get((sidecar.language, sidecar.digest), []) if v != video]
+            twin = _other_episode(video, [v for v in others if v not in open_videos], series_of)
+            if twin:
+                twins[sidecar.path] = twin
+        if twins:
+            again = _evidence_for(video, budget, twins, judged.sidecars)
+            if not again.pending:
+                open_videos[video] = again
+
+
+def audit_language_agreement(
     language: str | None = None,
     max_extracts: int = MAX_EMBEDDED_EXTRACTS,
     *,
@@ -313,39 +318,95 @@ def scan_language_agreement(
     translate=None,
     progress=None,
     should_stop=None,
-) -> list[AgreementFinding]:
-    """Pairs of languages that do not time-match, over every video of the library (not only the wanted ones).
+) -> AgreementScan:
+    """The sidecars the evidence names, over every video of the library (not only the wanted ones).
 
-    Sidecars are also compared with embedded tracks; at most ``max_extracts`` tracks
-    are extracted per call, the rest is picked up by the next call from the cache.
-    Every language pair is judged by timing alone. ``text_check`` adds the optional
-    translation tiebreaker to the borderline findings (see ``agreement_text_check``);
-    ``translate`` replaces the configured backend (tests). ``progress(done, total)`` and
-    ``should_stop()`` are the background job's hooks (``services.audit_jobs``): every
-    sidecar of the library is read, which takes minutes on a NAS.
+    At most ``max_extracts`` embedded tracks are extracted per call: first for the
+    videos whose sidecars disagree, then in library order; the rest is ``pending``.
+    ``text_check`` adds the optional translation tiebreaker (see
+    ``agreement_text_check``); ``translate`` replaces the configured backend (tests).
+    ``progress(done, total)`` and ``should_stop()`` are the background job's hooks
+    (``services.audit_jobs``): every sidecar of the library is read, which takes
+    minutes on a NAS.
     """
     from services.library_videos import library_videos
 
-    videos = sorted({v for vs in library_videos().values() for v in vs})
-    findings: list[AgreementFinding] = []
+    tracks.load_cache()
+    listing = library_videos()
+    series_of = {video: key for key, videos in listing.items() for video in videos}
+    videos = sorted(series_of)
+    scan = AgreementScan()
     budget = [max_extracts]
+    results: dict[str, _Judged] = {}
+    holders: dict[tuple[str, str], list[str]] = {}
+    later: list[str] = []
+
+    def judge(video: str, sidecars=None) -> None:
+        judged = _evidence_for(video, budget, sidecars=sidecars)
+        if judged.pending:
+            scan.pending += 1
+            return
+        scan.videos += 1
+        if judged.verdicts or judged.unclear:
+            results[video] = judged
+        if tracks.unsaved() >= tracks.SAVE_EVERY:
+            tracks.save_cache()  # a restart continues from here
+
     for done, video in enumerate(videos, 1):
         if should_stop is not None and should_stop():
+            scan.cancelled = True
             break
         try:
-            for finding in _findings_for(video, budget):
-                if language and language not in (finding.language_a, finding.language_b):
-                    continue
-                findings.append(finding)
+            sidecars = tracks.sidecar_tracks(video)
+            for sidecar in sidecars:
+                holders.setdefault((sidecar.language, sidecar.digest), []).append(video)
+            if not sidecars:
+                pass
+            elif _disputed(sidecars) or tracks.embedded_cached(video):
+                judge(video, sidecars)
+            else:
+                later.append(video)
         except Exception as exc:  # noqa: BLE001 — one odd file must not stop the audit
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
         if progress is not None:
-            progress(done, len(videos))
+            progress(done - len(later), len(videos))
+    for left, video in enumerate(later):
+        if scan.cancelled or (should_stop is not None and should_stop()):
+            scan.cancelled = True
+            scan.pending += len(later) - left
+            break
+        if budget[0] <= 0:
+            scan.pending += len(later) - left
+            break
+        try:
+            judge(video)
+        except Exception as exc:  # noqa: BLE001 — one odd file must not stop the audit
+            logger.warning("language-agreement audit: skipped %s: %s", video, exc)
+        if progress is not None:
+            progress(len(videos) - len(later) + left + 1, len(videos))
+    tracks.save_cache()
+
+    open_videos = {v: j for v, j in results.items() if j.unclear}
+    _judge_with_twins(open_videos, holders, series_of, budget)
+    results.update(open_videos)
+    for video in sorted(results):
+        judged = results[video]
+        scan.unclear += judged.unclear
+        for finding in _findings_of(video, judged):
+            if not language or language in (finding.language_a, finding.language_b):
+                scan.findings.append(finding)
     if text_check:
         from services.agreement_text_check import annotate
 
-        findings = annotate(findings, translate=translate)
-    return findings
+        scan.findings = annotate(scan.findings, translate=translate)
+    return scan
+
+
+def scan_language_agreement(
+    language: str | None = None, max_extracts: int = MAX_EMBEDDED_EXTRACTS, **kwargs
+) -> list[AgreementFinding]:
+    """The findings of :func:`audit_language_agreement` alone."""
+    return audit_language_agreement(language, max_extracts, **kwargs).findings
 
 
 #: Embedded tracks a requeue may extract per picked video (normally all cached by the scan).
@@ -362,14 +423,38 @@ def _library_videos_among(videos: set[str]) -> list[str]:
     return sorted(known)
 
 
-def requeue_findings(chosen: list[tuple[str, str]]) -> int:
-    """Trash the picked language's sidecar of each (video, language) and search again.
+def _twins_of_last_pass(videos: list[str]) -> dict[str, dict[str, str]]:
+    """``{video: {sidecar: twin video}}`` the last pass named, where the copy still stands.
 
-    Only pairs the audit still reports count, so the request cannot name an arbitrary
-    file. That is re-checked on the picked videos alone: a full library scan inside the
-    request was slow, and its embedded-track budget could drop picks without a word.
-    The file goes to the restorable subtitle trash: a sidecar that stays counts as the
-    language's subtitle for the scanner, so the search would never be asked for
+    The re-check of a requeue reads the picked videos alone and cannot see the other
+    episode, so it takes the twin from the last result and reads that one video to
+    confirm that it still holds the same dialogue.
+    """
+    from services import audit_jobs
+
+    last = (audit_jobs.language_agreement.state()["last"] or {}).get("result") or {}
+    out: dict[str, dict[str, str]] = {}
+    for finding in last.get("findings") or []:
+        video, twin = finding.get("video"), finding.get("twin_of")
+        if video not in videos or not twin:
+            continue
+        own = {s.path: s for s in tracks.sidecar_tracks(video)}.get(finding.get("culprit"))
+        if own and any(
+            s.language == own.language and s.digest == own.digest
+            for s in tracks.sidecar_tracks(twin)
+        ):
+            out.setdefault(video, {})[own.path] = twin
+    return out
+
+
+def requeue_findings(chosen: list[tuple[str, str]]) -> int:
+    """Trash the culprit sidecar of each picked (video, language) and search again.
+
+    Only sidecars the evidence still names count, so the request cannot name an
+    arbitrary file. That is re-checked on the picked videos alone: a full library scan
+    inside the request was slow, and its embedded-track budget could drop picks without
+    a word. The file goes to the restorable subtitle trash: a sidecar that stays counts
+    as the language's subtitle for the scanner, so the search would never be asked for
     another one.
     """
     from services.sidecar_trash import trash_batch
@@ -377,17 +462,16 @@ def requeue_findings(chosen: list[tuple[str, str]]) -> int:
 
     videos = _library_videos_among({video for video, _language in chosen})
     budget = [len(videos) * _REQUEUE_EXTRACTS_PER_VIDEO]
+    twins = _twins_of_last_pass(videos)
     paths: dict[tuple[str, str], str] = {}
     for video in videos:
         try:
-            findings = _findings_for(video, budget)
+            judged = _evidence_for(video, budget, twins.get(video))
         except Exception as exc:  # noqa: BLE001 — one odd file must not stop the others
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
             continue
-        for f in findings:
-            paths[(f.video, f.language_a)] = f.sidecar_a
-            if f.source_b == SOURCE_SIDECAR:  # an embedded track is never touched
-                paths[(f.video, f.language_b)] = f.sidecar_b
+        for verdict in judged.verdicts:  # the reference side is never touched
+            paths[(video, verdict.culprit.language)] = verdict.culprit.path
     wanted = sorted({pair for pair in chosen if pair in paths})
     moved = set(trash_batch([paths[pair] for pair in wanted]))
     pairs = [pair for pair in wanted if paths[pair] in moved]

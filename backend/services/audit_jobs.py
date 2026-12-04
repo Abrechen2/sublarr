@@ -169,15 +169,17 @@ def _run_duplicate_dialogue(params: dict, progress, should_stop) -> dict:
 
 
 def _run_language_agreement(params: dict, progress, should_stop) -> dict:
-    from services.language_agreement_audit import scan_language_agreement
+    from services.language_agreement_audit import JOB_EMBEDDED_EXTRACTS, audit_language_agreement
 
-    findings = scan_language_agreement(
+    max_extracts = params.get("max_extracts")
+    scan = audit_language_agreement(
         language=params.get("language"),
+        max_extracts=JOB_EMBEDDED_EXTRACTS if max_extracts is None else max_extracts,
         text_check=bool(params.get("text_check")),
         progress=progress,
         should_stop=should_stop,
     )
-    return {"count": len(findings), "findings": [f.as_dict() for f in findings]}
+    return scan.as_dict()
 
 
 duplicate_dialogue = AuditJob("duplicate_dialogue")

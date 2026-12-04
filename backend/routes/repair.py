@@ -7,9 +7,9 @@ GET  /api/v1/repair/wrong-episodes          — saved subtitles of another episo
 POST /api/v1/repair/wrong-episodes/requeue  — block them for their video and search again
 GET  /api/v1/repair/sparse-sidecars          — full sidecars with almost no dialogue, or cut off
 POST /api/v1/repair/sparse-sidecars/requeue  — trash those sidecars (restorable) and search again
-GET  /api/v1/repair/language-agreement       — last result of that audit, and its progress
+GET  /api/v1/repair/language-agreement       — sidecars the video's own evidence names as wrong: last result, progress
 POST /api/v1/repair/language-agreement/run   — run it in the background (cancel: .../cancel)
-POST /api/v1/repair/language-agreement/requeue  — trash the chosen language's sidecar (restorable), search again
+POST /api/v1/repair/language-agreement/requeue  — trash the picked culprits (restorable), search again
 GET  /api/v1/repair/duplicate-dialogue       — episodes of one series with the same dialogue: last result, progress
 POST /api/v1/repair/duplicate-dialogue/run   — run that audit in the background (cancel: .../cancel)
 POST /api/v1/repair/duplicate-dialogue/requeue  — trash the picked copies (restorable), search again
@@ -311,15 +311,22 @@ def _start_audit(job, params: dict):
     return jsonify({"status": "started", "params": params}), 202
 
 
+#: Embedded tracks one pass of the language-agreement job may extract at most.
+_MAX_AGREEMENT_EXTRACTS = 20000
+
+
 @bp.route("/language-agreement", methods=["GET"])
 def language_agreement():
-    """Episodes whose subtitles in two languages do not time-match: the last result.
+    """Sidecars that do not belong to their video, named by evidence: the last result.
 
     The audit reads every sidecar of the library, so it runs in the background
     (``POST /language-agreement/run``). This answers at once with the last finished
     result (``scanned`` false when there is none yet) and ``job``, the progress of a
-    running pass. A pair that disagrees means one of the two belongs to another
-    episode (or is shifted by seconds).
+    running pass. A finding names the ``culprit`` sidecar, its ``kind``
+    (``wrong_episode_or_content`` or ``misaligned``) and the ``evidence`` codes: an
+    embedded track, the video's length or the same dialogue next to another episode.
+    ``unclear`` counts disagreements nothing could attribute (never listed);
+    ``pending`` counts videos whose embedded tracks a later pass still has to read.
     ---
     get:
       summary: Last result and progress of the language-agreement audit
@@ -329,26 +336,37 @@ def language_agreement():
     """
     from services import audit_jobs
 
-    return _audit_answer(audit_jobs.language_agreement, {"count": 0, "findings": []})
+    empty = {"count": 0, "findings": [], "unclear": 0, "pending": 0, "videos": 0}
+    return _audit_answer(audit_jobs.language_agreement, empty)
 
 
 @bp.route("/language-agreement/run", methods=["POST"])
 def run_language_agreement():
     """Start the language-agreement audit in the background. Reads only.
+
+    ``max_extracts`` caps the embedded tracks this pass extracts (default: the job's
+    own cap); what is left is ``pending`` and read by the next pass from the cache on.
     ---
     post:
       summary: Run the language-agreement audit
       responses:
         202: {description: Started}
+        400: {description: max_extracts is not a number}
         409: {description: Already running}
     """
     from services import audit_jobs
 
     body = request.get_json(silent=True) or {}
+    max_extracts = body.get("max_extracts")
+    if max_extracts is not None:
+        if isinstance(max_extracts, bool) or not isinstance(max_extracts, int):
+            return jsonify({"error": "max_extracts must be a whole number"}), 400
+        max_extracts = max(0, min(max_extracts, _MAX_AGREEMENT_EXTRACTS))
     params = {
         "language": body.get("language") or None,
-        # Off by default: a translation-based text tiebreaker for borderline findings.
+        # Off by default: a translation-based text tiebreaker for shifted findings.
         "text_check": bool(body.get("text_check")),
+        "max_extracts": max_extracts,
     }
     return _start_audit(audit_jobs.language_agreement, params)
 
@@ -363,12 +381,13 @@ def cancel_language_agreement():
 
 @bp.route("/language-agreement/requeue", methods=["POST"])
 def requeue_language_agreement():
-    """Trash the picked (video, language) sidecars (restorable) and search again.
+    """Trash the picked culprit sidecars (restorable) and search their language again.
 
-    Only pairs the audit still reports are accepted.
+    ``items`` is a list of ``{video, language}``; only sidecars the evidence still
+    names are accepted, the reference side of a finding never is.
     ---
     post:
-      summary: Requeue the chosen side of a disagreeing pair
+      summary: Requeue the picked culprits of the language-agreement audit
       responses:
         200:
           description: How many were requeued

@@ -45,10 +45,16 @@ def clear_cache() -> None:
 
 
 def is_borderline(finding) -> bool:
-    """Timing alone is ambiguous: a lift just under the threshold, or a constant offset."""
+    """Timing alone is ambiguous: a constant offset, or a lift just under the threshold.
+
+    A finding the evidence has named (``kind``) is only ambiguous when it is a shift:
+    its lift is the one at the best offset, and near zero means other content.
+    """
     from services.language_agreement_audit import MIN_LIFT
 
-    return finding.offset_s is not None or BORDERLINE_FROM <= finding.lift < MIN_LIFT
+    if finding.offset_s is not None:
+        return True
+    return not finding.kind and BORDERLINE_FROM <= finding.lift < MIN_LIFT
 
 
 def _norm(text: str) -> str:

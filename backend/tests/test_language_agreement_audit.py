@@ -2,8 +2,10 @@
 
 A subtitle saved for another episode keeps a plausible name and a plausible line
 count, so only its times give it away: its lines fall where the other language's
-lines are not. The audit compares the dialogue start times of every language pair of
-a video and lists the pairs that do not agree. It reads only.
+lines are not. Two sidecars that disagree do not say which one is wrong, though
+(real data 2026-12: 1 of 40 sampled findings was a fault of the flagged file), so a
+pair is reported only when the video names the culprit: here its length, or the
+same dialogue lying next to another episode. It reads only.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import pytest
 
 from db.models.core import WantedItem
 from extensions import db
+from services import language_agreement_audit as audit
 from services.language_agreement_audit import agreement, requeue_findings, scan_language_agreement
 
 
@@ -64,7 +67,22 @@ def library(app_ctx, tmp_path, monkeypatch):
     from config import get_settings
 
     monkeypatch.setattr(get_settings(), "media_path", str(tmp_path), raising=False)
+    audit.clear_embedded_cache()
     return tmp_path
+
+
+def _past_the_end(seed: int, duration: float) -> list[float]:
+    """Another episode's lines, the last ones starting after this video has ended."""
+    return [t for t in _episode_times(seed) if t < duration] + [duration + 10, duration + 14]
+
+
+@pytest.fixture
+def culprit_en(library, monkeypatch):
+    """S01E02: de fits the video; en is another episode and runs past the video's end."""
+    german = _episode_times(5)
+    duration = german[-1] + 1.0
+    monkeypatch.setattr(audit, "_duration", lambda video: duration)
+    return _episode(library, "Show - S01E02", {"de": german, "en": _past_the_end(6, duration)})
 
 
 def _episode(folder, name, languages: dict[str, list[float]]):
@@ -92,15 +110,58 @@ def test_a_matching_pair_is_not_reported(library):
     times = _episode_times(4)
     _episode(library, "Show - S01E01", {"de": times, "en": [t + 0.2 for t in times]})
     assert scan_language_agreement() == []
+    assert audit.audit_language_agreement().unclear == 0
 
 
-def test_a_pair_from_two_episodes_is_reported(library):
-    video = _episode(library, "Show - S01E02", {"de": _episode_times(5), "en": _episode_times(6)})
+def test_a_pair_nobody_can_attribute_is_counted_and_not_reported(library):
+    """Two episodes' files, no embedded track, both within the video: which one is wrong?"""
+    _episode(library, "Show - S01E02", {"de": _episode_times(5), "en": _episode_times(6)})
+    scan = audit.audit_language_agreement()
+    assert scan.findings == []
+    assert (scan.unclear, scan.videos) == (1, 1)
+
+
+def test_the_file_that_runs_past_the_video_end_is_reported(library, culprit_en):
     (finding,) = scan_language_agreement()
-    assert finding.video == video
-    assert {finding.language_a, finding.language_b} == {"de", "en"}
-    assert finding.lift < 0.15
+    assert finding.video == culprit_en
+    assert finding.culprit == finding.sidecar_a
+    assert finding.culprit.endswith("Show - S01E02.en.srt")
+    assert (finding.language_a, finding.language_b) == ("en", "de")
+    assert finding.kind == "wrong_episode_or_content"
+    assert finding.evidence == ("sidecars_disagree", "cues_past_video_end")
+    assert finding.lift < 0.12
     assert finding.offset_s is None
+
+
+def test_a_shifted_file_past_the_video_end_is_misaligned(library, monkeypatch):
+    german = _episode_times(21)
+    monkeypatch.setattr(audit, "_duration", lambda video: german[-1] + 1.0)
+    _episode(library, "Show - S01E03", {"de": german, "en": [t + 6.0 for t in german]})
+    (finding,) = scan_language_agreement()
+    assert finding.kind == "misaligned"
+    assert finding.language_a == "en"
+    assert finding.offset_s == pytest.approx(6.0, abs=0.3)
+    assert finding.evidence == ("sidecar_offset", "cues_past_video_end")
+
+
+def test_the_copy_of_another_episodes_dialogue_is_the_culprit(library):
+    """E01 and E02 hold the same .de; on E02 it disagrees with the English: E02's is the copy."""
+    first = _episode_times(22)
+    _episode(library, "Show - S01E01", {"de": first, "en": [t + 0.3 for t in first]})
+    second = _episode(library, "Show - S01E02", {"de": first, "en": _episode_times(23)})
+    (finding,) = scan_language_agreement()
+    assert finding.video == second
+    assert finding.culprit.endswith("Show - S01E02.de.srt")
+    assert finding.evidence == ("sidecars_disagree", "same_dialogue_as_other_episode")
+    assert finding.twin_of.endswith("Show - S01E01.mkv")
+
+
+def test_copies_that_disagree_everywhere_name_nobody(library):
+    first = _episode_times(24)
+    _episode(library, "Show - S01E01", {"de": first, "en": _episode_times(25)})
+    _episode(library, "Show - S01E02", {"de": first, "en": _episode_times(26)})
+    scan = audit.audit_language_agreement()
+    assert scan.findings == [] and scan.unclear == 2
 
 
 def test_a_short_subtitle_is_not_judged(library):
@@ -115,27 +176,43 @@ def test_a_single_language_has_nothing_to_compare(library):
     assert scan_language_agreement() == []
 
 
-def test_requeue_trashes_the_chosen_language_only_and_searches_it_again(library):
-    video = _episode(library, "Show - S01E05", {"de": _episode_times(10), "en": _episode_times(11)})
-    german, english = library / "Show - S01E05.de.srt", library / "Show - S01E05.en.srt"
+def test_requeue_trashes_the_culprit_only_and_searches_it_again(library, culprit_en):
+    german, english = library / "Show - S01E02.de.srt", library / "Show - S01E02.en.srt"
     with patch("services.suspect_sidecars.requeue_videos") as requeue:
-        assert requeue_findings([(video, "de")]) == 1
-    requeue.assert_called_once_with([(video, "de")])
-    assert not german.exists()
-    assert english.exists()
-    assert any(".sublarr" in str(p) for p in library.rglob("Show - S01E05.de.srt"))
+        assert requeue_findings([(culprit_en, "de")]) == 0  # the evidence does not name it
+        requeue.assert_not_called()
+        assert requeue_findings([(culprit_en, "en")]) == 1
+    requeue.assert_called_once_with([(culprit_en, "en")])
+    assert german.exists()
+    assert not english.exists()
+    assert any(".sublarr" in str(p) for p in library.rglob("Show - S01E02.en.srt"))
 
 
 def test_requeue_ignores_a_pair_the_audit_does_not_report(library):
-    times = _episode_times(12)
-    video = _episode(library, "Show - S01E06", {"de": times, "en": times})
+    video = _episode(library, "Show - S01E06", {"de": _episode_times(12), "en": _episode_times(13)})
     with patch("services.suspect_sidecars.requeue_videos") as requeue:
         assert requeue_findings([(video, "de")]) == 0
     requeue.assert_not_called()
 
 
-def test_the_routes(app_ctx, library):
-    video = _episode(library, "Show - S01E07", {"de": _episode_times(13), "en": _episode_times(14)})
+def test_requeue_knows_the_copy_the_last_pass_named(library):
+    """The twin lies next to another video: the re-check reads it from the last result."""
+    from flask import current_app
+
+    from services import audit_jobs
+
+    first = _episode_times(27)
+    _episode(library, "Show - S01E01", {"de": first, "en": [t + 0.3 for t in first]})
+    second = _episode(library, "Show - S01E02", {"de": first, "en": _episode_times(28)})
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        audit_jobs.start(audit_jobs.language_agreement, current_app._get_current_object(), {})
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings([(second, "de")]) == 1
+    requeue.assert_called_once_with([(second, "de")])
+
+
+def test_the_routes(app_ctx, library, culprit_en):
+    _episode(library, "Show - S01E09", {"de": _episode_times(13), "en": _episode_times(14)})
     client = app_ctx.test_client()
     url = "/api/v1/repair/language-agreement"
     before = client.get(url).get_json()
@@ -143,48 +220,52 @@ def test_the_routes(app_ctx, library):
     with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
         assert client.post(f"{url}/run", json={}).status_code == 202
     body = client.get(url).get_json()
-    assert body["count"] == 1 and body["findings"][0]["video"] == video
+    assert body["count"] == 1 and body["findings"][0]["video"] == culprit_en
+    assert body["findings"][0]["culprit"].endswith(".en.srt")
+    assert body["findings"][0]["evidence"] == ["sidecars_disagree", "cues_past_video_end"]
+    assert (body["unclear"], body["pending"], body["videos"]) == (1, 0, 2)
     assert body["scanned"] is True and body["job"]["running"] is False
-    assert body["job"]["done"] == body["job"]["total"] == 1
+    assert body["job"]["done"] == body["job"]["total"] == 2
     with patch("services.language_agreement_audit.requeue_findings", return_value=1) as requeue:
         resp = client.post(
             "/api/v1/repair/language-agreement/requeue",
-            json={"items": [{"video": video, "language": "de"}]},
+            json={"items": [{"video": culprit_en, "language": "en"}]},
         )
     assert resp.status_code == 200 and resp.get_json()["requeued"] == 1
-    requeue.assert_called_once_with([(video, "de")])
+    requeue.assert_called_once_with([(culprit_en, "en")])
     assert (
         client.post("/api/v1/repair/language-agreement/requeue", json={"items": "x"}).status_code
         == 400
     )
 
 
-def test_requeue_re_checks_the_picked_videos_only(library):
+def test_requeue_re_checks_the_picked_videos_only(library, culprit_en):
     """Review 5 #9: no library scan inside the request — only the picked files are read."""
-    import services.language_agreement_audit as audit
-
-    video = _episode(library, "Show - S01E08", {"de": _episode_times(15), "en": _episode_times(16)})
     other = _episode(library, "Show - S01E09", {"de": _episode_times(17), "en": _episode_times(18)})
     judged = []
-    real = audit._findings_for
+    real = audit._evidence_for
     with (
         patch("services.suspect_sidecars.requeue_videos"),
-        patch.object(audit, "scan_language_agreement", side_effect=AssertionError("full scan")),
+        patch.object(audit, "audit_language_agreement", side_effect=AssertionError("full scan")),
         patch.object(
-            audit, "_findings_for", side_effect=lambda v, b=None: judged.append(v) or real(v, b)
+            audit,
+            "_evidence_for",
+            side_effect=lambda v, *a, **kw: judged.append(v) or real(v, *a, **kw),
         ),
     ):
-        assert requeue_findings([(video, "de")]) == 1
-    assert judged == [video] and other
+        assert requeue_findings([(culprit_en, "en")]) == 1
+    assert judged == [culprit_en] and other
 
 
-def test_requeue_refuses_a_video_that_is_not_in_the_library(library, tmp_path_factory):
+def test_requeue_refuses_a_video_that_is_not_in_the_library(library, tmp_path_factory, monkeypatch):
     outside = tmp_path_factory.mktemp("outside")
     video = outside / "Stray - S01E01.mkv"
     video.write_bytes(b"x")
-    for lang, seed in (("de", 19), ("en", 20)):
-        (outside / f"Stray - S01E01.{lang}.srt").write_bytes(_srt(_episode_times(seed)))
+    german = _episode_times(19)
+    monkeypatch.setattr(audit, "_duration", lambda video: german[-1] + 1.0)
+    (outside / "Stray - S01E01.de.srt").write_bytes(_srt(german))
+    (outside / "Stray - S01E01.en.srt").write_bytes(_srt(_past_the_end(20, german[-1] + 1.0)))
     with patch("services.suspect_sidecars.requeue_videos") as requeue:
-        assert requeue_findings([(str(video), "de")]) == 0
+        assert requeue_findings([(str(video), "en")]) == 0
     requeue.assert_not_called()
-    assert (outside / "Stray - S01E01.de.srt").exists()
+    assert (outside / "Stray - S01E01.en.srt").exists()

@@ -92,6 +92,8 @@ class Track:
     is_ass: bool = False
     #: Another episode's video that holds the very same dialogue in this language.
     twin_of: str = ""
+    #: Fingerprint of the spoken lines (sidecars), to find that other episode.
+    digest: str = ""
 
     @property
     def lines(self) -> int:
