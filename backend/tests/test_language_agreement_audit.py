@@ -137,8 +137,15 @@ def test_requeue_ignores_a_pair_the_audit_does_not_report(library):
 def test_the_routes(app_ctx, library):
     video = _episode(library, "Show - S01E07", {"de": _episode_times(13), "en": _episode_times(14)})
     client = app_ctx.test_client()
-    body = client.get("/api/v1/repair/language-agreement").get_json()
+    url = "/api/v1/repair/language-agreement"
+    before = client.get(url).get_json()
+    assert before["scanned"] is False and before["findings"] == []
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        assert client.post(f"{url}/run", json={}).status_code == 202
+    body = client.get(url).get_json()
     assert body["count"] == 1 and body["findings"][0]["video"] == video
+    assert body["scanned"] is True and body["job"]["running"] is False
+    assert body["job"]["done"] == body["job"]["total"] == 1
     with patch("services.language_agreement_audit.requeue_findings", return_value=1) as requeue:
         resp = client.post(
             "/api/v1/repair/language-agreement/requeue",

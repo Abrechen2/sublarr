@@ -311,7 +311,14 @@ def test_route_lists_groups_and_requeues_by_path(app_ctx, library):
     client = app_ctx.test_client()
     _episode(library, "Show - S01E01", {"de.ass": _ass(19)})
     _episode(library, "Show - S01E02", {"de.ass": _ass(19)})
-    body = client.get("/api/v1/repair/duplicate-dialogue").get_json()
+    url = "/api/v1/repair/duplicate-dialogue"
+    before = client.get(url).get_json()
+    assert before["scanned"] is False and before["groups"] == []
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        assert client.post(f"{url}/run", json={}).status_code == 202
+    body = client.get(url).get_json()
+    assert body["scanned"] is True and body["job"]["running"] is False
+    assert body["job"]["done"] == body["job"]["total"] == 2 and body["job"]["files_read"] == 2
     assert body["count"] == 1
     assert body["capped"] is False
     assert len(body["groups"][0]["members"]) == 2
@@ -485,3 +492,70 @@ def test_a_near_group_is_found_from_saved_sketches_too(library, monkeypatch):
     monkeypatch.setattr(audit, "_cache_loaded", False)
     (group,) = audit.scan_duplicate_dialogue().groups
     assert group.match == "near"
+
+
+# --- the audit as a background job (real data: 4 minutes per 4000 files in one GET) ------
+
+
+def test_the_get_never_scans(app_ctx, library):
+    _episode(library, "Show - S01E01", {"de.ass": _ass(61)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(61)})
+    with patch.object(audit, "_fingerprint_file", side_effect=AssertionError("scanned")):
+        body = app_ctx.test_client().get("/api/v1/repair/duplicate-dialogue").get_json()
+    assert body["scanned"] is False and body["job"]["running"] is False
+
+
+def test_a_second_run_is_refused_while_one_runs_and_it_can_be_cancelled(app_ctx, library):
+    from services import audit_jobs
+
+    client = app_ctx.test_client()
+    url = "/api/v1/repair/duplicate-dialogue"
+    held = []
+    with patch("services.background_tasks.submit_background", side_effect=held.append):
+        assert client.post(f"{url}/run", json={"language": "de"}).status_code == 202
+        busy = client.post(f"{url}/run", json={})
+        assert busy.status_code == 409 and busy.get_json()["code"] == "busy"
+        assert client.get(url).get_json()["job"]["running"] is True
+        assert client.post(f"{url}/cancel").get_json() == {"cancelling": True}
+    for i in range(1, 4):
+        _episode(library, f"Show - S01E0{i}", {"de.ass": _ass(62)})
+    held[0]()  # the worker runs now and finds the cancel request
+    state = audit_jobs.duplicate_dialogue.state()
+    assert state["job"]["running"] is False and state["job"]["done"] == 0
+    assert state["last"]["result"]["cancelled"] is True
+
+
+def test_the_last_result_survives_a_restart(app_ctx, library, monkeypatch):
+    from config import get_settings
+    from services import audit_jobs
+
+    monkeypatch.setattr(get_settings(), "config_dir", str(library / "cfg"), raising=False)
+    _episode(library, "Show - S01E01", {"de.ass": _ass(63)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(63)})
+    client = app_ctx.test_client()
+    url = "/api/v1/repair/duplicate-dialogue"
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        client.post(f"{url}/run", json={})
+    fresh = audit_jobs.AuditJob("duplicate_dialogue")  # what a new process starts with
+    monkeypatch.setattr(audit_jobs, "duplicate_dialogue", fresh)
+    body = client.get(url).get_json()
+    assert body["scanned"] is True and body["count"] == 1 and body["finished_at"]
+
+
+def test_a_failed_pass_reports_its_error_and_keeps_the_last_result(app_ctx, library):
+    from services import audit_jobs
+
+    _episode(library, "Show - S01E01", {"de.ass": _ass(64)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(64)})
+    client = app_ctx.test_client()
+    url = "/api/v1/repair/duplicate-dialogue"
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        client.post(f"{url}/run", json={})
+        with patch.dict(
+            audit_jobs.RUNNERS,
+            {"duplicate_dialogue": lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))},
+        ):
+            client.post(f"{url}/run", json={})
+    body = client.get(url).get_json()
+    assert body["job"]["error"] == "boom" and body["job"]["running"] is False
+    assert body["count"] == 1

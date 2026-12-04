@@ -194,6 +194,16 @@ def _reset_suspect_sidecar_cache():
 
 
 @pytest.fixture(autouse=True)
+def _reset_audit_jobs():
+    """The audit jobs keep their progress and last result per process."""
+    from services import audit_jobs
+
+    for job in (audit_jobs.duplicate_dialogue, audit_jobs.language_agreement):
+        job.reset()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _reset_instance_owner_cache():
     """The pinned owner of the default instance key is cached per process (and pinned in
     the test database); one test's instances must not decide the next one's scope."""

@@ -7,9 +7,11 @@ GET  /api/v1/repair/wrong-episodes          — saved subtitles of another episo
 POST /api/v1/repair/wrong-episodes/requeue  — block them for their video and search again
 GET  /api/v1/repair/sparse-sidecars          — full sidecars with almost no dialogue, or cut off
 POST /api/v1/repair/sparse-sidecars/requeue  — trash those sidecars (restorable) and search again
-GET  /api/v1/repair/language-agreement       — episodes whose languages do not time-match
+GET  /api/v1/repair/language-agreement       — last result of that audit, and its progress
+POST /api/v1/repair/language-agreement/run   — run it in the background (cancel: .../cancel)
 POST /api/v1/repair/language-agreement/requeue  — trash the chosen language's sidecar (restorable), search again
-GET  /api/v1/repair/duplicate-dialogue       — episodes of one series whose subtitles hold the same dialogue
+GET  /api/v1/repair/duplicate-dialogue       — episodes of one series with the same dialogue: last result, progress
+POST /api/v1/repair/duplicate-dialogue/run   — run that audit in the background (cancel: .../cancel)
 POST /api/v1/repair/duplicate-dialogue/requeue  — trash the picked copies (restorable), search again
 """
 
@@ -285,34 +287,78 @@ def requeue_sparse_sidecars():
     return jsonify({"status": "started", "language": language, "count": len(findings)}), 202
 
 
+def _audit_answer(job, empty: dict):
+    """The last finished result of an audit job plus the progress of a running pass."""
+    state = job.state()
+    last = state["last"] or {}
+    return jsonify(
+        {
+            **empty,
+            **(last.get("result") or {}),
+            "scanned": bool(last),
+            "finished_at": last.get("finished_at"),
+            "params": last.get("params") or {},
+            "job": state["job"],
+        }
+    ), 200
+
+
+def _start_audit(job, params: dict):
+    from services import audit_jobs
+
+    if not audit_jobs.start(job, current_app._get_current_object(), params):
+        return jsonify({"error": "this audit is already running", "code": "busy"}), 409
+    return jsonify({"status": "started", "params": params}), 202
+
+
 @bp.route("/language-agreement", methods=["GET"])
 def language_agreement():
-    """Episodes whose subtitles in two languages do not time-match.
+    """Episodes whose subtitles in two languages do not time-match: the last result.
 
-    Reads the sidecars only; downloads and changes nothing. A pair that disagrees
-    means one of the two belongs to another episode (or is shifted by seconds).
+    The audit reads every sidecar of the library, so it runs in the background
+    (``POST /language-agreement/run``). This answers at once with the last finished
+    result (``scanned`` false when there is none yet) and ``job``, the progress of a
+    running pass. A pair that disagrees means one of the two belongs to another
+    episode (or is shifted by seconds).
     ---
     get:
-      summary: Find episodes whose languages do not time-match
-      parameters:
-        - in: query
-          name: language
-          schema: {type: string}
-        - in: query
-          name: text_check
-          schema: {type: boolean}
-          description: Off by default. Adds a translation-based text tiebreaker to borderline findings (capped).
+      summary: Last result and progress of the language-agreement audit
       responses:
         200:
-          description: Findings
+          description: Findings of the last finished pass, job progress
     """
-    from services.language_agreement_audit import scan_language_agreement
+    from services import audit_jobs
 
-    findings = scan_language_agreement(
-        language=request.args.get("language") or None,
-        text_check=request.args.get("text_check", "").lower() in ("1", "true", "yes"),
-    )
-    return jsonify({"count": len(findings), "findings": [f.as_dict() for f in findings]}), 200
+    return _audit_answer(audit_jobs.language_agreement, {"count": 0, "findings": []})
+
+
+@bp.route("/language-agreement/run", methods=["POST"])
+def run_language_agreement():
+    """Start the language-agreement audit in the background. Reads only.
+    ---
+    post:
+      summary: Run the language-agreement audit
+      responses:
+        202: {description: Started}
+        409: {description: Already running}
+    """
+    from services import audit_jobs
+
+    body = request.get_json(silent=True) or {}
+    params = {
+        "language": body.get("language") or None,
+        # Off by default: a translation-based text tiebreaker for borderline findings.
+        "text_check": bool(body.get("text_check")),
+    }
+    return _start_audit(audit_jobs.language_agreement, params)
+
+
+@bp.route("/language-agreement/cancel", methods=["POST"])
+def cancel_language_agreement():
+    """Stop a running language-agreement audit after the video it is reading."""
+    from services import audit_jobs
+
+    return jsonify({"cancelling": audit_jobs.language_agreement.cancel()}), 200
 
 
 @bp.route("/language-agreement/requeue", methods=["POST"])
@@ -346,41 +392,57 @@ def requeue_language_agreement():
 
 @bp.route("/duplicate-dialogue", methods=["GET"])
 def duplicate_dialogue():
-    """Different episodes of one series whose sidecars hold the very same dialogue.
+    """Different episodes of one series whose sidecars hold the same dialogue: the last result.
 
-    Reads the sidecars (each once, fingerprints are cached) and the download history;
-    downloads and changes nothing. ``capped`` means the pass hit its file cap and a
-    second call continues from the cache. ``?instance=`` restricts it to one Sonarr
-    instance.
+    The audit reads every sidecar once (fingerprints are cached, also across restarts),
+    which takes minutes on a large library, so it runs in the background
+    (``POST /duplicate-dialogue/run``). This answers at once with the last finished
+    result (``scanned`` false when there is none yet) and ``job``, the progress of a
+    running pass.
     ---
     get:
-      summary: Find episodes that share their dialogue
-      parameters:
-        - in: query
-          name: language
-          schema: {type: string}
-        - in: query
-          name: instance
-          schema: {type: string}
+      summary: Last result and progress of the duplicate-dialogue audit
       responses:
         200:
-          description: Groups with all their members
+          description: Groups with all their members, job progress
+    """
+    from services import audit_jobs
+
+    return _audit_answer(
+        audit_jobs.duplicate_dialogue,
+        {"count": 0, "groups": [], "files_read": 0, "capped": False, "cancelled": False},
+    )
+
+
+@bp.route("/duplicate-dialogue/run", methods=["POST"])
+def run_duplicate_dialogue():
+    """Start the duplicate-dialogue audit in the background. Reads only.
+
+    ``instance`` restricts it to one Sonarr instance, ``language`` to one language.
+    ---
+    post:
+      summary: Run the duplicate-dialogue audit
+      responses:
+        202: {description: Started}
+        409: {description: Already running}
     """
     from routes._instance import SERIES, validated_instance
-    from services.duplicate_dialogue_audit import scan_duplicate_dialogue
+    from services import audit_jobs
 
-    scan = scan_duplicate_dialogue(
-        language=request.args.get("language") or None,
-        instance=validated_instance(SERIES, request.args.get("instance")),
-    )
-    return jsonify(
-        {
-            "count": len(scan.groups),
-            "groups": [g.as_dict() for g in scan.groups],
-            "files_read": scan.files_read,
-            "capped": scan.capped,
-        }
-    ), 200
+    body = request.get_json(silent=True) or {}
+    params = {
+        "language": body.get("language") or None,
+        "instance": validated_instance(SERIES, body.get("instance")),
+    }
+    return _start_audit(audit_jobs.duplicate_dialogue, params)
+
+
+@bp.route("/duplicate-dialogue/cancel", methods=["POST"])
+def cancel_duplicate_dialogue():
+    """Stop a running duplicate-dialogue audit after the file it is reading."""
+    from services import audit_jobs
+
+    return jsonify({"cancelling": audit_jobs.duplicate_dialogue.cancel()}), 200
 
 
 @bp.route("/duplicate-dialogue/requeue", methods=["POST"])

@@ -311,6 +311,8 @@ def scan_language_agreement(
     *,
     text_check: bool = False,
     translate=None,
+    progress=None,
+    should_stop=None,
 ) -> list[AgreementFinding]:
     """Pairs of languages that do not time-match, over every video of the library (not only the wanted ones).
 
@@ -318,14 +320,18 @@ def scan_language_agreement(
     are extracted per call, the rest is picked up by the next call from the cache.
     Every language pair is judged by timing alone. ``text_check`` adds the optional
     translation tiebreaker to the borderline findings (see ``agreement_text_check``);
-    ``translate`` replaces the configured backend (tests).
+    ``translate`` replaces the configured backend (tests). ``progress(done, total)`` and
+    ``should_stop()`` are the background job's hooks (``services.audit_jobs``): every
+    sidecar of the library is read, which takes minutes on a NAS.
     """
     from services.library_videos import library_videos
 
     videos = sorted({v for vs in library_videos().values() for v in vs})
     findings: list[AgreementFinding] = []
     budget = [max_extracts]
-    for video in videos:
+    for done, video in enumerate(videos, 1):
+        if should_stop is not None and should_stop():
+            break
         try:
             for finding in _findings_for(video, budget):
                 if language and language not in (finding.language_a, finding.language_b):
@@ -333,6 +339,8 @@ def scan_language_agreement(
                 findings.append(finding)
         except Exception as exc:  # noqa: BLE001 — one odd file must not stop the audit
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
+        if progress is not None:
+            progress(done, len(videos))
     if text_check:
         from services.agreement_text_check import annotate
 

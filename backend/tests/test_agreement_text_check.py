@@ -203,11 +203,16 @@ def test_the_route_takes_the_flag(library):
     from flask import current_app
 
     c = current_app.test_client()
-    off = c.get("/api/v1/repair/language-agreement").get_json()
-    assert off["findings"][0]["text_check"] is None
-    with patch.object(tc, "default_translator", FakeTranslator()):
-        on = c.get("/api/v1/repair/language-agreement?text_check=1").get_json()
+    url = "/api/v1/repair/language-agreement"
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        assert c.post(f"{url}/run", json={}).status_code == 202
+        off = c.get(url).get_json()
+        assert off["findings"][0]["text_check"] is None
+        with patch.object(tc, "default_translator", FakeTranslator()):
+            c.post(f"{url}/run", json={"text_check": True})
+        on = c.get(url).get_json()
     assert on["findings"][0]["text_check"]["status"] == "similar"
+    assert on["params"]["text_check"] is True
 
 
 def test_an_embedded_side_is_checked_from_its_cached_head(library):

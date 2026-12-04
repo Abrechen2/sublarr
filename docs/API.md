@@ -221,9 +221,13 @@ History rows (`GET /history`) carry the verdict inline as `ai_quality` (`verdict
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/repair/sparse-sidecars` | Yes | Full sidecars of wanted languages with almost no dialogue or cut off before half of the video (`sparse`, `truncated`, `unclear`). Read-only. Param: `language` |
-| POST | `/repair/sparse-sidecars/requeue` | Yes | Move the sparse and truncated sidecars to the restorable trash and search again (`unclear` is never requeued) |
-| GET | `/repair/language-agreement` | Yes | Episodes whose subtitles in two languages do not time-match (`lift`, constant `offset_s`). Read-only |
+| POST | `/repair/sparse-sidecars/requeue` | Yes | Body `{"paths": [...]}` (the `sidecar` of each finding to take) or `{"confirm_count": n}` for all of them (`n` must be the current number, else 409 with `count`). Moves the sidecars, every format of the language, to the restorable trash and searches again (`unclear` is never requeued) |
+| GET | `/repair/language-agreement` | Yes | Last finished result of the audit (episodes whose subtitles in two languages do not time-match: `lift`, constant `offset_s`), `scanned`, `finished_at` and `job` (progress of a running pass). Never scans |
+| POST | `/repair/language-agreement/run` | Yes | Start the audit in the background. Body: `language`, `text_check`. 409 `busy` while one runs; `POST .../cancel` stops it |
 | POST | `/repair/language-agreement/requeue` | Yes | Body `{"items": [{"video": ..., "language": ...}]}`: trash the chosen language's sidecar and search again; only pairs the audit still reports are accepted |
+| GET | `/repair/duplicate-dialogue` | Yes | Last finished result of the audit (episodes of one series whose sidecars hold the same dialogue; `match` exact or near, `similarity`, per member `provenance`, `embedded_lift`, `likely_owner`), `scanned`, `finished_at` and `job`. Never scans |
+| POST | `/repair/duplicate-dialogue/run` | Yes | Start the audit in the background. Body: `language`, `instance`. 409 `busy` while one runs; `POST .../cancel` stops it |
+| POST | `/repair/duplicate-dialogue/requeue` | Yes | Body `{"paths": [...]}` (required): trash the picked sidecars and search again; only files the audit still reports in a group are accepted |
 | GET | `/providers/leaderboard` | Yes | Providers ranked by the downloads that are still the newest subtitle of their video. Param: `days` (default 90) |
 | GET | `/path-mapping/suggest` | Yes | `remote=local` path-mapping suggestions from the media servers' library folders. Read-only |
 | GET | `/usage-stats/last-payload` | Yes | Consent, install ID and the exact payload that was last sent |
