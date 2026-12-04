@@ -193,6 +193,17 @@ def _reset_suspect_sidecar_cache():
     suspect_sidecars.invalidate_cache()
 
 
+@pytest.fixture(autouse=True)
+def _reset_instance_owner_cache():
+    """The pinned owner of the default instance key is cached per process (and pinned in
+    the test database); one test's instances must not decide the next one's scope."""
+    from services import instance_scope
+
+    instance_scope.forget_owner_cache()
+    yield
+    instance_scope.forget_owner_cache()
+
+
 @pytest.fixture
 def app_ctx(temp_db):
     """Provide Flask application context for DB-layer unit tests."""

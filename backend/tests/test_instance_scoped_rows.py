@@ -30,6 +30,11 @@ def _now():
 
 @pytest.fixture
 def two_instances(app_ctx):
+    import radarr_client
+    import sonarr_client
+
+    sonarr_client.invalidate_client()
+    radarr_client.invalidate_client()
     with (
         patch("config.get_sonarr_instances", return_value=_TWO),
         patch(
@@ -41,6 +46,8 @@ def two_instances(app_ctx):
         ),
     ):
         yield app_ctx
+    sonarr_client.invalidate_client()
+    radarr_client.invalidate_client()
 
 
 def _profile(name):

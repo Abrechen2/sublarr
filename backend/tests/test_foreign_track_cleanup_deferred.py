@@ -119,7 +119,12 @@ def test_the_drain_runs_the_cleanup_with_the_profile_keep_set(app_ctx, tmp_path)
         assert SubtitleAutomationRunner().process_one() is True
 
     item, video_arg = run.call_args.args
-    assert item == {"sonarr_series_id": 42, "radarr_movie_id": None, "target_language": "de"}
+    assert item == {
+        "sonarr_series_id": 42,
+        "radarr_movie_id": None,
+        "target_language": "de",
+        "instance_name": None,
+    }
     assert video_arg == str(video)
     assert run.call_args.kwargs["target_languages"] == {"ja", "de"}
 
