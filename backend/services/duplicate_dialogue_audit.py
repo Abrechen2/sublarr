@@ -143,7 +143,7 @@ def _videos(language: str | None, instance: str | None) -> dict[str, list[str]]:
     """Episode videos of the library, by series key (instance + series id)."""
     from db.models.core import WantedItem
     from extensions import db
-    from routes._instance import SERIES
+    from services.standalone_owner_keys import SERIES
     from services.instance_scope import instance_filter, scope_for
 
     query = db.session.query(

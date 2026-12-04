@@ -14,7 +14,7 @@ _ANY = object()
 
 def _scope(episode_id: int | None, instance: str | None) -> str:
     """The ``instance_name`` stored for an episode of ``instance`` ("" = the default)."""
-    from routes._instance import SERIES
+    from services.standalone_owner_keys import SERIES
     from services.instance_scope import scope_for_key
 
     return scope_for_key(SERIES, episode_id, instance)
