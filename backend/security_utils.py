@@ -361,6 +361,32 @@ def validate_service_url(url: str, *, allow_loopback: bool = False) -> tuple[boo
 _MAX_CHECKED_REDIRECTS = 5
 
 
+def _origin(url: str) -> tuple[str, str, int | None]:
+    """(scheme, host, effective port) of ``url``."""
+    parsed = urllib.parse.urlparse(url)
+    scheme = (parsed.scheme or "").lower()
+    default = {"http": 80, "https": 443}.get(scheme)
+    try:
+        port = parsed.port or default
+    except ValueError:
+        port = None
+    return scheme, (parsed.hostname or "").lower(), port
+
+
+def _same_service(origin: tuple[str, str, int | None], here: tuple[str, str, int | None]) -> bool:
+    """Whether ``here`` is the service ``origin`` named: same host and port.
+
+    A host name alone is not a service: 127.0.0.1:5000 and 127.0.0.1:6379 are two.
+    One exception keeps the usual setup working: the http -> https upgrade of the
+    same host, on the same explicit port or from the default port 80 to 443.
+    """
+    if origin[1] != here[1]:
+        return False
+    if origin[2] == here[2]:
+        return True
+    return origin[0] == "http" and here[0] == "https" and origin[2] == 80 and here[2] == 443
+
+
 def get_with_checked_redirects(
     url: str,
     *,
@@ -392,17 +418,16 @@ def get_with_checked_redirects(
     import requests
 
     fetch = session.get if session is not None else requests.get
-    origin_host = (urllib.parse.urlparse(url).hostname or "").lower()
+    origin = _origin(url)
     for hop in range(_MAX_CHECKED_REDIRECTS + 1):
         if https_only and urllib.parse.urlparse(url).scheme != "https":
             raise ValueError(f"Only HTTPS is allowed: {url}")
-        host = (urllib.parse.urlparse(url).hostname or "").lower()
-        if session is not None and host != origin_host:
-            raise ValueError(f"Redirect to another host refused: {host}")
+        here = _origin(url)
+        same_service = _same_service(origin, here)
+        if session is not None and not same_service:
+            raise ValueError(f"Redirect to another host or port refused: {here[1]}:{here[2]}")
         if hop > 0 or check_first_hop:
-            ok, reason = validate_service_url(
-                url, allow_loopback=allow_loopback and host == origin_host
-            )
+            ok, reason = validate_service_url(url, allow_loopback=allow_loopback and same_service)
             if not ok:
                 raise ValueError(f"URL blocked for security reasons: {reason}")
         response = fetch(url, allow_redirects=False, **kwargs)

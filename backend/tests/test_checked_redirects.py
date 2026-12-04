@@ -69,7 +69,7 @@ def test_a_session_call_refuses_a_redirect_to_a_blocked_host():
 def test_a_session_call_keeps_a_same_host_http_to_https_redirect():
     final = _resp(200)
     session = MagicMock()
-    session.get.side_effect = [_resp(301, "https://192.168.1.10:8443/api/v3/series"), final]
+    session.get.side_effect = [_resp(301, "https://192.168.1.10:8989/api/v3/series"), final]
     assert (
         get_with_checked_redirects(
             "http://192.168.1.10:8989/api/v3/series",
@@ -79,14 +79,14 @@ def test_a_session_call_keeps_a_same_host_http_to_https_redirect():
         )
         is final
     )
-    assert session.get.call_args.args[0] == "https://192.168.1.10:8443/api/v3/series"
+    assert session.get.call_args.args[0] == "https://192.168.1.10:8989/api/v3/series"
 
 
 def test_a_session_call_never_follows_to_another_host():
     """The session carries the API key; it must not be sent to a second host."""
     session = MagicMock()
     session.get.return_value = _resp(302, "http://192.168.1.99/steal")
-    with pytest.raises(ValueError, match="another host"):
+    with pytest.raises(ValueError, match="another host or port"):
         get_with_checked_redirects(
             "http://192.168.1.10:8989/x", session=session, check_first_hop=False, timeout=5
         )
@@ -140,7 +140,69 @@ def test_ollama_health_follows_http_to_https_on_the_same_host():
 
     final = _resp(200)
     final.json.return_value = {"models": [{"name": "m:latest"}]}
-    hops = [_resp(301, "https://127.0.0.1:11435/api/tags"), final]
+    hops = [_resp(301, "https://127.0.0.1:11434/api/tags"), final]
     with patch("requests.get", side_effect=hops):
         ok, _msg = check_ollama_health("http://127.0.0.1:11434", "m")
     assert ok is True
+
+
+def _redirect_to(location):
+    from unittest.mock import MagicMock
+
+    resp = MagicMock()
+    resp.is_redirect = True
+    resp.headers = {"Location": location}
+    return resp
+
+
+def _final():
+    from unittest.mock import MagicMock
+
+    resp = MagicMock()
+    resp.is_redirect = False
+    resp.headers = {}
+    return resp
+
+
+def test_a_redirect_to_another_port_of_the_same_host_is_refused_for_loopback():
+    """Same host name is not the same service: 127.0.0.1:5000 -> 127.0.0.1:6379."""
+    from unittest.mock import patch
+
+    from security_utils import get_with_checked_redirects
+
+    with (
+        patch("requests.get", side_effect=[_redirect_to("http://127.0.0.1:6379/"), _final()]),
+        pytest.raises(ValueError),
+    ):
+        get_with_checked_redirects("http://127.0.0.1:5000/x", allow_loopback=True)
+
+
+def test_a_session_never_carries_its_headers_to_another_port():
+    from unittest.mock import MagicMock
+
+    from security_utils import get_with_checked_redirects
+
+    session = MagicMock()
+    session.get.side_effect = [_redirect_to("http://sonarr.lan:9999/"), _final()]
+    with pytest.raises(ValueError):
+        get_with_checked_redirects(
+            "http://sonarr.lan:8989/api", session=session, check_first_hop=False
+        )
+
+
+@pytest.mark.parametrize(
+    "start,target",
+    [
+        ("http://127.0.0.1:8989/x", "https://127.0.0.1:8989/x"),
+        ("http://127.0.0.1/x", "https://127.0.0.1/x"),
+        ("http://127.0.0.1:8989/x", "http://127.0.0.1:8989/y"),
+    ],
+)
+def test_the_http_to_https_upgrade_on_the_same_host_still_works(start, target):
+    from unittest.mock import patch
+
+    from security_utils import get_with_checked_redirects
+
+    with patch("requests.get", side_effect=[_redirect_to(target), _final()]) as get:
+        get_with_checked_redirects(start, allow_loopback=True)
+    assert get.call_count == 2
