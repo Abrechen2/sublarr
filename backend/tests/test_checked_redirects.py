@@ -47,3 +47,100 @@ def test_a_redirect_loop_ends():
         pytest.raises(ValueError, match="Too many redirects"),
     ):
         get_with_checked_redirects("https://github.com/a", timeout=5)
+
+
+# --- session / loopback / first-hop options (Forgejo #77) ---
+
+
+def test_a_session_call_refuses_a_redirect_to_a_blocked_host():
+    session = MagicMock()
+    session.get.return_value = _resp(302, "http://169.254.169.254/latest/meta-data/")
+    with pytest.raises(ValueError):
+        get_with_checked_redirects(
+            "http://192.168.1.10:8989/api/v3/series",
+            session=session,
+            check_first_hop=False,
+            timeout=5,
+        )
+    assert session.get.call_count == 1
+    assert session.get.call_args.kwargs["allow_redirects"] is False
+
+
+def test_a_session_call_keeps_a_same_host_http_to_https_redirect():
+    final = _resp(200)
+    session = MagicMock()
+    session.get.side_effect = [_resp(301, "https://192.168.1.10:8443/api/v3/series"), final]
+    assert (
+        get_with_checked_redirects(
+            "http://192.168.1.10:8989/api/v3/series",
+            session=session,
+            check_first_hop=False,
+            timeout=5,
+        )
+        is final
+    )
+    assert session.get.call_args.args[0] == "https://192.168.1.10:8443/api/v3/series"
+
+
+def test_a_session_call_never_follows_to_another_host():
+    """The session carries the API key; it must not be sent to a second host."""
+    session = MagicMock()
+    session.get.return_value = _resp(302, "http://192.168.1.99/steal")
+    with pytest.raises(ValueError, match="another host"):
+        get_with_checked_redirects(
+            "http://192.168.1.10:8989/x", session=session, check_first_hop=False, timeout=5
+        )
+    assert session.get.call_count == 1
+
+
+def test_loopback_is_allowed_only_for_the_configured_host():
+    final = _resp(200)
+    hops = [_resp(302, "https://127.0.0.1:11434/api/tags"), final]
+    with patch("requests.get", side_effect=hops):
+        assert (
+            get_with_checked_redirects("http://127.0.0.1:11434/api/tags", allow_loopback=True)
+            is final
+        )
+    with (
+        patch("requests.get", return_value=_resp(302, "http://127.0.0.1:9/")),
+        pytest.raises(ValueError),
+    ):
+        get_with_checked_redirects("http://192.168.1.10:11434/api/tags", allow_loopback=True)
+
+
+def test_a_redirect_without_location_is_returned_not_crashed_on():
+    resp = _resp(302)
+    with patch("requests.get", return_value=resp):
+        assert get_with_checked_redirects("http://192.168.1.10/x") is resp
+
+
+def test_sonarr_get_does_not_follow_a_redirect_to_the_metadata_host():
+    from sonarr_client import SonarrClient
+
+    client = SonarrClient("http://192.168.1.10:8989", "key")
+    client.session.get = MagicMock(return_value=_resp(302, "http://169.254.169.254/"))
+    with patch("sonarr_client.time.sleep"):
+        assert client._get("/series") is None
+    assert all(
+        c.args[0].startswith("http://192.168.1.10") for c in client.session.get.call_args_list
+    )
+
+
+def test_ollama_health_refuses_a_redirect_to_the_metadata_host():
+    from ollama_client import check_ollama_health
+
+    with patch("requests.get", return_value=_resp(302, "http://169.254.169.254/")) as get:
+        ok, _msg = check_ollama_health("http://127.0.0.1:11434", "m")
+    assert ok is False
+    assert get.call_count == 1
+
+
+def test_ollama_health_follows_http_to_https_on_the_same_host():
+    from ollama_client import check_ollama_health
+
+    final = _resp(200)
+    final.json.return_value = {"models": [{"name": "m:latest"}]}
+    hops = [_resp(301, "https://127.0.0.1:11435/api/tags"), final]
+    with patch("requests.get", side_effect=hops):
+        ok, _msg = check_ollama_health("http://127.0.0.1:11434", "m")
+    assert ok is True

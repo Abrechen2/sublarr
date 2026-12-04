@@ -25,6 +25,7 @@ from typing import Any
 import requests
 
 from config_instances import get_radarr_instances, get_sonarr_instances
+from security_utils import get_with_checked_redirects
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +51,7 @@ def _fetch_arr_titles(instances: list[dict[str, Any]], path: str, id_field: str)
         if not url or not api_key:
             continue
         try:
-            resp = requests.get(
+            resp = get_with_checked_redirects(
                 f"{url}{path}",
                 headers={"X-Api-Key": api_key},
                 timeout=_HTTP_TIMEOUT_SECS,

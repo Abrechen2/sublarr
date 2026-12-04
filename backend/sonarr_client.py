@@ -11,6 +11,7 @@ import requests
 
 from config import get_settings
 from mediainfo_utils import arr_video_fps
+from security_utils import get_with_checked_redirects
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +138,9 @@ class SonarrClient(_SonarrDiagnosticsMixin):
         url = f"{self.url}/api/v3{path}"
         for attempt in range(1, MAX_RETRIES + 1):
             try:
-                resp = self.session.get(url, params=params, timeout=timeout)
+                resp = get_with_checked_redirects(
+                    url, session=self.session, check_first_hop=False, params=params, timeout=timeout
+                )
                 # Handle rate limiting (429) before raise_for_status
                 if resp.status_code == 429:
                     retry_after = resp.headers.get("Retry-After")
@@ -268,10 +271,13 @@ class SonarrClient(_SonarrDiagnosticsMixin):
         None when Sonarr did not answer (connection error, timeout, bad JSON).
         """
         try:
-            resp = self.session.get(
-                f"{self.url}/api/v3/series/{series_id}", timeout=REQUEST_TIMEOUT
+            resp = get_with_checked_redirects(
+                f"{self.url}/api/v3/series/{series_id}",
+                session=self.session,
+                check_first_hop=False,
+                timeout=REQUEST_TIMEOUT,
             )
-        except requests.RequestException as e:
+        except (requests.RequestException, ValueError) as e:
             logger.warning("Sonarr lookup of series %s failed: %s", series_id, e)
             return None, None
         if resp.status_code != 200:

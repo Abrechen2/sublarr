@@ -361,7 +361,15 @@ def validate_service_url(url: str, *, allow_loopback: bool = False) -> tuple[boo
 _MAX_CHECKED_REDIRECTS = 5
 
 
-def get_with_checked_redirects(url: str, *, https_only: bool = False, **kwargs):
+def get_with_checked_redirects(
+    url: str,
+    *,
+    https_only: bool = False,
+    session=None,
+    allow_loopback: bool = False,
+    check_first_hop: bool = True,
+    **kwargs,
+):
     """``requests.get`` that validates every redirect hop like the first URL.
 
     ``validate_service_url`` only sees the URL it is given; ``requests``
@@ -370,18 +378,35 @@ def get_with_checked_redirects(url: str, *, https_only: bool = False, **kwargs):
     here, each target checked before it is fetched. DNS rebinding between
     check and fetch is still not covered (see ``validate_service_url``).
 
+    ``session``: fetch through this ``requests.Session`` (default headers such
+    as an API key ride along). Because those headers would follow a redirect,
+    a session call refuses a hop to another hostname; http -> https on the
+    same host still works.
+    ``allow_loopback``: loopback is accepted for the configured host only
+    (a redirect to some other loopback service stays blocked).
+    ``check_first_hop=False``: skip the check of the first URL, for clients
+    whose URL was validated when it was saved and that call very often.
+
     Raises ``ValueError`` for a blocked hop; HTTP errors are left to the caller.
     """
     import requests
 
-    for _ in range(_MAX_CHECKED_REDIRECTS + 1):
+    fetch = session.get if session is not None else requests.get
+    origin_host = (urllib.parse.urlparse(url).hostname or "").lower()
+    for hop in range(_MAX_CHECKED_REDIRECTS + 1):
         if https_only and urllib.parse.urlparse(url).scheme != "https":
             raise ValueError(f"Only HTTPS is allowed: {url}")
-        ok, reason = validate_service_url(url)
-        if not ok:
-            raise ValueError(f"URL blocked for security reasons: {reason}")
-        response = requests.get(url, allow_redirects=False, **kwargs)
-        if not response.is_redirect:
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+        if session is not None and host != origin_host:
+            raise ValueError(f"Redirect to another host refused: {host}")
+        if hop > 0 or check_first_hop:
+            ok, reason = validate_service_url(
+                url, allow_loopback=allow_loopback and host == origin_host
+            )
+            if not ok:
+                raise ValueError(f"URL blocked for security reasons: {reason}")
+        response = fetch(url, allow_redirects=False, **kwargs)
+        if not (response.is_redirect and "Location" in response.headers):
             return response
         url = urllib.parse.urljoin(url, response.headers["Location"])
         response.close()

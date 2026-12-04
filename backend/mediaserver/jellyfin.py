@@ -12,6 +12,7 @@ import time
 import requests
 
 from mediaserver.base import MediaServer, RefreshResult
+from security_utils import get_with_checked_redirects
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,9 @@ class JellyfinEmbyServer(MediaServer):
         url = f"{self.url}{path}"
         for attempt in range(1, MAX_RETRIES + 1):
             try:
-                resp = self.session.get(url, params=params, timeout=timeout)
+                resp = get_with_checked_redirects(
+                    url, session=self.session, check_first_hop=False, params=params, timeout=timeout
+                )
                 if resp.status_code == 429:
                     retry_after = resp.headers.get("Retry-After")
                     if retry_after:
