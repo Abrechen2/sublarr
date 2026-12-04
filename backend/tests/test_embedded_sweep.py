@@ -417,7 +417,7 @@ def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
 # --- scoping --------------------------------------------------------------------------
 
 
-def _listing(instance=None):
+def _listing(instance=None, **_scope):
     """A fake library: series 5 on two instances, series 6 on the default one."""
     full = {
         "|sonarr|5": ["/m/a/ep1.mkv"],

@@ -30,7 +30,10 @@ logger = logging.getLogger(__name__)
 CACHE_TTL_S = 60.0
 _VIDEO_EXTS = (".mkv", ".mp4", ".m4v", ".webm", ".mov", ".avi", ".ts", ".wmv")
 
-_cache: dict[str | None, tuple[float, dict[str, list[str]]]] = {}
+#: Listings remembered at once (the whole library plus the scopes asked for lately).
+_CACHE_MAX_SCOPES = 32
+
+_cache: dict[tuple, tuple[float, dict[str, list[str]]]] = {}
 _cache_lock = threading.Lock()
 
 
@@ -61,7 +64,31 @@ def _series_videos(client, series: dict) -> list[str]:
     return _walk(folder) if folder and os.path.isdir(folder) else []
 
 
-def _sonarr_listing(instance: str | None) -> dict[str, list[str]]:
+def _scoped_series(client, series_id: int | None, path: str | None) -> list[dict] | None:
+    """The series of one instance a scope touches, without listing their files.
+
+    One series id is one request. A path needs the series list (one request) to find
+    the series whose folder holds it, or the series below it when it is a folder.
+    """
+    from config import map_path
+
+    if series_id is not None:
+        found = client.get_series_by_id(series_id)
+        return [found] if isinstance(found, dict) and found.get("id") is not None else []
+    series = client.list_series()
+    if series is None or not path:
+        return series
+    scoped = []
+    for item in series:
+        folder = map_path(item.get("path") or "")
+        if folder and (_under(path, folder) or _under(folder, path)):
+            scoped.append(item)
+    return scoped
+
+
+def _sonarr_listing(
+    instance: str | None, series_id: int | None = None, path: str | None = None
+) -> dict[str, list[str]]:
     import config
     from services.instance_scope import scope_for
     from sonarr_client import get_sonarr_client
@@ -73,7 +100,7 @@ def _sonarr_listing(instance: str | None) -> dict[str, list[str]]:
     for name in names or ([] if instance else [""]):
         try:
             client = get_sonarr_client(name or None)
-            series = client.list_series() if client else None
+            series = _scoped_series(client, series_id, path) if client else None
         except Exception as exc:  # noqa: BLE001 — one unreachable instance must not stop the rest
             logger.warning("library listing: Sonarr %r unavailable: %s", name, exc)
             continue
@@ -84,12 +111,14 @@ def _sonarr_listing(instance: str | None) -> dict[str, list[str]]:
     return out
 
 
-def _standalone_listing() -> dict[str, list[str]]:
+def _standalone_listing(series_id: int | None = None) -> dict[str, list[str]]:
     from db.standalone import get_standalone_series
     from services.standalone_library import allowed_series_files
 
     out: dict[str, list[str]] = {}
     for series in get_standalone_series() or []:
+        if series_id is not None and series.get("id") != series_id:
+            continue
         try:
             files = [fp for fp, _parsed in allowed_series_files(series)]
         except Exception as exc:  # noqa: BLE001
@@ -100,7 +129,11 @@ def _standalone_listing() -> dict[str, list[str]]:
     return out
 
 
-def _wanted_listing(instance: str | None) -> dict[str, list[str]]:
+def _wanted_listing(
+    instance: str | None, series_id: int | None = None, path: str | None = None
+) -> dict[str, list[str]]:
+    import sqlalchemy as sa
+
     from db.models.core import WantedItem
     from extensions import db
     from services.instance_scope import instance_filter, scope_for
@@ -113,6 +146,20 @@ def _wanted_listing(instance: str | None) -> dict[str, list[str]]:
     ).filter(WantedItem.item_type == "episode")
     if instance:
         query = query.filter(instance_filter(SERIES, WantedItem.instance_name, instance))
+    if series_id is not None:
+        query = query.filter(
+            sa.or_(
+                WantedItem.sonarr_series_id == series_id,
+                WantedItem.standalone_series_id == series_id,
+            )
+        )
+    if path:
+        base = path.rstrip("/\\")
+        query = query.filter(
+            sa.or_(
+                WantedItem.file_path == base, WantedItem.file_path.startswith(base, autoescape=True)
+            )
+        )
     out: dict[str, list[str]] = {}
     for video, sonarr_id, standalone_id, instance_name in query:
         if not video:
@@ -127,23 +174,37 @@ def _wanted_listing(instance: str | None) -> dict[str, list[str]]:
     return out
 
 
-def library_videos(instance: str | None = None) -> dict[str, list[str]]:
-    """``{series key: sorted episode video paths}``; ``instance`` limits it to one Sonarr instance."""
+def library_videos(
+    instance: str | None = None, *, series_id: int | None = None, path: str | None = None
+) -> dict[str, list[str]]:
+    """``{series key: sorted episode video paths}``; ``instance`` limits it to one Sonarr instance.
+
+    ``series_id`` (a Sonarr or standalone series id) or ``path`` (a video or a folder)
+    narrow what is asked of Sonarr to the series concerned: a preview of one video must
+    not cost one request per series of the library. The keys of a narrowed listing may
+    still hold videos outside ``path``; :func:`iter_library_videos` filters those.
+    """
     now = time.monotonic()
+    cache_key = (instance, series_id, path)
     with _cache_lock:
-        hit = _cache.get(instance)
+        hit = _cache.get(cache_key)
     if hit and now - hit[0] < CACHE_TTL_S:
         return hit[1]
     merged: dict[str, set[str]] = {}
-    sources = [_sonarr_listing(instance), _wanted_listing(instance)]
+    sources = [
+        _sonarr_listing(instance, series_id, path),
+        _wanted_listing(instance, series_id, path),
+    ]
     if not instance:
-        sources.insert(1, _standalone_listing())
+        sources.insert(1, _standalone_listing(series_id))
     for source in sources:
         for key, videos in source.items():
             merged.setdefault(key, set()).update(videos)
     listing = {key: sorted(videos) for key, videos in sorted(merged.items())}
     with _cache_lock:
-        _cache[instance] = (now, listing)
+        if len(_cache) >= _CACHE_MAX_SCOPES:
+            _cache.clear()
+        _cache[cache_key] = (now, listing)
     return listing
 
 
@@ -191,7 +252,11 @@ def iter_library_videos(
     ``series_id`` to one Sonarr or standalone series id, ``path`` to a video or a
     folder. Sources are described in the module docstring; the listing is cached.
     """
-    for key, videos in library_videos(instance).items():
+    if series_id is None and not path:
+        listing = library_videos(instance)
+    else:
+        listing = library_videos(instance, series_id=series_id, path=path)
+    for key, videos in listing.items():
         scope, kind, raw_id = key.split("|", 2)
         sid = int(raw_id) if kind != "folder" and raw_id.lstrip("-").isdigit() else None
         if series_id is not None and sid != series_id:

@@ -25,6 +25,9 @@ class FakeSonarr:
     def list_series(self):
         return self._series
 
+    def get_series_by_id(self, series_id):
+        return next((s for s in self._series if s["id"] == series_id), None)
+
     def get_episode_files_by_series(self, series_id):
         return {i: {"id": i, "path": p} for i, p in enumerate(self._files.get(series_id, []), 1)}
 
@@ -154,3 +157,73 @@ def test_iter_library_videos_names_a_further_instance(library):
     ):
         rows = list(lib.iter_library_videos(instance="S2"))
     assert [(r.instance, r.series_id) for r in rows] == [("S2", 3)]
+
+
+# --- review 5 #14: a single-series or single-video scope must not list the library ------
+
+
+class CountingSonarr(FakeSonarr):
+    def __init__(self, series, files):
+        super().__init__(series, files)
+        self.file_requests: list[int] = []
+        self.list_requests = 0
+
+    def list_series(self):
+        self.list_requests += 1
+        return super().list_series()
+
+    def get_episode_files_by_series(self, series_id):
+        self.file_requests.append(series_id)
+        return super().get_episode_files_by_series(series_id)
+
+
+def _three_series(root):
+    series, files = [], {}
+    for sid in (7, 8, 9):
+        folder = root / f"Show{sid}"
+        folder.mkdir()
+        video = folder / f"Show{sid} - S01E01.mkv"
+        video.write_bytes(b"x")
+        series.append({"id": sid, "title": f"Show{sid}", "path": str(folder)})
+        files[sid] = [str(video)]
+    return CountingSonarr(series, files), files
+
+
+def test_a_series_scope_asks_sonarr_for_that_series_only(library):
+    client, files = _three_series(library)
+    a, b = _patched(client)
+    with a, b:
+        rows = list(lib.iter_library_videos(series_id=8))
+    assert [r.path for r in rows] == files[8]
+    assert client.file_requests == [8] and client.list_requests == 0
+
+
+def test_a_video_scope_asks_for_the_series_that_holds_the_file(library):
+    client, files = _three_series(library)
+    a, b = _patched(client)
+    with a, b:
+        rows = list(lib.iter_library_videos(path=files[9][0]))
+    assert [r.path for r in rows] == files[9]
+    assert client.file_requests == [9]
+
+
+def test_a_folder_scope_covers_the_series_below_it_and_no_other(library):
+    client, files = _three_series(library)
+    other = library.parent / "elsewhere"
+    client._series.append({"id": 10, "title": "Far", "path": str(other)})
+    a, b = _patched(client)
+    with a, b:
+        rows = list(lib.iter_library_videos(path=str(library)))
+    assert sorted(r.path for r in rows) == sorted(v for vs in files.values() for v in vs)
+    assert sorted(client.file_requests) == [7, 8, 9]
+
+
+def test_a_scoped_listing_does_not_poison_the_full_one(library):
+    client, files = _three_series(library)
+    a, b = _patched(client)
+    with a, b:
+        list(lib.iter_library_videos(series_id=8))
+        full = lib.library_videos()
+    assert sorted(v for vs in full.values() for v in vs) == sorted(
+        v for vs in files.values() for v in vs
+    )
