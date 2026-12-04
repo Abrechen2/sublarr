@@ -65,9 +65,9 @@ def _get_title_override(item: dict) -> bool | None:
 
         series_id, movie_id = settings_ids(item)
         if series_id:
-            row = get_row(SeriesSettings, series_id)
+            row = get_row(SeriesSettings, series_id, item.get("instance_name"))
         elif movie_id:
-            row = get_row(MovieSettings, movie_id)
+            row = get_row(MovieSettings, movie_id, item.get("instance_name"))
         else:
             return None
     except Exception as exc:  # noqa: BLE001 — surfaced as "unavailable", never as "inherit"
@@ -266,7 +266,9 @@ def maybe_run_foreign_track_cleanup(
 
         if policy is None:
             series_id, movie_id = settings_ids(item)
-            policy = resolve_policy(series_id=series_id, movie_id=movie_id)
+            policy = resolve_policy(
+                series_id=series_id, movie_id=movie_id, instance_name=item.get("instance_name")
+            )
         if policy is None:
             # The override exists but cannot be read right now. The global
             # policy may strip more than it — fail, so the queue retries.

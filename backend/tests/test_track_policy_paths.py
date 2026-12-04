@@ -30,7 +30,7 @@ def test_the_hook_passes_the_series_policy_and_real_sidecars(app_ctx, monkeypatc
         ftc.maybe_run_foreign_track_cleanup(
             {"sonarr_series_id": 5, "target_language": "de"}, "/m/x.mkv", {"de"}
         )
-    resolve.assert_called_once_with(series_id=5, movie_id=None)
+    resolve.assert_called_once_with(series_id=5, movie_id=None, instance_name=None)
     assert strip.call_args.kwargs["policy"] == policy
     assert strip.call_args.kwargs["real_sidecar_langs"] == {"de"}
 
@@ -94,4 +94,4 @@ def test_the_drain_resolves_the_movie_override(app_ctx, tmp_path, monkeypatch):
     ):
         assert SubtitleAutomationRunner().process_one() is True
 
-    resolve.assert_called_once_with(series_id=None, movie_id=77)
+    resolve.assert_called_once_with(series_id=None, movie_id=77, instance_name=None)

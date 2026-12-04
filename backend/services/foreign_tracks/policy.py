@@ -44,7 +44,11 @@ def _from_resolved(resolved: dict) -> TrackPolicy:
     )
 
 
-def resolve_policy(series_id: int | None = None, movie_id: int | None = None) -> TrackPolicy | None:
+def resolve_policy(
+    series_id: int | None = None,
+    movie_id: int | None = None,
+    instance_name: str | None = None,
+) -> TrackPolicy | None:
     """Resolve the effective policy for a series or movie.
 
     A series/movie without a settings row inherits the global policy. A
@@ -53,6 +57,9 @@ def resolve_policy(series_id: int | None = None, movie_id: int | None = None) ->
     treat None as "do not strip now": the queue drain books CLEANUP_FAILED
     (retry), ``override_paths`` marks the set incomplete, and the preview
     answers 503.
+
+    ``instance_name`` is the Sonarr/Radarr instance the id belongs to (None = the default
+    instance): ids are only unique per instance (Forgejo #69).
     """
     from config import get_settings
     from db.models.core import MovieSettings, SeriesSettings
@@ -62,13 +69,13 @@ def resolve_policy(series_id: int | None = None, movie_id: int | None = None) ->
     settings = get_settings()
     try:
         if series_id:
-            row = get_row(SeriesSettings, series_id)
+            row = get_row(SeriesSettings, series_id, instance_name)
             if row is not None:
                 return _from_resolved(
                     resolve_for_series(series=row, profile=None, global_cfg=settings)
                 )
         if movie_id:
-            row = get_row(MovieSettings, movie_id)
+            row = get_row(MovieSettings, movie_id, instance_name)
             if row is not None:
                 return _from_resolved(
                     resolve_for_movie(movie=row, profile=None, global_cfg=settings)
@@ -118,13 +125,13 @@ _HTTP_NOT_FOUND = 404
 
 
 class _ArrProbe:
-    """The default Sonarr/Radarr client for one ``override_paths`` run.
+    """The Sonarr/Radarr client of one instance for one ``override_paths`` run.
 
-    Series/movie settings are keyed by the id the DEFAULT instance assigns —
-    the settings UI and every library route use ``get_sonarr_client()`` /
-    ``get_radarr_client()`` without a name — so only that instance can answer
-    for them. Asking a second instance could match an unrelated title that
-    merely shares the id.
+    Series/movie settings rows are keyed by (instance, id): the rows of the
+    default instance (scope "") are answered by ``get_sonarr_client()`` /
+    ``get_radarr_client()`` without a name, the rows of a further instance by
+    that instance's own client. Asking another instance could match an
+    unrelated title that merely shares the id.
 
     A 404 confirms "missing" only while the arr itself answers its health
     check in the same run: a reverse proxy in front of a stopped arr answers
@@ -133,8 +140,11 @@ class _ArrProbe:
     asked again this run, so a dead arr costs one timeout, not one per title.
     """
 
-    def __init__(self, kind: str):
+    def __init__(self, kind: str, instance_name: str = ""):
         self.kind = kind
+        # The scope of the rows this probe answers for: "" = the default instance,
+        # otherwise the further instance's own name (Forgejo #69).
+        self.instance_name = instance_name
         self._client = None
         self._resolved = False
         self._healthy: bool | None = None
@@ -149,11 +159,11 @@ class _ArrProbe:
             if self.kind == "series":
                 from sonarr_client import get_sonarr_client
 
-                self._client = get_sonarr_client()
+                self._client = get_sonarr_client(self.instance_name or None)
             else:
                 from radarr_client import get_radarr_client
 
-                self._client = get_radarr_client()
+                self._client = get_radarr_client(self.instance_name or None)
             self._resolved = True
         return self._client
 
@@ -233,6 +243,9 @@ def _settings_rows(kind: str, rows: list, key_col: str, probe) -> list[tuple[str
     has an owner-key row or took its rows over) is left out.
     """
     pairs = [(int(getattr(r, key_col)), r) for r in rows]
+    if probe.instance_name:
+        # Only the default instance's rows can be pre-1.18 standalone rows.
+        return [(kind, key, row) for key, row in pairs]
     # Only a positive key can be ambiguous; ask for the client only then.
     if not any(key > 0 for key, _ in pairs) or probe._get_client():
         return [(kind, key, row) for key, row in pairs]
@@ -262,27 +275,33 @@ def override_paths() -> OverrideSet:
     pairs: list[tuple[str, TrackPolicy]] = []
     excluded: list[str] = []
     failed: list[str] = []
-    probes = {"series": _ArrProbe("series"), "movie": _ArrProbe("movie")}
+    probes: dict[tuple[str, str], _ArrProbe] = {}
 
-    rows = _settings_rows(
-        "series",
-        db.session.query(SeriesSettings).filter_by(instance_name="").all(),
-        "sonarr_series_id",
-        probes["series"],
-    )
-    rows += _settings_rows(
-        "movie",
-        db.session.query(MovieSettings).filter_by(instance_name="").all(),
-        "radarr_movie_id",
-        probes["movie"],
-    )
-    for kind, title_id, row in rows:
+    def probe_for(kind: str, scope: str) -> _ArrProbe:
+        if (kind, scope) not in probes:
+            probes[(kind, scope)] = _ArrProbe(kind, scope)
+        return probes[(kind, scope)]
+
+    rows: list[tuple[str, int, object, str]] = []
+    for kind, model, key_col in (
+        ("series", SeriesSettings, "sonarr_series_id"),
+        ("movie", MovieSettings, "radarr_movie_id"),
+    ):
+        by_scope: dict[str, list] = {}
+        for row in db.session.query(model).all():
+            by_scope.setdefault(row.instance_name or "", []).append(row)
+        for scope, scope_rows in by_scope.items():
+            rows += [
+                (k, key, row, scope)
+                for k, key, row in _settings_rows(kind, scope_rows, key_col, probe_for(kind, scope))
+            ]
+    for kind, title_id, row, scope in rows:
         switched_off = _is_switched_off(row)
         if not (switched_off or _has_override(row)):
             continue
-        label = f"{kind} {title_id}"
+        label = f"{kind} {title_id}" + (f" ({scope})" if scope else "")
         try:
-            probe = probes[kind]
+            probe = probe_for(kind, scope)
             if title_id > 0 and not probe._get_client():
                 # Without the arr, a positive key that is not a readable
                 # pre-1.18 standalone row cannot be attributed: it may be the
@@ -301,9 +320,9 @@ def override_paths() -> OverrideSet:
                 excluded.append(path)
                 continue
             if kind == "series":
-                policy = resolve_policy(series_id=title_id)
+                policy = resolve_policy(series_id=title_id, instance_name=scope or None)
             else:
-                policy = resolve_policy(movie_id=title_id)
+                policy = resolve_policy(movie_id=title_id, instance_name=scope or None)
             if policy is None:
                 raise _UnresolvedError("policy resolution failed")
             pairs.append((path, policy))
