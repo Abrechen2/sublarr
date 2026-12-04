@@ -43,11 +43,14 @@ def _target_languages() -> list[str]:
         return []
 
 
-def _episode_targets(series_id: int) -> list[tuple[int, str | None]] | dict:
+def _episode_targets(series_id: int, instance: str | None = None) -> list[tuple[int, str | None]] | dict:
     """``[(episode id, video path)]`` for the series, or an error summary dict."""
     # Same id rule as services.media_ids.resolve_series_ref, with this
     # module's client lookup.
-    client = get_sonarr_client() if series_id > 0 else None
+    # ``instance``: ids repeat across Sonarr instances, the series belongs to one (#69).
+    client = None
+    if series_id > 0:
+        client = get_sonarr_client(instance) if instance else get_sonarr_client()
     if client is None:
         from services.standalone_library import episode_path_in_series, series_episode_files
 
@@ -65,9 +68,9 @@ def _episode_targets(series_id: int) -> list[tuple[int, str | None]] | dict:
     ]
 
 
-def run_series_scan(series_id: int) -> dict:
-    """Scan every episode of a series and return an aggregated summary."""
-    targets = _episode_targets(series_id)
+def run_series_scan(series_id: int, instance: str | None = None) -> dict:
+    """Scan every episode of a series (of the Sonarr ``instance``) and return a summary."""
+    targets = _episode_targets(series_id, instance)
     if isinstance(targets, dict):
         return targets
 

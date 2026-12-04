@@ -1,15 +1,25 @@
 import { api } from './core'
+import { instanceParams } from './library'
 import type { EpisodeHealthResult, HealthFixResult, HealthReport } from '@/types/subtitleHealth'
 
-export async function scanEpisodeHealth(epId: number): Promise<EpisodeHealthResult> {
-  const { data } = await api.post(`/library/episodes/${epId}/health/scan`)
+// Ids repeat across Sonarr instances: calls name the instance the id belongs to (#69).
+export async function scanEpisodeHealth(
+  epId: number,
+  instance?: string | null,
+): Promise<EpisodeHealthResult> {
+  const { data } = await api.post(`/library/episodes/${epId}/health/scan`, undefined, {
+    params: instanceParams(instance),
+  })
   return data
 }
 
 export async function scanSeriesHealth(
   seriesId: number,
+  instance?: string | null,
 ): Promise<{ status: string; series_id: number }> {
-  const { data } = await api.post(`/library/series/${seriesId}/health/scan`)
+  const { data } = await api.post(`/library/series/${seriesId}/health/scan`, undefined, {
+    params: instanceParams(instance),
+  })
   return data
 }
 
@@ -18,12 +28,13 @@ export async function fixHealthIssue(
   findingId: number,
   action: string,
   opts?: Record<string, unknown>,
+  instance?: string | null,
 ): Promise<HealthFixResult> {
-  const { data } = await api.post(`/library/episodes/${epId}/health/fix`, {
-    finding_id: findingId,
-    action,
-    opts,
-  })
+  const { data } = await api.post(
+    `/library/episodes/${epId}/health/fix`,
+    { finding_id: findingId, action, opts },
+    { params: instanceParams(instance) },
+  )
   return data
 }
 

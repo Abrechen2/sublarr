@@ -18,10 +18,12 @@ const SEVERITY_CLASS: Record<string, string> = {
 
 interface Props {
   episodeId: number
+  /** The Sonarr instance the episode id belongs to (#69). */
+  instance?: string | null
   onOpenEditor?: (filePath: string) => void
 }
 
-export function HealthSection({ episodeId, onOpenEditor }: Props) {
+export function HealthSection({ episodeId, instance, onOpenEditor }: Props) {
   const { t } = useTranslation('library')
   const [result, setResult] = useState<EpisodeHealthResult | null>(null)
   const [scanning, setScanning] = useState(false)
@@ -31,11 +33,11 @@ export function HealthSection({ episodeId, onOpenEditor }: Props) {
   const runScan = useCallback(async () => {
     setScanning(true)
     try {
-      setResult(await scanEpisodeHealth(episodeId))
+      setResult(await scanEpisodeHealth(episodeId, instance))
     } finally {
       setScanning(false)
     }
-  }, [episodeId])
+  }, [episodeId, instance])
 
   const dropIssue = useCallback((id: number) => {
     setResult((r) => (r ? { ...r, issues: r.issues.filter((i) => i.id !== id) } : r))
@@ -46,7 +48,7 @@ export function HealthSection({ episodeId, onOpenEditor }: Props) {
       if (issue.id == null) return
       setBusyId(issue.id)
       try {
-        const res = await fixHealthIssue(episodeId, issue.id, action)
+        const res = await fixHealthIssue(episodeId, issue.id, action, undefined, instance)
         if (res.changed && res.fix_id != null) {
           setLastFix((m) => new Map(m).set(issue.id!, res.fix_id!))
           dropIssue(issue.id)
@@ -55,7 +57,7 @@ export function HealthSection({ episodeId, onOpenEditor }: Props) {
         setBusyId(null)
       }
     },
-    [episodeId, dropIssue],
+    [episodeId, instance, dropIssue],
   )
 
   const dismiss = useCallback(

@@ -534,13 +534,13 @@ export function SeriesDetailPage() {
   const handleScanHealth = useCallback(async () => {
     if (!seriesId) return
     try {
-      await scanSeriesHealth(seriesId)
+      await scanSeriesHealth(seriesId, instance)
       // Background job; findings surface per-episode and in Settings → System → Subtitle Health.
       toast(t('subtitle_health.scan_series_started'), 'success')
     } catch {
       toast(t('series_detail.rescan_failed'), 'error')
     }
-  }, [seriesId, t])
+  }, [seriesId, instance, t])
 
   const handleNfoExport = useCallback(async () => {
     if (!seriesId) return

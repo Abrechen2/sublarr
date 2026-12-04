@@ -140,7 +140,7 @@ describe('HealthSection', () => {
     await waitFor(() => screen.getByText('subtitle_health.fix'))
     fireEvent.click(screen.getByText('subtitle_health.fix'))
     await waitFor(() =>
-      expect(api.fixHealthIssue).toHaveBeenCalledWith(5, 1, 'repair_escapes'),
+      expect(api.fixHealthIssue).toHaveBeenCalledWith(5, 1, 'repair_escapes', undefined, undefined),
     )
   })
 })

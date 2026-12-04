@@ -12,18 +12,20 @@ describe('subtitleHealth api', () => {
       data: { healthy: true, issues: [], issue_count: 0, episode_id: 5, video_path: '/m/x.mkv' },
     })
     const r = await scanEpisodeHealth(5)
-    expect(api.post).toHaveBeenCalledWith('/library/episodes/5/health/scan')
+    expect(api.post).toHaveBeenCalledWith('/library/episodes/5/health/scan', undefined, {
+      params: undefined,
+    })
     expect(r.healthy).toBe(true)
   })
 
   it('fixHealthIssue posts finding_id + action', async () => {
     ;(api.post as any).mockResolvedValue({ data: { changed: true, fix_id: 9 } })
     const r = await fixHealthIssue(5, 7, 'repair_escapes')
-    expect(api.post).toHaveBeenCalledWith('/library/episodes/5/health/fix', {
-      finding_id: 7,
-      action: 'repair_escapes',
-      opts: undefined,
-    })
+    expect(api.post).toHaveBeenCalledWith(
+      '/library/episodes/5/health/fix',
+      { finding_id: 7, action: 'repair_escapes', opts: undefined },
+      { params: undefined },
+    )
     expect(r.fix_id).toBe(9)
   })
 

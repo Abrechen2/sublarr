@@ -769,7 +769,7 @@ export function TrackPanel({ episodeId, instance, onOpenEditor }: TrackPanelProp
         />
       )}
 
-      <HealthSection episodeId={episodeId} onOpenEditor={onOpenEditor} />
+      <HealthSection episodeId={episodeId} instance={instance} onOpenEditor={onOpenEditor} />
     </div>
   )
 }

@@ -551,10 +551,11 @@ def scan_series_health(series_id):
     # The pool thread has no Flask context; a standalone series is looked up
     # in the database before its episodes are scanned.
     app = current_app._get_current_object()
+    instance = request_instance(SERIES)  # resolved here: the pool thread has no request
 
     def _job():
         with app.app_context():
-            summary = run_series_scan(series_id)
+            summary = run_series_scan(series_id, instance)
             # The per-episode rows carry file paths and are already persisted
             # as findings; the event (WebSocket, hooks, webhooks) gets the totals.
             totals = {k: v for k, v in summary.items() if k != "episodes"}
