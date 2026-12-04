@@ -9,7 +9,6 @@ zero, and requeues without deleting anything.
 from __future__ import annotations
 
 import os
-
 from datetime import UTC, datetime
 from unittest.mock import patch
 
