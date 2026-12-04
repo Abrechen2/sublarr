@@ -58,7 +58,7 @@ class DiscordNotifyOp(BaseOp):
         }
 
         try:
-            resp = requests.post(self.webhook_url, json=payload, timeout=10)
+            resp = requests.post(self.webhook_url, json=payload, timeout=10, allow_redirects=False)
             if resp.status_code >= 400:
                 return OpResult(self.op_id, False, _elapsed_ms(start), f"http {resp.status_code}")
             return OpResult(self.op_id, True, _elapsed_ms(start), "notified")

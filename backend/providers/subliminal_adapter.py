@@ -26,7 +26,13 @@ import os
 from subliminal.video import Episode, Movie, Video
 
 import providers._vendor  # noqa: F401 — side-effect import adds vendor to sys.path
-from providers.base import SubtitleFormat, SubtitleProvider, SubtitleResult, VideoQuery
+from providers.base import (
+    ProviderError,
+    SubtitleFormat,
+    SubtitleProvider,
+    SubtitleResult,
+    VideoQuery,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -248,6 +254,16 @@ class SubliminalProviderAdapter(SubtitleProvider):
                 "provider_data['subliminal_subtitle'] — results must come "
                 "from the same adapter instance that produced them."
             )
+        # Subliminal fetches the link on its own session. A provider's API answer
+        # must not be able to point it at the metadata service or the LAN
+        # (Forgejo #82); the vendored providers build their links from public hosts.
+        link = getattr(subliminal_sub, "download_link", None)
+        if isinstance(link, str) and link:
+            from security_utils import validate_hub_url
+
+            ok, reason = validate_hub_url(link)
+            if not ok:
+                raise ProviderError(f"{self.name}: download link refused ({reason})")
         self._impl.download_subtitle(subliminal_sub)
         # Vendored providers that unzip leave the member's name behind (see
         # _vendor/VENDOR_PATCHES.md) so the episode gate can check it.

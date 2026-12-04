@@ -82,7 +82,9 @@ class WebhookOp(BaseOp):
         for key in _SUBSTITUTION_KEYS:
             body_str = body_str.replace("{" + key + "}", str(context.get(key, "")))
 
-        kwargs: dict = {"timeout": 10}
+        # validate_service_url checked this URL only; a redirect would reach a host
+        # it never saw (Forgejo #82). The target must be the final URL.
+        kwargs: dict = {"timeout": 10, "allow_redirects": False}
         if body_str:
             try:
                 kwargs["json"] = json.loads(body_str)
@@ -91,6 +93,13 @@ class WebhookOp(BaseOp):
 
         try:
             resp = requests.request(self.method.upper(), self.url, **kwargs)
+            if resp.status_code in (301, 302, 303, 307, 308):
+                return OpResult(
+                    self.op_id,
+                    False,
+                    _elapsed_ms(start),
+                    f"http {resp.status_code}: redirect not followed, configure the final URL",
+                )
             if resp.status_code >= 400:
                 return OpResult(self.op_id, False, _elapsed_ms(start), f"http {resp.status_code}")
             return OpResult(self.op_id, True, _elapsed_ms(start), f"http {resp.status_code}")

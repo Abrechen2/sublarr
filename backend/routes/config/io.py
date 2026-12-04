@@ -209,6 +209,7 @@ def import_config():
         {
             "status": "imported",
             "imported_keys": imported,
+            # secret-response-reviewed: the names of skipped keys, never their values
             "skipped_secrets": skipped_secrets,
             "skipped_invalid": skipped_invalid,
             "config": settings.get_safe_config(),

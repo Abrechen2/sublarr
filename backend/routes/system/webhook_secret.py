@@ -75,4 +75,4 @@ def regenerate_webhook_secret():
     save_config_entry("webhook_secret", new_secret)
     reload_settings(get_all_config_entries())
     logger.info("Webhook secret regenerated")
-    return jsonify({"webhook_secret": new_secret})
+    return jsonify({"webhook_secret": new_secret})  # secret-response-reviewed: shown once

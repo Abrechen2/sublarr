@@ -31,6 +31,22 @@ def ok(conn, name):
     subprocess.run(["true"], shell=False)
 '''
 
+SECRET_CLEAN = '''
+from flask import jsonify
+def ok(s):
+    jsonify({"api_key": "***", "has_api_key": bool(s.api_key), "api_key_configured": True})
+    jsonify({"api_key": mask(s.api_key), "token": s.token[:4] + "...", "name": s.name})
+    jsonify({"password_set": s.password_set, "token_count": s.token_count})
+    return jsonify({"api_key": s.api_key})  # secret-response-reviewed: shown after login
+'''
+
+SECRET_LEAK = '''
+from flask import jsonify
+def bad(s, cfg):
+    jsonify({"name": s.name, "provider": {"api_key": cfg.api_key}})
+    return jsonify({"webhook_secret": s.webhook_secret})
+'''
+
 SQL_FSTRING = '''
 from sqlalchemy import text
 def bad(conn, name):
@@ -78,6 +94,9 @@ def main() -> int:
         "sql_concat.py": (SQL_CONCAT, ["sql"]),
         "sql_format.py": (SQL_FORMAT, ["sql"]),
         "shell_true.py": (SHELL_TRUE, ["shell"]),
+        "routes/secret_clean.py": (SECRET_CLEAN, []),
+        "routes/secret_leak.py": (SECRET_LEAK, ["secret", "secret"]),
+        "services/secret_outside_routes.py": (SECRET_LEAK, []),
         "os_system.py": (OS_SYSTEM, ["shell"]),
         "db/migrations/versions/m.py": (SQL_FSTRING, []),
     }

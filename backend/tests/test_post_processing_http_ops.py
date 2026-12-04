@@ -121,3 +121,34 @@ def test_discord_notify_op_rejects_non_discord_url():
     )
     assert result.ok is False
     assert "discord" in result.message.lower() or "invalid" in result.message.lower()
+
+
+def test_webhook_op_does_not_follow_a_redirect():
+    """validate_service_url sees only the first URL; a hop to a blocked host must not happen."""
+    from post_processing.ops.webhook import WebhookOp
+
+    op = WebhookOp()
+    op.url = "http://example.com/hook"
+    op.method = "POST"
+    op.template = ""
+
+    with patch("post_processing.ops.webhook.requests.request") as mock_req:
+        mock_req.return_value.status_code = 302
+        mock_req.return_value.is_redirect = True
+        result = op.execute({"subtitle_path": "/m/s.srt"})
+
+    assert mock_req.call_args.kwargs["allow_redirects"] is False
+    assert not result.ok
+    assert "redirect" in result.message.lower()
+
+
+def test_media_server_and_discord_ops_do_not_follow_redirects():
+    """A redirect would carry the media server token (a custom header) to another host."""
+    import inspect
+
+    from post_processing.ops import discord_notify, media_server_refresh
+
+    for module in (discord_notify, media_server_refresh):
+        source = inspect.getsource(module)
+        calls = source.count("requests.get(") + source.count("requests.post(")
+        assert calls and source.count("allow_redirects=False") == calls, module.__name__

@@ -86,7 +86,7 @@ def bootstrap():
     if auth_required and not is_local and not is_session_auth:
         return jsonify({"error": "Forbidden"}), 403
 
-    return jsonify({"api_key": settings.api_key})
+    return jsonify({"api_key": settings.api_key})  # secret-response-reviewed: gated above
 
 
 @auth_ui_bp.post("/setup")

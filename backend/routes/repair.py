@@ -5,6 +5,8 @@ POST /api/v1/repair/run     — start a restore pass (dry_run writes nothing)
 GET  /api/v1/repair/status  — progress of the running pass
 GET  /api/v1/repair/wrong-episodes          — saved subtitles of another episode
 POST /api/v1/repair/wrong-episodes/requeue  — block them for their video and search again
+GET  /api/v1/repair/sparse-sidecars          — full sidecars with almost no dialogue, or cut off
+POST /api/v1/repair/sparse-sidecars/requeue  — search those episodes again (deletes nothing)
 """
 
 import logging
@@ -181,5 +183,70 @@ def requeue_wrong_episodes():
     except Exception:
         # Only the worker releases the lock; without one it would stay held.
         _requeue_lock.release()
+        raise
+    return jsonify({"status": "started", "language": language}), 202
+
+
+@bp.route("/sparse-sidecars", methods=["GET"])
+def sparse_sidecars():
+    """Full sidecars of wanted languages that hold almost no dialogue or stop early.
+
+    Reads the sidecars and the cached video lengths; downloads and changes nothing.
+    ---
+    get:
+      summary: Find sparse and truncated full-subtitle sidecars
+      parameters:
+        - in: query
+          name: language
+          schema: {type: string}
+      responses:
+        200:
+          description: Findings (verdict sparse, truncated or unclear)
+    """
+    from services.sparse_sidecar_audit import scan_sparse_sidecars
+
+    findings = scan_sparse_sidecars(language=request.args.get("language") or None)
+    return jsonify({"count": len(findings), "findings": [f.as_dict() for f in findings]}), 200
+
+
+_sparse_requeue_lock = threading.Lock()
+
+
+@bp.route("/sparse-sidecars/requeue", methods=["POST"])
+def requeue_sparse_sidecars():
+    """Search again for every sparse or truncated sidecar; the files stay until replaced.
+
+    The findings are computed here, not taken from the request. ``unclear``
+    findings (karaoke-heavy ASS the dialogue counter cannot judge) are skipped.
+    ---
+    post:
+      summary: Requeue sparse and truncated sidecars
+      responses:
+        202:
+          description: Started
+        409:
+          description: Already running
+    """
+    body = request.get_json(silent=True) or {}
+    language = body.get("language") or None
+    if not _sparse_requeue_lock.acquire(blocking=False):
+        return jsonify({"error": "a requeue is already running"}), 409
+    app = current_app._get_current_object()
+
+    def _run():
+        try:
+            with app.app_context():
+                from services.sparse_sidecar_audit import requeue_findings, scan_sparse_sidecars
+
+                requeue_findings(scan_sparse_sidecars(language=language))
+        except Exception as exc:  # noqa: BLE001 — a background thread must log, not die silently
+            logger.exception("sparse-sidecar requeue failed: %s", exc)
+        finally:
+            _sparse_requeue_lock.release()
+
+    try:
+        threading.Thread(target=_run, name="sparse-sidecar-requeue", daemon=True).start()
+    except Exception:
+        _sparse_requeue_lock.release()
         raise
     return jsonify({"status": "started", "language": language}), 202

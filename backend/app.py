@@ -452,23 +452,26 @@ def create_app(testing=False):
         import db.models  # noqa: F401
 
         if not _inspect(sa_db.engine).has_table("alembic_version"):
-            sa_db.create_all()
-            # NB: "untracked", not necessarily "new" — any DB that was first
-            # created by create_all() never gets an alembic_version table, so
-            # it takes this branch on every start for its whole lifetime and
-            # relies on _patch_pre_alembic_columns() below for new columns.
-            logger.info("Alembic-untracked DB: ran create_all()")
-            # Pre-Alembic DB: patch any columns that were added via Alembic migrations
-            # but are missing because create_all() is a no-op on existing tables.
-            _patch_pre_alembic_columns(sa_db.engine, _inspect)
-            # Data migrations never reach this branch through Alembic; apply
-            # each one exactly once here (VM test of 1.14.3-rc.2).
-            try:
-                from db.untracked_data_repairs import apply_untracked_data_repairs
+            from db.schema_lock import schema_lock
 
-                apply_untracked_data_repairs(sa_db.engine)
-            except Exception as _e:
-                logger.warning("Untracked DB data repairs skipped: %s", _e, exc_info=True)
+            with schema_lock(sa_db.engine):
+                sa_db.create_all()
+                # NB: "untracked", not necessarily "new" — any DB that was first
+                # created by create_all() never gets an alembic_version table, so
+                # it takes this branch on every start for its whole lifetime and
+                # relies on _patch_pre_alembic_columns() below for new columns.
+                logger.info("Alembic-untracked DB: ran create_all()")
+                # Pre-Alembic DB: patch any columns that were added via Alembic migrations
+                # but are missing because create_all() is a no-op on existing tables.
+                _patch_pre_alembic_columns(sa_db.engine, _inspect)
+                # Data migrations never reach this branch through Alembic; apply
+                # each one exactly once here (VM test of 1.14.3-rc.2).
+                try:
+                    from db.untracked_data_repairs import apply_untracked_data_repairs
+
+                    apply_untracked_data_repairs(sa_db.engine)
+                except Exception as _e:
+                    logger.warning("Untracked DB data repairs skipped: %s", _e, exc_info=True)
         else:
             # Run pending Alembic migrations automatically so new columns are
             # always present. A failure is not fatal for startup, but it is

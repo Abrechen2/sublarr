@@ -55,7 +55,9 @@ class PlexRefreshOp(BaseOp):
         section = self.section_id or "all"
         url = f"{self.base_url.rstrip('/')}/library/sections/{section}/refresh"
         try:
-            resp = requests.get(url, headers={"X-Plex-Token": self.token}, timeout=10)
+            resp = requests.get(
+                url, headers={"X-Plex-Token": self.token}, timeout=10, allow_redirects=False
+            )
             if resp.status_code >= 400:
                 return OpResult(self.op_id, False, _elapsed_ms(start), f"http {resp.status_code}")
             return OpResult(self.op_id, True, _elapsed_ms(start), "plex refresh triggered")
@@ -96,7 +98,9 @@ class EmbyRefreshOp(BaseOp):
 
         url = f"{self.base_url.rstrip('/')}/Library/Refresh"
         try:
-            resp = requests.post(url, params={"api_key": self.api_key}, timeout=10)
+            resp = requests.post(
+                url, params={"api_key": self.api_key}, timeout=10, allow_redirects=False
+            )
             if resp.status_code >= 400:
                 return OpResult(self.op_id, False, _elapsed_ms(start), f"http {resp.status_code}")
             return OpResult(self.op_id, True, _elapsed_ms(start), "emby refresh triggered")
@@ -137,7 +141,12 @@ class JellyfinRefreshOp(BaseOp):
 
         url = f"{self.base_url.rstrip('/')}/Library/Refresh"
         try:
-            resp = requests.post(url, headers={"X-MediaBrowser-Token": self.api_key}, timeout=10)
+            resp = requests.post(
+                url,
+                headers={"X-MediaBrowser-Token": self.api_key},
+                timeout=10,
+                allow_redirects=False,
+            )
             if resp.status_code >= 400:
                 return OpResult(self.op_id, False, _elapsed_ms(start), f"http {resp.status_code}")
             return OpResult(self.op_id, True, _elapsed_ms(start), "jellyfin refresh triggered")

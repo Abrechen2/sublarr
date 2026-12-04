@@ -103,7 +103,9 @@ def stream_token():
     from media_token import generate_stream_token
 
     token, expires_at = generate_stream_token(path)
-    return jsonify({"token": token, "expires_at": expires_at})
+    return jsonify(
+        {"token": token, "expires_at": expires_at}
+    )  # secret-response-reviewed: short-lived
 
 
 @bp.route("/media/stream")
