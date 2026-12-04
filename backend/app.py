@@ -88,6 +88,14 @@ def _patch_pre_alembic_columns(engine, inspect_fn) -> None:
         if "scoring_preset" not in existing:
             patches.append("ALTER TABLE language_profiles ADD COLUMN scoring_preset TEXT")
 
+    # Probe gate classification (migration pg1_wanted_probe_state).
+    if insp.has_table("wanted_items"):
+        existing = {c["name"] for c in insp.get_columns("wanted_items")}
+        if "probe_state" not in existing:
+            patches.append("ALTER TABLE wanted_items ADD COLUMN probe_state VARCHAR(20)")
+        if "probe_reason" not in existing:
+            patches.append("ALTER TABLE wanted_items ADD COLUMN probe_reason TEXT")
+
     # Quality-pass verdict on a memory row (migration tm5_quality_score).
     if insp.has_table("translation_memory"):
         existing = {c["name"] for c in insp.get_columns("translation_memory")}

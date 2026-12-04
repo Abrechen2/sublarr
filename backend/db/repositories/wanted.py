@@ -11,11 +11,13 @@ this file readable.
 
 import json
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import asc, case, delete, desc, func, or_, select, update
 
 from db.models.core import SeriesSettings, WantedItem
+from db.probe_state import PROBE_STATES, PROBE_UNCLASSIFIED
 from db.repositories.base import BaseRepository
 from db.repositories.wanted_updates import _WantedUpdatesMixin  # noqa: F401 — re-exported
 from db.repositories.wanted_upsert import _WantedUpsertMixin  # noqa: F401 — re-exported
@@ -77,6 +79,7 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         preset_conditions: dict = None,
         *,
         standalone_series: bool = False,
+        probe_state: str = None,
     ) -> dict:
         """Get paginated wanted items with optional filters, sorting, and text search."""
         # Clamp before arithmetic. An unclamped page reached Postgres as
@@ -108,6 +111,10 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
             conditions.append(WantedItem.standalone_movie_id == movie_id)
         if subtitle_type:
             conditions.append(WantedItem.subtitle_type == subtitle_type)
+        if probe_state == PROBE_UNCLASSIFIED:
+            conditions.append(WantedItem.probe_state.is_(None))
+        elif probe_state:
+            conditions.append(WantedItem.probe_state == probe_state)
 
         # Text search on title and file_path
         if search:
@@ -456,15 +463,38 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         )
         missing = self.session.execute(missing_stmt).scalar()
 
+        by_probe_state_stmt = select(WantedItem.probe_state, func.count()).group_by(
+            WantedItem.probe_state
+        )
+        by_probe_state = dict.fromkeys(PROBE_STATES, 0)
+        for state, n in self.session.execute(by_probe_state_stmt).all():
+            by_probe_state[state or PROBE_UNCLASSIFIED] = n
+
         return {
             "total": total,
             "missing": missing,
+            "by_probe_state": by_probe_state,
             "by_type": by_type,
             "by_status": by_status,
             "by_existing": by_existing,
             "upgradeable": upgradeable,
             "exhausted": exhausted,
         }
+
+    def set_probe_state_for_path(
+        self, file_path: str, state: str, reason: str = "", *, only_unclassified: bool = False
+    ) -> int:
+        """Set the probe-gate state of every row of a file (normalised path)."""
+        stmt = (
+            update(WantedItem)
+            .where(WantedItem.file_path == os.path.normpath(file_path))
+            .values(probe_state=state, probe_reason=reason)
+        )
+        if only_unclassified:
+            stmt = stmt.where(WantedItem.probe_state.is_(None))
+        result = self.session.execute(stmt)
+        self._commit()
+        return result.rowcount or 0
 
     def get_wanted_for_series(self, series_id: int, *, standalone: bool = False) -> list:
         """Get all wanted items for a Sonarr series, or a standalone one."""

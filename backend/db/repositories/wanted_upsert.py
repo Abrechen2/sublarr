@@ -146,6 +146,8 @@ class _WantedUpsertMixin:
         embedded_languages: list = None,
         *,
         status: str = "wanted",
+        probe_state: str | None = None,
+        probe_reason: str = "",
         _retry: bool = False,
     ) -> tuple:
         """Insert or update a wanted item (matched on file_path + target_language + subtitle_type).
@@ -164,6 +166,9 @@ class _WantedUpsertMixin:
         The uniqueness check includes subtitle_type so that a single file can have
         parallel wanted items for different subtitle types (e.g., full + forced)
         in the same language.
+
+        ``probe_state``/``probe_reason`` (keyword-only) record the probe gate
+        classification; ``None`` leaves an existing row's classification alone.
 
         Returns (row_id, was_updated) where was_updated=True if an existing row
         was updated, False if a new row was inserted.
@@ -215,6 +220,9 @@ class _WantedUpsertMixin:
                 existing.target_language = target_language
                 existing.instance_name = instance_name
                 existing.subtitle_type = subtitle_type
+                if probe_state is not None:
+                    existing.probe_state = probe_state
+                    existing.probe_reason = probe_reason
                 existing.updated_at = now
             else:
                 existing.item_type = item_type
@@ -239,6 +247,9 @@ class _WantedUpsertMixin:
                 existing.target_language = target_language
                 existing.instance_name = instance_name
                 existing.subtitle_type = subtitle_type
+                if probe_state is not None:
+                    existing.probe_state = probe_state
+                    existing.probe_reason = probe_reason
                 existing.updated_at = now
             try:
                 self._commit()
@@ -272,6 +283,9 @@ class _WantedUpsertMixin:
                     instance_name=instance_name,
                     subtitle_type=subtitle_type,
                     embedded_languages=embedded_languages,
+                    status=status,
+                    probe_state=probe_state,
+                    probe_reason=probe_reason,
                     _retry=True,
                 )
             self._prune_replaced_siblings(
@@ -306,6 +320,8 @@ class _WantedUpsertMixin:
             instance_name=instance_name,
             subtitle_type=subtitle_type,
             status=status,
+            probe_state=probe_state,
+            probe_reason=probe_reason if probe_state is not None else None,
             added_at=now,
             updated_at=now,
         )

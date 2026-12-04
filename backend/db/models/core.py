@@ -100,6 +100,14 @@ class WantedItem(db.Model):
     standalone_movie_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     subtitle_type: Mapped[str | None] = mapped_column(String(20), default="full")
     retry_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # ── Probe gate (migration pg1_wanted_probe_state) ───────────────────────
+    # Whether the file was actually evaluated: NULL = not classified (rows from
+    # before the column, or written by a path that does not probe), 'verified'
+    # = probed and a genuine gap, 'analyzing' = not probed yet, 'unanalyzable'
+    # = the probe failed or the container is unsupported. probe_reason is a
+    # short code (probe_failed, unsupported_container, file_missing).
+    probe_state: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    probe_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     # ── Phase 1 scheduler fields (migration b1u2d3g4e5t6) ──────────────────
     # Priority tier for budget-aware scheduling: 'premium' (fresh, < 7d),
     # 'standard' (default), or 'backlog' (> 180d + prior failures).
