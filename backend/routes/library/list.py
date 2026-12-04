@@ -1,9 +1,11 @@
 """Library list endpoint — GET /library."""
 
 import logging
+from urllib.parse import quote
 
 from flask import jsonify
 
+from routes._instance import MOVIE, SERIES, configured_instance_names, request_instance
 from routes.library import bp
 
 logger = logging.getLogger(__name__)
@@ -41,6 +43,54 @@ def _looks_like_extras(file_path: str) -> bool:
     return any(segment.strip() in _EXTRAS_PATH_MARKERS for segment in normalised.split("/"))
 
 
+def _effective_instance(kind: str, param: str) -> tuple[str | None, str | None]:
+    """(name to tag the titles with, name to filter the per-instance counts by).
+
+    The tag is the addressed instance or the default one (None without any). The
+    filter is None on a single-instance install, which must stay unscoped.
+    """
+    names = configured_instance_names(kind)
+    name = request_instance(kind, param) or (names[0] if names else None)
+    return name, (name if len(names) > 1 else None)
+
+
+@bp.route("/library/instances", methods=["GET"])
+def get_library_instances():
+    """The configured Sonarr and Radarr instances, their default and webhook paths.
+    ---
+    get:
+      tags:
+        - Library
+      summary: Configured Sonarr/Radarr instances
+      description: Names of the configured instances, the default (first) one of each kind and the per-instance webhook path.
+      security:
+        - apiKeyAuth: []
+      responses:
+        200:
+          description: Instances
+    """
+    sonarr = configured_instance_names(SERIES)
+    radarr = configured_instance_names(MOVIE)
+
+    def _urls(kind: str, names: list[str]) -> dict:
+        return {n: f"/api/v1/webhook/{kind}?instance={quote(n, safe='')}" for n in names}
+
+    return jsonify(
+        {
+            "sonarr": sonarr,
+            "radarr": radarr,
+            "default": {
+                "sonarr": sonarr[0] if sonarr else None,
+                "radarr": radarr[0] if radarr else None,
+            },
+            "webhook_urls": {
+                "sonarr": _urls("sonarr", sonarr),
+                "radarr": _urls("radarr", radarr),
+            },
+        }
+    )
+
+
 @bp.route("/library", methods=["GET"])
 def get_library():
     """Get series/movies with subtitle status, profile assignments, and missing counts.
@@ -52,6 +102,17 @@ def get_library():
       description: Returns all series and movies from Sonarr/Radarr with subtitle status, language profile assignments, and missing subtitle counts.
       security:
         - apiKeyAuth: []
+      parameters:
+        - in: query
+          name: sonarr_instance
+          schema:
+            type: string
+          description: Sonarr instance to list (default instance when absent or unknown)
+        - in: query
+          name: radarr_instance
+          schema:
+            type: string
+          description: Radarr instance to list (default instance when absent or unknown)
       responses:
         200:
           description: Library data
@@ -77,21 +138,24 @@ def get_library():
     result = {"series": [], "movies": []}
     sonarr_returned = False
     radarr_returned = False
+    sonarr_name, sonarr_filter = _effective_instance(SERIES, "sonarr_instance")
+    radarr_name, _ = _effective_instance(MOVIE, "radarr_instance")
 
     try:
         from sonarr_client import get_sonarr_client
 
-        sonarr = get_sonarr_client()
+        sonarr = get_sonarr_client(sonarr_name)
         if sonarr:
             series_list = sonarr.get_library_info(anime_only=False)
             sonarr_returned = bool(series_list)
             # Enrich with profile assignments and missing counts
-            profile_map = get_series_profile_map()
-            missing_map = get_series_missing_counts()
-            low_score_map = get_series_low_score_counts()
+            profile_map = get_series_profile_map(sonarr_name)
+            missing_map = get_series_missing_counts(sonarr_filter)
+            low_score_map = get_series_low_score_counts(instance_name=sonarr_filter)
             default_profile = None
             for s in series_list:
                 sid = s["id"]
+                s["instance"] = sonarr_name
                 if sid in profile_map:
                     s["profile_id"] = profile_map[sid]["profile_id"]
                     s["profile_name"] = profile_map[sid]["profile_name"]
@@ -111,10 +175,12 @@ def get_library():
     try:
         from radarr_client import get_radarr_client
 
-        radarr = get_radarr_client()
+        radarr = get_radarr_client(radarr_name)
         if radarr:
             radarr_movies = radarr.get_library_info(anime_only=False)
             radarr_returned = bool(radarr_movies)
+            for m in radarr_movies:
+                m["instance"] = radarr_name
             result["movies"] = radarr_movies
     except Exception as e:
         logger.warning("Failed to get Radarr library: %s", e)

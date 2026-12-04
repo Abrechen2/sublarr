@@ -8,6 +8,7 @@ import logging
 
 from flask import jsonify
 
+from routes._instance import SERIES, request_instance
 from routes.library import bp
 
 logger = logging.getLogger(__name__)
@@ -358,14 +359,15 @@ def get_series_detail(series_id):
             return jsonify({"error": "Series not found"}), 404
         return jsonify({"error": "Sonarr not configured"}), 503
 
-    sonarr = get_sonarr_client()
+    instance = request_instance(SERIES)
+    sonarr = get_sonarr_client(instance)
 
     series = sonarr.get_series_by_id(series_id)
     if not series:
         return jsonify({"error": "Series not found"}), 404
 
     # Get language profile for this series
-    profile = get_series_profile(series_id)
+    profile = get_series_profile(series_id, instance)
     if not profile:
         profile = get_default_profile()
     target_languages = (
@@ -566,7 +568,7 @@ def get_series_detail(series_id):
     try:
         from db.repositories.anidb import AnidbRepository
 
-        absolute_order = AnidbRepository().get_absolute_order(series_id)
+        absolute_order = AnidbRepository().get_absolute_order(series_id, instance)
     except Exception as _e:
         logger.debug("Could not load series settings for %d: %s", series_id, _e)
 
@@ -581,7 +583,7 @@ def get_series_detail(series_id):
         from db.models.core import SeriesSettings
         from services.standalone_owner_keys import get_row
 
-        row = get_row(SeriesSettings, series_id)
+        row = get_row(SeriesSettings, series_id, instance)
         if row:
             if row.processing_config:
                 processing_config = _json.loads(row.processing_config)
@@ -597,6 +599,7 @@ def get_series_detail(series_id):
     return jsonify(
         {
             "id": series.get("id"),
+            "instance": instance,
             "title": series.get("title", ""),
             "year": series.get("year"),
             "path": series.get("path", ""),

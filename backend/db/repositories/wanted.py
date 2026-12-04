@@ -784,10 +784,16 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
         return self.session.execute(stmt).scalar()
 
     def find_wanted_by_episode(
-        self, sonarr_episode_id: int, target_language: str = ""
+        self,
+        sonarr_episode_id: int,
+        target_language: str = "",
+        instance_name: str | None = None,
     ) -> dict | None:
-        """Find a wanted item for a specific episode + language."""
-        stmt = select(WantedItem).where(WantedItem.sonarr_episode_id == sonarr_episode_id)
+        """Find a wanted item for a specific episode + language (of one Sonarr instance, #69)."""
+        stmt = select(WantedItem).where(
+            WantedItem.sonarr_episode_id == sonarr_episode_id,
+            *self._instance_clause(instance_name),
+        )
         if target_language:
             stmt = stmt.where(WantedItem.target_language == target_language)
         stmt = stmt.limit(1)
@@ -796,7 +802,7 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
             return None
         return self._row_to_wanted(item)
 
-    def get_series_missing_counts(self) -> dict:
+    def get_series_missing_counts(self, instance_name: str | None = None) -> dict:
         """Get count of truly missing wanted items per Sonarr series ID.
 
         Only counts items with no existing subtitle (existing_sub is null or empty).
@@ -805,6 +811,7 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
 
         Returns:
             Dict mapping sonarr_series_id -> count of truly missing items.
+            With ``instance_name`` only the items of that Sonarr instance count (#69).
         """
         stmt = (
             select(WantedItem.sonarr_series_id, func.count())
@@ -815,13 +822,25 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
                     WantedItem.existing_sub == "",
                     WantedItem.existing_sub.is_(None),
                 ),
+                *self._instance_clause(instance_name),
             )
             .group_by(WantedItem.sonarr_series_id)
         )
         rows = self.session.execute(stmt).all()
         return {row[0]: row[1] for row in rows}
 
-    def get_series_low_score_counts(self, *, standalone: bool = False) -> dict:
+    @staticmethod
+    def _instance_clause(instance_name: str | None) -> list:
+        """The Sonarr-instance filter of the per-series counts; none for the unscoped call."""
+        if instance_name is None:
+            return []
+        from services.instance_scope import instance_filter
+
+        return [instance_filter("series", WantedItem.instance_name, instance_name)]
+
+    def get_series_low_score_counts(
+        self, *, standalone: bool = False, instance_name: str | None = None
+    ) -> dict:
         """Open upgrade candidates per series — the dashboard's low-score count (#50).
 
         Keyed by Sonarr series id, or by standalone series id with ``standalone``.
@@ -833,6 +852,7 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
                 column.isnot(None),
                 WantedItem.upgrade_candidate == 1,
                 WantedItem.status != "ignored",
+                *(() if standalone else self._instance_clause(instance_name)),
             )
             .group_by(column)
         )
