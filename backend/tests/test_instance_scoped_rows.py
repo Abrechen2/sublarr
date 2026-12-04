@@ -21,7 +21,7 @@ from services.standalone_owner_keys import get_row, row_for_write
 _TWO = [{"name": "Sonarr 1"}, {"name": "Sonarr 4K"}]
 
 
-def NOW():
+def _now():
     return datetime.now(UTC)
 
 
@@ -70,7 +70,7 @@ def test_assignments_are_listed_per_instance(two_instances):
 
 
 def test_series_settings_do_not_bleed_between_instances(two_instances):
-    row = row_for_write(SeriesSettings, 12, "Sonarr 4K", absolute_order=1, updated_at=NOW())
+    row = row_for_write(SeriesSettings, 12, "Sonarr 4K", absolute_order=1, updated_at=_now())
     db.session.commit()
     assert row.instance_name == "Sonarr 4K"
     assert get_row(SeriesSettings, 12, "Sonarr 4K").absolute_order == 1
@@ -79,14 +79,14 @@ def test_series_settings_do_not_bleed_between_instances(two_instances):
 
 
 def test_the_default_instance_keeps_the_empty_name(two_instances):
-    row = row_for_write(SeriesSettings, 7, "Sonarr 1", absolute_order=1, updated_at=NOW())
+    row = row_for_write(SeriesSettings, 7, "Sonarr 1", absolute_order=1, updated_at=_now())
     db.session.commit()
     assert row.instance_name == ""
     assert get_row(SeriesSettings, 7) is row
 
 
 def test_movie_settings_follow_the_radarr_instances(two_instances):
-    row_for_write(MovieSettings, 3, "R2", updated_at=NOW())
+    row_for_write(MovieSettings, 3, "R2", updated_at=_now())
     db.session.commit()
     assert get_row(MovieSettings, 3, "R2") is not None
     assert get_row(MovieSettings, 3) is None
