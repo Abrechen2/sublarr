@@ -468,6 +468,9 @@ def get_with_checked_redirects(
             return response
         url = urllib.parse.urljoin(url, response.headers["Location"])
         response.close()
+        # The query belongs to the first URL: the Location names the full target, and
+        # sending ``params`` again would append them to every hop.
+        kwargs.pop("params", None)
     raise ValueError(f"Too many redirects (more than {_MAX_CHECKED_REDIRECTS})")
 
 

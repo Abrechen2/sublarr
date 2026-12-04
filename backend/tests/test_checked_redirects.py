@@ -233,3 +233,23 @@ def test_an_ordinary_redirect_target_is_not_affected():
     ) as get:
         get_with_checked_redirects("http://127.0.0.1:5000/x", allow_loopback=True)
     assert get.call_count == 2
+
+
+def test_query_params_go_out_on_the_first_hop_only():
+    """Review 5 #11: the Location already carries the query the server wants; sending
+    ``params`` again duplicated it (and leaked it to the redirect target)."""
+    final = _resp(200)
+    hops = [_resp(302, "/v2/search?q=show&page=1"), final]
+    with (
+        patch("security_utils.validate_service_url", return_value=(True, None)),
+        patch("requests.get", side_effect=hops) as get,
+    ):
+        result = get_with_checked_redirects(
+            "https://example.com/search", params={"q": "show"}, timeout=5
+        )
+    assert result is final
+    first, second = get.call_args_list
+    assert first.kwargs["params"] == {"q": "show"}
+    assert "params" not in second.kwargs
+    assert second.args[0] == "https://example.com/v2/search?q=show&page=1"
+    assert second.kwargs["timeout"] == 5
