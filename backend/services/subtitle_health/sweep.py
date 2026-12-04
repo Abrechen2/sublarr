@@ -149,16 +149,21 @@ def _repair_timing(findings: list[dict], video_path: str) -> None:
             logger.exception("subtitle_health sweep: timing repair failed for %s", target)
 
 
-def _sweep_episode(ep_id: int, path: str | None, auto: bool) -> bool:
-    """Scan one episode and auto-fix its findings; True when it was scanned."""
+def _sweep_episode(ep_id: int, path: str | None, auto: bool, instance: str | None = None) -> bool:
+    """Scan one episode (of the Sonarr ``instance``; the sweep walks the default one) and auto-fix its findings; True when it was scanned."""
     if not path or not os.path.exists(path):
         return False
     try:
-        scan_episode(episode_id=ep_id, video_path=path, sidecars=episode_sidecars(path))
+        scan_episode(
+            episode_id=ep_id,
+            video_path=path,
+            sidecars=episode_sidecars(path),
+            instance=instance,
+        )
     except Exception:
         logger.exception("subtitle_health sweep: scan failed ep %s", ep_id)
         return False
-    findings = store.get_findings_for_episode(ep_id)
+    findings = store.get_findings_for_episode(ep_id, instance=instance)
     if auto_repair.auto_repair_enabled():
         _requeue_sparse_sidecars(findings, path)
         _repair_timing(findings, path)

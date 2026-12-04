@@ -529,7 +529,10 @@ def scan_episode_health(ep_id):
 
     try:
         result = scan_episode(
-            episode_id=ep_id, video_path=video_path, sidecars=episode_sidecars(video_path)
+            episode_id=ep_id,
+            video_path=video_path,
+            sidecars=episode_sidecars(video_path),
+            instance=request_instance(SERIES),
         )
     except Exception:
         logger.exception("subtitle_health: scan failed for ep %d", ep_id)
@@ -578,7 +581,8 @@ def fix_episode_health(ep_id):
     if not finding_id or not action:
         return jsonify({"error": "finding_id and action are required"}), 400
 
-    finding = get_finding(finding_id)
+    instance = request_instance(SERIES)
+    finding = get_finding(finding_id, instance=instance)
     if not finding:
         return jsonify({"error": "finding not found"}), 404
     from config import get_settings
@@ -586,7 +590,7 @@ def fix_episode_health(ep_id):
     if not is_safe_path(finding["target_path"], getattr(get_settings(), "media_path", "/media")):
         return jsonify({"error": "unsafe target path"}), 400
 
-    result = apply_fix(finding_id, action, body.get("opts"))
+    result = apply_fix(finding_id, action, body.get("opts"), instance=instance)
     code = 200 if result.get("changed") else 409
     return jsonify(result), code
 
@@ -605,7 +609,7 @@ def dismiss_health_finding(finding_id):
     """Mark a finding as user-dismissed (e.g. an accepted timing/CPS warning)."""
     from services.subtitle_health.store import dismiss_finding
 
-    ok = dismiss_finding(finding_id)
+    ok = dismiss_finding(finding_id, instance=request_instance(SERIES))
     return jsonify({"dismissed": ok}), (200 if ok else 404)
 
 

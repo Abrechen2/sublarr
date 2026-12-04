@@ -16,9 +16,10 @@ def _sidecar_codec(path: str) -> str:
     return _SIDECAR_CODEC_BY_EXT.get(os.path.splitext(path)[1].lower(), "srt")
 
 
-def apply_fix(finding_id: int, action: str, opts: dict | None = None) -> dict:
+def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=store._ANY) -> dict:
+    """Apply ``action`` to a finding; one of another instance than ``instance`` is not found."""
     opts = opts or {}
-    finding = store.get_finding(finding_id)
+    finding = store.get_finding(finding_id, instance=instance)
     if not finding:
         return {"changed": False, "reason": "finding not found"}
 

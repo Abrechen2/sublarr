@@ -94,6 +94,7 @@ def run_series_scan(series_id: int, instance: str | None = None) -> dict:
                 video_path=path,
                 sidecars=episode_sidecars(path),
                 target_languages=target_languages,
+                instance=instance,
             )
         except Exception:
             logger.exception("subtitle_health: episode scan failed for ep %s", ep_id)

@@ -733,6 +733,10 @@ class SubtitleHealthFinding(db.Model):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     episode_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Episode ids repeat across Sonarr instances; "" is the default instance (#69).
+    instance_name: Mapped[str] = mapped_column(
+        String(100), nullable=False, default="", server_default=""
+    )
     target_kind: Mapped[str] = mapped_column(Text, nullable=False)
     target_path: Mapped[str] = mapped_column(Text, nullable=False, index=True)
     stream_index: Mapped[int | None] = mapped_column(Integer, nullable=True)

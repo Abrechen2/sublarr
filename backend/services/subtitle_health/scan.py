@@ -109,11 +109,13 @@ def scan_episode(
     video_path: str,
     sidecars: list[dict] | None = None,
     target_languages: list[str] | None = None,
+    instance: str | None = None,
 ) -> ScanResult:
     """Run all registered checkers over the episode's embedded + sidecar subs.
 
     ``sidecars`` is a list of dicts with keys ``path``, ``lang`` and optionally
-    ``raw`` (bytes); if ``raw`` is absent it is read from disk.
+    ``raw`` (bytes); if ``raw`` is absent it is read from disk. ``instance`` is the
+    Sonarr instance the episode id belongs to (None: the default one).
     """
     from services.subtitle_health.raw_io import read_sidecar
     from services.subtitle_health.registry import CHECKERS
@@ -173,7 +175,7 @@ def scan_episode(
     try:
         from services.subtitle_health.store import persist_scan_result
 
-        persist_scan_result(result, scanner_version=SCANNER_VERSION)
+        persist_scan_result(result, scanner_version=SCANNER_VERSION, instance=instance)
     except Exception:
         logger.debug("subtitle_health: persist skipped", exc_info=True)
     return result

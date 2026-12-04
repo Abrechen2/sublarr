@@ -8,11 +8,28 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
+#: "Do not check the instance": for callers that already hold a finding id.
+_ANY = object()
 
-def persist_scan_result(result, scanner_version: int = 1) -> None:
+
+def _scope(episode_id: int | None, instance: str | None) -> str:
+    """The ``instance_name`` stored for an episode of ``instance`` ("" = the default)."""
+    from routes._instance import SERIES
+    from services.instance_scope import scope_for_key
+
+    return scope_for_key(SERIES, episode_id, instance)
+
+
+def _in_scope(row, instance) -> bool:
+    return instance is _ANY or (row.instance_name or "") == _scope(row.episode_id, instance)
+
+
+def persist_scan_result(result, scanner_version: int = 1, instance: str | None = None) -> None:
     """Replace the open findings for this episode with the fresh scan's."""
     from db.models.core import SubtitleHealthFinding
     from extensions import db
+
+    scope = _scope(result.episode_id, instance)
 
     def _key(target_path, stream_index, issue_type, lang, raw_hash):
         return (target_path, stream_index, issue_type, lang, raw_hash)
@@ -32,7 +49,7 @@ def persist_scan_result(result, scanner_version: int = 1) -> None:
             # suppressed instead of re-creating a fresh open row.
             for r in (
                 db.session.query(SubtitleHealthFinding)
-                .filter_by(episode_id=result.episode_id, status="dismissed")
+                .filter_by(episode_id=result.episode_id, instance_name=scope, status="dismissed")
                 .all()
             ):
                 dismissed_keys.add(
@@ -42,6 +59,7 @@ def persist_scan_result(result, scanner_version: int = 1) -> None:
             # user-dismissed ones so a rescan doesn't un-dismiss them.
             db.session.query(SubtitleHealthFinding).filter(
                 SubtitleHealthFinding.episode_id == result.episode_id,
+                SubtitleHealthFinding.instance_name == scope,
                 SubtitleHealthFinding.status != "dismissed",
             ).delete(synchronize_session=False)
         for issue in result.issues:
@@ -60,6 +78,7 @@ def persist_scan_result(result, scanner_version: int = 1) -> None:
                 continue
             row = SubtitleHealthFinding(
                 episode_id=issue.episode_id,
+                instance_name=scope,
                 target_kind=issue.target_kind.value,
                 target_path=issue.target_path,
                 stream_index=issue.stream_index,
@@ -104,6 +123,7 @@ def _finding_to_dict(row) -> dict:
     return {
         "id": row.id,
         "episode_id": row.episode_id,
+        "instance_name": row.instance_name or "",
         "target_kind": row.target_kind,
         "target_path": row.target_path,
         "stream_index": row.stream_index,
@@ -118,34 +138,35 @@ def _finding_to_dict(row) -> dict:
     }
 
 
-def get_findings_for_episode(episode_id: int) -> list[dict]:
+def get_findings_for_episode(episode_id: int, instance: str | None = None) -> list[dict]:
     from db.models.core import SubtitleHealthFinding
     from extensions import db
 
     rows = (
         db.session.query(SubtitleHealthFinding)
-        .filter_by(episode_id=episode_id, status="open")
+        .filter_by(episode_id=episode_id, instance_name=_scope(episode_id, instance), status="open")
         .all()
     )
     return [_finding_to_dict(r) for r in rows]
 
 
-def get_finding(finding_id: int) -> dict | None:
+def get_finding(finding_id: int, instance=_ANY) -> dict | None:
+    """The finding, or None when it is missing or belongs to another instance than ``instance``."""
     from db.models.core import SubtitleHealthFinding
     from extensions import db
 
     row = db.session.get(SubtitleHealthFinding, finding_id)
-    return _finding_to_dict(row) if row else None
+    return _finding_to_dict(row) if row and _in_scope(row, instance) else None
 
 
-def dismiss_finding(finding_id: int) -> bool:
+def dismiss_finding(finding_id: int, instance=_ANY) -> bool:
     """Mark a finding as user-dismissed so it no longer appears as actionable
     and survives future rescans (e.g. an accepted timing/CPS warning)."""
     from db.models.core import SubtitleHealthFinding
     from extensions import db
 
     row = db.session.get(SubtitleHealthFinding, finding_id)
-    if not row:
+    if not row or not _in_scope(row, instance):
         return False
     row.status = "dismissed"
     db.session.commit()
@@ -230,11 +251,11 @@ def report_summary() -> dict:
 
     rows = db.session.query(SubtitleHealthFinding).filter_by(status="open").all()
     by_type: dict[str, int] = {}
-    episodes: set[int] = set()
+    episodes: set[tuple[str, int]] = set()
     for r in rows:
         by_type[r.issue_type] = by_type.get(r.issue_type, 0) + 1
         if r.episode_id is not None:
-            episodes.add(r.episode_id)
+            episodes.add((r.instance_name or "", r.episode_id))
     return {
         "total_findings": len(rows),
         "by_type": by_type,
