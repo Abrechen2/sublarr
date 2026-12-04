@@ -236,30 +236,6 @@ export function SubtitleAutomationPage() {
           />
         </SettingRow>
         <SettingRow
-          label={t('subtitle_automation_page.cleanup.sweep_extract', 'Sweep: allow extraction')}
-          description={t(
-            'subtitle_automation_page.cleanup.sweep_extract_help',
-            'Lets the cleanup sweep (Repair) write every embedded text track of a video as a sidecar. Off by default; the preview always works.'
-          )}
-        >
-          <Toggle
-            checked={Boolean(cfg.embedded_sweep_allow_extract)}
-            onChange={(v) => set('embedded_sweep_allow_extract', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.sweep_remove', 'Sweep: allow removal')}
-          description={t(
-            'subtitle_automation_page.cleanup.sweep_remove_help',
-            'Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Off by default.'
-          )}
-        >
-          <Toggle
-            checked={Boolean(cfg.embedded_sweep_allow_remove)}
-            onChange={(v) => set('embedded_sweep_allow_remove', v)}
-          />
-        </SettingRow>
-        <SettingRow
           label={t('subtitle_automation_page.cleanup.default', 'Strip by default')}
           description={t(
             'subtitle_automation_page.cleanup.default_help',
@@ -371,6 +347,30 @@ export function SubtitleAutomationPage() {
               {t('subtitle_automation_page.cleanup.sidecar_drop', 'Eingebettete Hauptspur entfernen')}
             </option>
           </select>
+        </SettingRow>
+        <SettingRow
+          label={t('subtitle_automation_page.cleanup.sweep_extract', 'Sweep: allow extraction')}
+          description={t(
+            'subtitle_automation_page.cleanup.sweep_extract_help',
+            'Lets the cleanup sweep (Repair) write every embedded text track of a video as a sidecar. Off by default; the preview always works.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.embedded_sweep_allow_extract)}
+            onChange={(v) => set('embedded_sweep_allow_extract', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('subtitle_automation_page.cleanup.sweep_remove', 'Sweep: allow removal')}
+          description={t(
+            'subtitle_automation_page.cleanup.sweep_remove_help',
+            'Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Off by default.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.embedded_sweep_allow_remove)}
+            onChange={(v) => set('embedded_sweep_allow_remove', v)}
+          />
         </SettingRow>
       </SettingsSection>
       </section>

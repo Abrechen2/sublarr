@@ -158,7 +158,9 @@ def run():
             resume=_flag(body.get("resume")),
         )
     except sweep.SweepRefusedError as exc:
-        return jsonify({"error": str(exc), "code": exc.code}), 409
+        return jsonify(
+            {"error": "this action is switched off in the settings", "code": exc.code}
+        ), 409
     if not started:
         return jsonify({"error": "a sweep is already running", "code": "busy"}), 409
     state = job.get_state()
