@@ -116,8 +116,8 @@ export function useExtractEmbeddedSub() {
 export function useStartWantedBatch() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (vars?: { itemIds?: number[]; seriesId?: number }) =>
-      startWantedBatchSearch(vars?.itemIds, vars?.seriesId),
+    mutationFn: (vars?: { itemIds?: number[]; seriesId?: number; instance?: string | null }) =>
+      startWantedBatchSearch(vars?.itemIds, vars?.seriesId, vars?.instance),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['wanted-batch-status'] })
     },

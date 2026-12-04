@@ -156,6 +156,8 @@ function BulkSyncPanel({
         scope,
         scope === 'series' ? Number(selectedSeriesId) : undefined,
         engine || undefined,
+        // One list holds one instance's titles: the picked series' instance, else the list's.
+        (series.find((s) => s.id === selectedSeriesId) ?? series[0])?.instance ?? undefined,
       )
       setSyncState({ ...INITIAL_SYNC_STATE, isRunning: true, total: res.total_items })
       toast(t('bulk_sync.started', { count: res.total_items }))

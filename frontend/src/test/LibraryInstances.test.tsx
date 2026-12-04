@@ -75,7 +75,8 @@ vi.mock('@/components/library/VirtualLibraryTable', () => ({
 vi.mock('@/components/shared/FilterChips', () => ({ FilterChips: () => null }))
 vi.mock('@/components/filters/FilterPresetMenu', () => ({ FilterPresetMenu: () => null }))
 const mockBatchSearch = vi.fn()
-vi.mock('@/api/client', () => ({ autoSyncBulk: vi.fn(), startSeriesBatchSearch: (...a: unknown[]) => mockBatchSearch(...a) }))
+const mockAutoSyncBulk = vi.fn()
+vi.mock('@/api/client', () => ({ autoSyncBulk: (...a: unknown[]) => mockAutoSyncBulk(...a), startSeriesBatchSearch: (...a: unknown[]) => mockBatchSearch(...a) }))
 
 function Where() {
   const loc = useLocation()
@@ -184,6 +185,14 @@ describe('Library listing the default selection of a reordered install', () => {
     )
     fireEvent.click(screen.getByText('search_all_missing'))
     expect(mockBatchSearch).toHaveBeenCalledWith([1], 'Sonarr 4K')
+  })
+
+  it('syncs the library of the instance the listed titles belong to', () => {
+    mockAutoSyncBulk.mockResolvedValue({ total_items: 0 })
+    renderLibrary('/library')
+    fireEvent.click(screen.getByTestId('library-bulk-sync-toggle'))
+    fireEvent.click(screen.getByTestId('library-bulk-sync-start'))
+    expect(mockAutoSyncBulk).toHaveBeenCalledWith('library', undefined, undefined, 'Sonarr 4K')
   })
 
   it('opens a title with the instance it carries', () => {

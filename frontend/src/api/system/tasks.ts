@@ -143,10 +143,13 @@ export async function autoSyncBulk(
   scope: 'series' | 'library',
   seriesId?: number,
   engine?: string,
+  instance?: string | null,
 ): Promise<import('@/lib/types').AutoSyncBulkResult> {
   const body: Record<string, unknown> = { scope }
   if (seriesId !== undefined) body.series_id = seriesId
   if (engine) body.engine = engine
+  // Ids repeat across Sonarr instances: name the one whose files to sync (#69).
+  if (instance) body.instance = instance
   const { data } = await api.post('/tools/auto-sync/bulk', body)
   return data
 }

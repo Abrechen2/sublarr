@@ -275,7 +275,7 @@ export function SeriesDetailPage() {
 
   const handleSearchAllEpisodes = useCallback(() => {
     if (!seriesId) return
-    startSeriesSearch.mutate({ seriesId }, {
+    startSeriesSearch.mutate({ seriesId, instance }, {
       onSuccess: (data) => {
         if (data.total_items === 0) {
           toast(t('series_detail.no_pending_wanted'), 'info')
@@ -286,7 +286,7 @@ export function SeriesDetailPage() {
       },
       onError: () => toast(t('series_detail.no_search_results'), 'error'),
     })
-  }, [seriesId, startSeriesSearch])
+  }, [seriesId, instance, startSeriesSearch])
 
   const handleSearch = useCallback((ep: EpisodeInfo) => {
     if (expandedEp?.id === ep.id && expandedEp?.mode === 'search') {
@@ -729,7 +729,7 @@ export function SeriesDetailPage() {
             }}
             disabled={startSeriesSearch.isPending}
             onClick={() => startSeriesSearch.mutate(
-              { seriesId: seriesId ?? undefined },
+              { seriesId: seriesId ?? undefined, instance },
               {
                 onSuccess: () => toast(t('series_detail.searching')),
                 onError: () => toast(t('series_detail.no_search_results'), 'error'),

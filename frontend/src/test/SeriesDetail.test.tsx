@@ -81,6 +81,7 @@ const seasonGroupProps = vi.fn()
 let currentWanted: unknown = null
 const fansubPrefsIds = vi.fn()
 const wantedArgs = vi.fn()
+const startBatchMutate = vi.fn()
 
 // ─── API hooks ────────────────────────────────────────────────────────────────
 
@@ -89,7 +90,7 @@ vi.mock('@/hooks/useApi', () => ({
   useEpisodeSearch: () => ({ mutate: episodeSearchMutate, isPending: false }),
   useEpisodeHistory: () => ({ data: null }),
   useProcessWantedItem: () => ({ mutate: vi.fn(), isPending: false }),
-  useStartWantedBatch: () => ({ mutate: vi.fn(), isPending: false }),
+  useStartWantedBatch: () => ({ mutate: startBatchMutate, isPending: false }),
   useUpdateSeriesSettings: () => ({ mutate: vi.fn(), isPending: false }),
   useRefreshAnidbMapping: () => ({ mutate: vi.fn(), isPending: false }),
   useStreamingEnabled: () => ({ data: false }),
@@ -285,6 +286,12 @@ describe('SeriesDetailPage with two instances (#69)', () => {
     expect(wantedArgs.mock.calls.at(-1)?.[7]).toBe(1)
     expect(wantedArgs.mock.calls.at(-1)?.[8]).toBe('Sonarr 4K')
     await waitFor(() => expect(listSeriesSubtitles).toHaveBeenCalledWith(1, 'Sonarr 4K'))
+  })
+
+  it('searches a season in the instance of the series', () => {
+    renderSeriesDetail('1', '?instance=Sonarr%204K')
+    fireEvent.click(screen.getByTestId('search-season-1'))
+    expect(startBatchMutate.mock.calls[0][0]).toEqual({ seriesId: 1, instance: 'Sonarr 4K' })
   })
 
   it('names no instance when the link carries none', async () => {
