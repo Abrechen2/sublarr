@@ -32,6 +32,8 @@ import re
 import threading
 from dataclasses import dataclass, field
 
+from services.library_videos import library_videos
+
 logger = logging.getLogger(__name__)
 
 #: Fewer dialogue lines than this say too little to tell one episode from another.
@@ -137,37 +139,6 @@ def _episode_label(video: str) -> str:
         return ""
     season, episodes = numbering
     return f"S{season:02d}" + "".join(f"E{e:02d}" for e in episodes)
-
-
-def _videos(language: str | None, instance: str | None) -> dict[str, list[str]]:
-    """Episode videos of the library, by series key (instance + series id)."""
-    from db.models.core import WantedItem
-    from extensions import db
-    from services.instance_scope import instance_filter, scope_for
-    from services.standalone_owner_keys import SERIES
-
-    query = db.session.query(
-        WantedItem.file_path,
-        WantedItem.sonarr_series_id,
-        WantedItem.standalone_series_id,
-        WantedItem.instance_name,
-    ).filter(WantedItem.item_type == "episode")
-    if instance:
-        query = query.filter(instance_filter(SERIES, WantedItem.instance_name, instance))
-    if language:
-        query = query.filter(WantedItem.target_language == language)
-    series: dict[str, set[str]] = {}
-    for video, sonarr_id, standalone_id, instance_name in query:
-        if not video:
-            continue
-        if sonarr_id is not None:
-            key = f"{scope_for(SERIES, instance_name)}|sonarr|{sonarr_id}"
-        elif standalone_id is not None:
-            key = f"|standalone|{standalone_id}"
-        else:
-            key = f"|folder|{os.path.dirname(video)}"
-        series.setdefault(key, set()).add(video)
-    return {key: sorted(videos) for key, videos in sorted(series.items())}
 
 
 def _sidecars(video: str):
@@ -356,7 +327,7 @@ def scan_duplicate_dialogue(
     result = DuplicateScan()
     budget = [max_files]
     raw: dict[tuple[str, str, str, str], tuple[int, list[_Entry]]] = {}
-    for series_key, videos in _videos(language, instance).items():
+    for series_key, videos in library_videos(instance).items():
         for video in videos:
             try:
                 sidecars = list(_sidecars(video))
