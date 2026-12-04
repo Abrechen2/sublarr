@@ -44,7 +44,7 @@ def test_get_sonarr_series_titles_aggregates_across_instances():
 
     with (
         patch.object(arr_title_cache, "get_sonarr_instances", return_value=fake_instances),
-        patch.object(arr_title_cache.requests, "get", side_effect=_fake_get),
+        patch.object(arr_title_cache, "get_with_checked_redirects", side_effect=_fake_get),
     ):
         titles = arr_title_cache.get_sonarr_series_titles()
     assert titles == {1: "Frieren", 2: "Cowboy Bebop", 3: "Akiba"}
@@ -58,7 +58,7 @@ def test_get_sonarr_series_titles_swallows_request_errors():
 
     with (
         patch.object(arr_title_cache, "get_sonarr_instances", return_value=fake_instances),
-        patch.object(arr_title_cache.requests, "get", side_effect=_fake_get),
+        patch.object(arr_title_cache, "get_with_checked_redirects", side_effect=_fake_get),
     ):
         # Must not raise; returns empty dict.
         assert arr_title_cache.get_sonarr_series_titles() == {}
@@ -81,7 +81,7 @@ def test_get_sonarr_series_titles_uses_cache_on_repeat_calls():
 
     with (
         patch.object(arr_title_cache, "get_sonarr_instances", return_value=fake_instances),
-        patch.object(arr_title_cache.requests, "get", side_effect=_fake_get),
+        patch.object(arr_title_cache, "get_with_checked_redirects", side_effect=_fake_get),
     ):
         arr_title_cache.get_sonarr_series_titles()
         arr_title_cache.get_sonarr_series_titles()
@@ -106,7 +106,7 @@ def test_get_radarr_movie_titles_uses_movie_path():
 
     with (
         patch.object(arr_title_cache, "get_radarr_instances", return_value=fake_instances),
-        patch.object(arr_title_cache.requests, "get", side_effect=_fake_get),
+        patch.object(arr_title_cache, "get_with_checked_redirects", side_effect=_fake_get),
     ):
         arr_title_cache.get_radarr_movie_titles()
     assert captured_url["u"].endswith("/api/v3/movie")
