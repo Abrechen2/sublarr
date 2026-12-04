@@ -423,6 +423,17 @@ class UISettings(BaseModel):
             "gets a new credential. Off leaves them for the age trigger."
         ),
     )
+    # Forgejo #37: a revived item's first search asks only the provider that
+    # triggered the revive, so enabling one provider does not spend another's
+    # download quota on items it was never waiting for. It only narrows the
+    # providers asked, hence on by default.
+    wanted_revive_targeted: bool = Field(
+        default=True,
+        description=(
+            "After a provider change, the first search of a revived item queries "
+            "only that provider. Off queries every enabled provider."
+        ),
+    )
     # After ``wanted_max_search_attempts`` slow-mode cycles also fail, escalate
     # to status='unsourceable' so the row stops eating scheduler budget. Set
     # to a very high value to keep slow-mode forever (legacy behaviour).

@@ -175,6 +175,9 @@ export const FIELDS: FieldConfig[] = [
   { key: 'wanted_max_search_attempts', label: 'Max Search Attempts', type: 'number', placeholder: '3', tab: 'Wanted',
     descriptionKey: 'settings_fields.wanted_max_search_attempts',
     advanced: true },
+  { key: 'wanted_revive_targeted', label: 'Targeted search after provider change', type: 'toggle', tab: 'Wanted',
+    descriptionKey: 'settings_fields.wanted_revive_targeted',
+    advanced: true },
   // Sonarr
   { key: 'sonarr_url', label: 'Sonarr URL', type: 'text', placeholder: 'http://localhost:8989', tab: 'Sonarr',
     descriptionKey: 'settings_fields.sonarr_url' },

@@ -2589,6 +2589,7 @@
     "wanted_auto_extract": "Eingebettete Untertitel aus MKV-Dateien automatisch extrahieren.",
     "wanted_auto_translate": "Extrahierte Untertitel automatisch übersetzen. Erfordert Auto-Extract.",
     "wanted_max_search_attempts": "Nach dieser Anzahl fehlgeschlagener Versuche wird ein Eintrag aufgegeben.",
+    "wanted_revive_targeted": "Nach dem Hinzufügen oder Reaktivieren eines Anbieters fragt die erste Suche wieder aufgenommener Einträge nur diesen Anbieter. So verbraucht ein neuer Anbieter nicht das Download-Kontingent anderer. Aus: alle aktiven Anbieter werden gefragt.",
     "sonarr_url": "URL der Sonarr-Instanz inkl. Port. Keine abschließenden Slashes.",
     "sonarr_api_key": "In Sonarr unter Settings → General → Security.",
     "radarr_url": "URL der Radarr-Instanz inkl. Port. Keine abschließenden Slashes.",

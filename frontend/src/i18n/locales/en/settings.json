@@ -2589,6 +2589,7 @@
     "wanted_auto_extract": "Automatically extract embedded subtitles from MKV files.",
     "wanted_auto_translate": "Automatically translate extracted subtitles. Requires auto-extract.",
     "wanted_max_search_attempts": "After this number of failed attempts an entry is given up on.",
+    "wanted_revive_targeted": "After a provider is added or reactivated, the first search of the entries it brought back asks only that provider, so a new provider does not use up another one's download quota. Off: every enabled provider is asked.",
     "sonarr_url": "URL of the Sonarr instance including port. No trailing slashes.",
     "sonarr_api_key": "In Sonarr under Settings → General → Security.",
     "radarr_url": "URL of the Radarr instance including port. No trailing slashes.",
