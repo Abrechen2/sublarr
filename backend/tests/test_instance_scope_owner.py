@@ -138,3 +138,79 @@ def test_scheme_and_host_case_do_not_matter_for_a_rename():
     instance_scope.forget_owner_cache()
     with _sonarr(["New"], {"New": "http://sonarr.lan:8989/api"}):
         assert scope_for("series", "New") == ""
+
+
+# --- review 5 #5: a single-instance install always reads its "" rows ---------------------
+
+
+def test_renaming_the_only_instance_and_moving_it_keeps_its_rows():
+    """Name and address changed in one step: 1.23.0 read the "" rows, so must this."""
+    with _sonarr(["Old"], {"Old": "http://old:8989"}):
+        assert scope_for("series", "Old") == ""
+    instance_scope.forget_owner_cache()
+    with _sonarr(["New"], {"New": "http://new.lan:8989"}):
+        assert scope_for("series", "New") == ""
+        assert default_instance_name("series") == "New"
+    assert instance_scope._read_pin("series")["name"] == "New"
+
+
+def test_deleting_the_only_instance_and_adding_another_keeps_the_rows():
+    with _sonarr(["Old"], {"Old": "http://old:8989"}):
+        assert scope_for("series", "Old") == ""
+    with _sonarr([]):
+        assert scope_for("series", "Old") == ""
+    with _sonarr(["New"], {"New": "http://new.lan:8989"}):
+        assert scope_for("series", "New") == ""
+        assert default_instance_name("series") == "New"
+
+
+def test_the_same_process_sees_the_single_instance_change_too():
+    """No restart between the two configurations (the cache must not hold the old name)."""
+    with _sonarr(["Old"], {"Old": "http://old:8989"}):
+        assert scope_for("series", "Old") == ""
+    with _sonarr(["New"], {"New": "http://new.lan:8989"}):
+        assert scope_for("series", "New") == ""
+
+
+def test_a_stale_name_on_a_single_instance_install_is_the_default_scope():
+    """Rows written under the old name of the only instance are still that instance's."""
+    with _sonarr(["Old"]):
+        scope_for("series", "Old")
+    with _sonarr(["New"], {"New": "http://elsewhere:1"}):
+        assert scope_for("series", "Old") == ""
+
+
+def test_an_install_that_had_two_instances_never_promotes_the_one_left():
+    """Multi-instance rule unchanged, also when the second instance came later and
+    the process never restarted: [A] -> [A, B] -> [B] leaves B on its own key."""
+    with _sonarr(["A"]):
+        assert scope_for("series", "A") == ""
+    with _sonarr(["A", "B"]):
+        assert scope_for("series", "B") == "B"
+    with _sonarr(["B"]):
+        assert scope_for("series", "B") == "B"
+        assert scope_for("series", "A") == ""
+    instance_scope.forget_owner_cache()
+    with _sonarr(["B"]):
+        assert scope_for("series", "B") == "B"
+
+
+def test_a_former_multi_install_still_follows_a_rename_by_address():
+    with _sonarr(["A", "B"], {"A": "http://a:1", "B": "http://b:1"}):
+        scope_for("series", "A")
+    with _sonarr(["A"], {"A": "http://a:1"}):
+        assert scope_for("series", "A") == ""
+    instance_scope.forget_owner_cache()
+    with _sonarr(["Renamed"], {"Renamed": "http://a:1"}):
+        assert scope_for("series", "Renamed") == ""
+        assert scope_for("series", "B") == "B"
+
+
+def test_request_instance_is_none_for_the_single_instance_after_such_a_change(app_ctx):
+    from routes._instance import request_instance
+
+    with _sonarr(["Old"], {"Old": "http://old:8989"}):
+        scope_for("series", "Old")
+    instance_scope.forget_owner_cache()
+    with _sonarr(["New"], {"New": "http://new.lan:8989"}), app_ctx.test_request_context("/"):
+        assert request_instance("series") is None

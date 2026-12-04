@@ -7,6 +7,10 @@ and are never rewritten. Only further instances carry their own name.
 
 An instance that is no longer configured keeps its name as scope, so its rows are not
 mixed into the default instance's.
+
+An install that never had more than one instance of a kind is the exception to all of
+this: its only instance always owns the default key, whatever it is renamed or moved to,
+because there is no second instance whose rows could be confused with it.
 """
 
 from __future__ import annotations
@@ -19,6 +23,8 @@ logger = logging.getLogger(__name__)
 
 _OWNER_KEY = "instance_scope_owner_{kind}"
 _owner_cache: dict[str, str] = {}
+#: Kinds whose pin is known to carry the "had several instances" mark in this process.
+_multi_marked: set[str] = set()
 _owner_lock = threading.Lock()
 
 
@@ -26,6 +32,7 @@ def forget_owner_cache() -> None:
     """Drop the remembered owners (tests; a new process reads them from the database)."""
     with _owner_lock:
         _owner_cache.clear()
+        _multi_marked.clear()
 
 
 def _instances(kind: str) -> list[dict]:
@@ -47,7 +54,10 @@ def _norm_url(url: str | None) -> str:
 
 
 def _read_pin(kind: str) -> dict | None:
-    """The pinned owner: ``{"name": ..., "url": ...}``; a bare name (first RC) is read too."""
+    """The pinned owner: ``{"name", "url", "multi"}``; a bare name (first RC) is read too.
+
+    ``multi`` says the install had several instances of the kind at some point.
+    """
     import json
 
     from sqlalchemy.orm import Session
@@ -62,10 +72,14 @@ def _read_pin(kind: str) -> dict | None:
     try:
         data = json.loads(entry.value)
         if isinstance(data, dict) and "name" in data:
-            return {"name": str(data["name"]), "url": str(data.get("url") or "")}
+            return {
+                "name": str(data["name"]),
+                "url": str(data.get("url") or ""),
+                "multi": bool(data.get("multi")),
+            }
     except (TypeError, ValueError):
         pass
-    return {"name": entry.value, "url": ""}
+    return {"name": entry.value, "url": "", "multi": False}
 
 
 def _write_pin_raw(kind: str, value: str) -> None:
@@ -88,7 +102,16 @@ def _write_pin_raw(kind: str, value: str) -> None:
 def _write_pin(kind: str, owner: dict) -> None:
     import json
 
-    _write_pin_raw(kind, json.dumps({"name": owner["name"], "url": owner.get("url") or ""}))
+    _write_pin_raw(
+        kind,
+        json.dumps(
+            {
+                "name": owner["name"],
+                "url": owner.get("url") or "",
+                "multi": bool(owner.get("multi")),
+            }
+        ),
+    )
 
 
 def _owner(kind: str, instances: list[dict]) -> str | None:
@@ -96,33 +119,49 @@ def _owner(kind: str, instances: list[dict]) -> str | None:
 
     Never derived from the current list order or count: with [A, B] A/12 is stored as
     ("", 12); reordering to [B, A] or removing B must not hand those rows to another
-    instance. The pin holds the name and the address. The one thing that moves it is a
-    rename: the pinned owner is gone, exactly one instance remains and it has the same
-    address. Removing the owner while another instance stays is a removal, never a rename:
-    the remaining instance keeps its own key and the owner's rows stay the owner's.
+    instance. The pin holds the name, the address and whether the install ever had
+    several instances. Two things move it:
+
+    * the install never had a second instance and exactly one is configured: that one
+      owns the default key, whatever its name or address (a rename with a new address,
+      or delete and re-add, must not orphan every stored row);
+    * the pinned owner is gone, exactly one instance remains and it has the same
+      address: a rename.
+
+    Removing the owner while another instance stays (or after there were several) is a
+    removal, never a rename: the remaining instance keeps its own key and the owner's
+    rows stay the owner's.
     """
     names = [i.get("name") or "" for i in instances]
+    several = len(instances) >= 2
     with _owner_lock:
         owner = _owner_cache.get(kind)
-    if owner is not None and (owner in names or len(names) != 1):
+        marked = kind in _multi_marked
+    if owner is not None and (owner in names or len(names) != 1) and (marked or not several):
         return owner
     try:
         pinned = _read_pin(kind)
         if pinned is None:
             if not instances:
                 return None
-            pinned = {"name": names[0], "url": instances[0].get("url") or ""}
+            pinned = {"name": names[0], "url": instances[0].get("url") or "", "multi": several}
+            _write_pin(kind, pinned)
+        elif several and not pinned["multi"]:
+            pinned = {**pinned, "multi": True}
             _write_pin(kind, pinned)
         elif pinned["name"] not in names and len(instances) == 1:
             only = instances[0]
-            if pinned["url"] and _norm_url(only.get("url")) == _norm_url(pinned["url"]):
-                pinned = {"name": names[0], "url": only.get("url") or ""}
+            renamed = pinned["url"] and _norm_url(only.get("url")) == _norm_url(pinned["url"])
+            if renamed or not pinned["multi"]:
+                pinned = {**pinned, "name": names[0], "url": only.get("url") or ""}
                 _write_pin(kind, pinned)
     except Exception as exc:  # noqa: BLE001 — no database (tests, early boot): first instance
         logger.debug("instance owner pin unavailable: %s", exc)
         return names[0] if names else None
     with _owner_lock:
         _owner_cache[kind] = pinned["name"]
+        if pinned["multi"]:
+            _multi_marked.add(kind)
     return pinned["name"]
 
 
@@ -160,7 +199,15 @@ def scope_for(kind: str, instance_name: str | None) -> str:
         return ""
     if not instances:
         return ""
-    return "" if instance_name == _owner(kind, instances) else instance_name
+    if instance_name == _owner(kind, instances):
+        return ""
+    with _owner_lock:
+        had_several = kind in _multi_marked
+    if len(instances) == 1 and not had_several:
+        # Never more than one instance: a name that is not configured (the instance's
+        # former name on an old row) can only mean that same instance.
+        return ""
+    return instance_name
 
 
 def scope_for_key(kind: str, key: int | None, instance_name: str | None) -> str:
