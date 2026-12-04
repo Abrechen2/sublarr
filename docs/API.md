@@ -21,7 +21,8 @@ All endpoints use the prefix `/api/v1/`. Authentication is via `X-Api-Key` heade
 
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
-| GET | `/library` | Yes | List all series (Sonarr) and movies (Radarr) with profile assignments and missing counts |
+| GET | `/library` | Yes | List all series (Sonarr) and movies (Radarr) with profile assignments and missing counts. Params: `sonarr_instance`, `radarr_instance` (name of a configured instance; unknown or absent = default). Every title carries its `instance` |
+| GET | `/library/instances` | Yes | Names of the configured Sonarr/Radarr instances, the default of each and the webhook URL path per instance |
 | GET | `/library/series/<series_id>` | Yes | [PLEASE VERIFY] Series detail with episodes |
 | GET | `/library/episodes/<ep_id>/subtitles` | Yes | List subtitle sidecar files for one episode |
 | GET | `/library/series/<series_id>/subtitles` | Yes | List subtitle sidecars for all episodes in a series |
@@ -89,6 +90,8 @@ Note: Translation routes are registered under the `/api/v1/translate` blueprint.
 | POST | `/wanted/batch-search` | Yes | Batch search providers for wanted items. Accepts `item_ids` or `series_ids` |
 | POST | `/wanted/batch-translate` | Yes | Batch translate multiple wanted items |
 
+`GET /wanted` also takes `probe_state` (`verified`, `analyzing`, `unanalyzable`, `unclassified`); `GET /wanted/summary` returns `by_probe_state`. A revived item records the providers that revived it (`revive_providers`) and its next search asks only those (setting `wanted_revive_targeted`).
+
 ---
 
 ## Webhooks
@@ -98,6 +101,8 @@ Note: Translation routes are registered under the `/api/v1/translate` blueprint.
 | POST | `/webhook/sonarr` | Webhook secret | Sonarr download/upgrade webhook — triggers scan/search/translate pipeline |
 | POST | `/webhook/radarr` | Webhook secret | Radarr download/upgrade webhook — triggers scan/search/translate pipeline |
 | POST | `/webhook/jellyfin` | Webhook secret | Jellyfin playback-start webhook — triggers subtitle search on play |
+
+Instance: with several Sonarr/Radarr instances the webhook names its instance by `?instance=<name>` or by the `instanceName` of the payload. An unknown name answers 400; no name uses the default instance and logs a warning.
 
 Webhook auth: the caller sends the webhook secret in the `X-Api-Key` header. The secret is generated on first start, shown and regenerated under Settings → System → Hooks (`GET /system/webhook-secret`, `POST /system/webhook-secret/regenerate`), and opens these routes only. The API key is still accepted here while `webhook_legacy_auth` is on (the default); turn it off once every connection uses the webhook secret.
 
@@ -208,6 +213,24 @@ History rows (`GET /history`) carry the verdict inline as `ai_quality` (`verdict
 | Protocol | Path | Auth | Description |
 |----------|------|------|-------------|
 | Socket.IO (EIO4) | `/socket.io` | API key on connect | Real-time events: translation progress, webhook pipeline status, log messages, task updates. Namespace connect requires valid API key |
+
+---
+
+## Repair, providers and diagnostics (1.23 / 1.24)
+
+| Method | Path | Auth | Description |
+|--------|------|------|-------------|
+| GET | `/repair/sparse-sidecars` | Yes | Full sidecars of wanted languages with almost no dialogue or cut off before half of the video (`sparse`, `truncated`, `unclear`). Read-only. Param: `language` |
+| POST | `/repair/sparse-sidecars/requeue` | Yes | Move the sparse and truncated sidecars to the restorable trash and search again (`unclear` is never requeued) |
+| GET | `/repair/language-agreement` | Yes | Episodes whose subtitles in two languages do not time-match (`lift`, constant `offset_s`). Read-only |
+| POST | `/repair/language-agreement/requeue` | Yes | Body `{"items": [{"video": ..., "language": ...}]}`: trash the chosen language's sidecar and search again; only pairs the audit still reports are accepted |
+| GET | `/providers/leaderboard` | Yes | Providers ranked by the downloads that are still the newest subtitle of their video. Param: `days` (default 90) |
+| GET | `/path-mapping/suggest` | Yes | `remote=local` path-mapping suggestions from the media servers' library folders. Read-only |
+| GET | `/usage-stats/last-payload` | Yes | Consent, install ID and the exact payload that was last sent |
+| GET | `/health` | Yes | The `database` block holds the start-up checks: `quick_check`, `persistent_volume`, `needs_attention` |
+| POST | `/database/backup` | Yes | Create a database backup now (also behind the banner's "Back up now") |
+
+Audit-style `GET`s read the sidecars and cached video lengths and change nothing; the `POST .../requeue` routes move files to the subtitle trash (restorable under Library → Trash).
 
 ---
 
