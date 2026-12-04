@@ -340,7 +340,7 @@ def _resolve_anidb_absolute_episode(query: VideoQuery, wanted_item: dict) -> Non
             from db.repositories.anidb import AnidbRepository
 
             repo = AnidbRepository()
-            if repo.get_absolute_order(series_id):
+            if repo.get_absolute_order(series_id, wanted_item.get("instance_name")):
                 abs_ep = repo.get_anidb_absolute(query.tvdb_id, query.season, query.episode)
                 if abs_ep is not None:
                     query.absolute_episode = abs_ep

@@ -606,6 +606,7 @@ def save_subtitle(
     output_path: str,
     series_id: int | None = None,
     movie_id: int | None = None,
+    instance_name: str | None = None,
 ) -> str:
     """Save a downloaded subtitle to disk.
 
@@ -635,6 +636,9 @@ def save_subtitle(
             language profile and track-policy override); the post-processing
             pipeline itself has no per-movie overrides. Pass when the wanted
             item is a movie (series_id stays None).
+        instance_name: The Sonarr/Radarr instance the ids belong to (the wanted
+            item's ``instance_name``); None is the default instance. Ids are only
+            unique per instance (Forgejo #69).
 
     Returns:
         Actual path the subtitle was saved to (may differ from ``output_path``
@@ -917,7 +921,7 @@ def save_subtitle(
     try:
         from services.processing_pipeline import _run_pipeline_for_path
 
-        _run_pipeline_for_path(output_path, series_id=series_id)
+        _run_pipeline_for_path(output_path, series_id=series_id, instance_name=instance_name)
     except Exception as _exc:
         logger.warning("[pipeline] hook error: %s", _exc)
 
@@ -938,7 +942,11 @@ def save_subtitle(
         from services.foreign_track_cleanup import foreign_track_cleanup_decision
 
         _video = _video_for_sidecar(output_path)
-        _ftc_item = {"sonarr_series_id": series_id, "radarr_movie_id": movie_id}
+        _ftc_item = {
+            "sonarr_series_id": series_id,
+            "radarr_movie_id": movie_id,
+            "instance_name": instance_name,
+        }
         # Unknown (switch unreadable right now) still queues: the drain
         # re-reads the switch before it touches the file and retries while it
         # stays unreadable. Dropping it here would lose the cleanup for good.

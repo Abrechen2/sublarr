@@ -134,3 +134,112 @@ def test_search_passes_the_instance_to_fansub_prefs_and_format(two_instances):
 
     manager_a, _ = _run_search(dict(item, instance_name="Sonarr 1"))
     assert manager_a.search.call_count == 4
+
+
+# --- processing pipeline ------------------------------------------------------
+
+
+def _hi_removal_ran(path, series_id, instance_name):
+    from services.processing_pipeline import _run_pipeline_for_path
+
+    seen = []
+    cfg = MagicMock(
+        auto_process_hi_removal=False,
+        auto_process_common_fixes=False,
+        auto_process_credit_removal=False,
+    )
+    with (
+        patch("services.processing_pipeline.get_settings", return_value=cfg),
+        patch("subtitle_processor.apply_mods", side_effect=lambda p, mods: seen.append(mods)),
+    ):
+        _run_pipeline_for_path(path, series_id, instance_name)
+    return bool(seen)
+
+
+def test_pipeline_uses_the_setting_of_the_downloads_instance(two_instances, tmp_path):
+    _settings("", 12, processing_config='{"hi_removal": true}')
+    _settings("Sonarr 4K", 12, processing_config='{"hi_removal": false}')
+    sub = str(tmp_path / "ep.de.srt")
+    assert _hi_removal_ran(sub, 12, "Sonarr 1") is True
+    assert _hi_removal_ran(sub, 12, "Sonarr 4K") is False
+
+
+def test_sidecar_lookup_by_path_keeps_the_instance(two_instances, tmp_path):
+    from db.models.core import WantedItem
+    from services.processing_pipeline import process_new_sidecar, series_for_sidecar
+
+    video = tmp_path / "Ep.mkv"
+    now = _now()
+    db.session.add(
+        WantedItem(
+            item_type="episode",
+            sonarr_series_id=12,
+            instance_name="Sonarr 4K",
+            file_path=str(video),
+            status="wanted",
+            added_at=now,
+            updated_at=now,
+        )
+    )
+    db.session.commit()
+    sub = str(tmp_path / "Ep.de.srt")
+    assert series_for_sidecar(sub) == (12, "Sonarr 4K")
+    with patch("services.processing_pipeline._run_pipeline_for_path") as pipeline:
+        process_new_sidecar(sub)
+    pipeline.assert_called_once_with(sub, series_id=12, instance_name="Sonarr 4K")
+
+
+def test_save_subtitle_hands_the_instance_to_the_pipeline(two_instances, tmp_path):
+    from unittest.mock import patch as _p
+
+    from providers.base import SubtitleFormat, SubtitleResult
+    from providers.download_manager import save_subtitle
+
+    srt = b"1\n00:00:01,000 --> 00:00:02,000\nHello there, how are you?\n\n"
+    result = SubtitleResult(
+        provider_name="p",
+        subtitle_id="1",
+        language="de",
+        format=SubtitleFormat.SRT,
+        content=srt,
+    )
+    cfg = MagicMock(media_path=str(tmp_path))
+    with (
+        _p("providers.download_manager.get_settings", return_value=cfg, create=True),
+        _p("config.get_settings", return_value=cfg),
+        _p("services.processing_pipeline._run_pipeline_for_path") as pipeline,
+    ):
+        save_subtitle(result, str(tmp_path / "Ep.de.srt"), series_id=12, instance_name="Sonarr 4K")
+    assert pipeline.call_args.kwargs["instance_name"] == "Sonarr 4K"
+
+
+# --- absolute order and audio pin ---------------------------------------------
+
+
+def test_absolute_order_and_audio_pin_are_per_instance(two_instances):
+    from db.repositories.anidb import AnidbRepository
+    from db.repositories.series_audio import SeriesAudioRepository
+
+    anidb, audio = AnidbRepository(), SeriesAudioRepository()
+    anidb.set_absolute_order(12, True, "Sonarr 4K")
+    audio.set_audio_track_pref(12, 3, "Sonarr 4K")
+    assert anidb.get_absolute_order(12, "Sonarr 4K") is True
+    assert anidb.get_absolute_order(12, "Sonarr 1") is False
+    assert audio.get_audio_track_pref(12, "Sonarr 4K") == 3
+    assert audio.get_audio_track_pref(12) is None
+    assert anidb.get_series_settings(12, "Sonarr 4K")["absolute_order"] == 1
+    assert anidb.get_series_settings(12) is None
+
+
+def test_the_enricher_reads_the_absolute_order_of_the_items_instance(two_instances):
+    from db.repositories.anidb import AnidbRepository
+    from wanted_search.metadata_enrichers import _resolve_anidb_absolute_episode
+
+    repo = AnidbRepository()
+    repo.set_absolute_order(12, True, "Sonarr 4K")
+    item = {"id": 1, "item_type": "episode", "sonarr_series_id": 12}
+    for instance, expected in (("Sonarr 1", None), ("Sonarr 4K", 77)):
+        query = MagicMock(absolute_episode=None, tvdb_id=5, season=1, episode=2)
+        with patch.object(AnidbRepository, "get_anidb_absolute", return_value=77):
+            _resolve_anidb_absolute_episode(query, dict(item, instance_name=instance))
+        assert query.absolute_episode == expected

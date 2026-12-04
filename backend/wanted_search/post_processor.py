@@ -168,6 +168,7 @@ def _process_forced_wanted_item(item, item_id, item_lang, manager, profile_filte
                         output_path,
                         series_id=series_key_for_item(item),
                         movie_id=movie_key_for_item(item),
+                        instance_name=item.get("instance_name"),
                     )
                     record_subtitle_download(
                         result.provider_name,
@@ -246,6 +247,7 @@ def _process_forced_wanted_item(item, item_id, item_lang, manager, profile_filte
                         output_path,
                         series_id=series_key_for_item(item),
                         movie_id=movie_key_for_item(item),
+                        instance_name=item.get("instance_name"),
                     )
                     record_subtitle_download(
                         result.provider_name,
@@ -463,6 +465,7 @@ def _download_specific_for_item(
                 tmp_source_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             source_created_this_run = True
             record_subtitle_download(
@@ -586,6 +589,7 @@ def _download_specific_for_item(
             output_path,
             series_id=series_key_for_item(item),
             movie_id=movie_key_for_item(item),
+            instance_name=item.get("instance_name"),
         )
         record_subtitle_download(
             provider_name,

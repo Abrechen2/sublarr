@@ -481,6 +481,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                 output_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             if is_upgrade:
                 _retire_replaced_srt(ctx, result, new_score, keep=saved_path)
@@ -735,6 +736,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 tmp_source_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             source_created_this_run = True
             record_subtitle_download(
@@ -910,6 +912,7 @@ def _try_target_srt_direct(ctx: dict) -> dict | None:
                 output_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             record_subtitle_download(
                 result.provider_name,
@@ -1032,6 +1035,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 tmp_source_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             source_created_this_run = True
             record_subtitle_download(

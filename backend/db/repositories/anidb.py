@@ -154,11 +154,13 @@ class AnidbRepository(BaseRepository):
         self._commit()
         logger.debug("Series %d absolute_order set to %s", sonarr_series_id, enabled)
 
-    def get_series_settings(self, sonarr_series_id: int) -> dict | None:
+    def get_series_settings(
+        self, sonarr_series_id: int, instance_name: str | None = None
+    ) -> dict | None:
         """Return the full settings dict for a series, or None if not set."""
         from services.standalone_owner_keys import get_row
 
-        row = get_row(SeriesSettings, sonarr_series_id)
+        row = get_row(SeriesSettings, sonarr_series_id, instance_name)
         return self._to_dict(row) if row else None
 
     def list_series_with_absolute_order(self) -> list:

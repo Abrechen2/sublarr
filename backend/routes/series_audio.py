@@ -9,6 +9,7 @@ import logging
 from flask import Blueprint, jsonify, request
 
 from db.repositories.series_audio import SeriesAudioRepository
+from routes._instance import SERIES, request_instance
 from services.media_ids import owner_key_url_values
 
 bp = Blueprint("series_audio", __name__, url_prefix="/api/v1/series")
@@ -27,7 +28,7 @@ def get_audio_track_pref(series_id: int):
     Returns {"series_id": int, "preferred_audio_track_index": int | null}.
     Returns null when no preference is set (auto-select will be used).
     """
-    pref = SeriesAudioRepository().get_audio_track_pref(series_id)
+    pref = SeriesAudioRepository().get_audio_track_pref(series_id, request_instance(SERIES))
     return jsonify({"series_id": series_id, "preferred_audio_track_index": pref})
 
 
@@ -52,6 +53,8 @@ def set_audio_track_pref(series_id: int):
             400,
         )
 
-    SeriesAudioRepository().set_audio_track_pref(series_id=series_id, track_index=raw)
+    SeriesAudioRepository().set_audio_track_pref(
+        series_id=series_id, track_index=raw, instance_name=request_instance(SERIES)
+    )
     logger.info("Series %d: preferred_audio_track_index -> %s", series_id, raw)
     return jsonify({"series_id": series_id, "preferred_audio_track_index": raw})

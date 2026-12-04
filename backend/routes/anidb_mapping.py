@@ -16,6 +16,7 @@ import logging
 
 from flask import Blueprint, current_app, jsonify, request
 
+from routes._instance import SERIES, request_instance
 from services.background_tasks import submit_background
 
 bp = Blueprint("anidb_mapping", __name__, url_prefix="/api/v1/anidb-mapping")
@@ -173,7 +174,7 @@ def get_series_settings(sonarr_series_id: int):
 
     # A standalone series (negative id) is stored under its owner key.
     sonarr_series_id = series_owner_key(sonarr_series_id)
-    settings = AnidbRepository().get_series_settings(sonarr_series_id)
+    settings = AnidbRepository().get_series_settings(sonarr_series_id, request_instance(SERIES))
     if settings is None:
         settings = {"sonarr_series_id": sonarr_series_id, "absolute_order": False}
     else:
@@ -223,7 +224,7 @@ def update_series_settings(sonarr_series_id: int):
 
     enabled = bool(body["absolute_order"])
     sonarr_series_id = series_owner_key(sonarr_series_id)
-    AnidbRepository().set_absolute_order(sonarr_series_id, enabled)
+    AnidbRepository().set_absolute_order(sonarr_series_id, enabled, request_instance(SERIES))
     return jsonify(
         {"success": True, "sonarr_series_id": sonarr_series_id, "absolute_order": enabled}
     )
