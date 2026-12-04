@@ -133,7 +133,9 @@ def search_wanted_item(item_id: int) -> dict:
 
     # Sonarr id, or the owner key of a standalone series.
     series_key = series_key_for_item(item)
-    require_ass = get_series_format_requirement(series_key) == REQUIRE_ASS
+    require_ass = (
+        get_series_format_requirement(series_key, item.get("instance_name")) == REQUIRE_ASS
+    )
     if require_ass:
         logger.info("Wanted %d: series requires ASS subtitles, skipping SRT searches", item_id)
 
@@ -203,7 +205,9 @@ def search_wanted_item(item_id: int) -> dict:
     if series_key:
         from db.repositories.fansub_prefs import FansubPreferenceRepository
 
-        fansub = FansubPreferenceRepository().get_fansub_prefs(series_key)
+        fansub = FansubPreferenceRepository().get_fansub_prefs(
+            series_key, item.get("instance_name")
+        )
         if fansub:
             _apply_fansub_rules(
                 all_results,

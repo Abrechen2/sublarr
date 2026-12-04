@@ -228,7 +228,9 @@ def _full_ass_sidecar_for(file_path: str, language: str) -> str | None:
     return None
 
 
-def _finish_extracted_sidecar(path: str, settings, series_key: int | None) -> None:
+def _finish_extracted_sidecar(
+    path: str, settings, series_key: int | None, instance_name: str | None = None
+) -> None:
     """Repair, then process one freshly extracted sidecar. Never raises.
 
     Repair fixes BOM, newlines, invalid decimals, overlapping cues and
@@ -245,7 +247,7 @@ def _finish_extracted_sidecar(path: str, settings, series_key: int | None) -> No
 
     from services.processing_pipeline import process_new_sidecar
 
-    process_new_sidecar(path, series_key=series_key)
+    process_new_sidecar(path, series_key=series_key, instance_name=instance_name)
 
 
 def _has_dialogue(path: str) -> bool:
@@ -1103,7 +1105,7 @@ def extract_embedded_sub(
     series_key = series_key_for_item(item)
     written = [e["output_path"] for e in result.extracted if e.get("output_path")]
     for path in dict.fromkeys([output_path, *written]):
-        _finish_extracted_sidecar(path, settings, series_key)
+        _finish_extracted_sidecar(path, settings, series_key, item.get("instance_name"))
 
     # Mark item as extracted — keep visible in Wanted for user-initiated cleanup/translate
     update_existing_sub(item_id, primary_format)

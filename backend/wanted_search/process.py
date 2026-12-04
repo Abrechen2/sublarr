@@ -481,6 +481,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                 output_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             if is_upgrade:
                 _retire_replaced_srt(ctx, result, new_score, keep=saved_path)
@@ -735,6 +736,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 tmp_source_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             source_created_this_run = True
             record_subtitle_download(
@@ -910,6 +912,7 @@ def _try_target_srt_direct(ctx: dict) -> dict | None:
                 output_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             record_subtitle_download(
                 result.provider_name,
@@ -1032,6 +1035,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 tmp_source_path,
                 series_id=series_key_for_item(item),
                 movie_id=movie_key_for_item(item),
+                instance_name=item.get("instance_name"),
             )
             source_created_this_run = True
             record_subtitle_download(
@@ -1796,7 +1800,10 @@ def _run_search_steps(ctx: dict) -> dict:
     from services.media_ids import series_key_for_item
     from services.series_format import REQUIRE_ASS, get_series_format_requirement
 
-    _require_ass = get_series_format_requirement(series_key_for_item(item)) == REQUIRE_ASS
+    _require_ass = (
+        get_series_format_requirement(series_key_for_item(item), item.get("instance_name"))
+        == REQUIRE_ASS
+    )
     if _require_ass:
         logger.info("Wanted %d: series requires ASS subtitles, skipping SRT steps", item_id)
         decision_log.step_skipped(

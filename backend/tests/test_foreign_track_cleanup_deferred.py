@@ -81,7 +81,9 @@ def test_save_subtitle_movie_enqueues_radarr_movie_id(app_ctx, tmp_path, monkeyp
         applies.return_value = True
         save_subtitle(_result(), str(tmp_path / "Movie (2020).de.srt"), movie_id=77)
 
-    applies.assert_called_once_with({"sonarr_series_id": None, "radarr_movie_id": 77})
+    applies.assert_called_once_with(
+        {"sonarr_series_id": None, "radarr_movie_id": 77, "instance_name": None}
+    )
     assert not inline.called, "a search must not wait for the remux"
     # Movies enqueue under wanted_item_id=0 (no Sonarr series id) — the movie
     # id lives in the new radarr_movie_id column instead.
