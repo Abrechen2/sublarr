@@ -10,7 +10,7 @@ POST /api/v1/repair/sparse-sidecars/requeue  — trash those sidecars (restorabl
 GET  /api/v1/repair/language-agreement       — episodes whose languages do not time-match
 POST /api/v1/repair/language-agreement/requeue  — trash the chosen language's sidecar (restorable), search again
 GET  /api/v1/repair/duplicate-dialogue       — episodes of one series whose subtitles hold the same dialogue
-POST /api/v1/repair/duplicate-dialogue/requeue  — trash the picked (or the decided) copies (restorable), search again
+POST /api/v1/repair/duplicate-dialogue/requeue  — trash the picked copies (restorable), search again
 """
 
 import logging
@@ -358,8 +358,9 @@ def duplicate_dialogue():
 def requeue_duplicate_dialogue():
     """Trash the picked sidecars (restorable) and search their languages again.
 
-    ``{"paths": [...]}`` takes the user's picks from groups the audit still reports;
-    without ``paths`` only the members flagged in decided groups are taken.
+    ``{"paths": [...]}`` is required: the user's picks from groups the audit still
+    reports. There is no "everything the audit flags" mode: a file is only moved when
+    it was named.
     ---
     post:
       summary: Requeue copies of another episode's dialogue
@@ -367,14 +368,12 @@ def requeue_duplicate_dialogue():
         200:
           description: How many were requeued
         400:
-          description: paths is malformed
+          description: paths is missing or malformed
     """
-    from services.duplicate_dialogue_audit import requeue_decided, requeue_paths
+    from services.duplicate_dialogue_audit import requeue_paths
 
     body = request.get_json(silent=True) or {}
     paths = body.get("paths")
-    if paths is None:
-        return jsonify({"requeued": requeue_decided()}), 200
-    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-        return jsonify({"error": "paths must be a list of sidecar paths"}), 400
+    if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
+        return jsonify({"error": "paths must be a non-empty list of sidecar paths"}), 400
     return jsonify({"requeued": requeue_paths(paths)}), 200

@@ -234,18 +234,77 @@ def test_requeue_never_trashes_every_member_of_an_undecided_group(library):
     assert sum(os.path.exists(p) for p in both) == 1
 
 
-def test_requeue_decided_takes_only_what_the_audit_flags(library):
+# --- review 5 #7: only a release that names another episode is flagged ----------------
+
+
+def test_one_match_does_not_flag_the_members_of_unknown_origin(library):
     e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(17)})
     e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(17)})
+    e3 = _episode(library, "Show - S01E03", {"de.ass": _ass(17)})
+    _download(e1, "de", "Show S01E01")
+    _download(e2, "de", "Show S01E01")  # names another episode
+    (group,) = audit.scan_duplicate_dialogue().groups
+    by_video = {m.video: m for m in group.members}
+    assert by_video[e3].provenance == "unknown" and by_video[e3].flagged is False
+    assert [m.video for m in group.members if m.flagged] == [e2]
+    assert group.undecided is False
+
+
+def test_a_match_next_to_unknown_members_only_leaves_the_pick_to_the_user(library):
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(21)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(21)})
+    _download(e1, "de", "Show S01E01")
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.undecided is True
+    assert next(m for m in group.members if m.video == e1).flagged is False
+
+
+def test_a_special_that_repeats_a_season_episode_is_not_a_duplicate(library):
+    """S00E05 is often the season episode again (a recap, a director's cut listing)."""
+    _episode(library, "Show - S01E01", {"de.ass": _ass(22)})
+    _episode(library, "Show - S00E05", {"de.ass": _ass(22)})
+    assert audit.scan_duplicate_dialogue().groups == []
+
+
+def test_a_special_is_left_out_of_a_group_of_season_episodes(library):
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(23)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(23)})
+    _episode(library, "Show - S00E05", {"de.ass": _ass(23)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert {m.video for m in group.members} == {e1, e2}
+
+
+# --- review 5 #9: the requeue re-checks the picked files' series, not the library --------
+
+
+def test_requeue_reads_only_the_series_of_the_picked_files(library):
+    show, other = library / "Show", library / "Other"
+    show.mkdir(), other.mkdir()
+    _episode(show, "Show - S01E01", {"de.ass": _ass(24)})
+    _episode(show, "Show - S01E02", {"de.ass": _ass(24)})
+    _episode(other, "Other - S01E01", {"de.ass": _ass(25)}, series=2)
+    _episode(other, "Other - S01E02", {"de.ass": _ass(25)}, series=2)
+    read = []
+    real = audit._fingerprint_file
+    with (
+        patch("services.suspect_sidecars.requeue_videos"),
+        patch.object(audit, "_fingerprint_file", side_effect=lambda p: read.append(p) or real(p)),
+        patch.object(audit, "library_videos", side_effect=AssertionError("full listing")),
+    ):
+        assert audit.requeue_paths([str(show / "Show - S01E02.de.ass")]) == 1
+    assert read and all(os.path.dirname(p) == str(show) for p in read)
+
+
+def test_the_requeue_route_needs_an_explicit_selection(app_ctx, library):
+    """Review 5 #4/#7: no bulk trash of everything the audit flags."""
+    client = app_ctx.test_client()
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(27)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(27)})
     _download(e1, "de", "Show S01E01")
     _download(e2, "de", "Show S01E01")
-    undecided_pair = _episode(library, "Other - S01E01", {"de.ass": _ass(18)}, series=2)
-    _episode(library, "Other - S01E02", {"de.ass": _ass(18)}, series=2)
-    with patch("services.suspect_sidecars.requeue_videos") as requeue:
-        assert audit.requeue_decided() == 1
-    requeue.assert_called_once_with([(e2, "de")])
-    assert os.path.exists(library / "Other - S01E01.de.ass")
-    assert undecided_pair
+    resp = client.post("/api/v1/repair/duplicate-dialogue/requeue", json={})
+    assert resp.status_code == 400
+    assert os.path.exists(library / "Show - S01E02.de.ass")
 
 
 def test_route_lists_groups_and_requeues_by_path(app_ctx, library):

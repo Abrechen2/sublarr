@@ -157,7 +157,9 @@ def _wanted_listing(
         base = path.rstrip("/\\")
         query = query.filter(
             sa.or_(
-                WantedItem.file_path == base, WantedItem.file_path.startswith(base, autoescape=True)
+                WantedItem.file_path == base,
+                WantedItem.file_path.startswith(base + "/", autoescape=True),
+                WantedItem.file_path.startswith(base + "\\", autoescape=True),
             )
         )
     out: dict[str, list[str]] = {}

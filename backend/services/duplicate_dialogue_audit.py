@@ -11,12 +11,16 @@ fingerprints of one series, language and format across different videos form a g
 
 A group cannot say by itself which member is wrong. Each member is ranked by its own
 provenance: the release the newest automatic download won with is read for the
-episode it names. A member whose release names its own episode is kept; one whose
-release names another episode is flagged. When the releases do not decide (no
-download row, no numbering, or several members that match), the group is
-``undecided``: the latest-written member is suggested, and the requeue takes only the
-paths the user picks. Requeueing moves the file to the restorable trash and searches
-the language again.
+episode it names. A member whose release names its own episode is kept; only one whose
+release names another episode is flagged. A member of unknown origin is never flagged
+on the strength of another member's match: it stays for the user to pick. When the
+releases do not decide (no download row, no numbering, or several members that match),
+the group is ``undecided``: the latest-written member is suggested. The requeue takes
+only the paths the user picks, moves them to the restorable trash and searches the
+language again.
+
+A special (season 0) often is a season episode again, so specials are left out of a
+group that holds season episodes.
 
 Cost: each sidecar is read once and its fingerprint cached by (path, mtime, size);
 one pass reads at most ``MAX_FILES_PER_SCAN`` uncached files and reports when it
@@ -244,22 +248,34 @@ def _provenance(video: str, names: tuple[str, ...]) -> str:
 
 def _rank(members: list[DuplicateMember]) -> tuple[list[DuplicateMember], bool]:
     """The members with their ``flagged`` set, and whether the group stays undecided."""
-    matches = [m for m in members if m.provenance == "match"]
     wrong = [m for m in members if m.provenance == "mismatch"]
-    if len(matches) == 1:
-        flagged = {m.sidecar for m in members if m is not matches[0]}
-        undecided = False
-    elif not matches and wrong:
+    if wrong:
+        # Only a release that names another episode is evidence against a file. One
+        # member's match says nothing about a member of unknown origin.
         flagged = {m.sidecar for m in wrong}
         undecided = False
     else:
-        # Several members claim the same dialogue, or nothing speaks: the file written
-        # last is the likelier copy of an earlier episode's, but the user picks.
-        first = min(members, key=lambda m: (m.modified_at, m.sidecar))
-        flagged = {m.sidecar for m in members if m is not first}
+        # Several members claim the same dialogue, or nothing speaks against any: the
+        # file written last is the likelier copy of an earlier episode's, but the user
+        # picks. A member whose release names its own episode is never the suggestion.
+        first = min(members, key=lambda m: (m.provenance != "match", m.modified_at, m.sidecar))
+        flagged = {m.sidecar for m in members if m is not first and m.provenance != "match"}
         undecided = True
     ranked = [DuplicateMember(**{**m.__dict__, "flagged": m.sidecar in flagged}) for m in members]
     return ranked, undecided
+
+
+def _distinct_episodes(entries: list[_Entry]) -> list[_Entry]:
+    """One entry per episode; specials are dropped when season episodes are present."""
+    by_episode: dict = {}
+    for entry in entries:
+        numbering = _numbering(entry.video)
+        episode = (numbering[0], tuple(numbering[1])) if numbering else entry.video
+        by_episode.setdefault(episode, entry)
+    regular = {k: v for k, v in by_episode.items() if not (isinstance(k, tuple) and k[0] == 0)}
+    if regular and len(regular) != len(by_episode):
+        by_episode = regular
+    return sorted(by_episode.values(), key=lambda e: e.video)
 
 
 def _build_groups(
@@ -269,13 +285,9 @@ def _build_groups(
 
     candidates = {}
     for key, (lines, entries) in raw.items():
-        by_episode: dict = {}
-        for entry in entries:
-            numbering = _numbering(entry.video)
-            episode = (numbering[0], tuple(numbering[1])) if numbering else entry.video
-            by_episode.setdefault(episode, entry)
-        if len(by_episode) >= 2:
-            candidates[key] = (lines, sorted(by_episode.values(), key=lambda e: e.video))
+        distinct = _distinct_episodes(entries)
+        if len(distinct) >= 2:
+            candidates[key] = (lines, distinct)
     if not candidates:
         return []
     languages = {key[1] for key in candidates}
@@ -314,20 +326,12 @@ def _build_groups(
     return groups
 
 
-def scan_duplicate_dialogue(
-    language: str | None = None,
-    instance: str | None = None,
-    max_files: int = MAX_FILES_PER_SCAN,
-) -> DuplicateScan:
-    """Groups of different episodes whose sidecars hold the same dialogue.
-
-    ``instance`` restricts the pass to one Sonarr instance; without it every series is
-    covered, each instance's series on its own.
-    """
+def _scan(listing: dict[str, list[str]], language: str | None, max_files: int) -> DuplicateScan:
+    """The groups among the videos of ``listing`` (``{series key: videos}``)."""
     result = DuplicateScan()
     budget = [max_files]
     raw: dict[tuple[str, str, str, str], tuple[int, list[_Entry]]] = {}
-    for series_key, videos in library_videos(instance).items():
+    for series_key, videos in listing.items():
         for video in videos:
             try:
                 sidecars = list(_sidecars(video))
@@ -355,6 +359,30 @@ def scan_duplicate_dialogue(
     return result
 
 
+def scan_duplicate_dialogue(
+    language: str | None = None,
+    instance: str | None = None,
+    max_files: int = MAX_FILES_PER_SCAN,
+) -> DuplicateScan:
+    """Groups of different episodes whose sidecars hold the same dialogue.
+
+    ``instance`` restricts the pass to one Sonarr instance; without it every series is
+    covered, each instance's series on its own.
+    """
+    return _scan(library_videos(instance), language, max_files)
+
+
+def _series_of(sidecars: set[str]) -> dict[str, list[str]]:
+    """The library listing of the series the given sidecars belong to, and no other."""
+    from services.library_videos import library_videos as scoped_videos
+
+    listing: dict[str, list[str]] = {}
+    for folder in sorted({os.path.dirname(path) for path in sidecars}):
+        for key, videos in scoped_videos(path=folder).items():
+            listing[key] = sorted(set(listing.get(key, [])) | set(videos))
+    return listing
+
+
 def _requeue(chosen: list[DuplicateMember], language_of: dict[str, str]) -> int:
     from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
@@ -371,29 +399,28 @@ def requeue_paths(paths: list[str]) -> int:
     """Trash the picked sidecars (restorable) and search their languages again.
 
     Only sidecars the audit still reports in a group count, so the request cannot name
-    an arbitrary file. At least one member of an undecided group always stays: the
-    group cannot say which of them is the real one.
+    an arbitrary file. That is re-checked on the series of the picked files alone, and
+    without the scan's file cap: a full library pass inside the request was slow, and
+    with a cold cache (after a restart) it stopped at the cap and dropped picks without
+    a word. At least one member of an undecided group always stays: the group cannot
+    say which of them is the real one.
     """
     picked = set(paths)
+    if not picked:
+        return 0
     chosen: list[DuplicateMember] = []
     language_of: dict[str, str] = {}
-    for group in scan_duplicate_dialogue().groups:
+    for group in _scan(_series_of(picked), None, len(picked) * _CACHE_LIMIT).groups:
         take = [m for m in group.members if m.sidecar in picked]
         if group.undecided and len(take) == len(group.members):
             keep = min(take, key=lambda m: (m.modified_at, m.sidecar))
             take = [m for m in take if m is not keep]
         chosen.extend(take)
         language_of.update({m.sidecar: group.language for m in group.members})
-    return _requeue(chosen, language_of)
-
-
-def requeue_decided() -> int:
-    """Trash every member the releases flag in a decided group, search again."""
-    chosen: list[DuplicateMember] = []
-    language_of: dict[str, str] = {}
-    for group in scan_duplicate_dialogue().groups:
-        if group.undecided:
-            continue
-        chosen.extend(m for m in group.members if m.flagged)
-        language_of.update({m.sidecar: group.language for m in group.members})
+    if len(chosen) < len(picked):
+        logger.info(
+            "duplicate-dialogue audit: %d of %d picked files are no longer in a group",
+            len(picked) - len(chosen),
+            len(picked),
+        )
     return _requeue(chosen, language_of)
