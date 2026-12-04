@@ -298,6 +298,9 @@
       "test_download_hint": "Lädt einen echten Untertitel und verwirft ihn. Ein reiner Suchtest meldet grün, auch wenn der Download-Pfad tot ist — Suche und Download nutzen verschiedene Zugangsdaten. Verbraucht eine Einheit des Tageskontingents.",
       "pool_overrides_field_one": "Suchen benutzen die API-Schlüssel-Liste weiter unten. Dieses Feld wird nicht verwendet, solange dort ein Schlüssel steht.",
       "pool_overrides_field_other": "Suchen benutzen die API-Schlüssel-Liste weiter unten ({{count}} Schlüssel). Dieses Feld wird nicht verwendet, solange dort Schlüssel stehen.",
+      "pool_replace_question": "Auch den Schlüssel in der API-Schlüssel-Liste ersetzen?",
+      "pool_replace_done": "Schlüssel in der API-Schlüssel-Liste ersetzt.",
+      "pool_replace_failed": "Der Schlüssel in der API-Schlüssel-Liste konnte nicht ersetzt werden.",
       "result_rate": "Treffer-Quote",
       "download_rate": "Download-Quote"
     },
