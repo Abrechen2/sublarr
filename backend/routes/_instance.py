@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-from flask import request
+from flask import has_request_context, request
 
 logger = logging.getLogger(__name__)
 
@@ -38,4 +38,6 @@ def validated_instance(kind: str, name: str | None) -> str | None:
 
 def request_instance(kind: str, param: str = "instance") -> str | None:
     """The validated instance named by the request's query parameter, or None."""
+    if not has_request_context():  # helpers also run outside a request: the default instance
+        return None
     return validated_instance(kind, request.args.get(param))

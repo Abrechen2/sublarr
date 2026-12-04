@@ -14,6 +14,7 @@ import re
 
 from flask import jsonify, request
 
+from routes._instance import MOVIE, SERIES, request_instance
 from routes.subtitles import bp
 from services.subtitle_combine import CombineError
 
@@ -82,7 +83,7 @@ def _episode_video_path(ep_id: int) -> tuple[str | None, tuple]:
     """
     from services.episode_video_path import resolve_episode_video_path
 
-    video_path = resolve_episode_video_path(ep_id)
+    video_path = resolve_episode_video_path(ep_id, request_instance(SERIES))
     if video_path is None:
         return None, (jsonify({"error": "Episode video file not found"}), 404)
     return video_path, ()
@@ -92,7 +93,7 @@ def _movie_video_path(movie_id: int) -> tuple[str | None, tuple]:
     """Resolve a standalone or Radarr movie. Returns (path, error_response)."""
     from services.movie_video_path import resolve_movie_video_path
 
-    file_path = resolve_movie_video_path(movie_id)
+    file_path = resolve_movie_video_path(movie_id, request_instance(MOVIE))
     if not file_path:
         return None, (jsonify({"error": "Movie video file not found"}), 404)
     return file_path, ()

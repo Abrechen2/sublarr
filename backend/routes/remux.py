@@ -33,6 +33,7 @@ from config import get_settings
 from error_utils import internal_error_response
 from remux import RemuxError, remove_subtitle_stream
 from remux.backup_cleanup import cleanup_old_backups, list_backups
+from routes._instance import SERIES, request_instance
 from security_utils import is_safe_path
 
 bp = Blueprint("remux", __name__, url_prefix="/api/v1")
@@ -51,7 +52,7 @@ _jobs_lock = threading.Lock()
 def _get_video_path(ep_id: int) -> str | None:
     from services.episode_video_path import resolve_episode_video_path
 
-    return resolve_episode_video_path(ep_id)
+    return resolve_episode_video_path(ep_id, request_instance(SERIES))
 
 
 def _resolve_stream_by_index(streams: list[dict], index: int) -> tuple[int, dict] | None:

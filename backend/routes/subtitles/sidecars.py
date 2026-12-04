@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from flask import jsonify
 
 from config import map_path
+from routes._instance import MOVIE, SERIES, request_instance
 from routes.subtitles import bp
 from routes.subtitles.helpers import scan_subtitle_sidecars
 
@@ -22,7 +23,7 @@ def list_episode_subtitles(ep_id: int):
     # combine and upload endpoints use; None covers "no file" and "not found".
     from services.episode_video_path import resolve_episode_video_path
 
-    video_path = resolve_episode_video_path(ep_id)
+    video_path = resolve_episode_video_path(ep_id, request_instance(SERIES))
     if not video_path:
         return jsonify({"error": "Episode video file not found"}), 404
 
@@ -35,7 +36,7 @@ def list_movie_subtitles(movie_id: int):
     """Return sidecars for a standalone or Radarr movie's video file."""
     from services.movie_video_path import resolve_movie_video_path
 
-    file_path = resolve_movie_video_path(movie_id)
+    file_path = resolve_movie_video_path(movie_id, request_instance(MOVIE))
     if not file_path:
         return jsonify({"error": "Movie video file not found"}), 404
 
@@ -74,7 +75,7 @@ def list_series_subtitles(series_id: int):
                 result[str(ep.wire_id)] = sidecars
         return jsonify({"subtitles": result})
 
-    client = get_sonarr_client()
+    client = get_sonarr_client(request_instance(SERIES))
 
     episode_files = client.get_episode_files_by_series(series_id)
     if not episode_files:

@@ -21,6 +21,7 @@ _ZIP_SIZE_LIMIT = 50 * 1024 * 1024  # 50 MB
 
 def _get_series_path(series_id: int) -> str | None:
     """Resolve the series folder: Sonarr's (path-mapped) or the standalone one."""
+    from routes._instance import SERIES, request_instance
     from services.media_ids import resolve_series_ref
     from sonarr_client import get_sonarr_client
 
@@ -29,7 +30,7 @@ def _get_series_path(series_id: int) -> str | None:
         # A Sonarr id is Sonarr's only: no fall-through to the standalone
         # series that happens to have the same number.
         try:
-            series = get_sonarr_client().get_series_by_id(series_id)
+            series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
             raw_path = (series or {}).get("path", "")
             return map_path(raw_path) if raw_path else None
         except Exception as exc:

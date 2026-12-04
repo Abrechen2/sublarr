@@ -21,7 +21,7 @@ import os
 logger = logging.getLogger(__name__)
 
 
-def resolve_episode_video_path(ep_id: int) -> str | None:
+def resolve_episode_video_path(ep_id: int, instance: str | None = None) -> str | None:
     """Return the on-disk video path for ``ep_id``, or ``None`` if unresolved.
 
     * Negative id: a standalone episode (``-standalone_episodes.id``), with or
@@ -42,7 +42,7 @@ def resolve_episode_video_path(ep_id: int) -> str | None:
 
     from sonarr_client import get_sonarr_client
 
-    client = get_sonarr_client()
+    client = get_sonarr_client(instance)
     if client is not None:
         raw_path = client.get_episode_file_path(ep_id)
         if not raw_path:

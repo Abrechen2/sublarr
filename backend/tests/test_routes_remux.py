@@ -168,7 +168,7 @@ class TestHelpers:
 
             result = _get_video_path(42)
             assert result == "/media/show/ep01.mkv"
-            resolver.assert_called_once_with(42)
+            resolver.assert_called_once_with(42, None)
 
     def test_update_job_stores_status(self, client):
         import routes.remux as remux_mod

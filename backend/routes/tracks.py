@@ -11,6 +11,7 @@ from ass_utils import extract_subtitle_stream, get_media_streams
 from config import map_path
 from events import emit_event
 from remux import RemuxError, remove_subtitle_streams
+from routes._instance import SERIES, request_instance
 from services.background_tasks import submit_background
 
 bp = Blueprint("tracks", __name__, url_prefix="/api/v1")
@@ -85,7 +86,7 @@ def _get_video_path(ep_id):
     # wanted_items rows keyed by id). See services.episode_video_path.
     from services.episode_video_path import resolve_episode_video_path
 
-    return resolve_episode_video_path(ep_id)
+    return resolve_episode_video_path(ep_id, request_instance(SERIES))
 
 
 def _normalise_stream(stream, stream_index, type_index):
@@ -699,6 +700,8 @@ def batch_extract_series_tracks(series_id):
     subtitle already exists on disk. Per-track errors do not abort the batch.
     """
     app = current_app._get_current_object()
+    # The request is gone once the background thread runs: read the instance now.
+    instance = request_instance(SERIES)
 
     def _run(app):
         from services.media_ids import resolve_series_ref
@@ -706,7 +709,7 @@ def batch_extract_series_tracks(series_id):
 
         with app.app_context():
             ref = resolve_series_ref(series_id)
-            client = None if ref.is_standalone else get_sonarr_client()
+            client = None if ref.is_standalone else get_sonarr_client(instance)
 
             # Collect video file paths — from Sonarr or standalone DB
             if client is not None:

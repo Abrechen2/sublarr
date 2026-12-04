@@ -105,6 +105,7 @@ def batch_delete_series_subtitles(series_id: int):
 
     Use POST /library/trash/{batch_id}/restore to undo.
     """
+    from routes._instance import SERIES, request_instance
     from sonarr_client import get_sonarr_client
 
     body = request.get_json(force=True, silent=True) or {}
@@ -133,7 +134,9 @@ def batch_delete_series_subtitles(series_id: int):
             return jsonify({"error": "Series not found"}), 404
         video_paths = standalone_paths
     else:
-        episode_files = get_sonarr_client().get_episode_files_by_series(series_id)
+        episode_files = get_sonarr_client(request_instance(SERIES)).get_episode_files_by_series(
+            series_id
+        )
         for file_info in (episode_files or {}).values():
             raw_path = file_info.get("path")
             if raw_path:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from flask import jsonify, request
 
+from routes._instance import MOVIE, SERIES, request_instance
 from routes.subtitles import bp
 from services.subtitle_upload import (
     MAX_UPLOAD_BYTES,
@@ -56,7 +57,7 @@ def _do_upload(video_path: str):
 def upload_episode_subtitle(ep_id: int):
     from services.episode_video_path import resolve_episode_video_path
 
-    video_path = resolve_episode_video_path(ep_id)
+    video_path = resolve_episode_video_path(ep_id, request_instance(SERIES))
     if video_path is None:
         return jsonify({"error": "Episode video file not found"}), 404
     return _do_upload(video_path)
@@ -66,7 +67,7 @@ def upload_episode_subtitle(ep_id: int):
 def upload_movie_subtitle(movie_id: int):
     from services.movie_video_path import resolve_movie_video_path
 
-    file_path = resolve_movie_video_path(movie_id)
+    file_path = resolve_movie_video_path(movie_id, request_instance(MOVIE))
     if not file_path:
         return jsonify({"error": "Movie video file not found"}), 404
     return _do_upload(file_path)

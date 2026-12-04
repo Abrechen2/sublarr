@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 def _get_series_path_for_nfo(series_id: int) -> str | None:
     """Return the local filesystem path for a series, or None if not found."""
     try:
+        from routes._instance import SERIES, request_instance
         from services.media_ids import resolve_series_ref
         from sonarr_client import get_sonarr_client
 
@@ -38,7 +39,7 @@ def _get_series_path_for_nfo(series_id: int) -> str | None:
 
             standalone = get_standalone_series(ref.id)
             return (standalone or {}).get("folder_path") or None
-        series = get_sonarr_client().get_series_by_id(series_id)
+        series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
         if not series:
             return None
         raw_path = series.get("path", "")

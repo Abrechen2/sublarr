@@ -37,7 +37,7 @@ def _standalone_movie_path(row_id: int) -> str | None:
     return movie_path_in_watched_folder(path)
 
 
-def resolve_movie_video_path(movie_id: int) -> str | None:
+def resolve_movie_video_path(movie_id: int, instance: str | None = None) -> str | None:
     """Video file of a movie id, same id rules as the movie detail.
 
     Negative: a standalone movie. Positive: Radarr's movie when Radarr is
@@ -51,7 +51,7 @@ def resolve_movie_video_path(movie_id: int) -> str | None:
     if standalone_id is not None:
         return _standalone_movie_path(standalone_id)
 
-    client = get_radarr_client()
+    client = get_radarr_client(instance)
     if client is None:
         return _standalone_movie_path(movie_id)
     movie = client.get_movie_by_id(movie_id)
