@@ -70,6 +70,7 @@ class DecisionLog:
         self.upgrade: dict | None = None
         self.final: dict | None = None
         self.partial_translation: dict | None = None
+        self.targeted_providers: list[str] | None = None
         self._step: str = ""
 
     # ---- step / search lifecycle -------------------------------------------------
@@ -79,6 +80,10 @@ class DecisionLog:
 
     def step_skipped(self, step: str, reason: str) -> None:
         self.steps.append({"step": step, "skipped": True, "reason": reason})
+
+    def targeted_pass_recorded(self, providers: list[str]) -> None:
+        """Note that this search was limited to the provider(s) that revived the item."""
+        self.targeted_providers = list(providers)
 
     def partial_translation_recorded(self, count: int, events: list[dict]) -> None:
         """Note that the file was saved with some lines left in the source language.
@@ -240,6 +245,8 @@ class DecisionLog:
             d["final"] = self.final
         if self.partial_translation is not None:
             d["partial_translation"] = self.partial_translation
+        if self.targeted_providers:
+            d["targeted_providers"] = self.targeted_providers
         return d
 
     def to_json(self) -> str:
@@ -352,6 +359,10 @@ def set_step(step: str) -> None:
 
 def step_skipped(step: str, reason: str) -> None:
     _call("step_skipped", step, reason)
+
+
+def targeted_pass(providers: list[str]) -> None:
+    _call("targeted_pass_recorded", providers)
 
 
 def partial_translation(count: int, events: list[dict]) -> None:

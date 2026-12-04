@@ -1549,13 +1549,23 @@ def _search_flipped_item(
             "error": f"File not found: {file_path}",
         }
 
+    # A revived item's first search asks only the provider that revived it
+    # (Forgejo #37); every query below inherits the narrowed list through _pf.
+    from services.wanted_revive import targeted_providers
+
+    revive_targets = targeted_providers(item, _pf.get("enabled_providers") or [])
+    if revive_targets:
+        _pf = {**_pf, "enabled_providers": revive_targets}
+
     subtitle_type = item.get("subtitle_type", "full")
     manager = get_provider_manager()
 
     # Forced subtitle handling: download-only, no translation
     if subtitle_type == "forced":
         with decision_log.session(item, "forced"):
-            return _process_forced_wanted_item(item, item_id, item_lang, manager, _pf)
+            result = _process_forced_wanted_item(item, item_id, item_lang, manager, _pf)
+        _end_targeted_pass(item_id, revive_targets, dry_run)
+        return result
 
     # Build primary target-language query shared across Step 1 / Step 3
     query = build_query_from_wanted(item)
@@ -1615,13 +1625,29 @@ def _search_flipped_item(
     _dlog_enabled = getattr(settings, "decision_log_enabled", True)
     if _dlog_enabled:
         decision_log.start(item)
+        if revive_targets:
+            decision_log.targeted_pass(revive_targets)
     try:
         result = _run_search_steps(ctx)
         if _dlog_enabled:
             _finalize_decision_log(item_id, result, dry_run)
+        _end_targeted_pass(item_id, revive_targets, dry_run)
         return result
     finally:
         decision_log.finish()
+
+
+def _end_targeted_pass(item_id: int, revive_targets: list[str] | None, dry_run: bool) -> None:
+    """Close the targeted pass once the steps ran. Best-effort: bookkeeping must
+    not turn a finished search into an error."""
+    if not revive_targets or dry_run:
+        return
+    try:
+        from services.wanted_revive import finish_targeted_pass
+
+        finish_targeted_pass(item_id)
+    except Exception:  # noqa: BLE001
+        logger.warning("Wanted %d: could not end the targeted pass", item_id, exc_info=True)
 
 
 def _restore_if_left_searching(item_id: int, prior_status: str) -> None:
