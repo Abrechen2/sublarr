@@ -40,7 +40,8 @@ export async function clearQueuedJobs(): Promise<{ cancelled: number }> {
 export async function getWantedItems(
   page = 1, perPage = 50, itemType?: string, status?: string,
   subtitleType?: string, movieId?: number, sonarrSeriesId?: number,
-  search?: string, sortBy?: string, sortDir?: string
+  search?: string, sortBy?: string, sortDir?: string,
+  probeState?: string
 ): Promise<PaginatedWanted> {
   const params: Record<string, unknown> = { page, per_page: perPage }
   if (itemType) params.item_type = itemType
@@ -51,6 +52,7 @@ export async function getWantedItems(
   if (search) params.search = search
   if (sortBy) params.sort_by = sortBy
   if (sortDir) params.sort_dir = sortDir
+  if (probeState) params.probe_state = probeState
   const { data } = await api.get('/wanted', { params })
   return data
 }

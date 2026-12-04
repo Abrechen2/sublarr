@@ -10,6 +10,7 @@ import { ResultFlagBadges } from '@/components/shared/SubtitleBadges'
 import { formatRelativeTime, truncatePath } from '@/lib/utils'
 import type { WantedSearchResponse } from '@/lib/types'
 import type { WantedItem } from '@/types/wanted'
+import { ProbeStateChip } from './ProbeStateChip'
 import { SubtitlePresencePills } from '@/pages/wanted/SubtitlePresencePills'
 
 export function formatRetryCountdown(retryAfter: string | null): string | null {
@@ -495,6 +496,7 @@ export function WantedTableRow({
               <StatusBadge status={item.status} />
               <SubtitleTypeBadge subtitleType={item.subtitle_type} />
               {item.status !== 'found' && <ParkedBadge retryAfter={item.retry_after} />}
+              <ProbeStateChip state={item.probe_state} reason={item.probe_reason} />
             </div>
             {item.status === 'failed' && (
               <FailureReasonRow

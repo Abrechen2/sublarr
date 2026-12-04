@@ -29,7 +29,7 @@ import { WantedToolbar } from './wanted/WantedToolbar'
 import { MtPendingModal } from './wanted/MtPendingModal'
 import { WantedFilterPanel } from './wanted/WantedFilterPanel'
 import { WantedGroupedRow } from './wanted/WantedGroupedRow'
-import type { WantedGroup } from '@/types/wanted'
+import type { WantedGroup, ProbeFilterState } from '@/types/wanted'
 // Re-exported for backward compat — existing tests import from here.
 export {
   FailureReasonRow,
@@ -88,6 +88,7 @@ export function WantedPage() {
   const [statusFilter, setStatusFilter] = useState<string | undefined>()
   const [typeFilter, setTypeFilter] = useState<string | undefined>()
   const [subtitleTypeFilter, setSubtitleTypeFilter] = useState<string | undefined>()
+  const [probeStateFilter, setProbeStateFilter] = useState<ProbeFilterState | undefined>()
   const [upgradeFilter, setUpgradeFilter] = useState(false)
   const [languageFilter, setLanguageFilter] = useState<string | undefined>()
   const [expandedItem, setExpandedItem] = useState<number | null>(null)
@@ -122,7 +123,7 @@ export function WantedPage() {
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
-  } = useInfiniteWantedItems(typeFilter, statusFilter, subtitleTypeFilter, debouncedSearch, sortBy, sortDir)
+  } = useInfiniteWantedItems(typeFilter, statusFilter, subtitleTypeFilter, debouncedSearch, sortBy, sortDir, probeStateFilter)
   const refreshWanted = useRefreshWanted()
   const updateStatus = useUpdateWantedStatus()
   const processItem = useProcessWantedItem()
@@ -473,6 +474,9 @@ export function WantedPage() {
         totalMovies={totalMovies}
         upgradeable={upgradeable}
         exhausted={exhausted}
+        probeCounts={summary?.by_probe_state ?? {}}
+        probeStateFilter={probeStateFilter}
+        onProbeStateFilter={setProbeStateFilter}
         forcedCount={forcedCount}
         statusFilter={statusFilter}
         typeFilter={typeFilter}
@@ -620,7 +624,7 @@ export function WantedPage() {
               ) : (
                 <tr>
                   <td colSpan={9} className="px-4 py-8 text-center text-sm text-secondary">
-                    {statusFilter || typeFilter || subtitleTypeFilter || languageFilter ? t('wanted.no_match_filters') : t('wanted.no_wanted_items')}
+                    {statusFilter || typeFilter || subtitleTypeFilter || languageFilter || probeStateFilter ? t('wanted.no_match_filters') : t('wanted.no_wanted_items')}
                   </td>
                 </tr>
               )}

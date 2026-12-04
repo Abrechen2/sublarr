@@ -3,6 +3,8 @@ import { Search, Film, Tv, ArrowUpCircle, ArrowUp, ArrowDown, Ban } from 'lucide
 import { FilterBar } from '@/components/filters/FilterBar'
 import type { FilterDef, ActiveFilter } from '@/components/filters/FilterBar'
 import type { FilterCondition } from '@/lib/types'
+import type { ProbeFilterState } from '@/types/wanted'
+import { ProbeStateFilter } from './ProbeStateFilter'
 
 const STATUS_FILTERS = ['all', 'wanted', 'extracted', 'failed', 'ignored'] as const
 const TYPE_FILTERS = ['all', 'episode', 'movie'] as const
@@ -68,6 +70,10 @@ export interface WantedFilterPanelProps {
   upgradeable: number
   /** Wanted items the search will never pick up again (#199). */
   exhausted: number
+  /** Per-state counts and the active probe gate filter (Forgejo #3). */
+  probeCounts: Partial<Record<ProbeFilterState, number>>
+  probeStateFilter: ProbeFilterState | undefined
+  onProbeStateFilter: (val: ProbeFilterState | undefined) => void
   forcedCount: number
   // Filter state
   statusFilter: string | undefined
@@ -101,6 +107,9 @@ export function WantedFilterPanel({
   totalMovies,
   upgradeable,
   exhausted,
+  probeCounts,
+  probeStateFilter,
+  onProbeStateFilter,
   forcedCount,
   statusFilter,
   typeFilter,
@@ -195,6 +204,11 @@ export function WantedFilterPanel({
             )
           })}
         </div>
+        <ProbeStateFilter
+          counts={probeCounts}
+          active={probeStateFilter}
+          onChange={onProbeStateFilter}
+        />
         {forcedCount > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {SUBTITLE_TYPE_FILTERS.map((st) => {
