@@ -246,3 +246,46 @@ def test_batch_process_library_standalone_iterates_standalone_series(app_ctx, te
 
     # Standalone series are handed on by their negative id (the source flag).
     assert sorted(processed_ids) == sorted([-a, -b])
+
+
+def test_process_all_carries_the_instance_of_every_series(app_ctx, temp_db):
+    """Two instances share series id 5: each is processed and filtered under its own key (#69)."""
+    from db.models.core import SeriesSettings
+    from extensions import db as _db
+    from routes.subtitle_processor import _batch_process_library
+    from services import instance_scope
+
+    clients = {}
+    for name in ("A", "B"):
+        c = MagicMock()
+        c.get_series.return_value = [{"id": 5, "title": name}]
+        clients[name] = c
+    two = [{"name": "A", "url": "http://a"}, {"name": "B", "url": "http://b"}]
+    instance_scope.forget_owner_cache()
+    with patch("config.get_sonarr_instances", return_value=two):
+        instance_scope.ensure_pinned()
+    instance_scope.forget_owner_cache()
+    # reordered: B first, A (the owner of the default key) second
+    reordered = list(reversed(two))
+    _db.session.add(
+        SeriesSettings(
+            sonarr_series_id=5,
+            instance_name="",
+            processing_config=json.dumps({"hi_removal": True}),
+            updated_at=_now(),
+        )
+    )
+    _db.session.commit()
+    seen = []
+    with (
+        patch("config.get_sonarr_instances", return_value=reordered),
+        patch("sonarr_client.get_sonarr_client", side_effect=lambda n=None: clients[n or "B"]),
+        patch(
+            "routes.subtitle_processor._batch_process_series",
+            side_effect=lambda sid, instance=None: seen.append((instance, sid)),
+        ),
+    ):
+        _batch_process_library("unprocessed")
+    instance_scope.forget_owner_cache()
+    # A's row (scope "") has a config; B's has none: only B/5 is still unprocessed
+    assert seen == [("B", 5)]

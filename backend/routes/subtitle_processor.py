@@ -270,18 +270,38 @@ def _series_video_paths(series_id: int, instance: str | None = None) -> list[str
     return standalone_series_video_paths(ref.id) or []
 
 
-def _library_series_ids() -> list[int]:
-    """Sonarr series ids, or the standalone series' negative ids without Sonarr."""
+def _library_series_refs() -> list[tuple[str | None, int]]:
+    """``(instance, series id)`` of every series to process (ids repeat across instances, #69).
+
+    One Sonarr: ``(None, id)``, as always. Several: every configured instance is listed
+    under its own name. Without Sonarr the standalone series' negative ids, no instance.
+    """
+    from routes._instance import configured_instance_names
     from sonarr_client import get_sonarr_client
+
+    names = configured_instance_names(SERIES)
+    if len(names) >= 2:
+        refs: list[tuple[str | None, int]] = []
+        for name in names:
+            try:
+                client = get_sonarr_client(name)
+                refs.extend(
+                    (name, s["id"])
+                    for s in (client.get_series() if client else []) or []
+                    if s.get("id")
+                )
+            except Exception as exc:  # noqa: BLE001 — one unreachable instance must not stop the others
+                logger.warning("[batch-process-library] instance %s failed: %s", name, exc)
+        return refs
 
     client = get_sonarr_client()
     if client:
-        return [s["id"] for s in client.get_series() or [] if s.get("id")]
+        return [(None, s["id"]) for s in client.get_series() or [] if s.get("id")]
 
     from db.standalone import get_standalone_series
     from services.media_ids import standalone_key
 
-    return [standalone_key(s["id"]) for s in get_standalone_series() or [] if s.get("id")]
+    return [(None, standalone_key(s["id"])) for s in get_standalone_series() or [] if s.get("id")]
 
 
 def _batch_process_series(series_id: int, instance: str | None = None) -> None:
@@ -367,17 +387,20 @@ def _batch_process_library(filter_mode: str) -> None:
     from services.standalone_owner_keys import get_row
 
     try:
-        series_ids = _library_series_ids()
+        refs = _library_series_refs()
     except Exception as exc:
         logger.warning("[batch-process-library] failed to fetch series: %s", exc)
         return
 
-    for series_id in series_ids:
+    for instance, series_id in refs:
         if filter_mode == "unprocessed":
-            row = get_row(SeriesSettings, series_id)
+            row = get_row(SeriesSettings, series_id, instance)
             if row and row.processing_config is not None:
                 continue  # already has processing config, skip
-        _batch_process_series(series_id)
+        if instance is None:
+            _batch_process_series(series_id)
+        else:
+            _batch_process_series(series_id, instance)
 
 
 # ─── Subtitle-backup management ───────────────────────────────────────────────
