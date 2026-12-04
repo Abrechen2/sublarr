@@ -8,6 +8,11 @@ export async function getHealth(): Promise<HealthStatus> {
   return data
 }
 
+export async function createDatabaseBackup(): Promise<{ filename: string; path: string }> {
+  const { data } = await api.post('/database/backup', { label: 'daily' })
+  return data
+}
+
 /**
  * The update check is a best-effort background poll that the backend
  * rate-limits, so a 429 is an expected answer, not an error: resolve it as

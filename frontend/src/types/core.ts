@@ -35,6 +35,15 @@ export interface HealthStatus {
   // null-guard instead of dereferencing undefined.
   version?: string
   services?: Record<string, string>
+  database?: DatabaseGuardrails
+}
+
+export interface DatabaseGuardrails {
+  backend: 'sqlite' | 'postgresql' | null
+  quick_check: { status: 'ok' | 'failed' | 'skipped' | 'error' | 'unknown'; message: string }
+  // persistent === null means "cannot tell" and is never shown as a problem.
+  persistent_volume: { persistent: boolean | null; reason: string }
+  needs_attention: boolean
 }
 
 export interface UpdateInfo {

@@ -1205,5 +1205,14 @@
   "providers": {
     "resultRate": "Treffer-Quote",
     "downloadRate": "Download-Quote"
+  },
+  "databaseGuard": {
+    "pill": "Datenbank-Warnung",
+    "corrupt": "Die Datenbank-Prüfung ist fehlgeschlagen ({{message}}). Sichere sie jetzt, bevor etwas anderes schreibt, und stelle sie danach aus einer älteren Sicherung wieder her.",
+    "ephemeral": "Das Datenverzeichnis liegt nicht auf einem dauerhaften Volume: Nach jedem Neuerstellen des Containers beginnt Sublarr mit einer leeren Datenbank. Binde ein Volume auf /config ein.",
+    "backupNow": "Jetzt sichern",
+    "backingUp": "Sichere …",
+    "backupDone": "Sicherung erstellt: {{name}}",
+    "backupFailed": "Sicherung fehlgeschlagen"
   }
 }

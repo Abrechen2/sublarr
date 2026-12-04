@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { IconSidebar } from '@/components/layout/IconSidebar'
 import { UpdateBanner } from '@/components/layout/UpdateBanner'
+import { DatabaseGuardBanner } from '@/components/layout/DatabaseGuardBanner'
 import { WhatsNewModal } from '@/components/layout/WhatsNewModal'
 import { useWhatsNew } from '@/hooks/useWhatsNew'
 import { UsageStatsConsentGate } from '@/components/usage-stats/UsageStatsConsentGate'
@@ -243,6 +244,7 @@ function AppInner({
         <AnimatedRoutes />
       ) : (
         <div className="flex flex-col min-h-screen">
+          <DatabaseGuardBanner />
           <UpdateBanner />
           <WhatsNewModal open={whatsNew.open && !wizardActive && setupLoaded} version={whatsNew.version} onDismiss={whatsNew.dismiss} />
           <UsageStatsConsentGate enabled={setupLoaded && !wizardActive && !whatsNew.open} />
