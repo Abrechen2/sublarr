@@ -242,7 +242,9 @@ def test_a_failing_probe_does_not_stop_the_audit(library):
         raise RuntimeError("ffprobe failed")
 
     with patch("services.subtitle_health.raw_io.list_subtitle_streams", boom):
-        assert audit.scan_language_agreement() == []
+        scan = audit.audit_language_agreement()
+    assert scan.findings == []
+    assert (scan.videos, scan.pending) == (1, 0)  # judged without a track, not skipped
 
 
 def test_the_job_takes_the_extraction_budget(app_ctx, library):

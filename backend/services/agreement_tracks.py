@@ -245,7 +245,11 @@ def embedded_cached(video: str) -> bool:
     stamp = video_stamp(video)
     if stamp is None:
         return True
-    streams = text_streams(stamp)
+    try:
+        streams = text_streams(stamp)
+    except Exception as exc:  # noqa: BLE001 — no probe: there is nothing to extract
+        logger.debug("language-agreement audit: no streams for %s: %s", video, exc)
+        return True
     with _cache_lock:
         return all((*stamp, s["sub_index"]) in _lines_cache for s in streams)
 
