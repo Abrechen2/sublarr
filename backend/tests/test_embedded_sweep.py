@@ -583,9 +583,7 @@ def test_one_repeated_sentence_at_every_time_is_not_the_track(video, settings_on
         f"Dialogue: 0,0:00:{1 + i * 3:02d}.00,0:00:{3 + i * 3:02d}.00,Default,,0,0,0,,Line 0\n"
         for i in range(20)
     )
-    result, removed = _run(
-        video, lambda: _two_track_plan(video), sidecar=same, track=_ass(20)
-    )
+    result, removed = _run(video, lambda: _two_track_plan(video), sidecar=same, track=_ass(20))
     assert removed == []
     assert result.kept_unverified == 1
 
