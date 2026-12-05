@@ -565,12 +565,13 @@ def test_a_file_listed_by_two_instances_is_never_trimmed(video):
 
 def test_a_video_outside_the_media_path_is_never_touched(video, settings_on, tmp_path):
     settings_on.media_path = str(tmp_path / "elsewhere")
-    with patch.object(sweep, "_extract_tracks") as ex, patch.object(sweep, "_remove_streams") as rm:
-        with (
-            patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
-            patch.object(sweep, "resolve_rules", return_value=_rules("de")),
-        ):
-            result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    with (
+        patch.object(sweep, "_extract_tracks") as ex,
+        patch.object(sweep, "_remove_streams") as rm,
+        patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+    ):
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
     assert result.status == "failed" and result.detail == "outside_media_path"
     ex.assert_not_called()
     rm.assert_not_called()
