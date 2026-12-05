@@ -53,6 +53,9 @@ logger = logging.getLogger(__name__)
 
 #: Fewer dialogue lines than this say too little to tell one episode from another.
 MIN_LINES = 20
+#: A match of fewer lines may be a section that repeats from episode to episode (OP, ED,
+#: recap): it is reported but never has a culprit, a flag or a requeue.
+MIN_DECIDABLE_LINES = 60
 #: Uncached sidecars read in one pass when the caller sets no cap of its own.
 MAX_FILES_PER_SCAN = 4000
 #: Remembered fingerprints; the cache is dropped when it grows past this.
@@ -73,6 +76,9 @@ _PRIME = (1 << 61) - 1
 _SAVE_EVERY = 500
 #: Embedded tracks extracted per scan to rank groups without provenance.
 MAX_EMBEDDED_EXTRACTS = 200
+#: Sidecars one requeue may name, and the uncached files it may read per named path.
+MAX_REQUEUE_PATHS = 200
+REQUEUE_FILES_PER_PATH = 250
 CACHE_FILE = "duplicate_dialogue_fingerprints.json"
 
 _SIDECAR_FORMATS = frozenset({"ass", "ssa", "srt", "vtt"})
@@ -207,6 +213,8 @@ class DuplicateGroup:
     match: str = "exact"
     #: The lowest similarity that links a member to the group, 0..1.
     similarity: float = 1.0
+    #: The match is too short to tell a copy from a section every episode repeats.
+    ambiguous: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -217,6 +225,7 @@ class DuplicateGroup:
             "undecided": self.undecided,
             "match": self.match,
             "similarity": self.similarity,
+            "ambiguous": self.ambiguous,
             "members": [m.__dict__ for m in self.members],
         }
 
@@ -491,17 +500,51 @@ def _rank(members: list[DuplicateMember]) -> tuple[list[DuplicateMember], bool]:
     return ranked, undecided
 
 
+def _file_identity(path: str):
+    """What makes two paths one file: device and inode, else the resolved path."""
+    try:
+        st = os.stat(path)
+        return st.st_dev, st.st_ino
+    except OSError:
+        return os.path.realpath(path)
+
+
 def _distinct_episodes(entries: list[_Entry]) -> list[_Entry]:
-    """One entry per episode; specials are dropped when season episodes are present."""
-    by_episode: dict = {}
-    for entry in entries:
-        numbering = _numbering(entry.video)
-        episode = (numbering[0], tuple(numbering[1])) if numbering else entry.video
-        by_episode.setdefault(episode, entry)
-    regular = {k: v for k, v in by_episode.items() if not (isinstance(k, tuple) and k[0] == 0)}
-    if regular and len(regular) != len(by_episode):
-        by_episode = regular
-    return sorted(by_episode.values(), key=lambda e: e.video)
+    """One entry per episode; specials are dropped when season episodes are present.
+
+    Entries are one episode when their videos are the same file (symlink, hardlink) or
+    when their episode numbers overlap in one season (``S01E01-E02`` and ``S01E01``).
+    """
+    parent = list(range(len(entries)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    numbering = [_numbering(e.video) for e in entries]
+    identity = [_file_identity(e.video) for e in entries]
+    for i in range(len(entries)):
+        for j in range(i):
+            same_file = identity[i] == identity[j]
+            overlap = (
+                numbering[i] is not None
+                and numbering[j] is not None
+                and numbering[i][0] == numbering[j][0]
+                and set(numbering[i][1]) & set(numbering[j][1])
+            )
+            if same_file or overlap:
+                parent[find(i)] = find(j)
+    first: dict[int, int] = {}
+    for index in range(len(entries)):
+        first.setdefault(find(index), index)
+    kept = [entries[i] for i in first.values()]
+    season_of = {id(entries[i]): numbering[i][0] if numbering[i] else None for i in first.values()}
+    regular = [e for e in kept if season_of[id(e)] != 0]
+    if regular and len(regular) != len(kept):
+        kept = regular
+    return sorted(kept, key=lambda e: e.video)
 
 
 def _clusters(entries: list[_Entry]) -> list[tuple[list[_Entry], float]]:
@@ -639,7 +682,11 @@ def _build_groups(
                 )
             )
         ranked, undecided = _rank(members)
-        if undecided and embedded_budget is not None:
+        ambiguous = min(e.fingerprint.lines for e in entries) < MIN_DECIDABLE_LINES
+        if ambiguous:
+            ranked = [DuplicateMember(**{**m.__dict__, "flagged": False}) for m in ranked]
+            undecided = True
+        elif undecided and embedded_budget is not None:
             ranked = _rank_by_embedded(ranked, embedded_budget)
         exact = len({e.fingerprint.digest for e in entries}) == 1
         groups.append(
@@ -652,6 +699,7 @@ def _build_groups(
                 members=tuple(ranked),
                 match="exact" if exact else "near",
                 similarity=1.0 if exact else round(similarity, 3),
+                ambiguous=ambiguous,
             )
         )
     groups.sort(key=lambda g: (g.series, g.language, g.format, g.members[0].video))
@@ -779,9 +827,13 @@ def requeue_paths(paths: list[str]) -> int:
     picked = set(paths)
     if not picked:
         return 0
+    if len(picked) > MAX_REQUEUE_PATHS:
+        raise ValueError(f"at most {MAX_REQUEUE_PATHS} paths per requeue")
     chosen: list[DuplicateMember] = []
     language_of: dict[str, str] = {}
-    for group in _scan(_series_of(picked), None, len(picked) * _CACHE_LIMIT).groups:
+    for group in _scan(_series_of(picked), None, len(picked) * REQUEUE_FILES_PER_PATH).groups:
+        if group.ambiguous:
+            continue  # a repeated section proves no copy
         take = [m for m in group.members if m.sidecar in picked]
         if group.undecided and len(take) == len(group.members):
             keep = min(take, key=lambda m: (m.modified_at, m.sidecar))

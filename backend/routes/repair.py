@@ -384,7 +384,9 @@ def requeue_language_agreement():
     """Trash the picked culprit sidecars (restorable) and search their language again.
 
     ``items`` is a list of ``{video, language}``; only sidecars the evidence still
-    names are accepted, the reference side of a finding never is.
+    names are accepted, the reference side of a finding never is. An item may also
+    carry the finding's ``path`` (plus ``mtime_ns`` and ``size``): it is then skipped
+    unless the culprit is still exactly that unchanged file.
     ---
     post:
       summary: Requeue the picked culprits of the language-agreement audit
@@ -402,10 +404,14 @@ def requeue_language_agreement():
         isinstance(i, dict)
         and isinstance(i.get("video"), str)
         and isinstance(i.get("language"), str)
+        and (i.get("path") is None or isinstance(i["path"], str))
         for i in items
     ):
-        return jsonify({"error": "items must be a list of {video, language}"}), 400
+        return jsonify({"error": "items must be a list of {video, language, path?}"}), 400
     chosen = [(i["video"], i["language"]) for i in items]
+    exact = {(i["video"], i["language"]): i for i in items if i.get("path")}
+    if exact:
+        return jsonify({"requeued": requeue_findings(chosen, exact=exact)}), 200
     return jsonify({"requeued": requeue_findings(chosen)}), 200
 
 
@@ -470,7 +476,7 @@ def requeue_duplicate_dialogue():
 
     ``{"paths": [...]}`` is required: the user's picks from groups the audit still
     reports. There is no "everything the audit flags" mode: a file is only moved when
-    it was named.
+    it was named. At most 200 paths per request (400 otherwise).
     ---
     post:
       summary: Requeue copies of another episode's dialogue
@@ -480,10 +486,12 @@ def requeue_duplicate_dialogue():
         400:
           description: paths is missing or malformed
     """
-    from services.duplicate_dialogue_audit import requeue_paths
+    from services.duplicate_dialogue_audit import MAX_REQUEUE_PATHS, requeue_paths
 
     body = request.get_json(silent=True) or {}
     paths = body.get("paths")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
         return jsonify({"error": "paths must be a non-empty list of sidecar paths"}), 400
+    if len(set(paths)) > MAX_REQUEUE_PATHS:
+        return jsonify({"error": f"at most {MAX_REQUEUE_PATHS} paths per request"}), 400
     return jsonify({"requeued": requeue_paths(paths)}), 200

@@ -559,3 +559,69 @@ def test_a_failed_pass_reports_its_error_and_keeps_the_last_result(app_ctx, libr
     body = client.get(url).get_json()
     assert body["job"]["error"] == "boom" and body["job"]["running"] is False
     assert body["count"] == 1
+
+
+def test_a_repeated_section_is_ambiguous_and_never_flagged(library):
+    """The same OP/recap block in two episodes is not one episode's copy of the other."""
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(40, n=25)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(40, n=25)})
+    _download(e1, "de", "[Grp] Show - S01E01 [1080p]")
+    _download(e2, "de", "[Grp] Show - S01E01 [1080p]")  # would flag e2 in a full file
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.ambiguous is True and group.undecided is True
+    assert not any(m.flagged for m in group.members)
+    assert group.as_dict()["ambiguous"] is True
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert audit.requeue_paths([str(library / "Show - S01E02.de.ass")]) == 0
+    requeue.assert_not_called()
+    assert os.path.exists(library / "Show - S01E02.de.ass")
+
+
+def test_a_full_length_match_is_not_ambiguous(library):
+    _episode(library, "Show - S01E01", {"de.ass": _ass(41)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(41)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.ambiguous is False
+
+
+@pytest.mark.parametrize("link", [os.symlink, os.link], ids=["symlink", "hardlink"])
+def test_a_linked_video_is_not_a_second_episode(library, link):
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(42)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(42)})
+    os.unlink(e2)
+    link(e1, e2)  # the same file under another episode's name
+    assert audit.scan_duplicate_dialogue().groups == []
+
+
+def test_a_multi_part_file_and_its_single_episode_are_one_episode(library):
+    _episode(library, "Show - S01E01-E02", {"de.ass": _ass(43)})
+    _episode(library, "Show - S01E01", {"de.ass": _ass(43)})
+    assert audit.scan_duplicate_dialogue().groups == []
+
+
+def test_a_multi_part_file_still_differs_from_a_later_episode(library):
+    _episode(library, "Show - S01E01-E02", {"de.ass": _ass(44)})
+    _episode(library, "Show - S01E03", {"de.ass": _ass(44)})
+    assert len(audit.scan_duplicate_dialogue().groups) == 1
+
+
+def test_requeue_bounds_the_list_and_the_scan_budget(library, app_ctx):
+    too_many = [f"/tv/x/{i}.de.ass" for i in range(audit.MAX_REQUEUE_PATHS + 1)]
+    with pytest.raises(ValueError):
+        audit.requeue_paths(too_many)
+    resp = app_ctx.test_client().post(
+        "/api/v1/repair/duplicate-dialogue/requeue", json={"paths": too_many}
+    )
+    assert resp.status_code == 400
+    seen = []
+    real = audit._scan
+
+    def spy(listing, language, max_files, **kw):
+        seen.append(max_files)
+        return real(listing, language, max_files, **kw)
+
+    _episode(library, "Show - S01E01", {"de.ass": _ass(45)})
+    with patch.object(audit, "_scan", spy):
+        audit.requeue_paths([str(library / "Show - S01E01.de.ass")])
+    assert seen == [audit.REQUEUE_FILES_PER_PATH]
+    assert audit.REQUEUE_FILES_PER_PATH * audit.MAX_REQUEUE_PATHS <= 50000

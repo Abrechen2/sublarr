@@ -10,6 +10,7 @@ same dialogue lying next to another episode. It reads only.
 
 from __future__ import annotations
 
+import os
 import random
 from datetime import UTC, datetime
 from unittest.mock import patch
@@ -269,3 +270,109 @@ def test_requeue_refuses_a_video_that_is_not_in_the_library(library, tmp_path_fa
         assert requeue_findings([(str(video), "en")]) == 0
     requeue.assert_not_called()
     assert (outside / "Stray - S01E01.en.srt").exists()
+
+
+def test_a_condemned_episode_is_no_reference_twin(library, monkeypatch):
+    """E01 is itself in doubt (its .en runs past the end): its .de proves nothing for E02."""
+    first = _episode_times(30)
+    duration = first[-1] + 1.0
+    monkeypatch.setattr(audit, "_duration", lambda video: duration)
+    _episode(library, "Show - S01E01", {"de": first, "en": _past_the_end(31, duration)})
+    inside = [t for t in _episode_times(32) if t < duration]
+    _episode(library, "Show - S01E02", {"de": first, "en": inside})
+    findings = scan_language_agreement()
+    assert [f.video for f in findings if f.twin_of] == []
+
+
+def test_a_twin_that_is_pending_is_no_reference(library, monkeypatch):
+    first = _episode_times(33)
+    _episode(library, "Show - S01E01", {"de": first, "en": [t + 0.3 for t in first]})
+    second = _episode(library, "Show - S01E02", {"de": first, "en": _episode_times(34)})
+    real = audit._evidence_for
+
+    def judge(video, budget, twins=None, sidecars=None):
+        if video.endswith("S01E01.mkv"):
+            return audit._Judged(pending=True, sidecars=sidecars or [])
+        return real(video, budget, twins, sidecars)
+
+    monkeypatch.setattr(audit, "_evidence_for", judge)
+    scan = audit.audit_language_agreement()
+    assert [f for f in scan.findings if f.video == second] == []
+
+
+def test_requeue_revalidates_the_twin(library):
+    """The twin changed after the last pass: its copy no longer vouches for the culprit."""
+    from flask import current_app
+
+    from services import audit_jobs
+
+    first = _episode_times(35)
+    _episode(library, "Show - S01E01", {"de": first, "en": [t + 0.3 for t in first]})
+    second = _episode(library, "Show - S01E02", {"de": first, "en": _episode_times(36)})
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        audit_jobs.start(audit_jobs.language_agreement, current_app._get_current_object(), {})
+    # E01's English is replaced by another episode: E01 is now in doubt itself.
+    (library / "Show - S01E01.en.srt").write_bytes(_srt(_episode_times(37)))
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings([(second, "de")]) == 0
+    requeue.assert_not_called()
+
+
+def _exact(finding):
+    return {
+        "video": finding.video,
+        "language": finding.language_a,
+        "path": finding.culprit,
+        "mtime_ns": finding.culprit_mtime_ns,
+        "size": finding.culprit_size,
+    }
+
+
+def test_a_finding_carries_the_file_token(library, culprit_en):
+    (finding,) = scan_language_agreement()
+    stat = os.stat(finding.culprit)
+    assert (finding.culprit_mtime_ns, finding.culprit_size) == (stat.st_mtime_ns, stat.st_size)
+
+
+def test_requeue_with_a_path_acts_on_that_exact_file(library, culprit_en):
+    (finding,) = scan_language_agreement()
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert (
+            requeue_findings([(culprit_en, "en")], exact={(culprit_en, "en"): _exact(finding)}) == 1
+        )
+    requeue.assert_called_once_with([(culprit_en, "en")])
+    assert not (library / "Show - S01E02.en.srt").exists()
+
+
+def test_requeue_skips_a_file_that_changed_since_the_scan(library, culprit_en):
+    (finding,) = scan_language_agreement()
+    exact = _exact(finding)
+    (library / "Show - S01E02.en.srt").write_bytes(_srt(_past_the_end(6, 1e9)) + b"\n")
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings([(culprit_en, "en")], exact={(culprit_en, "en"): exact}) == 0
+    requeue.assert_not_called()
+    assert (library / "Show - S01E02.en.srt").exists()
+
+
+def test_requeue_skips_when_another_sidecar_is_now_the_culprit(library, culprit_en):
+    """A bigger .en.ass appeared: the language now resolves to another file than the finding's."""
+    (finding,) = scan_language_agreement()
+    exact = _exact(finding) | {"path": str(library / "Show - S01E02.en.other.srt")}
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings([(culprit_en, "en")], exact={(culprit_en, "en"): exact}) == 0
+    requeue.assert_not_called()
+    assert (library / "Show - S01E02.en.srt").exists()
+
+
+def test_the_route_passes_the_exact_path_on(app_ctx, library, culprit_en):
+    client = app_ctx.test_client()
+    item = {"video": culprit_en, "language": "en", "path": "/x.en.srt", "mtime_ns": 5, "size": 9}
+    with patch("services.language_agreement_audit.requeue_findings", return_value=1) as requeue:
+        resp = client.post("/api/v1/repair/language-agreement/requeue", json={"items": [item]})
+    assert resp.status_code == 200
+    requeue.assert_called_once_with([(culprit_en, "en")], exact={(culprit_en, "en"): item})
+    bad = {"video": culprit_en, "language": "en", "path": 5}
+    assert (
+        client.post("/api/v1/repair/language-agreement/requeue", json={"items": [bad]}).status_code
+        == 400
+    )

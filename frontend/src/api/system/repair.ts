@@ -109,6 +109,8 @@ export interface DuplicateDialogueGroup {
   dialogue_lines: number
   /** The releases do not say which member is wrong: the user picks. */
   undecided: boolean
+  /** Too short to tell a copy from a section every episode repeats: no flag, no requeue. */
+  ambiguous?: boolean
   /** The same spoken lines, or nearly the same (then `similarity` < 1). */
   match?: 'exact' | 'near'
   similarity?: number
@@ -199,6 +201,9 @@ export interface AgreementFinding {
   /** The other episode's video that holds the same dialogue (twin evidence only). */
   twin_of: string
   duration_s: number | null
+  /** The culprit file as the scan saw it (null when it could not be read). */
+  culprit_mtime_ns: number | null
+  culprit_size: number | null
 }
 
 /** The last finished result of the language-agreement audit, plus the running pass. */
@@ -232,8 +237,17 @@ export async function cancelLanguageAgreement(): Promise<void> {
 }
 
 /** Trash the picked culprit sidecars (restorable) and search their languages again. */
+export interface AgreementRequeueItem {
+  video: string
+  language: string
+  /** The finding's `culprit`: requeue only when it is still exactly this file. */
+  path?: string
+  mtime_ns?: number | null
+  size?: number | null
+}
+
 export async function requeueLanguageAgreement(
-  items: { video: string; language: string }[],
+  items: AgreementRequeueItem[],
 ): Promise<{ requeued: number }> {
   const { data } = await api.post('/repair/language-agreement/requeue', { items })
   return data
