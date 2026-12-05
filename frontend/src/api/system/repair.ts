@@ -109,6 +109,8 @@ export interface DuplicateDialogueGroup {
   dialogue_lines: number
   /** The releases do not say which member is wrong: the user picks. */
   undecided: boolean
+  /** Too short to tell a copy from a section every episode repeats: no flag, no requeue. */
+  ambiguous?: boolean
   /** The same spoken lines, or nearly the same (then `similarity` < 1). */
   match?: 'exact' | 'near'
   similarity?: number

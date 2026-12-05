@@ -559,3 +559,26 @@ def test_a_failed_pass_reports_its_error_and_keeps_the_last_result(app_ctx, libr
     body = client.get(url).get_json()
     assert body["job"]["error"] == "boom" and body["job"]["running"] is False
     assert body["count"] == 1
+
+
+def test_a_repeated_section_is_ambiguous_and_never_flagged(library):
+    """The same OP/recap block in two episodes is not one episode's copy of the other."""
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(40, n=25)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(40, n=25)})
+    _download(e1, "de", "[Grp] Show - S01E01 [1080p]")
+    _download(e2, "de", "[Grp] Show - S01E01 [1080p]")  # would flag e2 in a full file
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.ambiguous is True and group.undecided is True
+    assert not any(m.flagged for m in group.members)
+    assert group.as_dict()["ambiguous"] is True
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert audit.requeue_paths([str(library / "Show - S01E02.de.ass")]) == 0
+    requeue.assert_not_called()
+    assert os.path.exists(library / "Show - S01E02.de.ass")
+
+
+def test_a_full_length_match_is_not_ambiguous(library):
+    _episode(library, "Show - S01E01", {"de.ass": _ass(41)})
+    _episode(library, "Show - S01E02", {"de.ass": _ass(41)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.ambiguous is False

@@ -53,6 +53,9 @@ logger = logging.getLogger(__name__)
 
 #: Fewer dialogue lines than this say too little to tell one episode from another.
 MIN_LINES = 20
+#: A match of fewer lines may be a section that repeats from episode to episode (OP, ED,
+#: recap): it is reported but never has a culprit, a flag or a requeue.
+MIN_DECIDABLE_LINES = 60
 #: Uncached sidecars read in one pass when the caller sets no cap of its own.
 MAX_FILES_PER_SCAN = 4000
 #: Remembered fingerprints; the cache is dropped when it grows past this.
@@ -207,6 +210,8 @@ class DuplicateGroup:
     match: str = "exact"
     #: The lowest similarity that links a member to the group, 0..1.
     similarity: float = 1.0
+    #: The match is too short to tell a copy from a section every episode repeats.
+    ambiguous: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -217,6 +222,7 @@ class DuplicateGroup:
             "undecided": self.undecided,
             "match": self.match,
             "similarity": self.similarity,
+            "ambiguous": self.ambiguous,
             "members": [m.__dict__ for m in self.members],
         }
 
@@ -639,7 +645,11 @@ def _build_groups(
                 )
             )
         ranked, undecided = _rank(members)
-        if undecided and embedded_budget is not None:
+        ambiguous = min(e.fingerprint.lines for e in entries) < MIN_DECIDABLE_LINES
+        if ambiguous:
+            ranked = [DuplicateMember(**{**m.__dict__, "flagged": False}) for m in ranked]
+            undecided = True
+        elif undecided and embedded_budget is not None:
             ranked = _rank_by_embedded(ranked, embedded_budget)
         exact = len({e.fingerprint.digest for e in entries}) == 1
         groups.append(
@@ -652,6 +662,7 @@ def _build_groups(
                 members=tuple(ranked),
                 match="exact" if exact else "near",
                 similarity=1.0 if exact else round(similarity, 3),
+                ambiguous=ambiguous,
             )
         )
     groups.sort(key=lambda g: (g.series, g.language, g.format, g.members[0].video))
@@ -782,6 +793,8 @@ def requeue_paths(paths: list[str]) -> int:
     chosen: list[DuplicateMember] = []
     language_of: dict[str, str] = {}
     for group in _scan(_series_of(picked), None, len(picked) * _CACHE_LIMIT).groups:
+        if group.ambiguous:
+            continue  # a repeated section proves no copy
         take = [m for m in group.members if m.sidecar in picked]
         if group.undecided and len(take) == len(group.members):
             keep = min(take, key=lambda m: (m.modified_at, m.sidecar))
