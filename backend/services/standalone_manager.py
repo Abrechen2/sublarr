@@ -66,7 +66,7 @@ def validate_folder_exists_for_scan(folder_id: int) -> dict | None:
 
 def _tag_standalone_row(row: dict) -> None:
     """The ``/standalone/*`` row shape: as before (positive ``id``) plus
-    ``standalone_id`` and ``source`` (docs/specs/standalone-ids.md)."""
+    ``standalone_id`` and ``source`` (services/media_ids.py)."""
     row["standalone_id"] = row.get("id")
     row["source"] = "standalone"
 
@@ -440,7 +440,7 @@ def enrich_movie_detail(movie: dict, movie_id: int) -> dict:
         profile = get_default_profile()
     movie["profile_name"] = profile.get("name", "Default") if profile else "Default"
     movie["profile_id"] = profile.get("id") if profile else None
-    # The negative wire id (docs/specs/standalone-ids.md): the movie page sends
+    # The negative wire id (services/media_ids.py): the movie page sends
     # it back for profile, subtitle and wanted calls, which keeps it apart
     # from a Radarr movie of the same number.
     movie["id"] = -movie_id

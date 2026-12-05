@@ -18,7 +18,6 @@ Two things stand in the way, and each gets a test here:
    ``provisional`` so ``services.mt_reseek`` owns it, which searches in
    original-only mode.
 
-See docs/superpowers/specs/2026-09-13-machine-translation-is-last-resort-design.md
 """
 
 from __future__ import annotations

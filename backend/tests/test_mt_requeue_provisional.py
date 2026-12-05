@@ -15,7 +15,6 @@ defects kept the backlog away from it:
    existed for the video, even when a genuine subtitle was downloaded later.
    With ``auto_replace`` on, that genuine subtitle would have been trashed.
 
-See docs/superpowers/specs/2026-09-13-machine-translation-is-last-resort-design.md
 """
 
 from __future__ import annotations

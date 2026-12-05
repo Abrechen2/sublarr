@@ -854,7 +854,7 @@ class WantedRepository(BaseRepository, _WantedUpsertMixin, _WantedUpdatesMixin):
             WantedItem.target_language,
             WantedItem.instance_name,
             # Source ids: the standalone path guard tells arr rows from
-            # standalone rows by them (docs/specs/standalone-ids.md).
+            # standalone rows by them (services/media_ids.py).
             WantedItem.sonarr_series_id,
             WantedItem.sonarr_episode_id,
             WantedItem.radarr_movie_id,

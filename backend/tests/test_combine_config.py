@@ -4,7 +4,6 @@ A LanguageProfile carries the combine rules: whether automatic combine is on,
 the output format, which target languages to combine, and ASS positioning.
 Unlike the provisional-MT fields (#8), combine IS exposed through profile CRUD
 because the frontend profile editor edits it directly.
-See docs/plans/2026-07-04-v1.6-combined-subtitles.md.
 """
 
 from __future__ import annotations

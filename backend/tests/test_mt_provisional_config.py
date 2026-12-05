@@ -3,7 +3,7 @@
 When ``mt_keep_seeking_original`` is enabled on a profile, a Sublarr-translated
 subtitle is recorded with ``source="machine_translation"`` and its wanted item
 stays "provisional" (still seeking the human original) instead of being
-deleted. See docs/plans/2026-07-03-v1.6-provisional-mt.md.
+deleted.
 """
 
 from __future__ import annotations

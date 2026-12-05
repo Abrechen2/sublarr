@@ -1,6 +1,6 @@
 """``/api/v1/standalone/*`` returns the row as before plus ``standalone_id``.
 
-docs/specs/standalone-ids.md, "API compatibility": the standalone-only
+services/media_ids.py, "API compatibility": the standalone-only
 namespace keeps its pre-1.18 row shape (positive ``id``) and adds the
 positive ``standalone_id`` and ``source``. The movie detail is the exception
 the movie page relies on: it answers with the negative wire id. The

@@ -1,6 +1,6 @@
 """Per-series/per-movie settings routes store standalone titles under the
 owner key (the negated id) and Sonarr/Radarr titles under their own id
-(docs/specs/standalone-ids.md, gap 7: mixed mode)."""
+(services/media_ids.py, gap 7: mixed mode)."""
 
 from __future__ import annotations
 

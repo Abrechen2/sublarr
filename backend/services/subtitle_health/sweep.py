@@ -237,7 +237,7 @@ def _standalone_episodes(after: Cursor | None = None):
     """Yield ``(cursor key, path getter)`` for every standalone episode after ``after``.
 
     Standalone findings are keyed by the stable negative episode id
-    (docs/specs/standalone-ids.md), so they never collide with Sonarr's.
+    (services/media_ids.py), so they never collide with Sonarr's.
     """
     from db.standalone import get_standalone_series
     from services.standalone_library import episode_path_in_series, series_episode_files

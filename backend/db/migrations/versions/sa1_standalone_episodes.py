@@ -3,8 +3,7 @@
 Creates ``standalone_episodes`` and backfills it from the standalone episode
 rows in ``wanted_items`` (one row per file; the lowest standalone series id
 wins when two rows disagree). Episodes without a wanted row get theirs from
-the next standalone scan or the first series detail view. See
-docs/specs/standalone-ids.md.
+the next standalone scan or the first series detail view.
 
 The backfill is plain SQL with bound parameters (no ``INSERT OR IGNORE`` /
 ``ON CONFLICT``), skips paths that already have a row and is therefore safe

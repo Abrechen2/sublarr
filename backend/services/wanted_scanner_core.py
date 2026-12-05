@@ -344,7 +344,7 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
     def _standalone_id(item_id: int, arr_configured, lookup) -> int | None:
         """Row id of the standalone title an id names, or None for an arr id.
 
-        Negative ids are standalone (docs/specs/standalone-ids.md); a positive
+        Negative ids are standalone (services/media_ids.py); a positive
         id is one only without the arr and when that standalone row exists.
         """
         from services.media_ids import standalone_id_from

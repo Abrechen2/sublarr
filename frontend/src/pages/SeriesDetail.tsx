@@ -75,7 +75,7 @@ export function SeriesDetailPage() {
     const map = new Map<number, number>()
     if (series?.source === 'standalone') {
       // Standalone episodes have their own stable (negative) id; the wanted
-      // row is the one of the episode's file (docs/specs/standalone-ids.md).
+      // row is the one of the episode's file (services/media_ids.py).
       const wantedByPath = new Map<string, number>()
       for (const item of seriesWanted?.data ?? []) {
         if (item.file_path && !wantedByPath.has(item.file_path)) {

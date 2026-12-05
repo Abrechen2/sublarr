@@ -1,5 +1,5 @@
 """Repository for ``standalone_episodes`` — the stable identity of a standalone
-episode file (see docs/specs/standalone-ids.md).
+episode file (see services/media_ids.py).
 
 One row per video file. The API exposes ``-id``; ``services.media_ids`` does
 the conversion. Rows are written by the standalone scanner and the series

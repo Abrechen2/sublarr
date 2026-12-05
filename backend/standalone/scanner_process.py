@@ -226,7 +226,7 @@ class _StandaloneProcessMixin:
             logger.info("Standalone series %s was deleted during its scan; skipped", series_id)
             return 0
 
-        # Stable episode ids (docs/specs/standalone-ids.md) for every file of
+        # Stable episode ids (services/media_ids.py) for every file of
         # the group, wanted or not.
         self._record_episode_ids(series_id, files)
 

@@ -44,7 +44,7 @@ def settings_ids(item: dict) -> tuple[int | None, int | None]:
     """The ``(series_id, movie_id)`` keys the item's series/movie settings are
     stored under: the Sonarr/Radarr id, or the owner key (negated id) of a
     standalone series/movie — what the standalone pages save their switches
-    and track policies under (docs/specs/standalone-ids.md). The sign keeps
+    and track policies under (services/media_ids.py). The sign keeps
     the two apart, with or without an arr configured.
     """
     from services.media_ids import movie_key_for_item, series_key_for_item

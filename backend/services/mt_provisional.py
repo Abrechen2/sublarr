@@ -2,7 +2,6 @@
 provisional (seeking the human original) instead of deleting it, per profile.
 
 Phase 1: flag + provisional state. Re-seek/replace of the original is phase 2.
-See docs/plans/2026-07-03-v1.6-provisional-mt.md.
 """
 
 from __future__ import annotations

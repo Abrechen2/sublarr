@@ -223,7 +223,7 @@ class _ArrProbe:
         """The title's folder, or None when the arr confirms it is gone.
 
         A negative id is the owner key of a standalone title
-        (docs/specs/standalone-ids.md) and is resolved as one whatever arr is
+        (services/media_ids.py) and is resolved as one whatever arr is
         configured; so is a positive id without a configured arr (rows saved
         before 1.18.0). Standalone paths are returned as-is: they are local,
         no remote mapping. Raises ``_UnresolvedError`` for anything short of
@@ -324,7 +324,7 @@ def override_paths() -> OverrideSet:
             if title_id > 0 and not probe._get_client():
                 # Without the arr, a positive key that is not a readable
                 # pre-1.18 standalone row cannot be attributed: it may be the
-                # unconfigured arr's (docs/specs/standalone-ids.md).
+                # unconfigured arr's (services/media_ids.py).
                 raise _UnresolvedError(f"{label} may belong to an unconfigured arr")
             path = probe.path_of(title_id)
             if path is None:

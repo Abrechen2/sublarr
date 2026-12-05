@@ -1,4 +1,4 @@
-"""services.media_ids: a negative id is a standalone id (docs/specs/standalone-ids.md).
+"""services.media_ids: a negative id is a standalone id (services/media_ids.py).
 
 Positive ids keep their old meaning: the arr when its client is configured,
 otherwise (legacy, <= 1.17.x clients) a standalone row id.

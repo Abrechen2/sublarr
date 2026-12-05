@@ -5,7 +5,7 @@ subtitle_downloads row flagged source="machine_translation". Whether the
 wanted item is then kept "provisional" (still seeking the human original) or
 deleted (current behaviour) is gated by the profile's
 mt_keep_seeking_original flag -- and fails safe to delete on any
-profile-resolution error. See docs/plans/2026-07-03-v1.6-provisional-mt.md.
+profile-resolution error.
 """
 
 from __future__ import annotations

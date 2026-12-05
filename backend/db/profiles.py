@@ -125,7 +125,7 @@ def get_profile_for_item(item: dict | None) -> dict:
     """The profile governing a wanted item / arr_context: series, movie, default.
 
     Standalone titles are looked up under their owner key (the negated id,
-    docs/specs/standalone-ids.md), so a standalone series never reads the
+    services/media_ids.py), so a standalone series never reads the
     assignment of the Sonarr series that shares its number. Falls back to the
     default profile like ``get_series_profile`` / ``get_movie_profile``.
     """

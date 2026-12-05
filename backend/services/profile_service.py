@@ -406,7 +406,7 @@ def assign_profile_to_item(data: dict) -> dict:
     # ("abc") sailed through the truthiness check and surfaced as a 500
     # from the underlying driver.
     # A negative arr_id names a standalone series/movie (its owner key, see
-    # docs/specs/standalone-ids.md); positive ids keep their old meaning.
+    # services/media_ids.py); positive ids keep their old meaning.
     if not isinstance(arr_id, int) or isinstance(arr_id, bool) or arr_id == 0:
         raise ProfileValidationError("arr_id must be a non-zero integer")
     if not isinstance(profile_id, int) or isinstance(profile_id, bool) or profile_id < 1:

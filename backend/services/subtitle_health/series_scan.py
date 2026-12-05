@@ -3,7 +3,7 @@
 Sonarr series are scanned through the Sonarr client (episode ids are Sonarr
 episode ids). A standalone series — a negative id, or a positive id without
 Sonarr (pre-1.18 form) — is scanned from its folder, each episode under its
-stable negative id (docs/specs/standalone-ids.md), so findings never collide
+stable negative id (services/media_ids.py), so findings never collide
 with a Sonarr episode.
 """
 

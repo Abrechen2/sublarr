@@ -1,7 +1,7 @@
 """Resolve a standalone-mode episode id to its file and ``wanted_items`` row.
 
 Since 1.18.0 a standalone episode's API id is ``-standalone_episodes.id``
-(stable, see docs/specs/standalone-ids.md). Older ids still resolve:
+(stable, see services/media_ids.py). Older ids still resolve:
 
 * a positive id without Sonarr is a standalone ``wanted_items`` row id
   (<= 1.17.2 clients);

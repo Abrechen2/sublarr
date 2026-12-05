@@ -29,6 +29,13 @@ from pathlib import Path
 BUNDLES = Path(__file__).resolve().parent.parent / "backend" / "providers" / "hub" / "bundles"
 SOURCES = BUNDLES / "SOURCES.json"
 
+# Bundles Sublarr changed after copying them. --apply would silently undo the
+# change, so it refuses them; port the upstream diff by hand instead (and
+# update the bundle's file hashes in provider.json).
+LOCAL_PATCHES = {
+    "ktuvit": "TMDB key read from the tmdb_api_key setting instead of a literal",
+}
+
 
 def _bundle_files(bundle: Path) -> dict[str, bytes]:
     manifest = json.loads((bundle / "provider.json").read_text(encoding="utf-8"))
@@ -77,6 +84,14 @@ def diff(catalog: Path, name: str) -> int:
 def apply(catalog: Path, names: list[str]) -> int:
     commit = _catalog_commit(catalog)
     sources = json.loads(SOURCES.read_text(encoding="utf-8"))
+    patched = [name for name in names if name in LOCAL_PATCHES]
+    if patched:
+        for name in patched:
+            print(
+                f"{name}: carries a local patch ({LOCAL_PATCHES[name]}), merge by hand",
+                file=sys.stderr,
+            )
+        return 1
     for name in names:
         source = catalog / "providers" / name
         if not (source / "provider.json").is_file():

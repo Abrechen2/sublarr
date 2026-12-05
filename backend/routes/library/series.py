@@ -165,7 +165,7 @@ def _get_standalone_series_detail(series_id: int, settings) -> dict | None:
         if _fp and _lang and _existing:
             wanted_fallback_sa.setdefault(_fp, {})[_lang] = _existing
 
-    # Stable episode ids (docs/specs/standalone-ids.md): every file gets a
+    # Stable episode ids (services/media_ids.py): every file gets a
     # standalone_episodes row and the API id is its negated id — the same for
     # wanted and satisfied episodes, unchanged by rescans.
     from services.standalone_library import ensure_episode_ids

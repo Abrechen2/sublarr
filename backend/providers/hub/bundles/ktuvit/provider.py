@@ -21,7 +21,7 @@ MOVIE_INFO_URL = f"{BASE_URL}/MovieInfo.aspx?ID="
 EPISODE_INFO_URL = f"{BASE_URL}/Services/GetModuleAjax.ashx"
 REQUEST_DOWNLOAD_ID_URL = f"{BASE_URL}/Services/ContentProvider.svc/RequestSubtitleDownload"
 DOWNLOAD_URL = f"{BASE_URL}/Services/DownloadFile.ashx?DownloadIdentifier="
-TMDB_API_KEY = "a51ee051bcd762543373903de296e0a3"
+TMDB_API_URL = "https://api.tmdb.org/3"
 DEFAULT_USER_AGENT = "BazarrProviderHub/1.0"
 HTTP_TIMEOUT_SECONDS = 30
 RETRY_MAX_ATTEMPTS = 3
@@ -54,7 +54,9 @@ class KtuvitProvider:
         for title in titles:
             imdb_id = _video_imdb_id(video, is_movie)
             if not imdb_id:
-                imdb_id = self._search_imdb_id(title, video.get("year"), is_movie, cookies)
+                imdb_id = self._search_imdb_id(
+                    title, video.get("year"), is_movie, _tmdb_api_key(config)
+                )
             if not imdb_id:
                 continue
             results = self._query(title, video, imdb_id, is_movie, cookies)
@@ -209,19 +211,26 @@ class KtuvitProvider:
         _raise_for_status(response, "Ktuvit episode subtitles")
         return parse_episode_subtitles(response.body)
 
-    def _search_imdb_id(self, title, year, is_movie, cookies):
-        del cookies
+    def _search_imdb_id(self, title, year, is_movie, tmdb_key):
+        # Sublarr: the key comes from configuration (setting ``tmdb_api_key``),
+        # never from a literal in the code. Without one, a title that carries
+        # no IMDb id cannot be looked up, and that is an error the operator
+        # has to see, not an empty result.
+        if not tmdb_key:
+            raise PermissionError(
+                "Ktuvit needs a TMDB API key to look up titles without an IMDb id: "
+                "set the Ktuvit 'TMDB API key' setting or Sublarr's TMDB API key"
+            )
         category = "movie" if is_movie else "tv"
         query = str(title or "").replace("'", "")
-        params = {
-            "api_key": TMDB_API_KEY,
-            "query": query,
-            "language": "en",
-        }
+        params = {"query": query, "language": "en"}
         if year:
             params["year"] = str(year)
-        search_url = f"https://api.tmdb.org/3/search/{category}?{urllib.parse.urlencode(params)}"
-        response = self._http_get(search_url, self._headers(), {}, timeout=10)
+        headers, auth_params = _tmdb_auth(tmdb_key)
+        search_url = (
+            f"{TMDB_API_URL}/search/{category}?{urllib.parse.urlencode({**auth_params, **params})}"
+        )
+        response = self._http_get(search_url, headers, {}, timeout=10)
         _raise_for_status(response, "TMDB search")
         results = json.loads(response.body.decode("utf-8", "ignore")).get("results") or []
         if not results:
@@ -230,8 +239,9 @@ class KtuvitProvider:
         if not tmdb_id:
             return None
         suffix = "" if is_movie else "/external_ids"
-        detail_url = f"https://api.tmdb.org/3/{category}/{tmdb_id}{suffix}?{urllib.parse.urlencode({'api_key': TMDB_API_KEY, 'language': 'en'})}"
-        detail_response = self._http_get(detail_url, self._headers(), {}, timeout=10)
+        detail_params = urllib.parse.urlencode({**auth_params, "language": "en"})
+        detail_url = f"{TMDB_API_URL}/{category}/{tmdb_id}{suffix}?{detail_params}"
+        detail_response = self._http_get(detail_url, headers, {}, timeout=10)
         _raise_for_status(detail_response, "TMDB detail")
         imdb_id = json.loads(detail_response.body.decode("utf-8", "ignore")).get("imdb_id")
         return str(imdb_id) if imdb_id else None
@@ -251,6 +261,26 @@ class KtuvitProvider:
 
     def _http_post(self, url, json_data, headers, cookies, timeout=HTTP_TIMEOUT_SECONDS):
         return _http_request("POST", url, headers, cookies, json_data=json_data, timeout=timeout)
+
+
+def _tmdb_api_key(config):
+    return str((config or {}).get("tmdb_api_key") or "").strip()
+
+
+def _tmdb_auth(tmdb_key):
+    """Request headers and query parameters that carry the TMDB credential.
+
+    TMDB hands out two kinds: a v3 API key (a short hex string, sent as the
+    ``api_key`` parameter) and a read access token (a JWT, sent as a Bearer
+    header). Sublarr's own TMDB setting holds the token, so both must work.
+    """
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": DEFAULT_USER_AGENT,
+    }
+    if tmdb_key.count(".") == 2:
+        return {**headers, "Authorization": f"Bearer {tmdb_key}"}, {}
+    return headers, {"api_key": tmdb_key}
 
 
 def _http_request(method, url, headers, cookies, json_data=None, timeout=HTTP_TIMEOUT_SECONDS):

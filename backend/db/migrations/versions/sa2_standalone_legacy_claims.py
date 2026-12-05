@@ -1,7 +1,7 @@
 """Standalone legacy claims: titles whose pre-1.18 rows are no longer read.
 
 Pre-1.18 standalone rows stay under their positive key and are read from
-there until the title's first write (docs/specs/standalone-ids.md). This
+there until the title's first write (services/media_ids.py). This
 table records the titles that have taken over their rows under the owner key.
 Schema only, no data change; untracked databases get it from ``create_all()``.
 
