@@ -205,6 +205,7 @@ History rows (`GET /history`) carry the verdict inline as `ai_quality` (`verdict
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/media/stream` | API key required | Stream video file with HTTP 206 range support. Query param: `path`. Requires `streaming_enabled` setting. `is_safe_path()` enforced |
+| GET | `/video/embedded-subtitle` | API key required | One text subtitle track inside a video as ASS or SRT text (header `X-Subtitle-Format`), cached per file version. Query params: `file_path`, `sub_index` (the `sub_index` of `/library/episodes/<id>/tracks`). `403` outside the media path, `404` unknown track, `415` picture-based track. |
 
 ---
 

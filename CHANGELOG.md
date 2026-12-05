@@ -57,6 +57,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `embedded_sweep_allow_remove`, both off; the default is a dry run with numbers.
   Sidecars it wrote are exempt from the language-filter cleanup, because they may be
   the only copy left.
+- **The player lists the tracks inside the video** — it offered only sidecar files.
+  `GET /api/v1/video/embedded-subtitle` reads one text track out of the container
+  (cached per file version, 415 for picture-based tracks); the series page adds them
+  to the player's choice with language, title and a forced mark.
 - **One library enumerator for the audits** — videos without a wanted row are covered
   too; the audits no longer depend on the wanted list.
 - **Database guard at start-up** — SQLite `quick_check` on every boot and a check
@@ -81,6 +85,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **See-through tooltips and panels** — 19 components read CSS variables that were never
+  defined (`--bg-secondary`, `--bg-card`, `--text-tertiary` …), so e.g. the score
+  breakdown in the history table had no background. They use the real tokens, and a test
+  fails on any undefined variable.
+- **`/api/v1/statistics` answered 500** — the per-series quality query carried a Python
+  comment inside its SQL (an older defect, also in 1.23.0).
+- **The stream sweep verifies the words, not only the times**, refuses a video that
+  changed meanwhile, never trims a file two instances list, and stays inside the media
+  path.
+- **A stored audit result of an older build** no longer breaks the system settings page.
 - **The wrong-episode requeue asks first** — it moved every finding to the trash
   at one click; it now confirms with the count.
 - **Undefined theme classes in the UI** — `text-danger`, `bg-bg`, `text-primary` and
