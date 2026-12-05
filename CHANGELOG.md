@@ -100,6 +100,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Undefined theme classes in the UI** — `text-danger`, `bg-bg`, `text-primary` and
   similar names had no style and rendered unstyled; a test now fails on undefined tokens.
 - **Redirect parameters are only honoured on the first hop** of a login redirect.
+- **Track removal failed on files without per-stream durations** — a WEB-DL whose
+  container reports 1524 s for 1440 s of video was refused with "Duration mismatch" although
+  nothing was lost (found by running the stream sweep on a real episode). For such files the
+  container length gets a wider tolerance (8 %, shorter results only) and the remuxed file must
+  keep at least 90 % of the size. The original was never touched; the check still fails closed.
 - **Provider search read any file path** — `POST /api/v1/providers/search` handed the
   request's `file_path` to the providers, which hash and probe it. The path is now
   mapped like on every other route and refused with 403 outside the media library.

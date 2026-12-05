@@ -576,6 +576,18 @@ def _video_duration(info: dict) -> float:
         return 0.0
 
 
+def _has_stream_duration(info: dict) -> bool:
+    """Whether the first video stream reports its own length (a number or a DURATION tag)."""
+    for s in info.get("streams", []):
+        if s.get("codec_type") != "video":
+            continue
+        if s.get("duration") not in (None, "", "N/A"):
+            return True
+        tags = s.get("tags") or {}
+        return any(k.upper().split("-", 1)[0] == "DURATION" and v for k, v in tags.items())
+    return False
+
+
 def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
     """Compare duration, stream count, and file size between original and remux.
 
@@ -594,7 +606,14 @@ def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
     # produces false-positive failures for long files (24-min anime = ~1 % ≈ 14 s).
     orig_dur = _video_duration(orig_info)
     new_dur = _video_duration(new_info)
-    dur_tolerance = max(5.0, orig_dur * 0.01)
+    # A file without any per-stream duration (a WEB-DL muxed without DURATION tags) only
+    # offers the container value, which a trailing subtitle or attachment segment inflates
+    # (real file, 2026-12-05: 1524 s container, 1440 s of video, nothing lost). The duration
+    # then proves little, so it gets a wide tolerance and the file size has to carry the check.
+    exact = _has_stream_duration(orig_info) and _has_stream_duration(new_info)
+    # Only a SHORTER result can be the phantom tail; a longer one is never explained by it.
+    wide = not exact and new_dur < orig_dur
+    dur_tolerance = max(5.0, orig_dur * (0.08 if wide else 0.01))
     if orig_dur > 0 and abs(orig_dur - new_dur) > dur_tolerance:
         raise RemuxVerificationError(
             f"Duration mismatch: original={orig_dur:.1f}s remuxed={new_dur:.1f}s"
@@ -625,10 +644,11 @@ def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
             f"Unexpected subtitle stream count: expected {expected}, got {new_subs}"
         )
 
-    # File size sanity (≥ 50 % of original)
+    # File size sanity (≥ 50 % of original; ≥ 90 % when the duration was only the container's: dropping
+    # subtitle tracks cannot take a tenth of a video away)
     orig_size = os.path.getsize(original_path)
     new_size = os.path.getsize(remuxed_path)
-    if orig_size > 0 and new_size < orig_size * 0.5:
+    if orig_size > 0 and new_size < orig_size * (0.9 if wide else 0.5):
         raise RemuxVerificationError(
             f"Remuxed file suspiciously small: {new_size} vs original {orig_size}"
         )

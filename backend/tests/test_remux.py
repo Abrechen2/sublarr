@@ -830,3 +830,46 @@ def test_remove_subtitle_streams_sweeps_before_remuxing(tmp_path):
         remove_subtitle_streams(video, streams=[(2, 0)])
 
     assert not stale.exists(), "orphan survived a remux in its own directory"
+
+
+def _container_only(duration, subtitles):
+    """A WEB-DL muxed without per-stream durations: only the container length is known."""
+    return {
+        "format": {"duration": str(duration)},
+        "streams": [
+            {"codec_type": "video"},
+            {"codec_type": "audio"},
+            *[{"codec_type": "subtitle"} for _ in range(subtitles)],
+        ],
+    }
+
+
+def test_a_container_only_file_may_lose_a_phantom_tail(tmp_path):
+    """Real file 2026-12-05: container 1524 s, video 1440 s, removing 3 subtitle tracks."""
+    orig, new = str(tmp_path / "o.mkv"), str(tmp_path / "n.mkv")
+    open(orig, "wb").write(b"x" * 1000)
+    open(new, "wb").write(b"x" * 990)
+    with patch("remux._probe", side_effect=[_container_only(1524, 4), _container_only(1440, 1)]):
+        _verify(orig, new, n_removed=3)  # must not raise
+
+
+def test_a_container_only_file_that_lost_a_tenth_of_its_size_still_fails(tmp_path):
+    orig, new = str(tmp_path / "o.mkv"), str(tmp_path / "n.mkv")
+    open(orig, "wb").write(b"x" * 1000)
+    open(new, "wb").write(b"x" * 800)
+    with (
+        patch("remux._probe", side_effect=[_container_only(1524, 4), _container_only(1440, 1)]),
+        pytest.raises(RemuxError, match="suspiciously small"),
+    ):
+        _verify(orig, new, n_removed=3)
+
+
+def test_a_container_only_file_that_lost_a_fifth_of_its_length_still_fails(tmp_path):
+    orig, new = str(tmp_path / "o.mkv"), str(tmp_path / "n.mkv")
+    open(orig, "wb").write(b"x" * 1000)
+    open(new, "wb").write(b"x" * 990)
+    with (
+        patch("remux._probe", side_effect=[_container_only(1524, 4), _container_only(1100, 1)]),
+        pytest.raises(RemuxError, match="Duration mismatch"),
+    ):
+        _verify(orig, new, n_removed=3)
