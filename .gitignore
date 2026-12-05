@@ -136,3 +136,12 @@ scripts/deploy.local.env
 scripts/check-*.sh
 docker-compose.cardinal.yml
 docs/RELEASE_WORKFLOW.md
+
+# Internal design plans, specs, release reviews and ops scripts — versioned in
+# Sublarr-local (Forgejo), never on GitHub. This repo holds only the product.
+docs/plans/
+docs/specs/
+docs/RELEASE_REVIEW_*.md
+scripts/stage-rc-from-prod.sh
+.planning/
+*.local.*
