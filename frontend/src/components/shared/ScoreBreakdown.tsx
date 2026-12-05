@@ -77,7 +77,7 @@ export function ScoreBreakdown({ score, breakdown, className }: Props) {
           style={{
             position: 'absolute', bottom: 'calc(100% + 6px)', left: '50%',
             transform: 'translateX(-50%)', zIndex: 50, minWidth: '220px',
-            background: 'var(--bg-secondary)', border: '1px solid var(--border)',
+            background: 'var(--bg-elevated)', border: '1px solid var(--border)',
             borderRadius: '6px', padding: '10px 12px',
             boxShadow: '0 4px 16px rgba(0,0,0,0.3)', fontSize: '12px',
             color: 'var(--text-primary)', pointerEvents: 'none',

@@ -132,7 +132,7 @@ export function StatusBar() {
             data-testid="status-bar-update-popover"
             className="absolute bottom-full mb-2 left-0 rounded shadow-lg"
             style={{
-              backgroundColor: 'var(--bg-secondary)',
+              backgroundColor: 'var(--bg-elevated)',
               border: '1px solid var(--border)',
               padding: '8px 10px',
               fontSize: 11,

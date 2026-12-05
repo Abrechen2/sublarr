@@ -138,7 +138,7 @@ function ProviderHealthPanel() {
             key={i}
             style={{
               height: '16px',
-              background: 'var(--bg-secondary)',
+              background: 'var(--bg-elevated)',
               borderRadius: '4px',
               marginBottom: '4px',
             }}
@@ -212,7 +212,7 @@ function ServiceStatusPanel() {
             key={i}
             style={{
               height: '16px',
-              background: 'var(--bg-secondary)',
+              background: 'var(--bg-elevated)',
               borderRadius: '4px',
               marginBottom: '4px',
             }}
@@ -362,7 +362,7 @@ function SystemHealthPanel() {
             key={i}
             style={{
               height: '16px',
-              background: 'var(--bg-secondary)',
+              background: 'var(--bg-elevated)',
               borderRadius: '4px',
               marginBottom: '4px',
             }}
@@ -439,7 +439,7 @@ function DiskSpacePanel() {
     <Panel testId="panel-disk" title={t('sidebar.disk')}>
       {isLoading || !stats ? (
         <div
-          style={{ height: '32px', background: 'var(--bg-secondary)', borderRadius: '4px' }}
+          style={{ height: '32px', background: 'var(--bg-elevated)', borderRadius: '4px' }}
         />
       ) : (
         <>

@@ -36,12 +36,12 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center" style={{ backgroundColor: 'var(--bg-base)' }}>
+    <div className="flex min-h-screen items-center justify-center" style={{ backgroundColor: 'var(--bg-primary)' }}>
       {/* "narrow" tier — auth cards stay deliberately small and centred.
           Same token as Setup so the two first-contact screens match. */}
       <div className="w-full max-w-narrow rounded-xl p-8 shadow-xl" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--accent-muted)' }}>
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--accent-bg)' }}>
             <Lock size={24} style={{ color: 'var(--accent)' }} />
           </div>
           <h1 className="text-2xl font-bold" style={{ color: 'var(--text-primary)' }}>Sublarr</h1>
@@ -61,7 +61,7 @@ export function LoginPage() {
               placeholder={t('login.password_placeholder')}
               className="w-full rounded-lg px-3 py-2 pr-10 text-sm"
               style={{
-                backgroundColor: 'var(--bg-input)',
+                backgroundColor: 'var(--bg-primary)',
                 border: `1px solid ${isError ? 'var(--color-error)' : 'var(--border)'}`,
                 color: 'var(--text-primary)',
                 outline: 'none',

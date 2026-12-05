@@ -181,7 +181,7 @@ export function ScoringReleaseGroupTiers() {
             display: 'flex', alignItems: 'center', gap: 4, flexShrink: 0, whiteSpace: 'nowrap',
             padding: '4px 10px', borderRadius: 6, fontSize: 11, fontWeight: 500,
             background: 'var(--bg-surface)', border: '1px solid var(--border)',
-            color: 'var(--text)', cursor: newGroup.trim() ? 'pointer' : 'default',
+            color: 'var(--text-primary)', cursor: newGroup.trim() ? 'pointer' : 'default',
             opacity: newGroup.trim() ? 1 : 0.5,
           }}
         >

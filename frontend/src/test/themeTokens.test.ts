@@ -85,4 +85,27 @@ describe('theme tokens', () => {
       .map((token) => `${token} (${seen.get(token)})`)
     expect(unknown).toEqual([])
   })
+
+  it('every CSS variable a component reads without a fallback is defined', () => {
+    // `var(--bg-secondary)` was read in ten places but defined nowhere: the browser then
+    // paints nothing, and a tooltip became see-through (Activity history, 2026-12-05).
+    const css = readFileSync(join(SRC, 'index.css'), 'utf-8')
+    const defined = new Set([...css.matchAll(/(--[a-z][a-z0-9-]*)\s*:/g)].map((m) => m[1]))
+    const walk = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const full = join(dir, name)
+        if (statSync(full).isDirectory()) return name === '__tests__' || name === 'test' ? [] : walk(full)
+        return /\.(tsx?|css)$/.test(name) && !/\.test\.tsx?$/.test(name) ? [full] : []
+      })
+    const set = new Set<string>()
+    const missing: string[] = []
+    for (const file of walk(SRC)) {
+      const source = readFileSync(file, 'utf-8')
+      for (const m of source.matchAll(/'(--[a-z][a-z0-9-]*)'/g)) set.add(m[1]) // set from script
+      for (const m of source.matchAll(/var\((--[a-z][a-z0-9-]*)\s*([,)])/g)) {
+        if (m[2] === ')' && !defined.has(m[1])) missing.push(`${m[1]} in ${relative(SRC, file)}`)
+      }
+    }
+    expect(missing.filter((x) => !set.has(x.split(' ')[0]))).toEqual([])
+  })
 })

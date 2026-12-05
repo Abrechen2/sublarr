@@ -6,9 +6,9 @@ import type { ActivityEntry } from '@/api/system/activity'
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
   download: 'var(--success)',
-  translate: 'var(--info, var(--accent))',
+  translate: 'var(--accent)',
   extract: 'var(--accent)',
-  delete: 'var(--danger)',
+  delete: 'var(--error)',
   scan: 'var(--text-muted)',
 }
 

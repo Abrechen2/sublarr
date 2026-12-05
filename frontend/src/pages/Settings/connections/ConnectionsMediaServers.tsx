@@ -542,13 +542,13 @@ function StandaloneSection() {
             style={{
               background: isActive
                 ? 'color-mix(in srgb, var(--accent) 15%, transparent)'
-                : 'color-mix(in srgb, var(--muted) 30%, transparent)',
-              color: isActive ? 'var(--accent)' : 'var(--muted-foreground)',
+                : 'color-mix(in srgb, var(--bg-surface-hover) 30%, transparent)',
+              color: isActive ? 'var(--accent)' : 'var(--text-muted)',
             }}
           >
             {isAutoActivated ? t('connections.standalone.status_auto') : isActive ? t('connections.standalone.status_active') : t('connections.standalone.status_inactive')}
           </span>
-          <span className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>
             {foldersCount > 0
               ? t('connections.standalone.folders_count', { count: foldersCount })
               : t('connections.standalone.no_folders')}
@@ -575,7 +575,7 @@ function StandaloneSection() {
         </button>
       </div>
 
-      <p className="text-sm" style={{ color: 'var(--muted-foreground)' }}>
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
         {isAutoActivated
           ? t('connections.standalone.desc_auto')
           : isActive

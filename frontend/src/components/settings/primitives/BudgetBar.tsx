@@ -59,7 +59,7 @@ export function BudgetBar({
       </div>
 
       <div
-        className="h-2 rounded bg-[var(--bg-raised)] overflow-hidden"
+        className="h-2 rounded bg-[var(--bg-elevated)] overflow-hidden"
         role="progressbar"
         aria-label={label}
         aria-valuenow={Math.round(pct)}

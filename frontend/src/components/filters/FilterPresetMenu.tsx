@@ -91,7 +91,7 @@ export function FilterPresetMenu({ scope, activeFilters, onPresetLoad }: Props) 
               <button
                 onClick={() => deletePreset.mutate(p.id)}
                 className="opacity-0 group-hover:opacity-100"
-                style={{ color: 'var(--danger)' }}
+                style={{ color: 'var(--error)' }}
                 aria-label={tc('ui.delete_preset')}
               >
                 <Trash2 className="h-3 w-3" />

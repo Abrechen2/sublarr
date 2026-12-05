@@ -544,7 +544,7 @@ export function ProtokollTab() {
           <button
             onClick={() => setShowModal(true)}
             className="rounded-lg px-4 py-2 text-sm font-medium"
-            style={{ background: 'var(--bg-accent)', color: 'var(--text-on-accent)' }}
+            style={{ background: 'var(--accent)', color: '#fff' }}
           >
             {t('support_export_button')}
           </button>

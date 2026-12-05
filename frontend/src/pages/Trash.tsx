@@ -46,7 +46,7 @@ function ExpiryBadge({ expiresAt }: { expiresAt: string | null }) {
   if (days === null) return null
 
   const urgent = days <= 3
-  const color = days <= 0 ? 'var(--error)' : urgent ? 'var(--warning)' : 'var(--text-tertiary)'
+  const color = days <= 0 ? 'var(--error)' : urgent ? 'var(--warning)' : 'var(--text-muted)'
   const label =
     days <= 0
       ? t('trash.expires_today')
@@ -121,7 +121,7 @@ function StatsBar({ sidecarCount, mkvCount, totalSize, retentionSubtitle, retent
             </div>
             <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '3px' }}>{s.label}</div>
             {s.sub && (
-              <div style={{ fontSize: '10px', color: 'var(--text-tertiary)', marginTop: '1px' }}>{s.sub}</div>
+              <div style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '1px' }}>{s.sub}</div>
             )}
           </div>
         </div>
@@ -179,7 +179,7 @@ function MkvRestoreModal({ backup, onClose }: MkvRestoreModalProps) {
               → {backup.video_path}
             </div>
           )}
-          <div style={{ color: 'var(--text-tertiary)' }}>{formatBytes(backup.size_bytes)}</div>
+          <div style={{ color: 'var(--text-muted)' }}>{formatBytes(backup.size_bytes)}</div>
         </div>
 
         {!backup.video_path && (
@@ -249,7 +249,7 @@ function SidecarBatchCard({ batch }: { batch: SidecarBatch }) {
             {batch.language && (
               <span
                 className="ml-2 text-xs px-1.5 py-0.5 rounded"
-                style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}
+                style={{ background: 'var(--accent-bg)', color: 'var(--accent)' }}
               >
                 {batch.language}
               </span>
@@ -276,7 +276,7 @@ function SidecarBatchCard({ batch }: { batch: SidecarBatch }) {
             onClick={() => restore.mutate(batch.batch_id)}
             disabled={restore.isPending}
             className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium"
-            style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}
+            style={{ background: 'var(--accent-bg)', color: 'var(--accent)' }}
             title={t('trash.restore_btn')}
           >
             {restore.isPending ? (
@@ -309,7 +309,7 @@ function SidecarBatchCard({ batch }: { batch: SidecarBatch }) {
             <button
               onClick={() => setConfirmDelete(true)}
               className="p-1.5 rounded-md"
-              style={{ color: 'var(--text-tertiary)' }}
+              style={{ color: 'var(--text-muted)' }}
               title={t('trash.delete_confirm')}
             >
               <Trash2 size={14} />
@@ -322,7 +322,7 @@ function SidecarBatchCard({ batch }: { batch: SidecarBatch }) {
         <button
           onClick={() => setExpanded((v) => !v)}
           className="text-xs"
-          style={{ color: 'var(--text-tertiary)' }}
+          style={{ color: 'var(--text-muted)' }}
         >
           {expanded ? t('trash.hide_files') : t('trash.show_files', { count: batch.files.length })}
         </button>
@@ -369,7 +369,7 @@ function MkvBackupCard({ backup }: { backup: MkvBackup }) {
               )}
             </div>
             {backup.video_path ? (
-              <div className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-tertiary)' }}>
+              <div className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>
                 {backup.video_path}
               </div>
             ) : (
@@ -384,7 +384,7 @@ function MkvBackupCard({ backup }: { backup: MkvBackup }) {
             <button
               onClick={() => setShowModal(true)}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium"
-              style={{ background: 'var(--accent-muted)', color: 'var(--accent)' }}
+              style={{ background: 'var(--accent-bg)', color: 'var(--accent)' }}
             >
               <RotateCcw size={12} />
               {t('trash.restore')}
@@ -412,7 +412,7 @@ function MkvBackupCard({ backup }: { backup: MkvBackup }) {
               <button
                 onClick={() => setConfirmDelete(true)}
                 className="p-1.5 rounded-md"
-                style={{ color: 'var(--text-tertiary)' }}
+                style={{ color: 'var(--text-muted)' }}
                 title={t('trash.delete_confirm')}
               >
                 <Trash2 size={14} />
@@ -459,7 +459,7 @@ function SectionHeader({ icon, title, count, retention, open, onToggle, testId }
           {count}
         </span>
       </button>
-      <span style={{ fontSize: '11px', color: 'var(--text-tertiary)' }}>{retention}</span>
+      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{retention}</span>
     </div>
   )
 }
@@ -491,7 +491,7 @@ export function TrashPage() {
           className="rounded-xl p-12 text-center"
           style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border)' }}
         >
-          <Trash2 size={36} className="mx-auto mb-3" style={{ color: 'var(--text-tertiary)' }} />
+          <Trash2 size={36} className="mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
           <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
             {t('trash.empty')}
           </p>

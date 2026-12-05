@@ -54,7 +54,7 @@ export function SecurityTab() {
   }
 
   const inputStyle = {
-    backgroundColor: 'var(--bg-input)', border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border)',
     color: 'var(--text-primary)', borderRadius: '0.5rem',
     padding: '0.375rem 0.75rem', fontSize: '0.875rem', width: '100%', outline: 'none',
   }

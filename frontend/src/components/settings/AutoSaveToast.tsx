@@ -93,7 +93,7 @@ export function AutoSaveToast({
           onClick={handleUndo}
           className={cn(
             'text-[12px] font-semibold px-2 py-0.5 rounded transition-colors',
-            'hover:bg-[var(--bg-hover)]',
+            'hover:bg-[var(--bg-surface-hover)]',
           )}
           style={{ color: 'var(--accent)' }}
         >

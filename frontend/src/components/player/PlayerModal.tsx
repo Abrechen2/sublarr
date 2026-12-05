@@ -83,7 +83,7 @@ export function PlayerModal({
         style={{ width: 'min(90vw, 1200px)', maxHeight: '90vh' }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border-muted)]">
+        <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
           <h2 id="player-modal-title" className="text-sm font-medium text-[var(--text-primary)] truncate">
             Preview
           </h2>

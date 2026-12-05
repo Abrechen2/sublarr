@@ -111,7 +111,7 @@ function BudgetRow({ provider }: BudgetRowProps) {
           style={{
             flex: 1,
             height: '8px',
-            background: 'var(--bg-secondary)',
+            background: 'var(--bg-elevated)',
             borderRadius: '4px',
             overflow: 'hidden',
           }}

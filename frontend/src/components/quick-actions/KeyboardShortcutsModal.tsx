@@ -19,11 +19,11 @@ function ShortcutRow({ label, shortcut }: { readonly label: string; readonly sho
       className="flex items-center justify-between py-1.5"
       style={{ borderBottom: '1px solid var(--border)' }}
     >
-      <span className="text-sm" style={{ color: 'var(--text)' }}>{label}</span>
+      <span className="text-sm" style={{ color: 'var(--text-primary)' }}>{label}</span>
       <kbd
         className="rounded px-2 py-0.5 font-mono text-xs"
         style={{
-          backgroundColor: 'var(--bg-secondary)',
+          backgroundColor: 'var(--bg-elevated)',
           color: 'var(--text-secondary)',
           border: '1px solid var(--border)',
         }}
@@ -110,7 +110,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
       >
         {/* Header */}
         <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
+          <h2 className="text-lg font-semibold" style={{ color: 'var(--text-primary)' }}>
             {t('shortcuts.title')}
           </h2>
           <button

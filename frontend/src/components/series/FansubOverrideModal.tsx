@@ -86,7 +86,7 @@ export function FansubOverrideModal({ seriesId, instance, open, onClose }: Props
         style={{
           position: 'fixed', top: '50%', left: '50%',
           transform: 'translate(-50%, -50%)',
-          background: 'var(--bg-card)', border: '1px solid var(--border)',
+          background: 'var(--bg-surface)', border: '1px solid var(--border)',
           borderRadius: 8, padding: 20, zIndex: 1001, width: 400, maxWidth: '90vw',
         }}
         onKeyDown={(e) => e.key === 'Escape' && onClose()}
@@ -110,8 +110,8 @@ export function FansubOverrideModal({ seriesId, instance, open, onClose }: Props
                 placeholder={t('fansub_preferred_placeholder')}
                 style={{
                   width: '100%', boxSizing: 'border-box',
-                  background: 'var(--bg-input)', border: '1px solid var(--border)',
-                  borderRadius: 4, padding: '6px 8px', color: 'var(--text)', fontSize: 12,
+                  background: 'var(--bg-primary)', border: '1px solid var(--border)',
+                  borderRadius: 4, padding: '6px 8px', color: 'var(--text-primary)', fontSize: 12,
                 }}
               />
             </label>
@@ -127,8 +127,8 @@ export function FansubOverrideModal({ seriesId, instance, open, onClose }: Props
                 placeholder={t('fansub_blocked_placeholder')}
                 style={{
                   width: '100%', boxSizing: 'border-box',
-                  background: 'var(--bg-input)', border: '1px solid var(--border)',
-                  borderRadius: 4, padding: '6px 8px', color: 'var(--text)', fontSize: 12,
+                  background: 'var(--bg-primary)', border: '1px solid var(--border)',
+                  borderRadius: 4, padding: '6px 8px', color: 'var(--text-primary)', fontSize: 12,
                 }}
               />
             </label>
@@ -145,8 +145,8 @@ export function FansubOverrideModal({ seriesId, instance, open, onClose }: Props
                 onChange={(e) => setBonus(Math.max(0, Math.min(999, parseInt(e.target.value, 10) || 0)))}
                 style={{
                   width: 80,
-                  background: 'var(--bg-input)', border: '1px solid var(--border)',
-                  borderRadius: 4, padding: '6px 8px', color: 'var(--text)', fontSize: 12,
+                  background: 'var(--bg-primary)', border: '1px solid var(--border)',
+                  borderRadius: 4, padding: '6px 8px', color: 'var(--text-primary)', fontSize: 12,
                 }}
               />
             </label>

@@ -151,7 +151,7 @@ function ProfileCard({
       data-selected={selected ? 'true' : 'false'}
       className="text-left rounded-lg p-4 flex flex-col gap-2"
       style={{
-        backgroundColor: selected ? 'var(--bg-elevated)' : 'var(--bg-secondary)',
+        backgroundColor: selected ? 'var(--bg-elevated)' : 'var(--bg-elevated)',
         // Border reflects ONLY the current selection so exactly one card reads as
         // active. The recommendation is conveyed by the badge, not the border —
         // otherwise the recommended card stays accent-bordered even after the user

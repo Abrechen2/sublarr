@@ -153,7 +153,7 @@ export function QuickActionsFAB() {
               style={{
                 backgroundColor: 'var(--bg-elevated)',
                 border: '1px solid var(--border)',
-                color: 'var(--text)',
+                color: 'var(--text-primary)',
                 animation: `fadeSlideUp 0.2s ease-out ${index * 0.05}s both`,
               }}
             >
@@ -164,7 +164,7 @@ export function QuickActionsFAB() {
               <kbd
                 className="rounded px-1.5 py-0.5 font-mono text-xs"
                 style={{
-                  backgroundColor: 'var(--bg-secondary)',
+                  backgroundColor: 'var(--bg-elevated)',
                   color: 'var(--text-secondary)',
                   border: '1px solid var(--border)',
                 }}
