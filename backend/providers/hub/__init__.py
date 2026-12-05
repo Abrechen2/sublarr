@@ -10,7 +10,9 @@ another repository must not change under us without a review.
 Each bundle's files are checked against the SHA-256 in its manifest before
 it is imported; an edited file is refused, not loaded. ``scripts/
 sync_provider_catalog.py`` shows what changed upstream and copies a reviewed
-bundle across.
+bundle across. A bundle Sublarr patched (its ``LOCAL_PATCHES``; today only
+ktuvit, whose TMDB key comes from settings instead of a literal) is merged by
+hand.
 
 Which catalog providers are NOT here, and why:
 - duplicates of a provider Sublarr already ships (addic7ed, subdl, ...);

@@ -69,6 +69,14 @@ _AUTH_ERRORS = {"AccountLoginFailed", "AccountRequired"}
 # in another bundle grants nothing.
 _OPERATOR_URL_SETTINGS: dict[str, tuple[str, ...]] = {"subsarr": ("base_url",)}
 
+# Bundle settings that fall back to one of Sublarr's own settings when the
+# operator left them empty: bundle id -> {bundle setting: Sublarr setting}.
+# Ktuvit's TMDB lookup reuses the install's TMDB key instead of the literal
+# the upstream bundle shipped.
+_SUBLARR_SETTING_FALLBACKS: dict[str, dict[str, str]] = {
+    "ktuvit": {"tmdb_api_key": "tmdb_api_key"},
+}
+
 
 def config_key(hub_id: str, prop: str) -> str:
     """Where a bundle setting is stored in ``config_entries``."""
@@ -223,7 +231,16 @@ class HubProvider(SubtitleProvider):
 
     def _bundle_config(self) -> dict:
         props = (self.manifest.get("config_schema") or {}).get("properties") or {}
-        return {key: _coerce(self.config.get(key), schema) for key, schema in props.items()}
+        config = {key: _coerce(self.config.get(key), schema) for key, schema in props.items()}
+        fallbacks = _SUBLARR_SETTING_FALLBACKS.get(self.hub_id, {})
+        if any(not str(config.get(key) or "").strip() for key in fallbacks):
+            from config import get_settings
+
+            settings = get_settings()
+            for key, setting in fallbacks.items():
+                if not str(config.get(key) or "").strip():
+                    config[key] = str(getattr(settings, setting, "") or "")
+        return config
 
     def _network_guard(self):
         """The download policy around every call into bundle code (Forgejo #54).

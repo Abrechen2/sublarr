@@ -17,6 +17,12 @@
         "secret": true,
         "title": "Hashed password",
         "type": "string"
+      },
+      "tmdb_api_key": {
+        "description": "TMDB API key or read access token, used to find the IMDb id of a title that has none. Empty: Sublarr's own TMDB API key is used.",
+        "secret": true,
+        "title": "TMDB API key",
+        "type": "string"
       }
     },
     "required": [
@@ -32,7 +38,7 @@
   "entry_class": "KtuvitProvider",
   "entry_module": "provider",
   "files": {
-    "provider.py": "6eb0973e83e5deaeac0821ae31afadcf6e9c9889f91ed8da758e1051b6830531"
+    "provider.py": "e3aa105240a19d0c72184d64404f8350dc9ec186d0459f5529e95cf226385ecc"
   },
   "languages": [
     "heb"
@@ -42,7 +48,8 @@
   "schema_version": 1,
   "secret_fields": [
     "email",
-    "hashed_password"
+    "hashed_password",
+    "tmdb_api_key"
   ],
   "source": {
     "catalog_url": "https://github.com/LavX/bazarr-provider-catalog/blob/main/catalog.json",
