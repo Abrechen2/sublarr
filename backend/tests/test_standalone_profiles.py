@@ -1,7 +1,7 @@
 """Standalone series and movies use their own language profile (gap 2).
 
 Profile assignments of standalone titles are stored under the negated id
-(the owner key, docs/specs/standalone-ids.md), so standalone series 3 and
+(the owner key, services/media_ids.py), so standalone series 3 and
 Sonarr series 3 have separate assignments. Every reader goes through
 ``db.profiles.get_profile_for_item``.
 """

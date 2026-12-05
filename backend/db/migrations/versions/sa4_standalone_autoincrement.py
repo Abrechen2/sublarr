@@ -3,7 +3,7 @@
 ``standalone_series`` and ``standalone_movies`` were created without
 AUTOINCREMENT, so SQLite handed the id of a deleted title (the highest one)
 to the next new title. The id is also the owner key (``-id``) of the title's
-profile, settings, fansub and glossary rows (docs/specs/standalone-ids.md),
+profile, settings, fansub and glossary rows (services/media_ids.py),
 so the new title inherited a deleted title's settings, including the
 foreign-track cleanup switch. Found by the 1.18.0-rc.2 end-to-end test.
 

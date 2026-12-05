@@ -112,7 +112,7 @@ def test_radarr_directory_is_not_a_video(client, radarr_video):
 def test_negative_id_is_the_standalone_movie_positive_is_radarr(
     app_ctx, radarr_video, monkeypatch, tmp_path
 ):
-    """Since 1.18.0 standalone movies have negative ids (docs/specs/standalone-ids.md).
+    """Since 1.18.0 standalone movies have negative ids (services/media_ids.py).
 
     The old "standalone row first" lookup answered Radarr movie 99 with an
     unrelated standalone movie that happened to have row id 99.

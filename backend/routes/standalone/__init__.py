@@ -27,7 +27,7 @@ def _accept_wire_ids(_endpoint, values):
     """Accept both id forms in this standalone-only namespace.
 
     The library hands out negative ids for standalone series/movies
-    (docs/specs/standalone-ids.md); these routes keep taking the positive row
+    (services/media_ids.py); these routes keep taking the positive row
     id too. Both name the same row here.
     """
     if not values or _endpoint in _SIGN_AWARE_ENDPOINTS:

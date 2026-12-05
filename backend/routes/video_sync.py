@@ -345,7 +345,7 @@ def _bulk_videos_from_standalone(series_id: int | None = None) -> list[str]:
     """Video files of standalone series (one series, or all plus every
     standalone movie file), through the shared safe enumerator: a series
     folder or file outside its folder / the media folder is never walked or
-    returned (docs/specs/standalone-ids.md, Security)."""
+    returned (`services/media_ids.py`)."""
     from db.repositories.standalone import StandaloneRepository
     from services.standalone_library import allowed_series_files, movie_path_in_watched_folder
 

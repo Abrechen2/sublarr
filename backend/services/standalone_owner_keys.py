@@ -4,7 +4,7 @@ Before 1.18.0 the standalone pages wrote a title's profile assignment,
 settings, glossary entries and fansub preferences under its positive row id
 whenever no Sonarr (series) or Radarr (movie) client was configured. Since
 1.18.0 they are written under the owner key, the negated id
-(docs/specs/standalone-ids.md), so standalone series 3 and Sonarr series 3
+(services/media_ids.py), so standalone series 3 and Sonarr series 3
 never share a row.
 
 Whether a positive key belongs to the arr or to a standalone title cannot be

@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 bp = Blueprint("profiles_overrides", __name__, url_prefix="/api/v1/profiles-overrides")
 
 # Standalone titles are stored under their owner key (negated id), see
-# docs/specs/standalone-ids.md; the view functions receive that key.
+# services/media_ids.py; the view functions receive that key.
 bp.url_value_preprocessor(owner_key_url_values)
 
 
@@ -305,7 +305,7 @@ def _positive_is_standalone(item_id: int, kind: str) -> bool:
 
     With Sonarr (series) or Radarr (movie) configured every positive id is the
     arr's, so a standalone row with the same number must not label or
-    "know" it (docs/specs/standalone-ids.md).
+    "know" it (services/media_ids.py).
     """
     from services.media_ids import resolve_movie_ref, resolve_series_ref
 
@@ -323,7 +323,7 @@ def _series_known_to_sublarr(series_id: int) -> bool:
     ):
         return True
     if series_id < 0:
-        # Owner key of a standalone series (docs/specs/standalone-ids.md).
+        # Owner key of a standalone series (services/media_ids.py).
         queries = ("SELECT 1 FROM standalone_series WHERE id = :id LIMIT 1",)
         lookup_id = -series_id
     else:

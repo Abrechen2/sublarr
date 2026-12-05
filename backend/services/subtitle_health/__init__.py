@@ -1,7 +1,4 @@
-"""Subtitle Health — detect-and-repair framework for subtitle content defects.
-
-See docs/superpowers/specs/2026-06-21-subtitle-health-design.md.
-"""
+"""Subtitle Health — detect-and-repair framework for subtitle content defects."""
 
 from services.subtitle_health.models import (
     Issue,

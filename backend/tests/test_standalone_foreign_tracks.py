@@ -2,7 +2,7 @@
 
 The standalone series page and movie page save ``cleanup_foreign_tracks`` and
 track-policy overrides under the owner key, the negated standalone id
-(docs/specs/standalone-ids.md), so they never share a row with a Sonarr
+(services/media_ids.py), so they never share a row with a Sonarr
 series or Radarr movie of the same number. Before that, without Sonarr/Radarr:
 
 * the sweep's ``override_paths`` raised "Sonarr is not configured" for such a

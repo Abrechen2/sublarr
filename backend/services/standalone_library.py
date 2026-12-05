@@ -4,7 +4,7 @@ ids, and whether a recorded path may be used.
 The series folder on disk is the source of truth for "which episodes exist";
 ``wanted_items`` only holds episodes still missing a subtitle. Every episode
 file gets a ``standalone_episodes`` row whose negated id is the episode's API
-id (docs/specs/standalone-ids.md).
+id (services/media_ids.py).
 
 Recorded paths are not trusted by themselves: the scanner follows directory
 symlinks, and a file can be swapped for a symlink after the scan. A path is

@@ -48,7 +48,7 @@ const mockSeries: Record<string, unknown> = {
   ],
 }
 
-// Standalone series (docs/specs/standalone-ids.md): series and episodes have
+// Standalone series (services/media_ids.py): series and episodes have
 // stable negative ids; the page still hands the file_path to the episode
 // endpoints so a stale id resolves too.
 const standaloneSeries = {

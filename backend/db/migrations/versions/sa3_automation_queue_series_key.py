@@ -1,7 +1,7 @@
 """Automation queue series_key: the owner key an auto-sync row was queued for.
 
 Lets the drain recheck a standalone sidecar against its series folder
-(docs/specs/standalone-ids.md). Schema only, nullable, no data change; rows
+(services/media_ids.py). Schema only, nullable, no data change; rows
 queued before it keep the path-only check.
 
 Revision ID: sa3_automation_queue_series_key

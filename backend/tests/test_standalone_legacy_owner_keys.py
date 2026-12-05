@@ -5,7 +5,7 @@ rows were written under its positive row id when no Sonarr/Radarr was
 configured. Since 1.18.0 they are written under the owner key (the negated
 id). Nothing moves them: readers fall back to the positive key read-only
 while the matching arr is not configured and nothing shows it ever was, and
-the first write copies them to the owner key (docs/specs/standalone-ids.md).
+the first write copies them to the owner key (services/media_ids.py).
 """
 
 from __future__ import annotations

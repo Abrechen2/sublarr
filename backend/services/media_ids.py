@@ -4,8 +4,7 @@ A negative id is a standalone id: ``-standalone_series.id`` for a series,
 ``-standalone_movies.id`` for a movie, ``-standalone_episodes.id`` for an
 episode. Sonarr and Radarr ids are positive, so the sign is the source flag on
 the wire and in Sublarr tables keyed by a Sonarr/Radarr id (profile
-assignments, series/movie settings, glossary, fansub preferences). See
-docs/specs/standalone-ids.md.
+assignments, series/movie settings, glossary, fansub preferences).
 
 A positive id keeps its pre-1.18 meaning: the arr when its client is
 configured, else a standalone row id (clients and bookmarks from 1.17.x).

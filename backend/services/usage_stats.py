@@ -1,6 +1,4 @@
 """Opt-in anonymous usage statistics: consent state, install id, payload, ping job.
-
-See docs/superpowers/specs/2026-07-09-anonymous-usage-stats-design.md.
 Telemetry is best-effort and opt-in — it must never affect the running app.
 """
 
@@ -293,8 +291,7 @@ def _providers_group() -> dict:
 # Every field below is an enum, bool, or bucket — never a raw count, URL,
 # model name, or key. Each reader is defensive (getattr / try-except) so a
 # missing or malformed source silently degrades to a safe default rather than
-# breaking a ping. See docs/superpowers/specs/2026-07-16-telemetry-extension-
-# gdpr-design.md §4-5a.
+# breaking a ping.
 
 _KNOWN_MEDIA_SERVER_TYPES = frozenset({"jellyfin", "emby", "plex", "kodi"})
 

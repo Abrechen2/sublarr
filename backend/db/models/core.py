@@ -222,15 +222,14 @@ class LanguageProfile(db.Model):
     # Provisional machine-translation (feature #8). When mt_keep_seeking_original
     # is on, a Sublarr-translated sub is recorded as source="machine_translation"
     # and the wanted item is kept "provisional" (seeking the human original)
-    # instead of being deleted. See docs/plans/2026-07-03-v1.6-provisional-mt.md.
+    # instead of being deleted.
     mt_keep_seeking_original: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     mt_on_original_found: Mapped[str] = mapped_column(Text, nullable=False, default="notify")
     mt_min_original_score: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     # Combined / bilingual subtitles (feature #1). When combine_enabled is on,
     # after download/extract Sublarr composes the combine_languages sidecars into
     # one combined file (combine_format). combine_position drives ASS \an placement
-    # (primary = first entry in combine_languages). See
-    # docs/plans/2026-07-04-v1.6-combined-subtitles.md.
+    # (primary = first entry in combine_languages).
     combine_enabled: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     combine_format: Mapped[str] = mapped_column(Text, nullable=False, default="ass")
     combine_languages_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")

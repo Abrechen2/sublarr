@@ -2,7 +2,7 @@
 
 The batch-translate path (POST /wanted/batch-translate -> retranslate_item ->
 run_job -> translator.translate_file) is a translate-completion site that the
-original provisional-MT plan (docs/plans/2026-07-03-v1.6-provisional-mt.md) did
+original provisional-MT plan () did
 NOT cover -- it ran the generic translation engine but never called
 finalize_translation, so re-translated output was not flagged
 source="machine_translation" and the wanted item was never set provisional.

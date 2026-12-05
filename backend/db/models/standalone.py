@@ -61,7 +61,7 @@ class StandaloneEpisode(db.Model):
     """One episode video file of a standalone series, with a stable id.
 
     The API hands out ``-id`` for a standalone episode (see
-    docs/specs/standalone-ids.md). ``sqlite_autoincrement`` keeps SQLite from
+    services/media_ids.py). ``sqlite_autoincrement`` keeps SQLite from
     reusing the id of a deleted row, so a stale id can never name another file.
     No foreign key, like ``wanted_items.standalone_series_id``: rows are
     removed with their series in ``services.standalone_manager``.
@@ -92,7 +92,7 @@ class StandaloneLegacyClaim(db.Model):
     write copies them to the owner key (the negated id) and records the claim
     here, so a later delete under the owner key never brings the old rows
     back. Also written when the title is deleted, so a reused row id never
-    inherits them. See docs/specs/standalone-ids.md.
+    inherits them.
     """
 
     __tablename__ = "standalone_legacy_claims"

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 bp = Blueprint("series_settings_overrides", __name__, url_prefix="/api/v1/series")
 
 # Standalone titles are stored under their owner key (negated id), see
-# docs/specs/standalone-ids.md; the view functions receive that key.
+# services/media_ids.py; the view functions receive that key.
 bp.url_value_preprocessor(owner_key_url_values)
 
 
