@@ -34,6 +34,11 @@ class _Progress:
     error: str = ""
 
 
+# Bumped when the shape of a stored result changes: a result saved by an older build (an RC
+# or beta of the same release) would crash the panels that read it, so it is dropped.
+RESULT_SCHEMA = 2
+
+
 class AuditJob:
     """One audit: ``run(params, progress, should_stop) -> dict`` in the background."""
 
@@ -66,7 +71,11 @@ class AuditJob:
         try:
             with open(path, encoding="utf-8") as fh:
                 saved = json.load(fh)
-            if isinstance(saved, dict) and isinstance(saved.get("result"), dict):
+            if (
+                isinstance(saved, dict)
+                and saved.get("schema") == RESULT_SCHEMA
+                and isinstance(saved.get("result"), dict)
+            ):
                 self._result = saved
         except (OSError, ValueError) as exc:
             logger.warning("%s: saved result unreadable: %s", self.name, exc)
@@ -131,6 +140,7 @@ class AuditJob:
                 try:
                     result = run(params, self._on_progress, self._should_stop)
                     self._result = {
+                        "schema": RESULT_SCHEMA,
                         "params": dict(params),
                         "finished_at": datetime.now(UTC).isoformat(),
                         "result": result,

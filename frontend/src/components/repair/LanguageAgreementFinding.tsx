@@ -11,7 +11,7 @@ interface Props {
   onToggle: () => void
 }
 
-const fileName = (path: string) => path.split('/').pop() ?? path
+const fileName = (path?: string) => (path ?? '').split('/').pop() ?? ''
 
 export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) {
   const { t } = useTranslation('common')
