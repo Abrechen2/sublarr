@@ -15,7 +15,7 @@ import { toast } from '@/components/shared/Toast'
 import SubtitleEditorModal from '@/components/editor/SubtitleEditorModal'
 import { PlayerModal } from '@/components/player/PlayerModal'
 import type { PlayerSubtitleTrack } from '@/lib/types'
-import { autoSyncFile, batchExtractAllTracks, listSeriesSubtitles, deleteSubtitles, exportSeriesSubtitles, exportSeriesNfo } from '@/api/client'
+import { autoSyncFile, batchExtractAllTracks, listEpisodeTracks, listSeriesSubtitles, deleteSubtitles, exportSeriesSubtitles, exportSeriesNfo } from '@/api/client'
 import { scanSeriesHealth } from '@/api/subtitleHealth'
 import { seriesHealthScanToast, type SeriesHealthScanComplete } from '@/lib/subtitleHealthScan'
 import { useWebSocket } from '@/hooks/useWebSocket'
@@ -41,6 +41,9 @@ import {
   updateSeriesSettings as patchSeriesSettings,
 } from '@/api/seriesSettings'
 import { useMutation } from '@tanstack/react-query'
+
+// Text codecs of a container track the player can show; bitmap tracks (PGS, DVD) have no text.
+const EMBEDDED_TEXT_CODECS = new Set(['ass', 'ssa', 'subrip', 'srt', 'mov_text', 'webvtt', 'text', 'microdvd'])
 
 const SubtitleComparison = lazy(() => import('@/components/comparison/SubtitleComparison').then(m => ({ default: m.SubtitleComparison })))
 const SyncControls = lazy(() => import('@/components/sync/SyncControls').then(m => ({ default: m.SyncControls })))
@@ -423,7 +426,29 @@ export function SeriesDetailPage() {
         label: `${s.language.toUpperCase()} — ${s.format.toUpperCase()}`,
       }))
     setPlayerState({ videoPath: ep.file_path, tracks })
-  }, [sidecarMap])
+    // The tracks inside the container follow once the probe answered; the player is
+    // usable with the sidecars meanwhile.
+    listEpisodeTracks(ep.id, instance)
+      .then((res) => {
+        const embedded: PlayerSubtitleTrack[] = res.tracks
+          .filter((tr) => tr.codec_type === 'subtitle' && EMBEDDED_TEXT_CODECS.has(tr.codec))
+          .map((tr) => ({
+            path: `embedded:${ep.file_path}#${tr.sub_index}`,
+            language: tr.language,
+            format: ['ass', 'ssa'].includes(tr.codec) ? ('ass' as const) : ('srt' as const),
+            label: `${(tr.language || '?').toUpperCase()} — ${t('series_detail.player_embedded')}${
+              tr.title ? ` (${tr.title})` : ''
+            }${tr.forced ? ' [forced]' : ''}`,
+            embedded: { videoPath: ep.file_path, subIndex: tr.sub_index },
+          }))
+        setPlayerState((cur) =>
+          cur && cur.videoPath === ep.file_path ? { ...cur, tracks: [...cur.tracks, ...embedded] } : cur,
+        )
+      })
+      .catch(() => {
+        // No probe (file not readable): the sidecars stay the only choice.
+      })
+  }, [sidecarMap, instance, t])
 
   const handleDeleteSidecar = useCallback((path: string): Promise<void> => {
     setDeleteAlsoBlacklist(false)

@@ -378,6 +378,21 @@ export function buildStreamUrl(filePath: string, token: string): string {
 /** Fetch raw subtitle/media text through the authenticated axios instance so
  *  the X-Api-Key travels in a header, not the URL. Used for subtitle loads
  *  where fetch()-with-headers is possible (unlike a <video> src). */
+/** Text of the ``subIndex``-th subtitle track inside a video (ASS or SRT). */
+export async function fetchEmbeddedSubtitle(
+  videoPath: string,
+  subIndex: number,
+  signal?: AbortSignal,
+): Promise<string> {
+  const { data } = await api.get<string>('/video/embedded-subtitle', {
+    params: { file_path: videoPath, sub_index: subIndex },
+    responseType: 'text',
+    transformResponse: (raw) => raw,
+    signal,
+  })
+  return data
+}
+
 export async function fetchMediaText(filePath: string, signal?: AbortSignal): Promise<string> {
   const { data } = await api.get<string>('/media/stream', {
     params: { path: filePath },

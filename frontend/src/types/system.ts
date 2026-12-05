@@ -721,6 +721,8 @@ export interface PlayerSubtitleTrack {
   language: string
   format: 'ass' | 'srt' | 'vtt'
   label: string
+  /** A track inside the video container: ``path`` is only its key, the text comes from the video. */
+  embedded?: { videoPath: string; subIndex: number }
 }
 
 export interface PlayerModalProps {

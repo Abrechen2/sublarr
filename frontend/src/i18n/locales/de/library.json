@@ -303,6 +303,7 @@
     "profile_select_aria": "Sprachprofil auswählen"
   },
   "series_detail": {
+    "player_embedded": "eingebettet",
     "back_to_library": "Zurück zur Bibliothek",
     "failed_to_load": "Seriendetails konnten nicht geladen werden.",
     "missing_subtitles": "{{count}} fehlende Untertitel",

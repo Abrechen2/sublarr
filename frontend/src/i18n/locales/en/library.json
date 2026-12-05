@@ -303,6 +303,7 @@
     "profile_select_aria": "Select language profile"
   },
   "series_detail": {
+    "player_embedded": "embedded",
     "back_to_library": "Back to Library",
     "failed_to_load": "Failed to load series details.",
     "missing_subtitles": "{{count}} missing subtitles",

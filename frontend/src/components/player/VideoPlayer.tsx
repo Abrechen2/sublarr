@@ -1,8 +1,15 @@
 import { useEffect, useRef, useImperativeHandle, forwardRef } from 'react'
 import type { PlayerSubtitleTrack } from '@/lib/types'
 import { SubtitleOctopus, type ISubtitleOctopus } from '@/lib/subtitleOctopus'
-import { fetchMediaText } from '@/api/client'
+import { fetchEmbeddedSubtitle, fetchMediaText } from '@/api/client'
 import { isSrt, srtToAss, isFirefox, assToVtt, srtToVtt } from '@/lib/subtitleUtils'
+
+/** The text of a track: a sidecar file, or a track read out of the video container. */
+function trackText(track: PlayerSubtitleTrack, signal: AbortSignal): Promise<string> {
+  return track.embedded
+    ? fetchEmbeddedSubtitle(track.embedded.videoPath, track.embedded.subIndex, signal)
+    : fetchMediaText(track.path, signal)
+}
 
 export interface VideoPlayerHandle {
   seek: (seconds: number) => void
@@ -64,7 +71,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(
 
       const loadVtt = async () => {
         try {
-          const raw = await fetchMediaText(activeTrack.path, controller.signal)
+          const raw = await trackText(activeTrack, controller.signal)
           const vtt = isSrt(raw) ? srtToVtt(raw) : assToVtt(raw)
 
           const blob = new Blob([vtt], { type: 'text/vtt' })
@@ -121,7 +128,7 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, Props>(
 
       const loadTrack = async () => {
         try {
-          const raw = await fetchMediaText(activeTrack.path, controller.signal)
+          const raw = await trackText(activeTrack, controller.signal)
           const content = isSrt(raw) ? srtToAss(raw) : raw
 
           if (!octopusRef.current) {

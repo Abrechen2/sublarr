@@ -328,3 +328,94 @@ def get_subtitle_webvtt():
     except Exception:
         logger.exception("Unexpected error converting subtitle")
         return jsonify({"error": "Internal server error"}), 500
+
+
+_TEXT_CODECS = {
+    "ass": "ass",
+    "ssa": "ass",
+    "subrip": "srt",
+    "srt": "srt",
+    "mov_text": "srt",
+    "webvtt": "srt",
+    "text": "srt",
+    "microdvd": "srt",
+}
+
+
+@bp.route("/video/embedded-subtitle", methods=["GET"])
+@limiter.limit("30 per minute")
+def get_embedded_subtitle():
+    """Text of one embedded subtitle track, for the player.
+
+    The player streams the video itself, so a track inside the container never reaches it.
+    This extracts the ``sub_index``-th subtitle stream (the same index ``/tracks`` reports
+    as ``sub_index``) as ASS or SRT text, cached per file version. Bitmap tracks (PGS, DVD)
+    are refused with 415: there is no text to show.
+    ---
+    get:
+      tags: [Video]
+      summary: Embedded subtitle track as text
+      parameters:
+        - {in: query, name: file_path, required: true, schema: {type: string}}
+        - {in: query, name: sub_index, required: true, schema: {type: integer}}
+      responses:
+        200: {description: Subtitle text, header X-Subtitle-Format ass or srt}
+        400: {description: Bad request}
+        403: {description: Outside the media path}
+        404: {description: File or track not found}
+        415: {description: Not a text track}
+    """
+    import hashlib
+    import tempfile
+
+    file_path = request.args.get("file_path")
+    try:
+        sub_index = int(request.args.get("sub_index", ""))
+    except ValueError:
+        return jsonify({"error": "sub_index must be an integer"}), 400
+    if not file_path or sub_index < 0:
+        return jsonify({"error": "file_path and sub_index are required"}), 400
+
+    mapped = map_path(file_path)
+    if not is_safe_path(mapped, get_settings().media_path):
+        return jsonify({"error": "Access denied"}), 403
+    if not os.path.isfile(mapped):
+        return jsonify({"error": "File not found"}), 404
+
+    from ass_probe import extract_subtitle_stream, get_media_streams
+
+    try:
+        streams = [
+            s
+            for s in get_media_streams(mapped).get("streams", [])
+            if (s.get("codec_type") or "").lower() == "subtitle"
+        ]
+    except Exception:
+        logger.exception("embedded subtitle: probe failed for %s", mapped)
+        return jsonify({"error": "Failed to probe video file"}), 500
+    if sub_index >= len(streams):
+        return jsonify({"error": "Track not found"}), 404
+    fmt = _TEXT_CODECS.get((streams[sub_index].get("codec_name") or "").lower())
+    if fmt is None:
+        return jsonify({"error": "Not a text subtitle track"}), 415
+
+    stat = os.stat(mapped)
+    key = hashlib.sha1(
+        f"{mapped}|{stat.st_size}|{stat.st_mtime_ns}|{sub_index}".encode()
+    ).hexdigest()
+    folder = os.path.join(
+        getattr(get_settings(), "config_dir", "") or tempfile.gettempdir(), "cache", "player"
+    )
+    cached = os.path.join(folder, f"{key}.{fmt}")
+    if not os.path.isfile(cached):
+        try:
+            os.makedirs(folder, exist_ok=True)
+            extract_subtitle_stream(mapped, {"sub_index": sub_index, "format": fmt}, cached)
+        except Exception:
+            logger.exception("embedded subtitle: extraction failed for %s", mapped)
+            return jsonify({"error": "Extraction failed"}), 500
+    with open(cached, encoding="utf-8", errors="replace") as fh:
+        body = fh.read()
+    from flask import Response
+
+    return Response(body, mimetype="text/plain", headers={"X-Subtitle-Format": fmt})
