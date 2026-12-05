@@ -128,7 +128,8 @@ class StatisticsRepository(BaseRepository):
             else "GROUP_CONCAT(DISTINCT sd.format)"
         )
         rows = self.session.execute(
-            text(f"""  # sql-identifiers-only
+            text(  # sql-identifiers-only
+                f"""
                 SELECT wi.title,
                        AVG(COALESCE(sd.score, 0)) as avg_score,
                        COUNT(*) as download_count,
