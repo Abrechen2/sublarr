@@ -429,9 +429,22 @@ def list_videos(scope: dict) -> list[dict]:
     else:
         raise ValueError(f"unknown scope {kind!r}")
     items: dict[str, dict] = {}
-    for video in videos:
+    selected = list(videos)
+    # Sharing is judged on the whole library: a series-scoped run must still see that
+    # another series or instance lists the same file.
+    owners: dict[str, set[tuple]] = {}
+    if kind != "all":
+        wanted_paths = {v.path for v in selected}
+        for other in iter_library_videos():
+            if other.path in wanted_paths:
+                owners.setdefault(other.path, set()).add(
+                    (other.kind, other.instance, other.series_id)
+                )
+    for video in selected:
         item = items.setdefault(video.path, _item_dict(video))
         owner = (video.kind, video.instance, video.series_id)
+        if len(owners.get(video.path, ())) > 1:
+            item["shared"] = True
         if item.setdefault("_owner", owner) != owner:
             # Two series or instances list the same file under their own, possibly
             # different keep rules: no removal on either one's say-so.
@@ -554,12 +567,14 @@ def verify_sidecar(video: str, track: TrackPlan) -> str | None:
     # Times alone are not the track: a translation or another edit that kept the times
     # would pass. The spoken text has to be the track's own.
     mine, theirs = _texts(track.sidecar, spoken_lines), measured[1]
-    if mine and theirs:
-        common = len(mine & theirs) / len(mine)
-        if common < MIN_TEXT_SHARE:
-            return f"sidecar_text_differs:{common:.2f}"
-    elif not theirs:
+    if not theirs:
         return "track_text_unmeasurable"
+    if not mine:
+        return "sidecar_text_missing"
+    # Both ways: one repeated sentence at every time would cover itself, not the track.
+    common = min(len(mine & theirs) / len(mine), len(mine & theirs) / len(theirs))
+    if common < MIN_TEXT_SHARE:
+        return f"sidecar_text_differs:{common:.2f}"
     return None
 
 

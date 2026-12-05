@@ -575,3 +575,23 @@ def test_a_video_outside_the_media_path_is_never_touched(video, settings_on, tmp
     assert result.status == "failed" and result.detail == "outside_media_path"
     ex.assert_not_called()
     rm.assert_not_called()
+
+
+def test_one_repeated_sentence_at_every_time_is_not_the_track(video, settings_on):
+    """A corrupt sidecar saying the same line at each cue time must not stand in for it."""
+    same = ASS_HEAD + "".join(
+        f"Dialogue: 0,0:00:{1 + i * 3:02d}.00,0:00:{3 + i * 3:02d}.00,Default,,0,0,0,,Line 0\n"
+        for i in range(20)
+    )
+    result, removed = _run(
+        video, lambda: _two_track_plan(video), sidecar=same, track=_ass(20)
+    )
+    assert removed == []
+    assert result.kept_unverified == 1
+
+
+def test_a_series_scoped_run_still_sees_a_file_another_series_lists(video):
+    with patch("services.library_videos.library_videos") as listing:
+        listing.return_value = {"|sonarr|5": [video], "second|sonarr|7": [video]}
+        (item,) = sweep.list_videos({"type": "series", "series_id": 5, "instance": None})
+    assert item["shared"] is True

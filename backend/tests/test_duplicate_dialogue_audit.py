@@ -623,5 +623,5 @@ def test_requeue_bounds_the_list_and_the_scan_budget(library, app_ctx):
     _episode(library, "Show - S01E01", {"de.ass": _ass(45)})
     with patch.object(audit, "_scan", spy):
         audit.requeue_paths([str(library / "Show - S01E01.de.ass")])
-    assert seen == [audit.REQUEUE_FILES_PER_PATH]
+    assert seen == [audit.REQUEUE_MIN_FILES]  # a single pick still gets a season or two
     assert audit.REQUEUE_FILES_PER_PATH * audit.MAX_REQUEUE_PATHS <= 50000

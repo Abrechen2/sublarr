@@ -105,7 +105,8 @@ class AgreementFinding:
     twin_of: str = ""
     duration_s: float | None = None
     #: The culprit file as the scan saw it: a requeue acts only on this exact file.
-    culprit_mtime_ns: int | None = None
+    # A string: a nanosecond timestamp exceeds 2**53, which JavaScript cannot hold as a number.
+    culprit_mtime_ns: str | None = None
     culprit_size: int | None = None
 
     def as_dict(self) -> dict:
@@ -251,7 +252,7 @@ def _finding(video: str, verdict: Verdict, duration_s: float | None) -> Agreemen
     embedded = reference.stream is not None
     try:
         stat = os.stat(culprit.path)
-        token = (stat.st_mtime_ns, stat.st_size)
+        token = (str(stat.st_mtime_ns), stat.st_size)
     except OSError:
         token = (None, None)
     return AgreementFinding(
@@ -485,7 +486,7 @@ def _is_the_scanned_file(path: str, exact: dict) -> bool:
     except OSError:
         return False
     for key, now in (("mtime_ns", stat.st_mtime_ns), ("size", stat.st_size)):
-        if exact.get(key) is not None and exact[key] != now:
+        if exact.get(key) is not None and str(exact[key]) != str(now):
             return False
     return True
 

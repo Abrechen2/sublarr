@@ -202,7 +202,7 @@ export interface AgreementFinding {
   twin_of: string
   duration_s: number | null
   /** The culprit file as the scan saw it (null when it could not be read). */
-  culprit_mtime_ns: number | null
+  culprit_mtime_ns: string | null
   culprit_size: number | null
 }
 
@@ -242,7 +242,7 @@ export interface AgreementRequeueItem {
   language: string
   /** The finding's `culprit`: requeue only when it is still exactly this file. */
   path?: string
-  mtime_ns?: number | null
+  mtime_ns?: string | number | null
   size?: number | null
 }
 

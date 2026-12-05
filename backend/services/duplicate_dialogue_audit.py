@@ -79,6 +79,8 @@ MAX_EMBEDDED_EXTRACTS = 200
 #: Sidecars one requeue may name, and the uncached files it may read per named path.
 MAX_REQUEUE_PATHS = 200
 REQUEUE_FILES_PER_PATH = 250
+# Never less than a season or two of sidecars: one pick in a big series must still be judged.
+REQUEUE_MIN_FILES = 2000
 CACHE_FILE = "duplicate_dialogue_fingerprints.json"
 
 _SIDECAR_FORMATS = frozenset({"ass", "ssa", "srt", "vtt"})
@@ -831,7 +833,9 @@ def requeue_paths(paths: list[str]) -> int:
         raise ValueError(f"at most {MAX_REQUEUE_PATHS} paths per requeue")
     chosen: list[DuplicateMember] = []
     language_of: dict[str, str] = {}
-    for group in _scan(_series_of(picked), None, len(picked) * REQUEUE_FILES_PER_PATH).groups:
+    for group in _scan(
+        _series_of(picked), None, max(REQUEUE_MIN_FILES, len(picked) * REQUEUE_FILES_PER_PATH)
+    ).groups:
         if group.ambiguous:
             continue  # a repeated section proves no copy
         take = [m for m in group.members if m.sidecar in picked]

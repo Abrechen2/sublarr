@@ -331,7 +331,7 @@ def _exact(finding):
 def test_a_finding_carries_the_file_token(library, culprit_en):
     (finding,) = scan_language_agreement()
     stat = os.stat(finding.culprit)
-    assert (finding.culprit_mtime_ns, finding.culprit_size) == (stat.st_mtime_ns, stat.st_size)
+    assert (finding.culprit_mtime_ns, finding.culprit_size) == (str(stat.st_mtime_ns), stat.st_size)
 
 
 def test_requeue_with_a_path_acts_on_that_exact_file(library, culprit_en):
