@@ -6,16 +6,18 @@
  * them back: blocked for that video only, moved to the subtitle trash,
  * searched again. Listing is free; nothing is downloaded until the search runs.
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { RotateCcw, SearchX } from 'lucide-react';
 import { requeueWrongEpisodes, scanWrongEpisodes } from '@/api/system/repair';
+import { ConfirmModal } from '@/components/shared/ConfirmModal';
 
 const SHOWN = 50;
 
 export function WrongEpisodePanel({ language }: { language: string }) {
   const { t } = useTranslation('common');
+  const [confirming, setConfirming] = useState(false);
 
   const {
     data: scan,
@@ -62,7 +64,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
           {scanning ? t('repair.scanning') : t('repair.wrong_episode.scan')}
         </button>
         <button
-          onClick={() => requeue.mutate()}
+          onClick={() => setConfirming(true)}
           disabled={!scan?.count || requeue.isPending || requeue.isSuccess}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           style={{ backgroundColor: 'var(--accent)' }}
@@ -106,6 +108,17 @@ export function WrongEpisodePanel({ language }: { language: string }) {
           )}
         </div>
       )}
+      <ConfirmModal
+        open={confirming}
+        title={t('repair.wrong_episode.confirm_title')}
+        message={t('repair.wrong_episode.confirm_message', { count: scan?.count ?? 0 })}
+        confirmLabel={t('repair.wrong_episode.confirm_button')}
+        onConfirm={() => {
+          setConfirming(false);
+          requeue.mutate();
+        }}
+        onCancel={() => setConfirming(false)}
+      />
     </div>
   );
 }

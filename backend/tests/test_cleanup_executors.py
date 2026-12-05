@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 
-def test_language_filter_deletes_non_kept_languages(tmp_path):
+def test_language_filter_deletes_non_kept_languages(tmp_path, app_ctx):
     """Files not in keep_languages should be deleted; NFO files are never touched."""
     from services.cleanup_executors import execute_language_filter
 
@@ -29,7 +29,7 @@ def test_language_filter_deletes_non_kept_languages(tmp_path):
     assert not (tmp_path / "show.en.srt").exists()
 
 
-def test_language_filter_keeps_language_variants(tmp_path):
+def test_language_filter_keeps_language_variants(tmp_path, app_ctx):
     """keep_languages=['de'] must also keep .deu.ass and .ger.ass variants."""
     from services.cleanup_executors import execute_language_filter
 
@@ -50,7 +50,7 @@ def test_language_filter_keeps_language_variants(tmp_path):
     assert not (tmp_path / "show.fr.ass").exists()
 
 
-def test_language_filter_dry_run_deletes_nothing(tmp_path):
+def test_language_filter_dry_run_deletes_nothing(tmp_path, app_ctx):
     """dry_run=True must not delete any files."""
     from services.cleanup_executors import execute_language_filter
 
@@ -156,7 +156,7 @@ def test_orphan_db_removes_stale_db_entries(tmp_path):
     mock_repo.delete_by_paths.assert_called_once_with([missing])
 
 
-def test_subtitle_walk_skips_sublarr_trash(tmp_path):
+def test_subtitle_walk_skips_sublarr_trash(tmp_path, app_ctx):
     """Sidecar walks must NOT descend into the .sublarr trash subtree.
 
     Already-trashed foreign sidecars live under .sublarr/trash/<date>/ with
@@ -184,7 +184,7 @@ def test_subtitle_walk_skips_sublarr_trash(tmp_path):
     assert (trash / "Old.spa.srt").exists()
 
 
-def test_subtitle_walk_skips_sidecar_trash_batches(tmp_path):
+def test_subtitle_walk_skips_sidecar_trash_batches(tmp_path, app_ctx):
     """Sidecar walks must NOT descend into ``.sublarr_trash`` either.
 
     Batch trash (UI delete, cleanup audits) lives in ``<media>/.sublarr_trash``,
@@ -314,3 +314,33 @@ def test_an_unreadable_preferred_file_is_not_proof_of_content(tmp_path):
         side_effect=PermissionError("no read permission"),
     ):
         assert _has_subtitle_lines(str(path)) is False
+
+
+def test_language_filter_keeps_a_sidecar_the_stream_sweep_wrote(tmp_path, app_ctx):
+    """Once the sweep took the track out of the video, its sidecar is the only copy."""
+    from datetime import UTC, datetime
+
+    from db.models.providers import SidecarOrigin
+    from extensions import db
+    from services.cleanup_executors import execute_language_filter
+
+    video = tmp_path / "Show - S01E01.mkv"
+    video.write_bytes(b"x")
+    swept = tmp_path / "Show - S01E01.fr.srt"
+    swept.write_text("1\n00:00:01,000 --> 00:00:02,000\nSalut\n")
+    other = tmp_path / "Show - S01E01.es.srt"
+    other.write_text("1\n00:00:01,000 --> 00:00:02,000\nHola\n")
+    db.session.add(
+        SidecarOrigin(
+            video_path=str(video), language="fr", origin="sweep", recorded_at=datetime.now(UTC)
+        )
+    )
+    db.session.commit()
+
+    result = execute_language_filter(
+        str(tmp_path), {"keep_languages": ["de"], "permanent_delete": True}
+    )
+
+    assert result["deleted"] == 1, result
+    assert swept.exists()
+    assert not other.exists()

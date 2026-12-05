@@ -1135,7 +1135,10 @@
       "requeue_failed": "Konnte nicht gestartet werden – läuft schon ein Durchlauf?",
       "none": "Keine Untertitel einer anderen Folge gefunden.",
       "found": "{{count}} Untertitel nennen im Release eine andere Folge:",
-      "more": "… und {{count}} weitere."
+      "more": "… und {{count}} weitere.",
+      "confirm_title": "Erneut suchen?",
+      "confirm_message": "{{count}} Untertitel wandern in den Untertitel-Papierkorb (wiederherstellbar) und die Folgen werden neu gesucht.",
+      "confirm_button": "Erneut suchen"
     },
     "title": "Beschädigte Untertitel reparieren",
     "intro": "Ein Fehler in Sublarr (vor 1.6.6) hat Wörter aus Untertiteln gelöscht. Die Reparatur holt das unversehrte Original zurück — aus einer nachweislich sauberen Sicherung oder, falls nötig, per erneutem Download beim Anbieter. Außerdem stellt sie Umlaute, Akzente und andere Buchstaben wieder her, die ältere Versionen in Untertiteln ohne UTF-8-Kodierung als „�“ gespeichert haben.",

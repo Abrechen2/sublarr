@@ -364,6 +364,41 @@ def _delete_or_trash(path: str, *, permanent: bool) -> bool:
 # ---------------------------------------------------------------------------
 
 
+def _sweep_owned_sidecars() -> set[tuple[str, str]] | None:
+    """(video stem, language) pairs the stream sweep wrote a sidecar for.
+
+    Once the sweep took a track out of the container that sidecar is the only copy, so
+    the language filter must not trash it. ``None`` when the records cannot be read:
+    the caller then trashes nothing.
+    """
+    try:
+        from sqlalchemy import select
+
+        from config_language_data import normalize_language_code
+        from db.models.providers import SidecarOrigin
+        from extensions import db
+
+        rows = db.session.execute(
+            select(SidecarOrigin.video_path, SidecarOrigin.language).where(
+                SidecarOrigin.origin == "sweep"
+            )
+        )
+        return {
+            (os.path.splitext(video)[0], normalize_language_code(lang or "") or (lang or ""))
+            for video, lang in rows
+        }
+    except Exception as exc:
+        logger.warning("Cleanup: stream sweep records unreadable: %s", exc)
+        return None
+
+
+def _is_sweep_owned(path: str, owned: set[tuple[str, str]]) -> bool:
+    if not owned:
+        return False
+    parts = _classify_sidecar(path)
+    return bool(parts) and (parts[0], parts[1]) in owned
+
+
 def execute_language_filter(media_path: str, config: dict, dry_run: bool = False) -> dict:
     """Move subtitle sidecars in non-allowed languages to the trash.
 
@@ -410,6 +445,15 @@ def execute_language_filter(media_path: str, config: dict, dry_run: bool = False
     would_keep = 0
     examples: list[dict] = []
 
+    sweep_owned = _sweep_owned_sidecars()
+    if sweep_owned is None:
+        return {
+            "deleted": 0,
+            "kept": 0,
+            "bytes_freed": 0,
+            "aborted": "stream sweep records unreadable",
+        }
+
     for path in _subtitle_files(media_path):
         lang = _detect_sidecar_language(path)
         if lang is None:
@@ -419,7 +463,7 @@ def execute_language_filter(media_path: str, config: dict, dry_run: bool = False
             kept += 1
             would_keep += 1
             continue
-        if lang.lower() in keep_languages:
+        if lang.lower() in keep_languages or _is_sweep_owned(path, sweep_owned):
             kept += 1
             would_keep += 1
             continue

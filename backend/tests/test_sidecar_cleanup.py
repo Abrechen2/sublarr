@@ -127,7 +127,7 @@ def test_a_bare_hi_suffix_is_left_unclassified_after_an_episode_marker(tmp_path)
     assert _detect_sidecar_language(str(tmp_path / "Show.hi.srt")) == "hi"
 
 
-def test_language_filter_keeps_hearing_impaired_sidecar_when_language_is_kept(tmp_path):
+def test_language_filter_keeps_hearing_impaired_sidecar_when_language_is_kept(tmp_path, app_ctx):
     (tmp_path / "Show.S01E01.en.hi.srt").write_text("english hi sub")
 
     result = execute_language_filter(
@@ -139,7 +139,7 @@ def test_language_filter_keeps_hearing_impaired_sidecar_when_language_is_kept(tm
     assert result == {"would_delete": 0, "would_keep": 1, "examples": []}
 
 
-def test_language_filter_can_delete_forced_sidecar_when_language_is_not_kept(tmp_path):
+def test_language_filter_can_delete_forced_sidecar_when_language_is_not_kept(tmp_path, app_ctx):
     sidecar = tmp_path / "Show.S01E01.en.forced.srt"
     sidecar.write_text("english forced sub")
 
