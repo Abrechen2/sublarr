@@ -189,6 +189,18 @@ def video_stamp(video: str) -> tuple[str, int, int] | None:
     return video, st.st_mtime_ns, st.st_size
 
 
+def _is_full_stream(stream: dict) -> bool:
+    """False for a track the title marks as signs, forced or songs only: it is no
+    witness of the full dialogue even when its disposition says nothing."""
+    from services.subtitle_signs import classify_stream
+
+    info = {
+        "tags": {"title": stream.get("title") or ""},
+        "disposition": {"forced": 1 if stream.get("forced") else 0},
+    }
+    return classify_stream(info) == "full"
+
+
 def text_streams(stamp: tuple[str, int, int]) -> list[dict]:
     """The video's subtitle streams (text codecs, not forced), cached by mtime and size."""
     from services.subtitle_health.raw_io import is_text_codec, list_subtitle_streams
@@ -199,7 +211,7 @@ def text_streams(stamp: tuple[str, int, int]) -> list[dict]:
     streams = [
         s
         for s in list_subtitle_streams(stamp[0])
-        if is_text_codec(s["codec"]) and not s.get("forced")
+        if is_text_codec(s["codec"]) and not s.get("forced") and _is_full_stream(s)
     ]
     with _cache_lock:
         if len(_streams_cache) >= _CACHE_LIMIT:

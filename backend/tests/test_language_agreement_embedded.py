@@ -263,3 +263,12 @@ def test_the_job_takes_the_extraction_budget(app_ctx, library):
         body = client.get(url).get_json()
     assert (body["count"], body["pending"]) == (1, 0)
     assert body["params"]["max_extracts"] is None
+
+
+@pytest.mark.parametrize("title", ["Signs & Songs", "Signs", "Songs", "Forced"])
+def test_a_signs_or_songs_track_by_title_is_no_witness(library, title):
+    times = _times(7)
+    _video(library, "Show - S01E01", {"de": times})
+    track = _stream(0, "eng") | {"title": title}
+    with _Tracks([track], {0: _times(8)}):
+        assert audit.scan_language_agreement() == []
