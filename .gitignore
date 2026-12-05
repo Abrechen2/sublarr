@@ -145,3 +145,6 @@ docs/RELEASE_REVIEW_*.md
 scripts/stage-rc-from-prod.sh
 .planning/
 *.local.*
+
+# Public-tree guard: the list of private terms stays local
+.public-tree-denylist
