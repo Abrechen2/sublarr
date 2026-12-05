@@ -35,12 +35,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Provider ranking** — `GET /api/v1/providers/leaderboard` and a collapsible table
   in the provider settings rank the providers by the downloads that are still the
   newest subtitle of their video, with average score and ASS share.
-- **Audit for episodes whose languages do not time-match** — `GET
-  /api/v1/repair/language-agreement` compares the dialogue times of each language
-  pair of a video against chance. Same-episode pairs lift 0.41-0.57, pairs from
-  different episodes at most 0.04 in a check on real files; a constant offset is
-  reported. `POST .../requeue` moves the language you pick to the restorable trash
-  and searches it again.
+- **Audit for subtitles that belong to another episode** — `GET/POST
+  /api/v1/repair/language-agreement` compares the languages of a video with each other
+  and with the video's own embedded track, names the file that does not belong (the
+  *culprit*) with its evidence (`wrong_episode_or_content` or `misaligned`) and reports
+  nothing it cannot name; ambiguous pairs are only counted as unclear. Constant offsets
+  up to ~2.5 s are ignored. The run is a background job with persisted progress; an
+  optional text check (off by default) breaks ties by translating the first lines.
+  Nothing is preselected, and the requeue (restorable trash, then a new search) needs
+  your selection and a confirmation.
+- **Audit for identical dialogue in two episodes** — `GET/POST
+  /api/v1/repair/duplicate-dialogue` fingerprints the spoken lines of every sidecar and
+  finds exact and near-identical copies (MinHash, Jaccard ≥ 0.9), ranked by the release
+  they came from or an embedded track as witness. Only the mismatching one is flagged.
+  Same background job and same safe requeue as above.
+- **Stream sweep (opt-in)** — extracts every embedded text track of a video as a
+  sidecar, whether the language is wanted or not, and can then remove the unwanted
+  tracks from the container. A track is removed only after its sidecar was verified
+  (90–111 % of the lines, ≥ 90 % timing share), never the last one, and the container
+  is probed again before the remux. Settings `embedded_sweep_allow_extract` and
+  `embedded_sweep_allow_remove`, both off; the default is a dry run with numbers.
+  Sidecars it wrote are exempt from the language-filter cleanup, because they may be
+  the only copy left.
+- **One library enumerator for the audits** — videos without a wanted row are covered
+  too; the audits no longer depend on the wanted list.
 - **Database guard at start-up** — SQLite `quick_check` on every boot and a check
   whether the data directory is a persistent mount, in a new `database` block of the
   health answer, with a red banner and a "Back up now" button. The backup is written
@@ -63,6 +81,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **The wrong-episode requeue asks first** — it moved every finding to the trash
+  at one click; it now confirms with the count.
+- **Undefined theme classes in the UI** — `text-danger`, `bg-bg`, `text-primary` and
+  similar names had no style and rendered unstyled; a test now fails on undefined tokens.
+- **Redirect parameters are only honoured on the first hop** of a login redirect.
 - **Provider search read any file path** — `POST /api/v1/providers/search` handed the
   request's `file_path` to the providers, which hash and probe it. The path is now
   mapped like on every other route and refused with 403 outside the media library.
@@ -87,6 +110,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Docs
 - A page "Backing up Sublarr" (named-volume trap, persistence check) and a note in the
   backup settings: Sublarr runs no scheduled backups of its own.
+
+### Upgrade notes
+- **Two Sonarr or Radarr instances:** existing language profiles, series/movie settings
+  and fansub preferences stay with the first instance (the pinned owner of the default
+  key). Nothing is rewritten, so check the second instance's settings once. A renamed
+  single instance keeps working; wanted rows stored under the old name are not shown
+  until the next scan.
+- The migration chain gains `inst1`–`inst3` (instance columns, health findings per
+  instance). It also runs on SQLite databases Alembic never tracked.
+- The stream sweep and both new audits do nothing on their own: sweeping needs the two
+  `embedded_sweep_allow_*` settings, and every requeue needs your selection.
 
 ## [1.23.0] - 2026-12-04
 
