@@ -64,6 +64,7 @@ describe('WrongEpisodePanel', () => {
 
     fireEvent.click(button);
 
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
     await screen.findByText('repair.wrong_episode.requeued');
     expect(mockRequeue).toHaveBeenCalledWith('de');
     expect(button.closest('button')?.disabled).toBe(true);
@@ -91,6 +92,7 @@ describe('WrongEpisodePanel', () => {
     const { switchTo } = renderPanel('de');
     fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
     fireEvent.click(await screen.findByText('repair.wrong_episode.requeue:1'));
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
     await screen.findByText('repair.wrong_episode.requeued');
 
     switchTo('en');
@@ -101,6 +103,7 @@ describe('WrongEpisodePanel', () => {
     expect(screen.queryByText('repair.wrong_episode.requeued')).toBeNull();
 
     fireEvent.click(button!);
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
     await waitFor(() => expect(mockRequeue).toHaveBeenLastCalledWith('en'));
   });
 
@@ -110,6 +113,7 @@ describe('WrongEpisodePanel', () => {
     renderPanel();
     fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
     fireEvent.click(await screen.findByText('repair.wrong_episode.requeue:1'));
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
     await screen.findByText('repair.wrong_episode.requeued');
 
     fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
