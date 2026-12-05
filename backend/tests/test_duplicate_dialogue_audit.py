@@ -582,3 +582,24 @@ def test_a_full_length_match_is_not_ambiguous(library):
     _episode(library, "Show - S01E02", {"de.ass": _ass(41)})
     (group,) = audit.scan_duplicate_dialogue().groups
     assert group.ambiguous is False
+
+
+@pytest.mark.parametrize("link", [os.symlink, os.link], ids=["symlink", "hardlink"])
+def test_a_linked_video_is_not_a_second_episode(library, link):
+    e1 = _episode(library, "Show - S01E01", {"de.ass": _ass(42)})
+    e2 = _episode(library, "Show - S01E02", {"de.ass": _ass(42)})
+    os.unlink(e2)
+    link(e1, e2)  # the same file under another episode's name
+    assert audit.scan_duplicate_dialogue().groups == []
+
+
+def test_a_multi_part_file_and_its_single_episode_are_one_episode(library):
+    _episode(library, "Show - S01E01-E02", {"de.ass": _ass(43)})
+    _episode(library, "Show - S01E01", {"de.ass": _ass(43)})
+    assert audit.scan_duplicate_dialogue().groups == []
+
+
+def test_a_multi_part_file_still_differs_from_a_later_episode(library):
+    _episode(library, "Show - S01E01-E02", {"de.ass": _ass(44)})
+    _episode(library, "Show - S01E03", {"de.ass": _ass(44)})
+    assert len(audit.scan_duplicate_dialogue().groups) == 1

@@ -497,17 +497,51 @@ def _rank(members: list[DuplicateMember]) -> tuple[list[DuplicateMember], bool]:
     return ranked, undecided
 
 
+def _file_identity(path: str):
+    """What makes two paths one file: device and inode, else the resolved path."""
+    try:
+        st = os.stat(path)
+        return st.st_dev, st.st_ino
+    except OSError:
+        return os.path.realpath(path)
+
+
 def _distinct_episodes(entries: list[_Entry]) -> list[_Entry]:
-    """One entry per episode; specials are dropped when season episodes are present."""
-    by_episode: dict = {}
-    for entry in entries:
-        numbering = _numbering(entry.video)
-        episode = (numbering[0], tuple(numbering[1])) if numbering else entry.video
-        by_episode.setdefault(episode, entry)
-    regular = {k: v for k, v in by_episode.items() if not (isinstance(k, tuple) and k[0] == 0)}
-    if regular and len(regular) != len(by_episode):
-        by_episode = regular
-    return sorted(by_episode.values(), key=lambda e: e.video)
+    """One entry per episode; specials are dropped when season episodes are present.
+
+    Entries are one episode when their videos are the same file (symlink, hardlink) or
+    when their episode numbers overlap in one season (``S01E01-E02`` and ``S01E01``).
+    """
+    parent = list(range(len(entries)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    numbering = [_numbering(e.video) for e in entries]
+    identity = [_file_identity(e.video) for e in entries]
+    for i in range(len(entries)):
+        for j in range(i):
+            same_file = identity[i] == identity[j]
+            overlap = (
+                numbering[i] is not None
+                and numbering[j] is not None
+                and numbering[i][0] == numbering[j][0]
+                and set(numbering[i][1]) & set(numbering[j][1])
+            )
+            if same_file or overlap:
+                parent[find(i)] = find(j)
+    first: dict[int, int] = {}
+    for index in range(len(entries)):
+        first.setdefault(find(index), index)
+    kept = [entries[i] for i in first.values()]
+    season_of = {id(entries[i]): numbering[i][0] if numbering[i] else None for i in first.values()}
+    regular = [e for e in kept if season_of[id(e)] != 0]
+    if regular and len(regular) != len(kept):
+        kept = regular
+    return sorted(kept, key=lambda e: e.video)
 
 
 def _clusters(entries: list[_Entry]) -> list[tuple[list[_Entry], float]]:
