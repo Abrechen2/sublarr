@@ -603,3 +603,25 @@ def test_a_multi_part_file_still_differs_from_a_later_episode(library):
     _episode(library, "Show - S01E01-E02", {"de.ass": _ass(44)})
     _episode(library, "Show - S01E03", {"de.ass": _ass(44)})
     assert len(audit.scan_duplicate_dialogue().groups) == 1
+
+
+def test_requeue_bounds_the_list_and_the_scan_budget(library, app_ctx):
+    too_many = [f"/tv/x/{i}.de.ass" for i in range(audit.MAX_REQUEUE_PATHS + 1)]
+    with pytest.raises(ValueError):
+        audit.requeue_paths(too_many)
+    resp = app_ctx.test_client().post(
+        "/api/v1/repair/duplicate-dialogue/requeue", json={"paths": too_many}
+    )
+    assert resp.status_code == 400
+    seen = []
+    real = audit._scan
+
+    def spy(listing, language, max_files, **kw):
+        seen.append(max_files)
+        return real(listing, language, max_files, **kw)
+
+    _episode(library, "Show - S01E01", {"de.ass": _ass(45)})
+    with patch.object(audit, "_scan", spy):
+        audit.requeue_paths([str(library / "Show - S01E01.de.ass")])
+    assert seen == [audit.REQUEUE_FILES_PER_PATH]
+    assert audit.REQUEUE_FILES_PER_PATH * audit.MAX_REQUEUE_PATHS <= 50000

@@ -476,7 +476,7 @@ def requeue_duplicate_dialogue():
 
     ``{"paths": [...]}`` is required: the user's picks from groups the audit still
     reports. There is no "everything the audit flags" mode: a file is only moved when
-    it was named.
+    it was named. At most 200 paths per request (400 otherwise).
     ---
     post:
       summary: Requeue copies of another episode's dialogue
@@ -486,10 +486,12 @@ def requeue_duplicate_dialogue():
         400:
           description: paths is missing or malformed
     """
-    from services.duplicate_dialogue_audit import requeue_paths
+    from services.duplicate_dialogue_audit import MAX_REQUEUE_PATHS, requeue_paths
 
     body = request.get_json(silent=True) or {}
     paths = body.get("paths")
     if not isinstance(paths, list) or not paths or not all(isinstance(p, str) for p in paths):
         return jsonify({"error": "paths must be a non-empty list of sidecar paths"}), 400
+    if len(set(paths)) > MAX_REQUEUE_PATHS:
+        return jsonify({"error": f"at most {MAX_REQUEUE_PATHS} paths per request"}), 400
     return jsonify({"requeued": requeue_paths(paths)}), 200
