@@ -291,17 +291,19 @@ def _judge_with_twins(
     holders: dict[tuple[str, str], list[str]],
     series_of: dict[str, str],
     budget: list[int],
+    clean: set[str],
 ) -> None:
     """Judge the unattributed videos again, knowing which sidecar is another episode's copy.
 
-    A copy only counts when the other episode is not itself in doubt: two episodes that
-    hold the same file and both disagree with their other language name nobody.
+    A copy only counts when the other episode was judged and agrees with itself: two
+    episodes that hold the same file and both disagree with their other language name
+    nobody, and a pending, failed or condemned episode is no reference either.
     """
     for video, judged in open_videos.items():
         twins = {}
         for sidecar in judged.sidecars:
             others = [v for v in holders.get((sidecar.language, sidecar.digest), []) if v != video]
-            twin = _other_episode(video, [v for v in others if v not in open_videos], series_of)
+            twin = _other_episode(video, [v for v in others if v in clean], series_of)
             if twin:
                 twins[sidecar.path] = twin
         if twins:
@@ -340,6 +342,7 @@ def audit_language_agreement(
     results: dict[str, _Judged] = {}
     holders: dict[tuple[str, str], list[str]] = {}
     later: list[str] = []
+    clean: set[str] = set()  # judged and in agreement: the only valid reference twins
 
     def judge(video: str, sidecars=None) -> None:
         judged = _evidence_for(video, budget, sidecars=sidecars)
@@ -349,6 +352,8 @@ def audit_language_agreement(
         scan.videos += 1
         if judged.verdicts or judged.unclear:
             results[video] = judged
+        else:
+            clean.add(video)
         if tracks.unsaved() >= tracks.SAVE_EVERY:
             tracks.save_cache()  # a restart continues from here
 
@@ -387,7 +392,7 @@ def audit_language_agreement(
     tracks.save_cache()
 
     open_videos = {v: j for v, j in results.items() if j.unclear}
-    _judge_with_twins(open_videos, holders, series_of, budget)
+    _judge_with_twins(open_videos, holders, series_of, budget, clean)
     results.update(open_videos)
     for video in sorted(results):
         judged = results[video]
@@ -423,7 +428,17 @@ def _library_videos_among(videos: set[str]) -> list[str]:
     return sorted(known)
 
 
-def _twins_of_last_pass(videos: list[str]) -> dict[str, dict[str, str]]:
+def _twin_stands(twin: str, budget: list[int]) -> bool:
+    """Whether the reference twin is, right now, judged and in agreement with itself."""
+    try:
+        judged = _evidence_for(twin, budget)
+    except Exception as exc:  # noqa: BLE001 — a twin that cannot be read is no reference
+        logger.warning("language-agreement audit: twin %s unreadable: %s", twin, exc)
+        return False
+    return not (judged.pending or judged.verdicts or judged.unclear)
+
+
+def _twins_of_last_pass(videos: list[str], budget: list[int]) -> dict[str, dict[str, str]]:
     """``{video: {sidecar: twin video}}`` the last pass named, where the copy still stands.
 
     The re-check of a requeue reads the picked videos alone and cannot see the other
@@ -442,7 +457,7 @@ def _twins_of_last_pass(videos: list[str]) -> dict[str, dict[str, str]]:
         if own and any(
             s.language == own.language and s.digest == own.digest
             for s in tracks.sidecar_tracks(twin)
-        ):
+        ) and _twin_stands(twin, budget):
             out.setdefault(video, {})[own.path] = twin
     return out
 
@@ -462,7 +477,7 @@ def requeue_findings(chosen: list[tuple[str, str]]) -> int:
 
     videos = _library_videos_among({video for video, _language in chosen})
     budget = [len(videos) * _REQUEUE_EXTRACTS_PER_VIDEO]
-    twins = _twins_of_last_pass(videos)
+    twins = _twins_of_last_pass(videos, budget)
     paths: dict[tuple[str, str], str] = {}
     for video in videos:
         try:
