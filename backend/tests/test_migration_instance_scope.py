@@ -125,3 +125,21 @@ def test_downgrade_keeps_the_default_instance_only(conn):
         "sonarr_series_id"
     ]
     assert conn.execute(sa.text("SELECT count(*) FROM series_language_profiles")).scalar() == 1
+
+
+def test_downgrade_keeps_a_row_of_another_instance_that_collides_with_nothing(conn):
+    _run(conn, upgrade_scope)
+    conn.execute(
+        sa.text(
+            "INSERT INTO series_language_profiles (instance_name, sonarr_series_id, profile_id) "
+            "VALUES ('Sonarr 4K', 12, 1), ('Sonarr 4K', 99, 1), ('Anime', 99, 1)"
+        )
+    )
+    _run(conn, downgrade_scope)
+    ids = (
+        conn.execute(sa.text("SELECT sonarr_series_id FROM series_language_profiles ORDER BY 1"))
+        .scalars()
+        .all()
+    )
+    assert 99 in ids and ids.count(99) == 1  # the first instance by name keeps id 99
+    assert ids.count(12) == 1  # the default instance's row won

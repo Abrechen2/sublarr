@@ -135,7 +135,10 @@ def start(
     if resume:
         cursor = _saved_cursor(scope, extract, remove)
         if cursor:
-            items = [i for i in items if i["file_path"] > cursor]
+            behind = [i for i in items if i["file_path"] > cursor]
+            # Nothing is left behind the cursor: that pass is finished, so start a new one.
+            # Videos added before the cursor would otherwise never be swept again.
+            items = behind or items
     in_scope = len(items)
     if limit:
         items = items[:limit]

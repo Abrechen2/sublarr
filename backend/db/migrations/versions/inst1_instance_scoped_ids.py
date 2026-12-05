@@ -75,17 +75,22 @@ def upgrade_scope() -> None:
 
 
 def downgrade_scope() -> None:
-    """Back to one key per id. Rows of further instances are dropped: the old shape
-    cannot hold two rows for one id."""
+    """Back to one key per id. Only a row that shares its id with another one is dropped
+    (the default instance's row wins, then the first instance by name): the old shape
+    cannot hold two rows for one id. Rows of further instances with their own id stay."""
     for table, id_col in TABLES:
         insp = _inspector()
         if not insp.has_table(table):
             continue
         if not any(c["name"] == _COLUMN for c in insp.get_columns(table)):
             continue
-        op.get_bind().execute(
-            sa.text(f"DELETE FROM {table} WHERE {_COLUMN} != ''")
-        )  # sql-identifiers-only
+        op.get_bind().execute(  # sql-identifiers-only
+            sa.text(
+                f"DELETE FROM {table} WHERE {_COLUMN} != '' AND EXISTS ("
+                f"SELECT 1 FROM {table} o WHERE o.{id_col} = {table}.{id_col} "
+                f"AND (o.{_COLUMN} = '' OR o.{_COLUMN} < {table}.{_COLUMN}))"
+            )
+        )
         pk_name = _pk_name(table)
         with _quiet_pk_warning(), op.batch_alter_table(table, recreate=_recreate()) as batch:
             if pk_name and op.get_bind().dialect.name != "sqlite":

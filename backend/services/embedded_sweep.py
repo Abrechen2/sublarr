@@ -50,6 +50,8 @@ MAX_DIALOGUE_SHARE = 1 / MIN_DIALOGUE_SHARE
 #: Share of the lines of sidecar and track that must start at the same time (both ways)
 #: before the sidecar counts as that very track.
 MIN_TIMING_SHARE = 0.9
+# Share of the sidecar's spoken lines that the container track has word for word.
+MIN_TEXT_SHARE = 0.9
 
 _UND = "und"
 
@@ -368,7 +370,10 @@ def plan_video(item: dict, *, use_cache: bool = True) -> VideoPlan:
         logger.warning("stream sweep: probe failed for %s: %s", video, exc)
         return VideoPlan(video=video, error="probe_failed")
     cap = float(getattr(get_settings(), "foreign_track_sweep_max_file_gb", 0) or 0)
-    return plan_streams(video, streams, resolve_rules(item), remove_cap_gb=cap)
+    plan = plan_streams(video, streams, resolve_rules(item), remove_cap_gb=cap)
+    if item.get("shared") and not plan.remove_blocked:
+        plan.remove_blocked = "shared_between_instances"
+    return plan
 
 
 # ---------------------------------------------------------------------------
@@ -425,7 +430,14 @@ def list_videos(scope: dict) -> list[dict]:
         raise ValueError(f"unknown scope {kind!r}")
     items: dict[str, dict] = {}
     for video in videos:
-        items.setdefault(video.path, _item_dict(video))
+        item = items.setdefault(video.path, _item_dict(video))
+        owner = (video.kind, video.instance, video.series_id)
+        if item.setdefault("_owner", owner) != owner:
+            # Two series or instances list the same file under their own, possibly
+            # different keep rules: no removal on either one's say-so.
+            item["shared"] = True
+    for item in items.values():
+        item.pop("_owner", None)
     return [items[path] for path in sorted(items)]
 
 
@@ -483,21 +495,31 @@ def _stream_info(track: TrackPlan) -> dict:
     }
 
 
-def _track_starts(video: str, track: TrackPlan) -> list[float] | None:
-    """Dialogue start times of the container track itself, from a throw-away extraction."""
+def _track_dialogue(video: str, track: TrackPlan) -> tuple[list[float], frozenset[str]] | None:
+    """Dialogue start times and spoken texts of the container track, from a throw-away extraction."""
     from ass_utils import extract_subtitle_stream
+    from services.duplicate_dialogue_audit import spoken_lines
     from services.language_agreement_audit import _starts
 
     tmp_dir = tempfile.mkdtemp(prefix="sublarr-sweep-")
     try:
         out = os.path.join(tmp_dir, f"track.{track.fmt}")
         extract_subtitle_stream(video, _stream_info(track), out)
-        return _starts(out)
+        return _starts(out), _texts(out, spoken_lines)
     except Exception as exc:  # noqa: BLE001 — unverifiable means "stays"
         logger.warning("stream sweep: cannot read track %s of %s: %s", track.sub_index, video, exc)
         return None
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _texts(path: str, spoken_lines) -> frozenset[str]:
+    try:
+        with open(path, "rb") as fh:
+            found = spoken_lines(fh.read())
+    except OSError:
+        return frozenset()
+    return frozenset(text for _start, text in found[0]) if found else frozenset()
 
 
 def verify_sidecar(video: str, track: TrackPlan) -> str | None:
@@ -516,7 +538,10 @@ def verify_sidecar(video: str, track: TrackPlan) -> str | None:
     have = _starts(track.sidecar)
     if not have:
         return "sidecar_unreadable"
-    wanted = _track_starts(video, track)
+    from services.duplicate_dialogue_audit import spoken_lines
+
+    measured = _track_dialogue(video, track)
+    wanted = measured[0] if measured else None
     if not wanted:
         return "track_unmeasurable"
     if len(have) < MIN_DIALOGUE_SHARE * len(wanted):
@@ -526,6 +551,15 @@ def verify_sidecar(video: str, track: TrackPlan) -> str | None:
     share = _share(have, wanted)
     if share < MIN_TIMING_SHARE:
         return f"sidecar_differs:{share:.2f}"
+    # Times alone are not the track: a translation or another edit that kept the times
+    # would pass. The spoken text has to be the track's own.
+    mine, theirs = _texts(track.sidecar, spoken_lines), measured[1]
+    if mine and theirs:
+        common = len(mine & theirs) / len(mine)
+        if common < MIN_TEXT_SHARE:
+            return f"sidecar_text_differs:{common:.2f}"
+    elif not theirs:
+        return "track_text_unmeasurable"
     return None
 
 
@@ -608,7 +642,23 @@ def _streams_unchanged(plan: VideoPlan) -> bool:
     return _layout(_tracks_of(streams)) == _layout(plan.tracks)
 
 
-def _remove_verified(plan: VideoPlan, result: VideoResult) -> None:
+def _identity(video: str) -> tuple | None:
+    """Size, modification time and inode: changes when the file was replaced or rewritten."""
+    try:
+        st = os.stat(video)
+    except OSError:
+        return None
+    return (st.st_size, st.st_mtime_ns, st.st_ino)
+
+
+def _inside_library(video: str) -> bool:
+    """Whether ``video`` resolves inside the configured media path (symlinks resolved)."""
+    from services.embedded_extractor import validate_extract_target
+
+    return validate_extract_target(video) is None
+
+
+def _remove_verified(plan: VideoPlan, result: VideoResult, identity: tuple | None = None) -> None:
     if plan.remove_blocked:
         result.detail = plan.remove_blocked
         return
@@ -627,7 +677,9 @@ def _remove_verified(plan: VideoPlan, result: VideoResult) -> None:
             verified.append((track.stream_index, track.sub_index))
     if not verified or len(verified) >= len(plan.tracks):
         return
-    if not _streams_unchanged(plan):
+    if not _streams_unchanged(plan) or (identity is not None and _identity(plan.video) != identity):
+        # Another release (a Sonarr upgrade) can carry the same track layout: the sidecars
+        # were verified against the old file, so the new one stays as it is.
         result.status, result.detail = "skipped", "streams_changed"
         return
     if _remove_streams(plan.video, verified) is None:
@@ -655,9 +707,13 @@ def apply_plan(
     if dry_run:
         result.status = "dry_run"
         return result
+    if not _inside_library(video):
+        result.status, result.detail = "failed", "outside_media_path"
+        return result
     if is_being_written(video, now):
         result.status, result.detail = "skipped", "recently_modified"
         return result
+    identity = _identity(video)
     if not _claim(video):
         result.status, result.detail = "skipped", "in_use"
         return result
@@ -668,7 +724,7 @@ def apply_plan(
             # Re-plan: the sidecars an extraction just wrote exist now.
             plan = plan_video(item, use_cache=False)
             result.plan = plan
-            _remove_verified(plan, result)
+            _remove_verified(plan, result, identity)
     except Exception as exc:  # noqa: BLE001 — a video that fails must not stop the batch
         logger.warning("stream sweep: %s failed: %s", video, exc, exc_info=True)
         result.status, result.detail = "failed", str(exc)[:200]

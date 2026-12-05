@@ -402,7 +402,14 @@ def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
     assert removed == [[(2, 0)]]
     with (
         patch.object(sweep, "_remove_streams", return_value=None),
-        patch.object(sweep, "_track_starts", return_value=[1.0 + 3 * i for i in range(100)]),
+        patch.object(
+            sweep,
+            "_track_dialogue",
+            return_value=(
+                [1.0 + 3 * i for i in range(100)],
+                frozenset(f"line {i}" for i in range(100)),
+            ),
+        ),
         patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
         patch.object(sweep, "_vouch", return_value=True),
     ):
@@ -492,3 +499,78 @@ def test_resolve_rules_keeps_profile_and_always_keep_languages(app_ctx):
         rules = sweep.resolve_rules({"file_path": "/x.mkv", "sonarr_series_id": 1})
     assert "ja" in rules.keep_langs
     assert "jpn" in rules.keep_tags
+
+
+# --- review findings (Codex/Copilot, 2026-12-05) -------------------------------------
+
+
+def test_a_sidecar_with_the_times_but_not_the_words_keeps_the_track(video, settings_on):
+    """A translation or another edit that kept the cue times is not the container track."""
+    result, removed = _run(
+        video,
+        lambda: _two_track_plan(video),
+        sidecar=_ass(100, text="Anderer Text"),
+        track=_ass(100, text="Original line"),
+    )
+    assert removed == []
+    assert result.removed == 0 and result.kept_unverified == 1
+
+
+def test_a_replaced_video_is_not_remuxed_with_the_old_verification(video, settings_on):
+    """Sonarr swapped the file during verification; the new release has the same layout."""
+    import os as _os
+
+    removed = []
+    patches = _patch_pipeline(
+        lambda: _two_track_plan(video), track=_ass(100), removed=removed, streams=None
+    )
+
+    real = sweep._streams_unchanged
+
+    def swapped(plan):
+        ok = real(plan)
+        _os.utime(video, (1_000_000, 1_000_000))  # the file changed after it was planned
+        return ok
+
+    patches.append(patch.object(sweep, "_streams_unchanged", side_effect=swapped))
+    for p in patches:
+        p.start()
+    try:
+        open(video[:-4] + ".en.ass", "w").write(_ass(100))
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    finally:
+        for p in patches:
+            p.stop()
+    assert removed == []
+    assert result.removed == 0 and result.detail == "streams_changed"
+
+
+def test_a_file_listed_by_two_instances_is_never_trimmed(video):
+    with patch("services.library_videos.library_videos") as listing:
+        listing.return_value = {"|sonarr|5": [video], "second|sonarr|5": [video]}
+        (item,) = sweep.list_videos({"type": "all"})
+    assert item["shared"] is True
+    with (
+        patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+    ):
+        plan = sweep.plan_video(item)
+    assert plan.remove_blocked == "shared_between_instances"
+    # a file only one series lists is not marked
+    with patch("services.library_videos.library_videos") as listing:
+        listing.return_value = {"|sonarr|5": [video]}
+        (single,) = sweep.list_videos({"type": "all"})
+    assert not single.get("shared")
+
+
+def test_a_video_outside_the_media_path_is_never_touched(video, settings_on, tmp_path):
+    settings_on.media_path = str(tmp_path / "elsewhere")
+    with patch.object(sweep, "_extract_tracks") as ex, patch.object(sweep, "_remove_streams") as rm:
+        with (
+            patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
+            patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+        ):
+            result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    assert result.status == "failed" and result.detail == "outside_media_path"
+    ex.assert_not_called()
+    rm.assert_not_called()

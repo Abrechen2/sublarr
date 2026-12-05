@@ -124,6 +124,9 @@ def test_movie_detail_follows_the_radarr_instance(two_wanted, tmp_path):
 
 def test_rows_of_a_removed_instance_stay_out_of_a_series_lookup(two_wanted):
     client, ids = two_wanted
+    from services.instance_scope import ensure_pinned
+
+    ensure_pinned()  # start-up with both instances: the install is marked as "had several"
     with patch("config.get_sonarr_instances", return_value=_SONARR[:1]):
         listed = client.get("/api/v1/wanted?series_id=12").get_json()
         from db.wanted import get_wanted_for_series

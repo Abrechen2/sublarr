@@ -231,3 +231,16 @@ def test_a_second_run_is_refused_while_one_runs(client, library, settings_on):
     job._state = job.JobState(running=True)
     resp = client.post(f"{URL}/run", json={"extract": True})
     assert resp.status_code == 409 and resp.get_json()["code"] == "busy"
+
+
+def test_a_cursor_behind_the_whole_library_starts_a_new_pass(
+    client, library, settings_on, monkeypatch
+):
+    """Videos added before an old cursor must not be skipped forever."""
+    a, b = _real_runs(monkeypatch)
+    monkeypatch.setattr(job, "_saved_cursor", lambda *_a: "/zzz/after-everything.mkv")
+    with a, b:
+        resp = client.post(
+            f"{URL}/run", json={"extract": True, "dry_run": False, "limit": 5, "resume": True}
+        )
+    assert resp.get_json()["total"] == len(library)

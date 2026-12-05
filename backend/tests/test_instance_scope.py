@@ -66,3 +66,29 @@ def test_default_name_is_none_when_unreadable(kind):
         patch("config.get_radarr_instances", side_effect=RuntimeError),
     ):
         assert default_instance_name(kind) is None
+
+
+def test_the_sql_filters_agree_with_scope_for_after_a_rename():
+    """A wanted row that still carries the instance's former name belongs to the only instance."""
+    import sqlalchemy as sa
+
+    from services.instance_scope import instance_filter, scope_matches
+
+    engine = sa.create_engine("sqlite://")
+    with engine.begin() as conn:
+        conn.execute(sa.text("CREATE TABLE w (instance_name TEXT, scope TEXT)"))
+        conn.execute(sa.text("INSERT INTO w VALUES ('Old name', ''), ('Only', ''), (NULL, '')"))
+        table = sa.table("w", sa.column("instance_name"), sa.column("scope"))
+        with _sonarr([{"name": "Only"}]):
+            assert scope_for("series", "Old name") == ""
+            kept = conn.execute(
+                sa.select(sa.func.count())
+                .select_from(table)
+                .where(instance_filter("series", table.c.instance_name, "Only"))
+            ).scalar()
+            joined = conn.execute(
+                sa.select(sa.func.count())
+                .select_from(table)
+                .where(scope_matches("series", table.c.scope, table.c.instance_name))
+            ).scalar()
+    assert kept == 3 and joined == 3

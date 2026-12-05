@@ -221,6 +221,23 @@ def scope_for_key(kind: str, key: int | None, instance_name: str | None) -> str:
     return scope_for(kind, instance_name)
 
 
+def _only_instance(kind: str) -> bool:
+    """Exactly one configured instance and never more than one: every row is its own.
+
+    A wanted row can carry the instance's former name; ``scope_for`` already reads such
+    a name as the default scope, so the SQL conditions must not hide it either.
+    """
+    try:
+        instances = _instances(kind)
+        _owner(kind, instances)  # loads the "ever had several" mark from the pin
+        count = len(instances)
+    except Exception:  # noqa: BLE001 — unreadable configuration: judge by the stored names
+        return False
+    with _owner_lock:
+        had_several = kind in _multi_marked
+    return count == 1 and not had_several
+
+
 def scope_matches(kind: str, scope_column, instance_column):
     """SQL condition: the row scope ``scope_column`` belongs to the instance in ``instance_column``.
 
@@ -231,6 +248,8 @@ def scope_matches(kind: str, scope_column, instance_column):
     """
     import sqlalchemy as sa
 
+    if _only_instance(kind):
+        return sa.true()
     default = default_instance_name(kind)
     default_names = [""] + ([default] if default else [])
     return sa.or_(
@@ -252,6 +271,8 @@ def instance_filter(kind: str, instance_column, instance_name: str | None):
     import sqlalchemy as sa
 
     if scope_for(kind, instance_name) == "":
+        if _only_instance(kind):
+            return sa.true()
         default = default_instance_name(kind)
         names = [""] + ([default] if default else [])
         return sa.or_(instance_column.is_(None), instance_column.in_(names))
