@@ -42,6 +42,8 @@ const finding = (n: number, over: Record<string, unknown> = {}) => {
     text_check: null,
     twin_of: '',
     duration_s: 1420,
+    culprit_mtime_ns: 1700000000000000000,
+    culprit_size: 4096,
     ...over,
   };
 };
@@ -119,7 +121,15 @@ describe('LanguageAgreementPanel', () => {
     expect(screen.getByText('repair.language_agreement.confirm_message:{"count":1}')).toBeTruthy();
     fireEvent.click(screen.getByText('repair.language_agreement.confirm_button'));
     await waitFor(() =>
-      expect(mockRequeue).toHaveBeenCalledWith([{ video: '/tv/Show/Show - S01E02.mkv', language: 'de' }]),
+      expect(mockRequeue).toHaveBeenCalledWith([
+        {
+          video: '/tv/Show/Show - S01E02.mkv',
+          language: 'de',
+          path: '/tv/Show/Show - S01E02.de.ass',
+          mtime_ns: 1700000000000000000,
+          size: 4096,
+        },
+      ]),
     );
     expect(await screen.findByText('repair.language_agreement.requeued:{"count":1}')).toBeTruthy();
   });

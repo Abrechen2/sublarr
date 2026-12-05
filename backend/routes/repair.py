@@ -384,7 +384,9 @@ def requeue_language_agreement():
     """Trash the picked culprit sidecars (restorable) and search their language again.
 
     ``items`` is a list of ``{video, language}``; only sidecars the evidence still
-    names are accepted, the reference side of a finding never is.
+    names are accepted, the reference side of a finding never is. An item may also
+    carry the finding's ``path`` (plus ``mtime_ns`` and ``size``): it is then skipped
+    unless the culprit is still exactly that unchanged file.
     ---
     post:
       summary: Requeue the picked culprits of the language-agreement audit
@@ -402,10 +404,14 @@ def requeue_language_agreement():
         isinstance(i, dict)
         and isinstance(i.get("video"), str)
         and isinstance(i.get("language"), str)
+        and (i.get("path") is None or isinstance(i["path"], str))
         for i in items
     ):
-        return jsonify({"error": "items must be a list of {video, language}"}), 400
+        return jsonify({"error": "items must be a list of {video, language, path?}"}), 400
     chosen = [(i["video"], i["language"]) for i in items]
+    exact = {(i["video"], i["language"]): i for i in items if i.get("path")}
+    if exact:
+        return jsonify({"requeued": requeue_findings(chosen, exact=exact)}), 200
     return jsonify({"requeued": requeue_findings(chosen)}), 200
 
 

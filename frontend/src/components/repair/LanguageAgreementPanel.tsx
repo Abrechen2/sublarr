@@ -18,6 +18,7 @@ import {
   cancelLanguageAgreement,
   getLanguageAgreement,
   requeueLanguageAgreement,
+  type AgreementRequeueItem,
   runLanguageAgreement,
 } from '@/api/system/repair'
 import { ConfirmModal } from '@/components/shared/ConfirmModal'
@@ -49,7 +50,7 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
   })
   const stop = useMutation({ mutationFn: cancelLanguageAgreement, onSettled: refresh })
   const requeue = useMutation({
-    mutationFn: (items: { video: string; language: string }[]) => requeueLanguageAgreement(items),
+    mutationFn: (items: AgreementRequeueItem[]) => requeueLanguageAgreement(items),
     onSettled: () => setConfirming(false),
     onSuccess: (res) => {
       // The list still names the files that just moved: read the library again
@@ -85,7 +86,13 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
   const chosen = () =>
     shown
       .filter((f) => picked.has(f.culprit))
-      .map((f) => ({ video: f.video, language: f.language_a }))
+      .map((f) => ({
+        video: f.video,
+        language: f.language_a,
+        path: f.culprit,
+        mtime_ns: f.culprit_mtime_ns,
+        size: f.culprit_size,
+      }))
 
   return (
     <div className="space-y-3 border-t border-border pt-4">

@@ -141,7 +141,8 @@ class StatisticsRepository(BaseRepository):
                 GROUP BY wi.title
                 ORDER BY download_count DESC
                 LIMIT 20
-            """)
+            """
+            )
         ).fetchall()
         return [
             {

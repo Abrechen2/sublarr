@@ -104,6 +104,9 @@ class AgreementFinding:
     #: The other episode's video that holds the same dialogue (twin evidence only).
     twin_of: str = ""
     duration_s: float | None = None
+    #: The culprit file as the scan saw it: a requeue acts only on this exact file.
+    culprit_mtime_ns: int | None = None
+    culprit_size: int | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -246,6 +249,11 @@ def _evidence_for(
 def _finding(video: str, verdict: Verdict, duration_s: float | None) -> AgreementFinding:
     culprit, reference, alignment = verdict.culprit, verdict.reference, verdict.alignment
     embedded = reference.stream is not None
+    try:
+        stat = os.stat(culprit.path)
+        token = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        token = (None, None)
     return AgreementFinding(
         video=video,
         language_a=culprit.language,
@@ -265,6 +273,8 @@ def _finding(video: str, verdict: Verdict, duration_s: float | None) -> Agreemen
         evidence=verdict.evidence,
         twin_of=culprit.twin_of,
         duration_s=round(duration_s, 1) if duration_s else None,
+        culprit_mtime_ns=token[0],
+        culprit_size=token[1],
     )
 
 
@@ -454,15 +464,35 @@ def _twins_of_last_pass(videos: list[str], budget: list[int]) -> dict[str, dict[
         if video not in videos or not twin:
             continue
         own = {s.path: s for s in tracks.sidecar_tracks(video)}.get(finding.get("culprit"))
-        if own and any(
-            s.language == own.language and s.digest == own.digest
-            for s in tracks.sidecar_tracks(twin)
-        ) and _twin_stands(twin, budget):
+        if (
+            own
+            and any(
+                s.language == own.language and s.digest == own.digest
+                for s in tracks.sidecar_tracks(twin)
+            )
+            and _twin_stands(twin, budget)
+        ):
             out.setdefault(video, {})[own.path] = twin
     return out
 
 
-def requeue_findings(chosen: list[tuple[str, str]]) -> int:
+def _is_the_scanned_file(path: str, exact: dict) -> bool:
+    """Whether ``path`` is the file the finding named, unchanged since the scan."""
+    if exact.get("path") != path:
+        return False
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return False
+    for key, now in (("mtime_ns", stat.st_mtime_ns), ("size", stat.st_size)):
+        if exact.get(key) is not None and exact[key] != now:
+            return False
+    return True
+
+
+def requeue_findings(
+    chosen: list[tuple[str, str]], exact: dict[tuple[str, str], dict] | None = None
+) -> int:
     """Trash the culprit sidecar of each picked (video, language) and search again.
 
     Only sidecars the evidence still names count, so the request cannot name an
@@ -471,6 +501,10 @@ def requeue_findings(chosen: list[tuple[str, str]]) -> int:
     a word. The file goes to the restorable subtitle trash: a sidecar that stays counts
     as the language's subtitle for the scanner, so the search would never be asked for
     another one.
+
+    ``exact`` optionally maps a picked pair to the finding's ``path`` (and ``mtime_ns``,
+    ``size``): the pair then only counts when the culprit is still that very file,
+    unchanged, so a language never resolves to some other sidecar than the one shown.
     """
     from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
@@ -486,7 +520,14 @@ def requeue_findings(chosen: list[tuple[str, str]]) -> int:
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
             continue
         for verdict in judged.verdicts:  # the reference side is never touched
-            paths[(video, verdict.culprit.language)] = verdict.culprit.path
+            pair = (video, verdict.culprit.language)
+            if (
+                exact
+                and pair in exact
+                and not _is_the_scanned_file(verdict.culprit.path, exact[pair])
+            ):
+                continue
+            paths[pair] = verdict.culprit.path
     wanted = sorted({pair for pair in chosen if pair in paths})
     moved = set(trash_batch([paths[pair] for pair in wanted]))
     pairs = [pair for pair in wanted if paths[pair] in moved]
