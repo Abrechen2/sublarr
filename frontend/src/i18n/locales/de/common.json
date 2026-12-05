@@ -767,7 +767,13 @@
       "ranking_title": "Provider-Rangliste",
       "ranking_desc": "In den Provider-Einstellungen zeigt eine Tabelle, welche Provider Untertitel liefern, die bleiben, mit Score und ASS-Anteil. Dazu kommen Analyse-Status auf der Wanted-Seite und eine gezielte Neusuche, wenn ein Provider nutzbar wird.",
       "guard_title": "Datenbank-Schutz beim Start",
-      "guard_desc": "Sublarr prüft beim Start die SQLite-Datenbank und ob das Datenverzeichnis dauerhaft eingebunden ist. Bei einem Problem erscheint oben eine Leiste mit der Möglichkeit, sofort eine Sicherung anzulegen."
+      "guard_desc": "Sublarr prüft beim Start die SQLite-Datenbank und ob das Datenverzeichnis dauerhaft eingebunden ist. Bei einem Problem erscheint oben eine Leiste mit der Möglichkeit, sofort eine Sicherung anzulegen.",
+      "audits_title": "Falsche Untertitel finden",
+      "audits_desc": "Zwei neue Prüfungen vergleichen die Sprachen einer Folge und den eingebetteten Track: Sie finden Untertitel einer anderen Folge und denselben Dialog in zwei Folgen. Nichts ist vorausgewählt, und jedes Zurücklegen fragt nach.",
+      "sweep_title": "Spuren extrahieren und aufräumen (optional)",
+      "sweep_desc": "Alle eingebetteten Textspuren werden als Datei neben das Video gelegt, auf Wunsch fliegen die ungewollten Sprachen aus der Videodatei. Standardmäßig ein Trockenlauf; entfernt wird nur nach geprüftem Text, Zeiten und mit Sicherung.",
+      "player_title": "Player mit eingebetteten Spuren",
+      "player_desc": "Der Player zeigt jetzt auch die Untertitelspuren im Video, nicht nur die Dateien daneben."
     },
     "v1221": {
       "guard_title": "Vollständige Untertitel werden nicht mehr durch Schilder ersetzt",

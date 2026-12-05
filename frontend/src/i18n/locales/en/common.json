@@ -767,7 +767,13 @@
       "ranking_title": "Provider ranking",
       "ranking_desc": "A table in the provider settings shows which providers deliver subtitles that stay, with score and ASS share. The Wanted page shows analysis states, and a provider that becomes usable gets a targeted search.",
       "guard_title": "Database guard at start-up",
-      "guard_desc": "Sublarr checks the SQLite database and whether the data directory is mounted persistently when it starts. If something is wrong, a bar at the top offers an immediate backup."
+      "guard_desc": "Sublarr checks the SQLite database and whether the data directory is mounted persistently when it starts. If something is wrong, a bar at the top offers an immediate backup.",
+      "audits_title": "Find wrong subtitles",
+      "audits_desc": "Two new audits compare the languages of an episode and its embedded track: they find subtitles of another episode and the same dialogue in two episodes. Nothing is preselected and every requeue asks first.",
+      "sweep_title": "Extract and tidy tracks (optional)",
+      "sweep_desc": "Every embedded text track is written as a file next to the video; if you want, the unwanted languages leave the video file. A dry run by default; a track is removed only after its text and timing were verified, with a backup.",
+      "player_title": "Player with embedded tracks",
+      "player_desc": "The player now lists the subtitle tracks inside the video as well, not only the files next to it."
     },
     "v1221": {
       "guard_title": "Full subtitles are no longer replaced by signs tracks",
