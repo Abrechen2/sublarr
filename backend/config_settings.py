@@ -345,6 +345,9 @@ class UISettings(BaseModel):
     sonarr_url: str = ""
     sonarr_api_key: str = ""
     sonarr_instances_json: str = ""  # JSON array of Sonarr instances
+    # Seconds one request to Sonarr or Radarr may take (1-300). A slow NAS or a remote
+    # instance can need more than the default 15 (Discord 2026-12-06: 16-18 s answers).
+    arr_request_timeout: int = Field(default=15, ge=1, le=300)
 
     # Radarr (optional — for anime movies)
     radarr_url: str = ""

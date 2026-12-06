@@ -592,6 +592,58 @@ function StandaloneSection() {
 
 // ─── Exported Sections (used by ConnectionsSettings orchestrator) ─────────────
 
+/** Seconds one request to Sonarr or Radarr may take; one value for both (setting arr_request_timeout). */
+export function ArrTimeoutField() {
+  const { t } = useTranslation('settings')
+  const { data: configData } = useConfig()
+  const updateConfig = useUpdateConfig()
+  const stored = String((configData as Record<string, unknown> | undefined)?.arr_request_timeout ?? 15)
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? stored
+  const seconds = Number(value)
+  const valid = Number.isInteger(seconds) && seconds >= 1 && seconds <= 300
+
+  const save = () => {
+    if (draft === null || draft === stored) return setDraft(null)
+    if (!valid) return
+    updateConfig.mutate(
+      { arr_request_timeout: seconds },
+      {
+        onSuccess: () => setDraft(null),
+        onError: () => toast(t('setting_save_failed', 'Saving failed'), 'error'),
+      },
+    )
+  }
+
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-4 py-3 border-t border-border">
+      <label htmlFor="arr-timeout" className="min-w-0 flex-1">
+        <span className="block text-sm font-medium text-foreground">
+          {t('connections.arr_timeout.label')}
+        </span>
+        <span className="block text-xs text-muted">{t('connections.arr_timeout.desc')}</span>
+      </label>
+      <div>
+        <input
+          id="arr-timeout"
+          type="number"
+          min={1}
+          max={300}
+          value={value}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={save}
+          aria-invalid={!valid}
+          data-testid="arr-timeout-input"
+          className={`w-24 px-3 py-2 rounded-md text-sm bg-page border ${
+            valid ? 'border-border' : 'border-error'
+          } text-foreground`}
+        />
+        {!valid && <p className="mt-1 text-xs text-error">{t('connections.arr_timeout.saved_hint')}</p>}
+      </div>
+    </div>
+  )
+}
+
 export function SonarrSection() {
   const { t } = useTranslation('settings')
   return (
@@ -604,6 +656,7 @@ export function SonarrSection() {
       <div className="py-3">
         <SonarrMultiInstanceSection />
       </div>
+      <ArrTimeoutField />
     </SettingsSection>
   )
 }

@@ -15,7 +15,23 @@ from security_utils import get_with_checked_redirects
 
 logger = logging.getLogger(__name__)
 
-REQUEST_TIMEOUT = 15
+REQUEST_TIMEOUT = 15  # default; the setting ``arr_request_timeout`` overrides it
+MAX_REQUEST_TIMEOUT = 300
+
+
+def request_timeout() -> int:
+    """Seconds one request to Sonarr/Radarr may take (setting ``arr_request_timeout``).
+
+    A slow or remote instance needs more than the default 15 s (Discord, 2026-12-06:
+    16-18 s answers). An unreadable or out-of-range value falls back to the default.
+    """
+    try:
+        value = int(getattr(get_settings(), "arr_request_timeout", REQUEST_TIMEOUT))
+    except (TypeError, ValueError):
+        return REQUEST_TIMEOUT
+    return value if 1 <= value <= MAX_REQUEST_TIMEOUT else REQUEST_TIMEOUT
+
+
 MAX_RETRIES = 3
 BACKOFF_BASE = 2
 
@@ -133,8 +149,10 @@ class SonarrClient(_SonarrDiagnosticsMixin):
         self.session = requests.Session()
         self.session.headers["X-Api-Key"] = api_key
 
-    def _get(self, path, params=None, timeout=REQUEST_TIMEOUT):
+    def _get(self, path, params=None, timeout=None):
         """GET request with retry logic."""
+        if timeout is None:
+            timeout = request_timeout()
         url = f"{self.url}/api/v3{path}"
         for attempt in range(1, MAX_RETRIES + 1):
             try:
@@ -187,8 +205,10 @@ class SonarrClient(_SonarrDiagnosticsMixin):
         logger.error("Sonarr GET %s failed after %d attempts", path, MAX_RETRIES)
         return None
 
-    def _post(self, path, data=None, timeout=REQUEST_TIMEOUT):
+    def _post(self, path, data=None, timeout=None):
         """POST request with retry logic."""
+        if timeout is None:
+            timeout = request_timeout()
         url = f"{self.url}/api/v3{path}"
         for attempt in range(1, MAX_RETRIES + 1):
             try:
@@ -281,7 +301,7 @@ class SonarrClient(_SonarrDiagnosticsMixin):
                 session=self.session,
                 allow_loopback=True,
                 check_first_hop=False,
-                timeout=REQUEST_TIMEOUT,
+                timeout=request_timeout(),
             )
         except (requests.RequestException, ValueError) as e:
             logger.warning("Sonarr lookup of series %s failed: %s", series_id, e)

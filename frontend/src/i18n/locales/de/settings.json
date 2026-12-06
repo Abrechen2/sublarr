@@ -1329,6 +1329,11 @@
       "section_title": "Standalone-Modus",
       "section_desc": "Bibliothek ohne Sonarr/Radarr verwalten"
     },
+    "arr_timeout": {
+      "label": "Timeout für Sonarr und Radarr (Sekunden)",
+      "desc": "Wie lange eine Anfrage an Sonarr oder Radarr dauern darf, bevor sie abgebrochen wird. Bei einem langsamen oder entfernten Sonarr/Radarr höher setzen (1 bis 300, Standard 15).",
+      "saved_hint": "Wert zwischen 1 und 300"
+    },
     "sonarr": {
       "section_desc": "TV-Serien-Bibliothek und Download-Client-Integration"
     },

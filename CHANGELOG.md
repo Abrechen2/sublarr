@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-05
 
 ### Added
+- **Request timeout for Sonarr and Radarr is a setting** — the 15 s limit was fixed in the
+  code, so a Sonarr that needs 16-18 s (large library, NAS, remote access) timed out on
+  every call. Settings → Connections → Sonarr has "Timeout for Sonarr and Radarr
+  (seconds)" now (`arr_request_timeout`, 1 to 300, default 15, one value for both).
+  Reported on Discord.
 - **Two Sonarr or two Radarr instances no longer share ids (#69)** — series and movie
   ids are only unique per instance, yet language profiles, per-series/movie settings and
   fansub preferences were keyed by the bare id. They now carry the instance. Existing

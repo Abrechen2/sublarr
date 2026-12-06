@@ -1329,6 +1329,11 @@
       "section_title": "Standalone Mode",
       "section_desc": "Manage library without Sonarr/Radarr"
     },
+    "arr_timeout": {
+      "label": "Timeout for Sonarr and Radarr (seconds)",
+      "desc": "How long a request to Sonarr or Radarr may take before it is given up. Raise it for a slow or remote Sonarr/Radarr (1 to 300, default 15).",
+      "saved_hint": "Value between 1 and 300"
+    },
     "sonarr": {
       "section_desc": "TV series library management and download client integration"
     },
