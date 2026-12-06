@@ -153,6 +153,7 @@ class SignCue:
     confidence: str  # "strong" | "possible"
     reason: str  # the signals, joined by "+"
     under: str = ""  # the speech shown at the same time, for the reviewer
+    confirmed: bool = False  # the fansub's own ASS typesets this cue as a sign
 
     def as_dict(self) -> dict:
         return {
@@ -163,6 +164,7 @@ class SignCue:
             "confidence": self.confidence,
             "reason": self.reason,
             "under": self.under,
+            "confirmed": self.confirmed,
         }
 
 
@@ -226,11 +228,15 @@ def _speech_over(cue: SrtCue, ordered: list[SrtCue]) -> list[SrtCue]:
     return over
 
 
-def find_sign_cues(cues: list[SrtCue], keep: frozenset[str] = frozenset()) -> list[SignCue]:
+def find_sign_cues(
+    cues: list[SrtCue], keep: frozenset[str] = frozenset(), witness=None
+) -> list[SignCue]:
     """The cues that may be signs, by position. Empty for an odd file.
 
     ``strong`` needs two signals (a label pattern counts twice); ``possible`` is one. Texts
-    in ``keep`` (case-folded) are never taken for signs.
+    in ``keep`` (case-folded) are never taken for signs. ``witness`` (a fitted
+    ``ass_sign_witness.Witness``) turns a candidate the fansub's ASS typesets as a sign into
+    a confirmed ``strong`` one, and one it typesets as dialogue into ``possible``.
     """
     if len(cues) < MIN_CUES:
         return []
@@ -271,7 +277,14 @@ def find_sign_cues(cues: list[SrtCue], keep: frozenset[str] = frozenset()) -> li
         # overlapping line says itself is emphasis or a lyric, a name with an honorific a call.
         echoed = any(cue.text.casefold() in o.text.casefold() for o in over)
         called = bool(_HONORIFIC.search(cue.text))
-        strong = points >= STRONG_POINTS and not echoed and not called
+        verdict = witness.verdict(cue) if witness is not None else None
+        confirmed = verdict == "sign"
+        strong = (points >= STRONG_POINTS and not echoed and not called) or confirmed
+        if verdict == "dialogue":
+            strong = False
+            signals.append("ass_dialogue")
+        if confirmed:
+            signals.append("ass_sign")
         if echoed:
             signals.append("echoes_speech")
         if called:
@@ -286,6 +299,7 @@ def find_sign_cues(cues: list[SrtCue], keep: frozenset[str] = frozenset()) -> li
                 "strong" if strong else "possible",
                 "+".join(signals) or "over_speech",
                 under[:160],
+                confirmed,
             )
         )
     return sorted(signs, key=lambda s: s.position)

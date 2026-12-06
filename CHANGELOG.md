@@ -22,8 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cards and song lines also match, so look at the list before ticking.
   `GET /repair/sign-cues/review` prints the last scan as text (cue, signals, the speech under
   it) so a person or another AI can check what would go. An opt-in automatic mode
-  (`sign_cue_auto_clean`, **off**) removes the `strong` candidates after each scan without
-  asking, at most 500 files per run, with the same hash check and backup;
+  (`sign_cue_auto_clean`, **off**) removes candidates after each scan without
+  asking, at most 500 files per run, with the same hash check and backup, and only cues the
+  fansub's own ASS (a `.ass` sidecar or an embedded ASS track, in any language) typesets as a
+  sign (sign style, `\pos`/`\move`, drawing); an ASS counts only if its timing fits the SRT.
+  The same check marks a candidate "ASS confirmed" in the list and demotes one the ASS
+  typesets as dialogue;
   `sign_cue_keep_texts` lists cue texts that are never taken for signs.
 - **Request timeout for Sonarr and Radarr is a setting** — the 15 s limit was fixed in the
   code, so a Sonarr that needs 16-18 s (large library, NAS, remote access) timed out on

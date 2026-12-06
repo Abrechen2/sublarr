@@ -586,7 +586,8 @@ def review_sign_cues():
         for s in signs:
             sec = s["start_ms"] // 1000
             out.append(
-                f"{sec // 60}:{sec % 60:02d} [{s['confidence']}] {s['reason']} | "
+                f"{sec // 60}:{sec % 60:02d} [{s['confidence']}{' ASS' if s.get('confirmed') else ''}] "
+                f"{s['reason']} | "
                 f"{s['text']!r} | under: {s['under']!r}"
             )
         out.append("")

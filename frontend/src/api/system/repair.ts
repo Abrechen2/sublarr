@@ -263,6 +263,8 @@ export interface SignCue {
   /** The signals, joined by `+`: repeated, spans_speech, label, slow; `over_speech` alone. */
   reason: string
   under: string
+  /** The fansub's own ASS typesets this cue as a sign. */
+  confirmed: boolean
 }
 
 export interface SignCueFinding {
@@ -271,6 +273,7 @@ export interface SignCueFinding {
   language: string
   cues: number
   strong: number
+  confirmed: number
   possible: number
   sha256: string
   signs: SignCue[]

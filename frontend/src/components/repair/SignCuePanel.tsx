@@ -245,6 +245,11 @@ export function SignCuePanel({ language }: { language: string }) {
                           >
                             {t(`repair.sign_cues.${s.confidence}`)}
                           </span>
+                          {s.confirmed && (
+                            <span className="rounded bg-success-bg px-1 text-[10px] text-success">
+                              {t('repair.sign_cues.confirmed')}
+                            </span>
+                          )}
                           {s.under && (
                             <span className="truncate text-[10px] text-muted" title={s.under}>
                               {t('repair.sign_cues.under', { text: s.under })}

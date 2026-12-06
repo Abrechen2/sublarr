@@ -41,6 +41,10 @@ class SignFinding:
     sha256: str
 
     @property
+    def confirmed(self) -> int:
+        return sum(1 for s in self.signs if s.confirmed)
+
+    @property
     def strong(self) -> int:
         return sum(1 for s in self.signs if s.confidence == "strong")
 
@@ -51,6 +55,7 @@ class SignFinding:
             "language": self.language,
             "cues": self.cues,
             "strong": self.strong,
+            "confirmed": self.confirmed,
             "possible": len(self.signs) - self.strong,
             "sha256": self.sha256,
             "signs": [s.as_dict() for s in self.signs],
@@ -71,6 +76,7 @@ class SignScan:
             "files": self.files,
             "count": len(findings),
             "strong": sum(f.strong for f in findings),
+            "confirmed": sum(f.confirmed for f in findings),
             "possible": sum(len(f.signs) - f.strong for f in findings),
             "cancelled": self.cancelled,
             "truncated": len(findings) > MAX_FINDINGS,
@@ -110,13 +116,31 @@ def _sidecars(video: str):
         yield sidecar["path"], normalize_language_code(sidecar["language"])
 
 
-def finding_for(video: str, path: str, language: str) -> SignFinding | None:
+def _signs_of(video: str | None, cues, budget: list[int] | None = None) -> list[SignCue]:
+    """The sign candidates of ``cues``; when the video has an ASS that fits, it judges them."""
+    signs = find_sign_cues(cues, keep_texts())
+    if not signs or not video:
+        return signs
+    try:
+        from services.ass_sign_witness import witness_for
+
+        witness = witness_for(video, budget)
+        if witness is not None and witness.fit(cues):
+            return find_sign_cues(cues, keep_texts(), witness)
+    except Exception as exc:  # noqa: BLE001 — without the ASS the candidates stand as they are
+        logger.debug("sign-cue audit: no ASS witness for %s: %s", video, exc)
+    return signs
+
+
+def finding_for(
+    video: str, path: str, language: str, budget: list[int] | None = None
+) -> SignFinding | None:
     read = _read(path)
     if read is None:
         return None
     text, digest = read
     cues = parse_srt(text)
-    signs = find_sign_cues(cues, keep_texts())
+    signs = _signs_of(video, cues, budget)
     if not signs:
         return None
     return SignFinding(
@@ -136,8 +160,10 @@ def scan_sign_cues(
     should_stop=None,
 ) -> SignScan:
     """Every sidecar of the library with sign cues. Reads only."""
+    from services.ass_sign_witness import EXTRACT_BUDGET
     from services.library_videos import iter_library_videos
 
+    budget = [EXTRACT_BUDGET]
     scan = SignScan()
     videos = [v.path for v in iter_library_videos(path=path)]
     scan.videos = len(videos)
@@ -150,7 +176,7 @@ def scan_sign_cues(
                 if language and lang != language:
                     continue
                 scan.files += 1
-                finding = finding_for(video, sidecar, lang)
+                finding = finding_for(video, sidecar, lang, budget)
                 if finding is not None:
                     scan.findings.append(finding)
         except Exception as exc:  # noqa: BLE001 — one odd file must not stop the audit
@@ -158,6 +184,16 @@ def scan_sign_cues(
         if progress is not None:
             progress(done, len(videos))
     return scan
+
+
+def _video_of(sidecar: str) -> str | None:
+    try:
+        from providers.download_manager import _video_for_sidecar
+
+        return _video_for_sidecar(sidecar)
+    except Exception as exc:  # noqa: BLE001 — no video, no ASS witness
+        logger.debug("sign-cue audit: no video for %s: %s", sidecar, exc)
+        return None
 
 
 def _backup(path: str) -> str | None:
@@ -210,7 +246,7 @@ def clean_sidecar(path: str, positions: set[int], sha256: str) -> str:
     if digest != sha256:
         return "changed"
     cues = parse_srt(text)
-    signs = {s.position: s for s in find_sign_cues(cues, keep_texts())}
+    signs = {s.position: s for s in _signs_of(_video_of(path), cues)}
     take = {p for p in positions if p in signs}
     if not take:
         return "nothing"
@@ -259,9 +295,10 @@ AUTO_MAX_FILES = 500
 
 
 def auto_clean(scan: SignScan) -> dict:
-    """Remove the ``strong`` candidates of a finished scan without asking (opt-in setting).
+    """Remove the candidates the fansub's own ASS confirms as signs, without asking (opt-in).
 
-    Returns the count per outcome plus ``cues``, the number of cues taken. Each file still
+    Heuristics alone do not delete anything unattended: a review of a real library found
+    lyrics and calls among the ``strong`` candidates. Returns the count per outcome plus ``cues``, the number of cues taken. Each file still
     goes through ``clean_sidecar``: same hash check, same backup, same verification. Findings
     of cleaned files are replaced by what the file holds now.
     """
@@ -269,7 +306,7 @@ def auto_clean(scan: SignScan) -> dict:
     cues = 0
     kept: list[SignFinding] = []
     for finding in scan.findings:
-        take = [s.position for s in finding.signs if s.confidence == "strong"]
+        take = [s.position for s in finding.signs if s.confirmed]
         if not take or counts.get("cleaned", 0) >= AUTO_MAX_FILES:
             kept.append(finding)
             continue

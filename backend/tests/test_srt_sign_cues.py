@@ -124,6 +124,46 @@ def test_removing_keeps_line_endings_bom_and_italics():
     assert "<i>Das ist kursiv.</i>" in out
 
 
+def _ass(dialogue, signs, style="Sign", *, shift_ms=0):
+    """An ASS whose dialogue events sit at ``dialogue`` and whose signs at ``signs`` times."""
+
+    def stamp(ms):
+        ms = max(ms + shift_ms, 0)
+        h, rest = divmod(ms, 3_600_000)
+        m, rest = divmod(rest, 60_000)
+        sec, milli = divmod(rest, 1000)
+        return f"{h}:{m:02d}:{sec:02d}.{milli // 10:02d}"
+
+    head = (
+        "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
+        "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
+        "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
+        + "".join(
+            f"Style: {n},Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,"
+            "0,0,1,2,2,2,10,10,10,1\n"
+            for n in ("Default", style)
+        )
+        + "\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, "
+        "Effect, Text\n"
+    )
+    body = "".join(
+        f"Dialogue: 0,{stamp(a)},{stamp(b)},Default,,0,0,0,,{t}\n" for a, b, t in dialogue
+    )
+    body += "".join(f"Dialogue: 1,{stamp(a)},{stamp(b)},{style},,0,0,0,,{t}\n" for a, b, t in signs)
+    return head + body
+
+
+def _library_with_ass(folder, srt_cues, signs, **kw):
+    """A video, its German SRT and an English ASS that typesets ``signs`` as signs."""
+    video = folder / "Show - S01E06.mkv"
+    video.write_bytes(b"x")
+    srt = _sidecar(folder, _srt(srt_cues))
+    ass = folder / "Show - S01E06.en.ass"
+    ass.write_text(_ass(_dialogue(), [(a, b, "Sakai") for a, b, _t in signs], **kw), "utf-8")
+    return video, srt
+
+
 # --- cleaning a file -----------------------------------------------------------------
 
 
@@ -295,12 +335,14 @@ def test_the_keep_list_is_read_from_the_setting(library, monkeypatch):
     assert _clean(path, {0}) == "changed"  # nothing found, so no finding to match
 
 
-def test_auto_clean_takes_the_strong_cues_only_and_keeps_the_rest(library):
+def test_auto_clean_takes_only_what_the_ass_confirms_and_keeps_the_rest(library):
     from services.srt_sign_audit import SignScan, auto_clean
 
-    extra = [(10_000, 16_000, "Sakai"), (50_000, 56_000, "Sakai"), (80_200, 81_800, "Hornbär")]
-    path = _sidecar(library, _with_signs(extra))
-    finding = finding_for("v.mkv", str(path), "de")
+    signs = [(10_000, 16_000, "Sakai"), (50_000, 56_000, "Sakai")]
+    cues = _dialogue() + signs + [(80_200, 81_800, "Hornbär")]
+    video, path = _library_with_ass(library, cues, signs)
+    finding = finding_for(str(video), str(path), "de")
+    assert finding.confirmed == 2
     scan = SignScan(findings=[finding])
     counts = auto_clean(scan)
     text = path.read_text(encoding="utf-8")
@@ -311,11 +353,23 @@ def test_auto_clean_takes_the_strong_cues_only_and_keeps_the_rest(library):
     assert (library / ".sublarr" / "backups" / "Show - S01E06.de.bak.srt").exists()
 
 
-def test_auto_clean_skips_a_file_that_changed_since_the_scan(library):
+def test_without_an_ass_the_automatic_mode_removes_nothing(library):
     from services.srt_sign_audit import SignScan, auto_clean
 
     path = _sidecar(library, _with_signs(SIGNS))
-    finding = finding_for("v.mkv", str(path), "de")
+    (library / "Show - S01E06.mkv").write_bytes(b"x")
+    finding = finding_for(str(library / "Show - S01E06.mkv"), str(path), "de")
+    assert finding.strong == 2 and finding.confirmed == 0
+    before = path.read_bytes()
+    assert auto_clean(SignScan(findings=[finding])) == {"cues": 0}
+    assert path.read_bytes() == before
+
+
+def test_auto_clean_skips_a_file_that_changed_since_the_scan(library):
+    from services.srt_sign_audit import SignScan, auto_clean
+
+    video, path = _library_with_ass(library, _with_signs(SIGNS) and _dialogue() + SIGNS, SIGNS)
+    finding = finding_for(str(video), str(path), "de")
     path.write_text(path.read_text(encoding="utf-8") + "\n", encoding="utf-8")
     scan = SignScan(findings=[finding])
     assert auto_clean(scan) == {"changed": 1, "cues": 0}
@@ -324,14 +378,14 @@ def test_auto_clean_skips_a_file_that_changed_since_the_scan(library):
 
 def test_the_scan_job_cleans_only_when_the_setting_is_on(library, monkeypatch):
     from config import get_settings
+    from services import srt_sign_audit
     from services.audit_jobs import _run_sign_cues
 
-    path = _sidecar(library, _with_signs(SIGNS))
-    from services import srt_sign_audit
+    video, path = _library_with_ass(library, _dialogue() + SIGNS, SIGNS)
 
     def fake_scan(**_kw):
         scan = srt_sign_audit.SignScan(videos=1, files=1)
-        scan.findings.append(finding_for("v.mkv", str(path), "de"))
+        scan.findings.append(finding_for(str(video), str(path), "de"))
         return scan
 
     monkeypatch.setattr(srt_sign_audit, "scan_sign_cues", fake_scan)
@@ -342,6 +396,49 @@ def test_the_scan_job_cleans_only_when_the_setting_is_on(library, monkeypatch):
     result = _run_sign_cues({}, None, None)
     assert result["auto_cleaned"]["cleaned"] == 1
     assert "Sakai" not in path.read_text(encoding="utf-8")
+
+
+# --- the fansub's ASS as witness ---------------------------------------------------
+
+
+def test_an_ass_that_typesets_the_cue_as_a_sign_confirms_it_even_with_one_hint(library):
+    cues = _dialogue() + [(10_900, 15_200, "Higa-san")]  # honorific: only possible alone
+    video, path = _library_with_ass(library, cues, [(10_900, 15_200, "")])
+    assert _found(path.read_text("utf-8"))[0].confidence == "possible"
+    (sign,) = finding_for(str(video), str(path), "de").signs
+    assert (sign.confidence, sign.confirmed) == ("strong", True) and "ass_sign" in sign.reason
+
+
+def test_an_ass_that_typesets_the_cue_as_dialogue_demotes_it(library):
+    video = library / "Show - S01E06.mkv"
+    video.write_bytes(b"x")
+    cues = _dialogue() + [(10_000, 16_000, "Sakai"), (50_000, 56_000, "Sakai")]
+    path = _sidecar(library, _srt(cues))
+    spoken = _dialogue() + [(10_000, 16_000, "Sakai"), (50_000, 56_000, "Sakai")]
+    (library / "Show - S01E06.en.ass").write_text(_ass(spoken, []), "utf-8")
+    signs = finding_for(str(video), str(path), "de").signs
+    assert {s.confidence for s in signs} == {"possible"}
+    assert all("ass_dialogue" in s.reason and not s.confirmed for s in signs)
+
+
+def test_an_ass_of_another_release_is_no_witness(library):
+    signs = [(10_000, 16_000, "Sakai"), (50_000, 56_000, "Sakai")]
+    video, path = _library_with_ass(library, _dialogue() + signs, signs, shift_ms=20_000)
+    finding = finding_for(str(video), str(path), "de")
+    assert finding.confirmed == 0  # nothing fits: the heuristic stands alone
+
+
+def test_a_signs_only_track_of_the_same_video_counts_when_a_full_one_fits(library):
+    from services.ass_sign_witness import Witness, _classify
+
+    signs = [(10_000, 16_000, "Sakai"), (50_000, 56_000, "Sakai")]
+    full = _classify(_ass(_dialogue(), []))
+    only = _classify(_ass([], signs), all_signs=True)
+    cues = parse_srt(_srt(_dialogue() + signs))
+    witness = Witness([only, full])
+    assert witness.fit(cues)
+    assert {witness.verdict(c) for c in cues if c.text == "Sakai"} == {"sign"}
+    assert not Witness([only]).fit(cues)
 
 
 def test_the_automatic_mode_is_off_by_default():

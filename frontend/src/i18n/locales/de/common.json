@@ -1243,7 +1243,7 @@
     },
     "sign_cues": {
       "title": "Schilder-Zeilen in SRT-Untertiteln",
-      "intro": "Manche SRT-Dateien enthalten die Übersetzung von Schildern und Einblendungen („Item-Box“, ein Ortsname) als eigene Zeilen, die sekundenlang über dem gesprochenen Text stehen und ihn verdecken. Die Prüfung liest alle SRT-Dateien im Hintergrund und sucht kurze Zeilen ohne Satzzeichen, die sich mit längerem Dialog überschneiden. Aus der SRT allein lässt sich ein Schild nicht beweisen: „Stark“ heißt, dass mindestens zwei Hinweise zusammenkommen (derselbe Text mehrfach, läuft über mehrere Sprechzeilen, Beschriftung wie „Name: Wert“, lange und langsam eingeblendet). „Möglich“ ist ein einzelner Hinweis. Unter jeder Zeile steht der Dialog, der gleichzeitig läuft. Abspann, Vorschau und Folgentitel werden ausgelassen, es können trotzdem Einblendungen dabei sein, die du behalten willst – schau sie dir an. Nichts ist vorausgewählt. Beim Bereinigen entfernt Sublarr nur die gewählten Zeilen und nur, wenn die Datei seit der Prüfung unverändert ist; die Originaldatei bleibt als Backup unter .sublarr/backups erhalten.",
+      "intro": "Manche SRT-Dateien enthalten die Übersetzung von Schildern und Einblendungen („Item-Box“, ein Ortsname) als eigene Zeilen, die sekundenlang über dem gesprochenen Text stehen und ihn verdecken. Die Prüfung liest alle SRT-Dateien im Hintergrund und sucht kurze Zeilen ohne Satzzeichen, die sich mit längerem Dialog überschneiden. Aus der SRT allein lässt sich ein Schild nicht beweisen: „Stark“ heißt, dass mindestens zwei Hinweise zusammenkommen (derselbe Text mehrfach, läuft über mehrere Sprechzeilen, Beschriftung wie „Name: Wert“, lange und langsam eingeblendet). „Möglich“ ist ein einzelner Hinweis. Unter jeder Zeile steht der Dialog, der gleichzeitig läuft. Abspann, Vorschau und Folgentitel werden ausgelassen, es können trotzdem Einblendungen dabei sein, die du behalten willst – schau sie dir an. Nichts ist vorausgewählt. Beim Bereinigen entfernt Sublarr nur die gewählten Zeilen und nur, wenn die Datei seit der Prüfung unverändert ist; die Originaldatei bleibt als Backup unter .sublarr/backups erhalten. Liegt zum Video ein passendes ASS (Datei oder eingebettete Spur, auch in anderer Sprache), prüft Sublarr damit, ob die Zeile dort als Schild gesetzt ist („ASS bestätigt“) oder als Dialog (dann nur „möglich“).",
       "scan": "Prüfen",
       "stop": "Stoppen",
       "pick_strong": "Alle starken wählen",
@@ -1265,15 +1265,16 @@
       "confirm_message": "{{count}} Zeile(n) in {{files}} Datei(en) werden entfernt. Die Originale bleiben als Backup erhalten.",
       "confirm_button": "Zeilen entfernen",
       "under": "Darunter: {{text}}",
-      "auto_label": "Starke Treffer nach jedem Scan automatisch entfernen",
-      "auto_desc": "Aus: Der Scan listet nur auf, du wählst. Ein: Nach jedem Scan werden die starken Treffer ohne Nachfrage entfernt (höchstens 500 Dateien pro Lauf, Datei unverändert seit dem Scan, Original als Backup unter .sublarr/backups). Prüfe vorher die Liste.",
+      "auto_label": "Per ASS bestätigte Schilder nach jedem Scan automatisch entfernen",
+      "auto_desc": "Aus: Der Scan listet nur auf, du wählst. Ein: Nach jedem Scan werden nur Zeilen entfernt, die das ASS des Fansubs selbst als Schild setzt („ASS bestätigt“) – nie reine Vermutungen (höchstens 500 Dateien pro Lauf, Datei unverändert seit dem Scan, Original als Backup unter .sublarr/backups). Ohne passendes ASS passiert nichts.",
       "auto_confirm_title": "Automatisches Entfernen einschalten?",
-      "auto_confirm_message": "Nach jedem Scan werden starke Treffer ohne Nachfrage aus deinen SRT-Dateien gelöscht. Auch echte Einblendungen, die du behalten willst, können darunter sein. Die Originale bleiben als Backup erhalten. Schau dir vorher die Liste an.",
+      "auto_confirm_message": "Nach jedem Scan werden Zeilen, die das ASS des Fansubs als Schild setzt, ohne Nachfrage aus deinen SRT-Dateien gelöscht. Auch Einblendungen, die du behalten willst, können darunter sein (Behalten-Liste). Die Originale bleiben als Backup erhalten.",
       "auto_confirm_button": "Einschalten",
       "auto_result": "Automatisch bereinigt: {{cues}} Zeile(n) in {{files}} Datei(en), {{skipped}} übersprungen.",
       "keep_label": "Diese Texte nie entfernen",
       "keep_desc": "Ein Text pro Zeile (Groß-/Kleinschreibung egal), z. B. Namensschilder, die du behalten willst.",
-      "setting_failed": "Einstellung konnte nicht gespeichert werden"
+      "setting_failed": "Einstellung konnte nicht gespeichert werden",
+      "confirmed": "ASS bestätigt"
     }
   },
   "score_breakdown": {

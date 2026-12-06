@@ -1243,7 +1243,7 @@
     },
     "sign_cues": {
       "title": "Sign cues in SRT subtitles",
-      "intro": "Some SRT files hold the translation of signs and on-screen text (\"Item-Box\", a place name) as cues of their own that stay on screen for seconds over the speech and hide it. The scan reads every SRT file in the background and looks for short cues without sentence punctuation that overlap longer dialogue. A sign cannot be proven from the SRT alone: \"Strong\" means at least two hints come together (the same text several times, it spans several speech cues, a label like \"Name: value\", shown long and slowly). \"Possible\" is a single hint. Under each cue is the dialogue that runs at the same time. Credits, previews and episode cards are left out, but on-screen text you want to keep can still be among them – look at it. Nothing is ticked by itself. Cleaning removes only the ticked cues and only if the file is unchanged since the scan; the original file stays as a backup under .sublarr/backups.",
+      "intro": "Some SRT files hold the translation of signs and on-screen text (\"Item-Box\", a place name) as cues of their own that stay on screen for seconds over the speech and hide it. The scan reads every SRT file in the background and looks for short cues without sentence punctuation that overlap longer dialogue. A sign cannot be proven from the SRT alone: \"Strong\" means at least two hints come together (the same text several times, it spans several speech cues, a label like \"Name: value\", shown long and slowly). \"Possible\" is a single hint. Under each cue is the dialogue that runs at the same time. Credits, previews and episode cards are left out, but on-screen text you want to keep can still be among them – look at it. Nothing is ticked by itself. Cleaning removes only the ticked cues and only if the file is unchanged since the scan; the original file stays as a backup under .sublarr/backups. If the video has a fitting ASS (a file or an embedded track, in any language), Sublarr checks whether the cue is typeset there as a sign (\"ASS confirmed\") or as dialogue (then only \"possible\").",
       "scan": "Scan",
       "stop": "Stop",
       "pick_strong": "Pick all strong",
@@ -1265,15 +1265,16 @@
       "confirm_message": "{{count}} cue(s) in {{files}} file(s) will be removed. The originals stay as a backup.",
       "confirm_button": "Remove cues",
       "under": "Underneath: {{text}}",
-      "auto_label": "Remove strong candidates automatically after each scan",
-      "auto_desc": "Off: the scan only lists, you pick. On: after each scan the strong candidates are removed without asking (at most 500 files per run, file unchanged since the scan, original kept as a backup under .sublarr/backups). Look at the list first.",
+      "auto_label": "Remove ASS-confirmed signs automatically after each scan",
+      "auto_desc": "Off: the scan only lists, you pick. On: after each scan only cues the fansub's own ASS typesets as a sign (\"ASS confirmed\") are removed, never mere guesses (at most 500 files per run, file unchanged since the scan, original kept as a backup under .sublarr/backups). Without a fitting ASS nothing happens.",
       "auto_confirm_title": "Turn on automatic removal?",
-      "auto_confirm_message": "After each scan strong candidates are deleted from your SRT files without asking. On-screen text you want to keep can be among them. The originals stay as a backup. Look at the list first.",
+      "auto_confirm_message": "After each scan cues the fansub's ASS typesets as signs are deleted from your SRT files without asking. On-screen text you want to keep can be among them (keep list). The originals stay as a backup.",
       "auto_confirm_button": "Turn on",
       "auto_result": "Cleaned automatically: {{cues}} cue(s) in {{files}} file(s), {{skipped}} skipped.",
       "keep_label": "Never remove these texts",
       "keep_desc": "One text per line (case does not matter), e.g. name cards you want to keep.",
-      "setting_failed": "The setting could not be saved"
+      "setting_failed": "The setting could not be saved",
+      "confirmed": "ASS confirmed"
     }
   },
   "score_breakdown": {
