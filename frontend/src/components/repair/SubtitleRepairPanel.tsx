@@ -14,6 +14,7 @@ import { scanDamaged, startRepair, getRepairStatus } from '@/api/system/repair'
 import { WrongEpisodePanel } from './WrongEpisodePanel'
 import { DuplicateDialoguePanel } from './DuplicateDialoguePanel'
 import { LanguageAgreementPanel } from './LanguageAgreementPanel'
+import { SignCuePanel } from './SignCuePanel'
 import { StreamSweepPanel } from './StreamSweepPanel'
 
 export function SubtitleRepairPanel() {
@@ -199,6 +200,7 @@ export function SubtitleRepairPanel() {
       <WrongEpisodePanel language={language} />
       <DuplicateDialoguePanel language={language} />
       <LanguageAgreementPanel language={language} />
+      <SignCuePanel language={language} />
       <StreamSweepPanel />
     </div>
   )

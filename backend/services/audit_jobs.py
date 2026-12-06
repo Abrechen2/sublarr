@@ -192,12 +192,33 @@ def _run_language_agreement(params: dict, progress, should_stop) -> dict:
     return scan.as_dict()
 
 
+def _run_sign_cues(params: dict, progress, should_stop) -> dict:
+    from config import get_settings
+    from services.srt_sign_audit import auto_clean, scan_sign_cues
+
+    scan = scan_sign_cues(
+        language=params.get("language"),
+        path=params.get("path"),
+        progress=progress,
+        should_stop=should_stop,
+    )
+    auto = None
+    if not scan.cancelled and getattr(get_settings(), "sign_cue_auto_clean", False):
+        auto = auto_clean(scan)
+    result = scan.as_dict()
+    if auto is not None:
+        result["auto_cleaned"] = auto
+    return result
+
+
 duplicate_dialogue = AuditJob("duplicate_dialogue")
 language_agreement = AuditJob("language_agreement")
+sign_cues = AuditJob("sign_cues")
 
 RUNNERS = {
     duplicate_dialogue.name: _run_duplicate_dialogue,
     language_agreement.name: _run_language_agreement,
+    sign_cues.name: _run_sign_cues,
 }
 
 

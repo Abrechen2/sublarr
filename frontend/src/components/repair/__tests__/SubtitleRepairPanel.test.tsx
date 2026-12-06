@@ -34,6 +34,15 @@ vi.mock('@/api/system/repair', () => ({
   runLanguageAgreement: vi.fn(),
   cancelLanguageAgreement: vi.fn(),
   requeueLanguageAgreement: vi.fn(),
+  // And the sign-cue panel.
+  getSignCues: () =>
+    Promise.resolve({
+      count: 0, strong: 0, possible: 0, files: 0, videos: 0, findings: [], scanned: false,
+      finished_at: null, job: { running: false, done: 0, total: 0, files_read: 0, error: '' },
+    }),
+  runSignCues: vi.fn(),
+  cancelSignCues: vi.fn(),
+  cleanSignCues: vi.fn(),
 }));
 
 const scan = {

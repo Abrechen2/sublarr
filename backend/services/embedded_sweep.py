@@ -668,8 +668,13 @@ def _identity(video: str) -> tuple | None:
 
 def _inside_library(video: str) -> bool:
     """Whether ``video`` resolves inside the configured media path (symlinks resolved)."""
+    from config import get_settings
     from services.embedded_extractor import validate_extract_target
 
+    # An unset media path would let the shared check wave everything through; the sweep
+    # rewrites containers, so it fails closed.
+    if not getattr(get_settings(), "media_path", ""):
+        return False
     return validate_extract_target(video) is None
 
 

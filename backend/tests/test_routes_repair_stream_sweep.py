@@ -61,8 +61,9 @@ def library(client, tmp_path):
 
 
 @pytest.fixture
-def settings_on(monkeypatch):
+def settings_on(monkeypatch, tmp_path):
     s = SimpleNamespace(
+        media_path=str(tmp_path),
         embedded_sweep_allow_extract=True,
         embedded_sweep_allow_remove=True,
         foreign_track_min_file_age_s=0,

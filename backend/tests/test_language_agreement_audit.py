@@ -227,13 +227,30 @@ def test_the_routes(app_ctx, library, culprit_en):
     assert (body["unclear"], body["pending"], body["videos"]) == (1, 0, 2)
     assert body["scanned"] is True and body["job"]["running"] is False
     assert body["job"]["done"] == body["job"]["total"] == 2
+    item = {
+        "video": culprit_en,
+        "language": "en",
+        "path": body["findings"][0]["culprit"],
+        "mtime_ns": "1",
+        "size": 10,
+    }
     with patch("services.language_agreement_audit.requeue_findings", return_value=1) as requeue:
         resp = client.post(
             "/api/v1/repair/language-agreement/requeue",
-            json={"items": [{"video": culprit_en, "language": "en"}]},
+            json={"items": [item]},
         )
     assert resp.status_code == 200 and resp.get_json()["requeued"] == 1
-    requeue.assert_called_once_with([(culprit_en, "en")])
+    requeue.assert_called_once_with([(culprit_en, "en")], exact={(culprit_en, "en"): item})
+    # a pick that names no file, no time or no size is refused: the user saw one file
+    for bad in ({"video": culprit_en, "language": "en"}, {**item, "size": None}):
+        assert (
+            client.post(
+                "/api/v1/repair/language-agreement/requeue", json={"items": [bad]}
+            ).status_code
+            == 400
+        )
+    many = {"items": [item] * 201}
+    assert client.post("/api/v1/repair/language-agreement/requeue", json=many).status_code == 400
     assert (
         client.post("/api/v1/repair/language-agreement/requeue", json={"items": "x"}).status_code
         == 400

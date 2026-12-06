@@ -162,8 +162,9 @@ def test_unresolved_rules_never_remove(video):
 
 
 @pytest.fixture
-def settings_on(monkeypatch):
+def settings_on(monkeypatch, tmp_path):
     s = SimpleNamespace(
+        media_path=str(tmp_path),
         embedded_sweep_allow_extract=True,
         embedded_sweep_allow_remove=True,
         foreign_track_min_file_age_s=0,
@@ -593,3 +594,12 @@ def test_a_series_scoped_run_still_sees_a_file_another_series_lists(video):
         listing.return_value = {"|sonarr|5": [video], "second|sonarr|7": [video]}
         (item,) = sweep.list_videos({"type": "series", "series_id": 5, "instance": None})
     assert item["shared"] is True
+
+
+def test_the_sweep_fails_closed_without_a_media_path(monkeypatch):
+    """An unset media path made the shared boundary check accept every path."""
+    from config import get_settings
+    from services.embedded_sweep import _inside_library
+
+    monkeypatch.setattr(get_settings(), "media_path", "", raising=False)
+    assert _inside_library("/etc/passwd") is False

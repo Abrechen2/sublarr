@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-05
 
 ### Added
+- **Remove sign cues from SRT sidecars** — fansub signs ("Item-Box", a place name) that
+  were converted into a full SRT sit between the dialogue as cues of their own and stay on
+  screen for seconds, hiding the speech. Settings → Subtitle repair has a scan that finds
+  candidates (a short label cue without sentence punctuation that overlaps longer dialogue;
+  credits, previews and episode cards are left out) and shows the dialogue each one hides.
+  A SRT cannot prove a sign, so a candidate is `strong` only with two signals (the text
+  repeats, it spans several speech cues, it is a label such as `Name: value`, it is shown long
+  and slowly) and `possible` with one. Nothing is ticked by itself; cleaning removes only the
+  cues you ticked, and only if the file is byte-for-byte the one the scan read (SHA-256). The
+  original is kept as a backup (`.sublarr/backups`, verified equal before anything is written).
+  Measured on a 1,700-file anime library: on-screen text such as episode captions, name
+  cards and song lines also match, so look at the list before ticking.
+  `GET /repair/sign-cues/review` prints the last scan as text (cue, signals, the speech under
+  it) so a person or another AI can check what would go. An opt-in automatic mode
+  (`sign_cue_auto_clean`, **off**) removes the `strong` candidates after each scan without
+  asking, at most 500 files per run, with the same hash check and backup;
+  `sign_cue_keep_texts` lists cue texts that are never taken for signs.
 - **Request timeout for Sonarr and Radarr is a setting** — the 15 s limit was fixed in the
   code, so a Sonarr that needs 16-18 s (large library, NAS, remote access) timed out on
   every call. Settings → Connections → Sonarr has "Timeout for Sonarr and Radarr
@@ -90,6 +107,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **A video replaced during a remux is no longer overwritten** — removing subtitle tracks
+  takes minutes, and a Sonarr upgrade landing meanwhile could be replaced by the remux of the
+  old release when both had the same track layout. The file's identity is checked right
+  before the swap and the remux is dropped when it changed.
+- **The language-agreement requeue trashes the file you saw** — each pick now has to carry the
+  finding's file, time and size (at most 200 per request, one request at a time).
+- **Smaller input checks** — the series batch-delete refuses language/format filters that are
+  not lists of strings (an integer answered 500), and the stream sweep refuses to run when no
+  media path is configured.
 - **See-through tooltips and panels** — 19 components read CSS variables that were never
   defined (`--bg-secondary`, `--bg-card`, `--text-tertiary` …), so e.g. the score
   breakdown in the history table had no background. They use the real tokens, and a test

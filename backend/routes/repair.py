@@ -13,6 +13,9 @@ POST /api/v1/repair/language-agreement/requeue  — trash the picked culprits (r
 GET  /api/v1/repair/duplicate-dialogue       — episodes of one series with the same dialogue: last result, progress
 POST /api/v1/repair/duplicate-dialogue/run   — run that audit in the background (cancel: .../cancel)
 POST /api/v1/repair/duplicate-dialogue/requeue  — trash the picked copies (restorable), search again
+GET  /api/v1/repair/sign-cues                — SRT sidecars with sign cues in their dialogue: last result, progress
+POST /api/v1/repair/sign-cues/run            — run that scan in the background (cancel: .../cancel)
+POST /api/v1/repair/sign-cues/clean          — remove the picked sign cues (the original is kept as .bak)
 """
 
 import logging
@@ -379,14 +382,30 @@ def cancel_language_agreement():
     return jsonify({"cancelling": audit_jobs.language_agreement.cancel()}), 200
 
 
+MAX_AGREEMENT_REQUEUE = 200
+_agreement_requeue_lock = threading.Lock()
+
+
+def _agreement_item_ok(item) -> bool:
+    """One ``{video, language, path, mtime_ns, size}`` of a language-agreement requeue."""
+    return (
+        isinstance(item, dict)
+        and all(isinstance(item.get(k), str) and item[k] for k in ("video", "language", "path"))
+        and isinstance(item.get("mtime_ns"), (str, int))
+        and not isinstance(item.get("mtime_ns"), bool)
+        and isinstance(item.get("size"), int)
+        and not isinstance(item.get("size"), bool)
+    )
+
+
 @bp.route("/language-agreement/requeue", methods=["POST"])
 def requeue_language_agreement():
     """Trash the picked culprit sidecars (restorable) and search their language again.
 
-    ``items`` is a list of ``{video, language}``; only sidecars the evidence still
-    names are accepted, the reference side of a finding never is. An item may also
-    carry the finding's ``path`` (plus ``mtime_ns`` and ``size``): it is then skipped
-    unless the culprit is still exactly that unchanged file.
+    ``items`` is a list of ``{video, language, path, mtime_ns, size}`` taken from a finding
+    (at most ``MAX_AGREEMENT_REQUEUE``); an item is skipped unless the culprit is still
+    exactly that unchanged file, so what is trashed is what the user saw. Only sidecars the
+    evidence still names are accepted, the reference side of a finding never is.
     ---
     post:
       summary: Requeue the picked culprits of the language-agreement audit
@@ -400,19 +419,25 @@ def requeue_language_agreement():
 
     body = request.get_json(silent=True) or {}
     items = body.get("items")
-    if not isinstance(items, list) or not all(
-        isinstance(i, dict)
-        and isinstance(i.get("video"), str)
-        and isinstance(i.get("language"), str)
-        and (i.get("path") is None or isinstance(i["path"], str))
-        for i in items
+    if not (
+        isinstance(items, list)
+        and 0 < len(items) <= MAX_AGREEMENT_REQUEUE
+        and all(map(_agreement_item_ok, items))
     ):
-        return jsonify({"error": "items must be a list of {video, language, path?}"}), 400
-    chosen = [(i["video"], i["language"]) for i in items]
-    exact = {(i["video"], i["language"]): i for i in items if i.get("path")}
-    if exact:
+        return jsonify(
+            {
+                "error": f"items must be 1-{MAX_AGREEMENT_REQUEUE} of "
+                "{video, language, path, mtime_ns, size}"
+            }
+        ), 400
+    if not _agreement_requeue_lock.acquire(blocking=False):
+        return jsonify({"error": "a requeue is already running"}), 409
+    try:
+        chosen = [(i["video"], i["language"]) for i in items]
+        exact = {(i["video"], i["language"]): i for i in items}
         return jsonify({"requeued": requeue_findings(chosen, exact=exact)}), 200
-    return jsonify({"requeued": requeue_findings(chosen)}), 200
+    finally:
+        _agreement_requeue_lock.release()
 
 
 @bp.route("/duplicate-dialogue", methods=["GET"])
@@ -495,3 +520,150 @@ def requeue_duplicate_dialogue():
     if len(set(paths)) > MAX_REQUEUE_PATHS:
         return jsonify({"error": f"at most {MAX_REQUEUE_PATHS} paths per request"}), 400
     return jsonify({"requeued": requeue_paths(paths)}), 200
+
+
+@bp.route("/sign-cues", methods=["GET"])
+def sign_cues():
+    """SRT sidecars whose dialogue is interrupted by sign cues: the last result.
+
+    A sign translation ("Item-Box", a place name) converted into a full SRT is a cue of
+    its own that stays on screen over the speech. The scan reads every plain SRT sidecar
+    in the background (``POST /sign-cues/run``); this answers at once with the last
+    finished result and ``job``, the progress of a running pass. Each finding lists its
+    ``signs`` with ``confidence`` ``strong`` (two signals: repeated, spanning
+    speech, a label, shown long and slowly) or ``possible``, and ``under``, the speech that
+    was shown at the same time.
+    ---
+    get:
+      summary: Last result and progress of the sign-cue scan
+      responses:
+        200:
+          description: Findings of the last finished pass, job progress
+    """
+    from services import audit_jobs
+
+    empty = {"count": 0, "strong": 0, "possible": 0, "findings": [], "videos": 0, "files": 0}
+    return _audit_answer(audit_jobs.sign_cues, empty)
+
+
+@bp.route("/sign-cues/review", methods=["GET"])
+def review_sign_cues():
+    """The last sign-cue scan as plain text, for a person or another AI to check.
+
+    One block per file, one line per cue: time, confidence, signals, the cue and the speech
+    shown at the same time. ``confidence`` is ``strong``, ``possible`` or ``all`` (default
+    ``strong``: what the automatic mode would remove); ``limit`` caps the files (default 200).
+    Reads only.
+    ---
+    get:
+      summary: The last sign-cue scan as reviewable text
+      responses:
+        200:
+          description: text/plain
+    """
+    from services import audit_jobs
+
+    last = audit_jobs.sign_cues.state()["last"] or {}
+    findings = (last.get("result") or {}).get("findings") or []
+    wanted = request.args.get("confidence", "strong")
+    if wanted not in ("strong", "possible", "all"):
+        return jsonify({"error": "confidence must be strong, possible or all"}), 400
+    try:
+        limit = max(1, min(int(request.args.get("limit", 200)), 2000))
+    except ValueError:
+        return jsonify({"error": "limit must be a number"}), 400
+    out: list[str] = []
+    files = 0
+    for f in findings:
+        signs = [s for s in f["signs"] if wanted == "all" or s["confidence"] == wanted]
+        if not signs:
+            continue
+        if files >= limit:
+            out.append(f"... more files; raise limit (now {limit})")
+            break
+        files += 1
+        out.append(f"## {f['sidecar']}  ({f['cues']} cues)")
+        for s in signs:
+            sec = s["start_ms"] // 1000
+            out.append(
+                f"{sec // 60}:{sec % 60:02d} [{s['confidence']}] {s['reason']} | "
+                f"{s['text']!r} | under: {s['under']!r}"
+            )
+        out.append("")
+    body = "\n".join(out) or "nothing to review\n"
+    return body, 200, {"Content-Type": "text/plain; charset=utf-8"}
+
+
+@bp.route("/sign-cues/run", methods=["POST"])
+def run_sign_cues():
+    """Start the sign-cue scan in the background. Reads only.
+
+    ``language`` limits it to one language, ``path`` to a folder or video.
+    ---
+    post:
+      summary: Run the sign-cue scan
+      responses:
+        202: {description: Started}
+        409: {description: Already running}
+    """
+    from services import audit_jobs
+
+    body = request.get_json(silent=True) or {}
+    path = body.get("path") or None
+    if path is not None:
+        from config import get_settings
+        from security_utils import is_safe_path
+
+        if not isinstance(path, str) or not is_safe_path(
+            path, getattr(get_settings(), "media_path", "/media")
+        ):
+            return jsonify({"error": "path is outside the media directory"}), 400
+    params = {"language": body.get("language") or None, "path": path}
+    return _start_audit(audit_jobs.sign_cues, params)
+
+
+@bp.route("/sign-cues/cancel", methods=["POST"])
+def cancel_sign_cues():
+    """Stop a running sign-cue scan after the video it is reading."""
+    from services import audit_jobs
+
+    return jsonify({"cancelling": audit_jobs.sign_cues.cancel()}), 200
+
+
+def _clean_item_ok(item) -> bool:
+    """One ``{path, positions, sha256}`` of a sign-cue clean request."""
+    if not isinstance(item, dict) or not isinstance(item.get("path"), str):
+        return False
+    pos, digest = item.get("positions"), item.get("sha256")
+    return (
+        isinstance(pos, list)
+        and 0 < len(pos) <= 5000
+        and all(isinstance(p, int) and not isinstance(p, bool) and p >= 0 for p in pos)
+        and isinstance(digest, str)
+        and len(digest) == 64
+    )
+
+
+@bp.route("/sign-cues/clean", methods=["POST"])
+def clean_sign_cues():
+    """Remove the picked sign cues from SRT sidecars. The original is kept as a backup.
+
+    ``items`` is a list of ``{path, positions, sha256}`` taken from a finding; the cues to
+    remove must be named. A file that changed since the scan (other SHA-256) is skipped, and
+    only cues that are still found as signs go.
+    ---
+    post:
+      summary: Remove sign cues from the picked sidecars
+      responses:
+        200:
+          description: Count per outcome (cleaned, changed, nothing, unsafe, ...)
+        400:
+          description: items is malformed
+    """
+    from services.srt_sign_audit import clean_sidecars
+
+    body = request.get_json(silent=True) or {}
+    items = body.get("items")
+    if not (isinstance(items, list) and 0 < len(items) <= 500 and all(map(_clean_item_ok, items))):
+        return jsonify({"error": "items must be 1-500 of {path, positions, sha256}"}), 400
+    return jsonify({"result": clean_sidecars(items)}), 200

@@ -477,6 +477,13 @@ class UISettings(BaseModel):
     embedded_sweep_allow_extract: bool = False
     embedded_sweep_allow_remove: bool = False
 
+    # Sign cues in SRT sidecars (Leadale, 2026-12-06). Off: the scan only lists candidates and
+    # every removal is picked by hand. On: each finished scan also removes the ``strong``
+    # candidates without asking (the original stays as a backup). ``sign_cue_keep_texts`` is a
+    # list of cue texts, one per line, that are never taken for signs (name cards you want).
+    sign_cue_auto_clean: bool = False
+    sign_cue_keep_texts: str = Field(default="", max_length=4000)
+
     # Dubtitle detection (roadmap A4 / issue #146). Off by default: surfaces
     # the dubtitle among multiple English tracks; suggest-then-confirm, never
     # silently applied. dubtitle_min_score is the Tier-2 audio-match threshold.

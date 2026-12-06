@@ -252,3 +252,70 @@ export async function requeueLanguageAgreement(
   const { data } = await api.post('/repair/language-agreement/requeue', { items })
   return data
 }
+
+/** One sign cue in a sidecar's dialogue (backend `srt_sign_cues`). `strong` has two signals; `under` is the speech shown at the same time. */
+export interface SignCue {
+  position: number
+  start_ms: number
+  end_ms: number
+  text: string
+  confidence: 'strong' | 'possible'
+  /** The signals, joined by `+`: repeated, spans_speech, label, slow; `over_speech` alone. */
+  reason: string
+  under: string
+}
+
+export interface SignCueFinding {
+  video: string
+  sidecar: string
+  language: string
+  cues: number
+  strong: number
+  possible: number
+  sha256: string
+  signs: SignCue[]
+}
+
+/** The last finished sign-cue scan, plus the running pass. */
+export interface SignCueScan {
+  count: number
+  strong: number
+  possible: number
+  files: number
+  videos: number
+  truncated?: boolean
+  cancelled?: boolean
+  /** Set when the automatic mode ran after the scan: counts per outcome plus `cues`. */
+  auto_cleaned?: Record<string, number>
+  findings: SignCueFinding[]
+  scanned: boolean
+  finished_at: string | null
+  job: AuditJob
+}
+
+export async function getSignCues(): Promise<SignCueScan> {
+  const { data } = await api.get('/repair/sign-cues')
+  return data
+}
+
+export async function runSignCues(language?: string): Promise<void> {
+  await api.post('/repair/sign-cues/run', language ? { language } : {})
+}
+
+export async function cancelSignCues(): Promise<void> {
+  await api.post('/repair/sign-cues/cancel')
+}
+
+export interface SignCueCleanItem {
+  path: string
+  /** The cues to remove; nothing is chosen for the caller. */
+  positions: number[]
+  /** The SHA-256 of the file the scan read; a changed file is skipped. */
+  sha256: string
+}
+
+/** Remove the picked cues; the original stays as a backup. Counts per outcome. */
+export async function cleanSignCues(items: SignCueCleanItem[]): Promise<Record<string, number>> {
+  const { data } = await api.post('/repair/sign-cues/clean', { items })
+  return data.result
+}

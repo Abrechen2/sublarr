@@ -109,6 +109,10 @@ def batch_delete_series_subtitles(series_id: int):
     from sonarr_client import get_sonarr_client
 
     body = request.get_json(force=True, silent=True) or {}
+    for key in ("languages", "formats"):
+        value = body.get(key)
+        if value and not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+            return jsonify({"error": f"{key} must be a list of strings"}), 400
     # languages/formats = the ones TO DELETE (empty/absent = delete all)
     # Normalise to lowercase so filenames like "DE" match request value "de"
     delete_languages: set[str] | None = (

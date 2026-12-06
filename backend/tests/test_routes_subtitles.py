@@ -564,3 +564,10 @@ def test_list_series_subtitles_no_files(client, monkeypatch):
     data = resp.get_json()
     assert resp.status_code == 200
     assert data["subtitles"] == {}
+
+
+def test_batch_delete_refuses_filters_that_are_not_lists_of_strings(client):
+    """An int made the route answer 500, a string was matched letter by letter."""
+    url = "/api/v1/library/series/1/subtitles/batch-delete"
+    for body in ({"languages": 5}, {"languages": "de"}, {"formats": [1]}, {"languages": [None]}):
+        assert client.post(url, json=body).status_code == 400

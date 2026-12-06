@@ -711,6 +711,25 @@ def check_hardlink_policy(video_path: str) -> bool:
     return False
 
 
+def _identity(path: str) -> tuple[int, int, int]:
+    """Inode, size and mtime of the file: what it is, to tell a replacement from the file."""
+    try:
+        st = os.stat(path)
+    except OSError as exc:
+        raise RemuxError(f"Cannot read {path}: {exc}") from exc
+    return st.st_ino, st.st_size, st.st_mtime_ns
+
+
+def _assert_unchanged(path: str, before: tuple[int, int, int]) -> None:
+    """Refuse the swap when the video was replaced or rewritten while it was remuxed.
+
+    The remux takes minutes; a Sonarr upgrade can land meanwhile, and the remuxed copy of the
+    old release must not overwrite it.
+    """
+    if _identity(path) != before:
+        raise RemuxError(f"{path} changed while it was remuxed; nothing was replaced")
+
+
 def remove_subtitle_streams(
     video_path: str,
     streams: list[tuple[int, int]],
@@ -758,6 +777,7 @@ def remove_subtitle_streams(
     # For ffmpeg: use global stream indices
     stream_indices = [s[0] for s in streams]
 
+    identity = _identity(video_path)
     _sweep_orphaned_temps(video_dir)
     fd, tmp_path = _new_remux_temp(video_dir, suffix)
     os.close(fd)
@@ -782,6 +802,7 @@ def remove_subtitle_streams(
             _remux_ffmpeg(video_path, stream_indices, tmp_path)
 
         _verify(video_path, tmp_path, n_removed=len(streams))
+        _assert_unchanged(video_path, identity)
 
         # Atomic swap: original → trash dir, temp → original
         bak_path = _make_backup(video_path, use_reflink, trash_dir)
@@ -1003,6 +1024,7 @@ def remove_subtitle_streams_by_index(
     video_dir = os.path.dirname(video_path)
     suffix = os.path.splitext(video_path)[1]
 
+    identity = _identity(video_path)
     _sweep_orphaned_temps(video_dir)
     fd, tmp_path = _new_remux_temp(video_dir, suffix)
     os.close(fd)
@@ -1017,6 +1039,7 @@ def remove_subtitle_streams_by_index(
         )
         _remux_mkvmerge(video_path, global_indices, tmp_path)
         _verify(video_path, tmp_path, n_removed=len(global_indices))
+        _assert_unchanged(video_path, identity)
 
         bak_path = _make_backup(video_path, use_reflink, trash_dir)
         _inherit_file_mode(video_path, tmp_path)
