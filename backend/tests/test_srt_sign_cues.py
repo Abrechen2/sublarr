@@ -364,3 +364,16 @@ def test_the_review_text_lists_each_cue_with_the_speech_under_it(app_ctx, librar
     assert "Show - S01E06.de.srt" in strong and "'Sakai'" in strong and "Hornbär" not in strong
     assert "under: 'Das ist der Satz Nummer" in strong
     assert "Hornbär" in every and bad.status_code == 400
+
+
+def test_a_word_the_overlapping_line_says_is_only_possible():
+    """'Messer' over 'wirf dich ins Messer!' is emphasis or a lyric, not a sign to delete."""
+    cues = _dialogue() + [(10_000, 16_000, "Satz"), (50_000, 56_000, "Satz")]
+    signs = _found(_srt(cues))
+    assert {s.confidence for s in signs} == {"possible"}
+    assert all("echoes_speech" in s.reason for s in signs)
+
+
+def test_a_name_with_an_honorific_is_only_possible():
+    cues = _with_signs([(10_000, 16_000, "Higa-san"), (50_000, 56_000, "Higa-san")])
+    assert {s.confidence for s in _found(cues)} == {"possible"}

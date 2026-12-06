@@ -125,6 +125,8 @@ _CARD = re.compile(
     r"(?:[A-Za-zÄÖÜäöüß ]+)?(?:titel|title)\b.*)$",
     re.IGNORECASE,
 )
+#: A name with an honorific is as often a call ("Higa-san!") as a name card.
+_HONORIFIC = re.compile(r"-(?:san|chan|kun|sama|senpai|sensei|dono|tan)\b", re.IGNORECASE)
 _TIME = re.compile(
     r"^(\d+):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->\s*(\d+):(\d{2}):(\d{2})[,.](\d{1,3})"
 )
@@ -265,7 +267,15 @@ def find_sign_cues(cues: list[SrtCue], keep: frozenset[str] = frozenset()) -> li
         if duration >= SLOW_MIN_MS and len(cue.text) / (duration / 1000) <= SLOW_MAX_CPS:
             signals.append("slow")
             points += 1
-        strong = points >= STRONG_POINTS
+        # Ambiguous with speech (council review of a real library, 2026-12-06): a word the
+        # overlapping line says itself is emphasis or a lyric, a name with an honorific a call.
+        echoed = any(cue.text.casefold() in o.text.casefold() for o in over)
+        called = bool(_HONORIFIC.search(cue.text))
+        strong = points >= STRONG_POINTS and not echoed and not called
+        if echoed:
+            signals.append("echoes_speech")
+        if called:
+            signals.append("honorific")
         under = " / ".join(o.text for o in over[:2])
         signs.append(
             SignCue(
