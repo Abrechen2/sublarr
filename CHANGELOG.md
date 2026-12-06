@@ -28,7 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sign (sign style, `\pos`/`\move`, drawing); an ASS counts only if its timing fits the SRT.
   The same check marks a candidate "ASS confirmed" in the list and demotes one the ASS
   typesets as dialogue;
-  `sign_cue_keep_texts` lists cue texts that are never taken for signs.
+  `sign_cue_keep_texts` lists cue texts that are never taken for signs. Cues that are an ASS
+  vector drawing left as text (`m 0 0 l 144 0 …`, 680 in the 1,700-file sample) are found as
+  well; they are no speech and no sign, and are always `strong`.
 - **Request timeout for Sonarr and Radarr is a setting** — the 15 s limit was fixed in the
   code, so a Sonarr that needs 16-18 s (large library, NAS, remote access) timed out on
   every call. Settings → Connections → Sonarr has "Timeout for Sonarr and Radarr

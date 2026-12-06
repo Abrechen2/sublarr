@@ -192,6 +192,23 @@ def parse_srt(text: str) -> list[SrtCue]:
     return cues
 
 
+_DRAWING_TOKEN = re.compile(r"^(?:-?\d+(?:\.\d+)?|[mnlbspc])$")
+
+
+def is_drawing(text: str) -> bool:
+    """Whether the cue is an ASS vector drawing that the conversion left as text.
+
+    ``m 0 0 l 144 0 l 144 122 l 0 122`` is geometry, never speech and never a sign to read.
+    """
+    tokens = text.split()
+    if len(tokens) < 6 or tokens[0] not in ("m", "n"):
+        return False
+    return (
+        all(_DRAWING_TOKEN.match(t) for t in tokens)
+        and sum(t[0] in "-0123456789" for t in tokens) >= 4
+    )
+
+
 def _words(text: str) -> list[str]:
     return text.split()
 
@@ -221,7 +238,11 @@ def _speech_over(cue: SrtCue, ordered: list[SrtCue]) -> list[SrtCue]:
     for other in ordered:
         if other.start_ms >= cue.end_ms:
             break
-        if other is cue or len(_words(other.text)) <= len(_words(cue.text)):
+        if (
+            other is cue
+            or len(_words(other.text)) <= len(_words(cue.text))
+            or is_drawing(other.text)
+        ):
             continue
         if _overlap(cue, other) >= MIN_OVERLAP_MS:
             over.append(other)
@@ -241,8 +262,15 @@ def find_sign_cues(
     if len(cues) < MIN_CUES:
         return []
     ordered = sorted(cues, key=lambda c: (c.start_ms, c.end_ms))
+    drawings = [
+        SignCue(c.position, c.start_ms, c.end_ms, c.text[:80], "strong", "drawing", "", True)
+        for c in cues
+        if is_drawing(c.text) and c.text.casefold() not in keep
+    ]
     found: list[tuple[SrtCue, list[SrtCue]]] = []
     for cue in cues:
+        if is_drawing(cue.text):
+            continue
         if cue.end_ms <= cue.start_ms or not _label_shape(cue.text) or _CARD.match(cue.text):
             continue
         if cue.text.casefold() in keep:
@@ -251,7 +279,7 @@ def find_sign_cues(
         if over:
             found.append((cue, over))
     if len(found) > max(3, int(len(cues) * MAX_SHARE)):
-        return []
+        return sorted(drawings, key=lambda s: s.position)
     repeats: dict[str, int] = {}
     for cue, _over in found:
         key = cue.text.casefold()
@@ -302,7 +330,7 @@ def find_sign_cues(
                 confirmed,
             )
         )
-    return sorted(signs, key=lambda s: s.position)
+    return sorted(signs + drawings, key=lambda s: s.position)
 
 
 def remove_cues(text: str, positions: set[int]) -> str:

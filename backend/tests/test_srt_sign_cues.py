@@ -474,3 +474,20 @@ def test_a_word_the_overlapping_line_says_is_only_possible():
 def test_a_name_with_an_honorific_is_only_possible():
     cues = _with_signs([(10_000, 16_000, "Higa-san"), (50_000, 56_000, "Higa-san")])
     assert {s.confidence for s in _found(cues)} == {"possible"}
+
+
+def test_an_ass_drawing_left_in_the_srt_is_removed_and_is_no_speech():
+    draw = "m 0 0 l 144 0 l 144 122 l 0 122"
+    cues = _dialogue() + [(10_000, 16_000, draw), (10_100, 11_900, "Hornbär")]
+    signs = {s.text: s for s in _found(_srt(cues))}
+    assert (signs[draw].confidence, signs[draw].reason, signs[draw].confirmed) == (
+        "strong",
+        "drawing",
+        True,
+    )
+    # the drawing was no speech the label could hide: Hornbär is still over the dialogue line
+    assert signs["Hornbär"].confidence == "possible"
+    assert "m 0 0" not in signs["Hornbär"].under
+    from services.srt_sign_cues import is_drawing
+
+    assert not is_drawing("m 2 Uhr nachts") and not is_drawing("Ich ging l 4 m 4")
