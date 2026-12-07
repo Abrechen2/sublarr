@@ -502,6 +502,13 @@ class UISettings(BaseModel):
     # is unavailable.
     dubtitle_verify_on_download: bool = False
 
+    # Audio-track cleanup (Repair > "Clean up audio tracks", services.audio_cleanup). Removes the
+    # audio tracks of languages that are not listed, with a backup in the trash dir. Off by
+    # default (it remuxes the video). Tracks of an unknown language, tracks flagged "original" and
+    # the last audio track are never removed; a video that would lose all its audio is left alone.
+    audio_cleanup_allow_remove: bool = False
+    audio_cleanup_keep_languages: list[str] = ["de", "en", "ja", "zh", "ko"]
+
     # AI subtitle-quality badge (advisory only). After a download, an
     # LLM samples ~ai_quality_max_cues cues from the saved sidecar and rates
     # machine-translation likelihood, OCR artifacts and grammar; the verdict is

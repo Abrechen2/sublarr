@@ -233,6 +233,10 @@ History rows (`GET /history`) carry the verdict inline as `ai_quality` (`verdict
 | GET | `/repair/sign-cues/review` | Yes | The last scan as plain text for a person or another AI to check: one block per file, one line per cue with time, confidence, signals, the cue and the speech under it. Query `confidence` (`strong` default, `possible`, `all`), `limit` (files, default 200). Reads only |
 | POST | `/repair/sign-cues/run` | Yes | Start the scan in the background (reads only). Body: `language`, `path` (folder or video). 409 `busy` while one runs; `POST .../cancel` stops it |
 | POST | `/repair/sign-cues/clean` | Yes | Body `{"items": [{"path", "positions", "sha256"}]}` (1-500, `positions` required): rewrite each SRT without the named cues. A file whose SHA-256 differs from the scan's is skipped (`changed`); only cues still found as signs go. The original is kept (`.sublarr/backups`), verified equal before anything is written. Returns the count per outcome |
+| GET | `/repair/audio-cleanup` | Yes | Plan per video for the audio tracks of languages not in `audio_cleanup_keep_languages`. Params: `scope`, `offset`, `limit`. Writes nothing |
+| POST | `/repair/audio-cleanup/run` | Yes | Body `scope`, `limit`, `resume`, `dry_run` (default true). A real run needs `audio_cleanup_allow_remove` (else 409) |
+| GET | `/repair/audio-cleanup/status` | Yes | Progress of the running or last run |
+| POST | `/repair/audio-cleanup/cancel` | Yes | Stop after the current video |
 | GET | `/providers/leaderboard` | Yes | Providers ranked by the downloads that are still the newest subtitle of their video. Param: `days` (default 90) |
 | GET | `/path-mapping/suggest` | Yes | `remote=local` path-mapping suggestions from the media servers' library folders. Read-only |
 | GET | `/usage-stats/last-payload` | Yes | Consent, install ID and the exact payload that was last sent |

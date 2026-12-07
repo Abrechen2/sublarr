@@ -36,6 +36,7 @@ def register_blueprints(app):
     from routes.providers_keys import bp as providers_keys_bp
     from routes.remux import bp as remux_bp
     from routes.repair import bp as repair_bp
+    from routes.repair_audio_cleanup import bp as repair_audio_cleanup_bp
     from routes.repair_stream_sweep import bp as repair_stream_sweep_bp
     from routes.search import bp as search_bp
     from routes.series_audio import bp as series_audio_bp
@@ -91,6 +92,7 @@ def register_blueprints(app):
         cleanup_bp,
         repair_bp,
         repair_stream_sweep_bp,
+        repair_audio_cleanup_bp,
         integrations_bp,
         languages_bp,
         audio_bp,

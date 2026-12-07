@@ -426,8 +426,10 @@ def _media_slot(label: str):
         raise RemuxError(str(exc)) from None
 
 
-def _remux_mkvmerge(video_path: str, stream_indices: list[int], output_path: str) -> None:
-    """Remove subtitle streams using mkvmerge.
+def _remux_mkvmerge(
+    video_path: str, stream_indices: list[int], output_path: str, kind: str = "subtitle"
+) -> None:
+    """Remove subtitle (or, with ``kind="audio"``, audio) streams using mkvmerge.
 
     `stream_indices` are the global track IDs as reported by ffprobe/mkvmerge -i
     (matches mkvmerge's --subtitle-tracks !N,M,... flag where the leading `!`
@@ -443,7 +445,7 @@ def _remux_mkvmerge(video_path: str, stream_indices: list[int], output_path: str
         "mkvmerge",
         "-o",
         safe_output,
-        "--subtitle-tracks",
+        "--audio-tracks" if kind == "audio" else "--subtitle-tracks",
         exclusions,
         safe_video,
     ]
@@ -471,8 +473,10 @@ def _remux_mkvmerge(video_path: str, stream_indices: list[int], output_path: str
 # ---------------------------------------------------------------------------
 
 
-def _remux_ffmpeg(video_path: str, stream_indices: list[int], output_path: str) -> None:
-    """Remove subtitle streams using ffmpeg stream copy."""
+def _remux_ffmpeg(
+    video_path: str, stream_indices: list[int], output_path: str, kind: str = "subtitle"
+) -> None:
+    """Remove subtitle or audio streams (by global index) using ffmpeg stream copy."""
     if not _which("ffmpeg"):
         raise RemuxError("ffmpeg not found")
 
@@ -588,11 +592,15 @@ def _has_stream_duration(info: dict) -> bool:
     return False
 
 
-def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
+def _verify(
+    original_path: str, remuxed_path: str, n_removed: int = 1, kind: str = "subtitle"
+) -> None:
     """Compare duration, stream count, and file size between original and remux.
 
     Args:
-        n_removed: How many subtitle streams were intended to be removed.
+        n_removed: How many streams of ``kind`` were intended to be removed.
+        kind: ``"subtitle"`` (audio must stay) or ``"audio"`` (subtitles must stay and at
+            least one audio stream must remain).
     """
     orig_info = _probe(original_path)
     new_info = _probe(remuxed_path)
@@ -625,7 +633,21 @@ def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
 
     if _count(new_info, "video") < _count(orig_info, "video"):
         raise RemuxVerificationError("Video stream count decreased after remux")
-    if _count(new_info, "audio") < _count(orig_info, "audio"):
+    orig_audio = _count(orig_info, "audio")
+    new_audio = _count(new_info, "audio")
+    if kind == "audio":
+        if orig_audio < n_removed:
+            raise RemuxError(
+                f"Audio streams already removed (orig={orig_audio}, wanted to remove {n_removed})"
+                " — concurrent modification?"
+            )
+        if new_audio != orig_audio - n_removed or new_audio < 1:
+            raise RemuxVerificationError(
+                f"Unexpected audio stream count: expected {orig_audio - n_removed}, got {new_audio}"
+            )
+        if _count(new_info, "subtitle") < _count(orig_info, "subtitle"):
+            raise RemuxVerificationError("Subtitle stream count decreased after audio remux")
+    elif new_audio < orig_audio:
         raise RemuxVerificationError("Audio stream count decreased after remux")
 
     # Subtitle count should be exactly n_removed less.
@@ -633,6 +655,8 @@ def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
     # worker — raise a clear error so the caller can log it as a harmless skip.
     orig_subs = _count(orig_info, "subtitle")
     new_subs = _count(new_info, "subtitle")
+    if kind == "audio":
+        n_removed = 0
     if orig_subs < n_removed:
         raise RemuxError(
             f"Subtitle streams already removed (orig={orig_subs}, wanted to remove {n_removed})"
@@ -648,7 +672,9 @@ def _verify(original_path: str, remuxed_path: str, n_removed: int = 1) -> None:
     # subtitle tracks cannot take a tenth of a video away)
     orig_size = os.path.getsize(original_path)
     new_size = os.path.getsize(remuxed_path)
-    if orig_size > 0 and new_size < orig_size * (0.9 if wide else 0.5):
+    # Dropping audio tracks can take a real share of a file, so that bound is wider.
+    floor = 0.3 if kind == "audio" else (0.9 if wide else 0.5)
+    if orig_size > 0 and new_size < orig_size * floor:
         raise RemuxVerificationError(
             f"Remuxed file suspiciously small: {new_size} vs original {orig_size}"
         )
@@ -730,13 +756,14 @@ def _assert_unchanged(path: str, before: tuple[int, int, int]) -> None:
         raise RemuxError(f"{path} changed while it was remuxed; nothing was replaced")
 
 
-def remove_subtitle_streams(
+def _remove_streams(
     video_path: str,
     streams: list[tuple[int, int]],
     use_reflink: bool = True,
     trash_dir: str = ".sublarr",
+    kind: str = "subtitle",
 ) -> str | None:
-    """Remove one or more subtitle streams from a video container in one pass.
+    """Remove one or more subtitle (or, with ``kind="audio"``, audio) streams in one pass.
 
     Parameters
     ----------
@@ -776,6 +803,7 @@ def remove_subtitle_streams(
     # For mkvmerge: use global stream indices (same convention as single-stream)
     # For ffmpeg: use global stream indices
     stream_indices = [s[0] for s in streams]
+    extra = {} if kind == "subtitle" else {"kind": kind}
 
     identity = _identity(video_path)
     _sweep_orphaned_temps(video_dir)
@@ -791,17 +819,17 @@ def remove_subtitle_streams(
             video_path,
         )
         if backend == "mkvmerge" and _which("mkvmerge"):
-            _remux_mkvmerge(video_path, stream_indices, tmp_path)
+            _remux_mkvmerge(video_path, stream_indices, tmp_path, **extra)
         elif backend == "mkvmerge":
             logger.warning(
                 "mkvmerge not found — falling back to ffmpeg for MKV "
                 "(install mkvtoolnix for better support)"
             )
-            _remux_ffmpeg(video_path, stream_indices, tmp_path)
+            _remux_ffmpeg(video_path, stream_indices, tmp_path, **extra)
         else:
-            _remux_ffmpeg(video_path, stream_indices, tmp_path)
+            _remux_ffmpeg(video_path, stream_indices, tmp_path, **extra)
 
-        _verify(video_path, tmp_path, n_removed=len(streams))
+        _verify(video_path, tmp_path, n_removed=len(streams), **extra)
         _assert_unchanged(video_path, identity)
 
         # Atomic swap: original → trash dir, temp → original
@@ -816,6 +844,30 @@ def remove_subtitle_streams(
             with contextlib_suppress(OSError):
                 os.unlink(tmp_path)
         raise
+
+
+def remove_subtitle_streams(
+    video_path: str,
+    streams: list[tuple[int, int]],
+    use_reflink: bool = True,
+    trash_dir: str = ".sublarr",
+) -> str | None:
+    """Remove subtitle streams in one pass; see ``_remove_streams``."""
+    return _remove_streams(video_path, streams, use_reflink, trash_dir, "subtitle")
+
+
+def remove_audio_streams(
+    video_path: str,
+    indices: list[int],
+    use_reflink: bool = True,
+    trash_dir: str = ".sublarr",
+) -> str | None:
+    """Remove audio streams (global stream indices) in one pass, keeping a backup.
+
+    The result is verified (exactly these audio streams gone, at least one left, video and
+    subtitles unchanged, duration and size plausible) before it replaces the original.
+    """
+    return _remove_streams(video_path, [(i, 0) for i in indices], use_reflink, trash_dir, "audio")
 
 
 def remove_subtitle_stream(

@@ -85,6 +85,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `embedded_sweep_allow_remove`, both off; the default is a dry run with numbers.
   Sidecars it wrote are exempt from the language-filter cleanup, because they may be
   the only copy left.
+- **Audio-track cleanup (opt-in)** — takes the audio tracks of languages you do not keep
+  out of a video (`audio_cleanup_keep_languages`, default German, English, Japanese,
+  Chinese, Korean). A track of an unknown language, one flagged `original` and the last
+  audio track always stay, and a video with no track of a kept language is left alone.
+  The remux keeps a backup in the trash directory and is verified (exactly these tracks
+  gone, video and subtitles unchanged) before it replaces the file. Routes
+  `/api/v1/repair/audio-cleanup` (preview, `run`, `status`, `cancel`); the default is a
+  dry run, a real run needs `audio_cleanup_allow_remove` (off).
 - **The player lists the tracks inside the video** — it offered only sidecar files.
   `GET /api/v1/video/embedded-subtitle` reads one text track out of the container
   (cached per file version, 415 for picture-based tracks); the series page adds them
