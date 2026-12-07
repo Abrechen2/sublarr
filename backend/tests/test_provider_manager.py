@@ -265,3 +265,20 @@ class TestRateLimiter:
         manager.search(query)
 
         assert provider.search.called, "Provider was not called despite rate limit allowing access"
+
+
+def test_save_subtitle_passes_the_instance_on(monkeypatch):
+    """Every wanted-search caller names the item's instance; the manager must accept it
+    (the direct-ASS path failed on prod with an unexpected keyword argument)."""
+    from unittest.mock import patch
+
+    from providers import ProviderManager
+
+    result = MagicMock()
+    with patch("providers.download_manager.save_subtitle", return_value="/x.srt") as save:
+        out = ProviderManager.save_subtitle(
+            object.__new__(ProviderManager), result, "/x", series_id=3, instance_name="sonarr-2"
+        )
+    assert out == "/x.srt"
+    assert save.call_args.kwargs["instance_name"] == "sonarr-2"
+    assert save.call_args.kwargs["series_id"] == 3

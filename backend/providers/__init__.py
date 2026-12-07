@@ -314,6 +314,7 @@ class ProviderManager(SearchCoordinatorMixin, ConfigResolvingMixin, StatusReport
         output_path: str,
         series_id: int | None = None,
         movie_id: int | None = None,
+        instance_name: str | None = None,
     ) -> str:
         """Save a downloaded subtitle to disk.
 
@@ -325,6 +326,8 @@ class ProviderManager(SearchCoordinatorMixin, ConfigResolvingMixin, StatusReport
             movie_id: Radarr movie ID, used only for the foreign-track cleanup
                       enqueue (see ``download_manager.save_subtitle``). Pass None
                       for series or when no movie context is available.
+            instance_name: The Sonarr/Radarr instance the item belongs to (multi-instance,
+                           ids are only unique per instance).
 
         Returns:
             Path to saved file
@@ -336,7 +339,13 @@ class ProviderManager(SearchCoordinatorMixin, ConfigResolvingMixin, StatusReport
         """
         from providers.download_manager import save_subtitle as _save
 
-        return _save(result, output_path, series_id=series_id, movie_id=movie_id)
+        return _save(
+            result,
+            output_path,
+            series_id=series_id,
+            movie_id=movie_id,
+            instance_name=instance_name,
+        )
 
     def get_provider(self, name: str) -> "SubtitleProvider | None":
         """Return an active provider instance by name, or None if not found."""
