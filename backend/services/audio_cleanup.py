@@ -374,9 +374,11 @@ def _execute(items: list[dict], pause: float, in_scope: int | None = None) -> No
             if _state.cancel_requested:
                 cancelled = True
                 break
-            _record(apply_plan(item, dry_run=_state.dry_run))
+            result = apply_plan(item, dry_run=_state.dry_run)
+            _record(result)
             _state.cursor = item["file_path"]
-            if pause and not _state.dry_run:
+            # Only a remux loads the disks; a video that planned to nothing costs a probe.
+            if pause and result.removed:
                 time.sleep(pause)
         if cancelled:
             _state.remaining = in_scope - _state.done
