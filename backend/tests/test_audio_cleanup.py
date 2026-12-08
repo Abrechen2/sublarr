@@ -239,3 +239,34 @@ def test_the_setting_is_off_by_default():
     from config_settings import UISettings
 
     assert UISettings.model_fields["audio_cleanup_allow_remove"].default is False
+
+
+def test_the_remux_check_accepts_a_container_that_shrinks_to_the_real_video_end(tmp_path):
+    """Subtitles outlast the video (1560 s container, 1420 s of picture): nothing is lost."""
+    from remux import _verify as verify
+
+    a, b = tmp_path / "o.mkv", tmp_path / "n.mkv"
+    a.write_bytes(b"x" * 1000)
+    b.write_bytes(b"x" * 900)
+    with (
+        patch("remux._probe", side_effect=[_info(4), _info(2)]),
+        patch("remux._video_duration", side_effect=[1560.0, 1420.0]),
+        patch("remux._has_stream_duration", return_value=False),
+    ):
+        verify(str(a), str(b), n_removed=2, kind="audio")
+
+
+def test_the_remux_check_still_refuses_a_cut_audio_remux(tmp_path):
+    from remux import RemuxVerificationError
+    from remux import _verify as verify
+
+    a, b = tmp_path / "o.mkv", tmp_path / "n.mkv"
+    a.write_bytes(b"x" * 1000)
+    b.write_bytes(b"x" * 900)
+    with (
+        patch("remux._probe", side_effect=[_info(4), _info(2)]),
+        patch("remux._video_duration", side_effect=[1560.0, 900.0]),
+        patch("remux._has_stream_duration", return_value=False),
+        pytest.raises(RemuxVerificationError),
+    ):
+        verify(str(a), str(b), n_removed=2, kind="audio")

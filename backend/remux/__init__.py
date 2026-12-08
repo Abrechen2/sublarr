@@ -621,7 +621,10 @@ def _verify(
     exact = _has_stream_duration(orig_info) and _has_stream_duration(new_info)
     # Only a SHORTER result can be the phantom tail; a longer one is never explained by it.
     wide = not exact and new_dur < orig_dur
-    dur_tolerance = max(5.0, orig_dur * (0.08 if wide else 0.01))
+    # Removing audio never touches the video, so a phantom tail may be larger there (real file,
+    # 2026-12-08: 1560 s container from subtitles, 1420 s of video and audio, nothing lost).
+    wide_share = 0.15 if kind == "audio" else 0.08
+    dur_tolerance = max(5.0, orig_dur * (wide_share if wide else 0.01))
     if orig_dur > 0 and abs(orig_dur - new_dur) > dur_tolerance:
         raise RemuxVerificationError(
             f"Duration mismatch: original={orig_dur:.1f}s remuxed={new_dur:.1f}s"
