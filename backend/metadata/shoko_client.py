@@ -22,12 +22,13 @@ Endpoints used (Shoko Server v3):
     POST /api/v3/Auth/SignIn                        -> {"Token": "..."}
     POST /api/auth                                  -> {"apikey": "..."} (legacy fallback)
     GET  /api/v3/Init/Status                        -> server state (no auth)
-    GET  /api/v3/ImportFolder                       -> auth probe + scan targets
+    GET  /api/v3/ManagedFolder                      -> auth probe + scan targets (Shoko 6)
+    GET  /api/v3/ImportFolder                       -> same, Shoko 5 and older
     GET  /api/v3/File/PathEndsWith?path=&include=XRefs
     GET  /api/v3/Series/{id}                        -> IDs.AniDB
     GET  /api/v3/Episode/{id}                       -> IDs.AniDB + AniDB.EpisodeNumber
     POST /api/v3/File/{id}/Rescan
-    GET  /api/v3/ImportFolder/{id}/Scan
+    GET  /api/v3/ManagedFolder/{id}/Scan            (ImportFolder on Shoko 5)
 
 License: GPL-3.0
 """
@@ -45,6 +46,8 @@ logger = logging.getLogger(__name__)
 
 REQUEST_TIMEOUT = 15
 MAX_RETRIES = 2
+#: The folder list: Shoko 6 renamed ``ImportFolder`` to ``ManagedFolder``; try the new name first.
+FOLDER_PATHS = ("/api/v3/ManagedFolder", "/api/v3/ImportFolder")
 BACKOFF_BASE = 2
 
 
@@ -227,14 +230,17 @@ class ShokoClient:
     def _probe_auth(self) -> tuple[bool, str]:
         """Verify the apikey against an authenticated endpoint.
 
-        Uses ``/api/v3/ImportFolder`` — cheap, present on every Shoko v3, and
+        Uses the folder list (``ManagedFolder`` since Shoko 6, ``ImportFolder`` before) — cheap and
         already part of this client's surface. The previous probe hit
         ``/api/v3/Dashboard``, which has no root GET route and 404s on every
         server, making a valid key look rejected (#193). Only a 401/403 is
         reported as a bad key; other failures are named for what they are.
         """
         try:
-            resp = self.session.get(f"{self.url}/api/v3/ImportFolder", timeout=REQUEST_TIMEOUT)
+            for folder_path in FOLDER_PATHS:
+                resp = self.session.get(f"{self.url}{folder_path}", timeout=REQUEST_TIMEOUT)
+                if resp.status_code != 404:
+                    break
         except requests.RequestException as e:
             return False, f"auth probe failed: {e}"
         if resp.status_code in (401, 403):
@@ -327,13 +333,16 @@ class ShokoClient:
         """Trigger a scan of every import folder (fallback when a file is unknown)."""
         if not self._ensure_auth() and (self._username or self._password):
             return False
-        folders = self._get("/api/v3/ImportFolder")
-        if not isinstance(folders, list) or not folders:
+        for folder_path in FOLDER_PATHS:
+            folders = self._get(folder_path)
+            if isinstance(folders, list) and folders:
+                break
+        else:
             return False
         ok = False
         for folder in folders:
             folder_id = _as_int(folder.get("ID"))
-            if folder_id and self._get(f"/api/v3/ImportFolder/{folder_id}/Scan") is not None:
+            if folder_id and self._get(f"{folder_path}/{folder_id}/Scan") is not None:
                 ok = True
         return ok
 

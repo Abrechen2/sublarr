@@ -111,15 +111,30 @@ class TestShokoClientParsing:
 
         def fake_get(path, params=None, **kw):
             calls.append(path)
-            if path == "/api/v3/ImportFolder":
+            if path == "/api/v3/ManagedFolder":
                 return [{"ID": 1}, {"ID": 2}]
             return {}
 
         client._get = MagicMock(side_effect=fake_get)
 
         assert client.refresh_library() is True
-        assert "/api/v3/ImportFolder/1/Scan" in calls
-        assert "/api/v3/ImportFolder/2/Scan" in calls
+        assert "/api/v3/ManagedFolder/1/Scan" in calls
+        assert "/api/v3/ManagedFolder/2/Scan" in calls
+
+    def test_refresh_library_falls_back_to_import_folder_on_shoko_5(self):
+        client = self._client()
+        calls = []
+
+        def fake_get(path, params=None, **kw):
+            calls.append(path)
+            if path == "/api/v3/ImportFolder":
+                return [{"ID": 7}]
+            return None if path == "/api/v3/ManagedFolder" else {}
+
+        client._get = MagicMock(side_effect=fake_get)
+
+        assert client.refresh_library() is True
+        assert "/api/v3/ImportFolder/7/Scan" in calls
 
 
 # ---------------------------------------------------------------------------
@@ -209,6 +224,19 @@ class TestShokoClientAuth:
         assert "Connected to Shoko" in msg
         # The probe must hit a real, existing v3 endpoint — NOT the
         # non-existent /api/v3/Dashboard controller root (#193).
+        assert get.call_args.args[0] == "http://shoko:8111/api/v3/ManagedFolder"
+
+    def test_health_check_probe_falls_back_on_shoko_5(self):
+        from metadata.shoko_client import ShokoClient
+
+        client = ShokoClient(url="http://shoko:8111", api_key="abc")
+        client._get = MagicMock(return_value={"State": "Started"})
+        missing, found = MagicMock(), MagicMock()
+        missing.status_code, missing.ok = 404, False
+        found.status_code, found.ok = 200, True
+        with patch.object(client.session, "get", side_effect=[missing, found]) as get:
+            ok, _msg = client.health_check()
+        assert ok is True
         assert get.call_args.args[0] == "http://shoko:8111/api/v3/ImportFolder"
 
     def test_health_check_rejected_key(self):
