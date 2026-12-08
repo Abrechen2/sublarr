@@ -6,6 +6,7 @@ import { FormLayout } from '@/components/settings/layouts'
 import type { FormSectionDef } from '@/components/settings/layouts'
 import { SettingRow } from '@/components/shared/SettingRow'
 import { Toggle } from '@/components/shared/Toggle'
+import { LanguageChipInput } from '@/components/settings/LanguageChipInput'
 import { toast } from '@/components/shared/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
 import { useConfig, useUpdateConfig } from '@/hooks/useSystemApi'
@@ -35,6 +36,8 @@ type AutomationKeys =
   | 'embedded_extract_remove_from_container'
   | 'embedded_sweep_allow_extract'
   | 'embedded_sweep_allow_remove'
+  | 'audio_cleanup_allow_remove'
+  | 'audio_cleanup_keep_languages'
   | 'embedded_extract_ass_stream_copy'
   | 'cleanup_foreign_tracks_default'
   | 'cleanup_foreign_tracks_keep_und'
@@ -370,6 +373,30 @@ export function SubtitleAutomationPage() {
           <Toggle
             checked={Boolean(cfg.embedded_sweep_allow_remove)}
             onChange={(v) => set('embedded_sweep_allow_remove', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('subtitle_automation_page.cleanup.audio_remove', 'Audio cleanup: allow removal')}
+          description={t(
+            'subtitle_automation_page.cleanup.audio_remove_help',
+            'Lets the audio cleanup (Repair) remux audio tracks of languages that are not on the keep list out of the container (backup goes to the trash). Off by default; the preview and the dry run always work.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.audio_cleanup_allow_remove)}
+            onChange={(v) => set('audio_cleanup_allow_remove', v)}
+          />
+        </SettingRow>
+        <SettingRow
+          label={t('subtitle_automation_page.cleanup.audio_keep', 'Audio cleanup: keep languages')}
+          description={t(
+            'subtitle_automation_page.cleanup.audio_keep_help',
+            'Audio tracks in these languages stay (ISO codes such as de, en, ja). Tracks without a language, tracks marked original and the last track always stay.'
+          )}
+        >
+          <LanguageChipInput
+            value={Array.isArray(cfg.audio_cleanup_keep_languages) ? (cfg.audio_cleanup_keep_languages as string[]) : []}
+            onChange={(v) => set('audio_cleanup_keep_languages', v)}
           />
         </SettingRow>
       </SettingsSection>

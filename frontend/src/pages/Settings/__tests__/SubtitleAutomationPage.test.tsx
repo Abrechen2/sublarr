@@ -160,11 +160,11 @@ describe('SubtitleAutomationPage', () => {
     expect(screen.getByText('SDH behalten')).toBeInTheDocument()
     expect(screen.getByText('Wenn ein echter Untertitel daneben liegt')).toBeInTheDocument()
 
-    // 11 toggles (master + queue + ASS copy + SDH + 3x cleanup + keep_forced + keep_sdh
-    // + the two stream-sweep switches, which sit last)
+    // 12 toggles (master + queue + ASS copy + SDH + 3x cleanup + keep_forced + keep_sdh
+    // + the two stream-sweep switches and the audio-cleanup switch, which sit last)
     // — interval/penalty are numbers, variant_mode/sidecar_policy are selects.
     const toggles = screen.getAllByRole('switch')
-    expect(toggles).toHaveLength(11)
+    expect(toggles).toHaveLength(12)
   })
 
   it('shows queue counts, last_run_at and last_error', () => {
@@ -202,6 +202,33 @@ describe('SubtitleAutomationPage', () => {
     expect(updateMutate).toHaveBeenCalledTimes(1)
     expect(updateMutate).toHaveBeenCalledWith(
       { subtitle_automation_enabled: true },
+      expect.any(Object),
+    )
+  })
+})
+
+describe('SubtitleAutomationPage — audio cleanup settings', () => {
+  beforeEach(resetMocks)
+
+  it('toggles audio_cleanup_allow_remove', () => {
+    mockConfig = { audio_cleanup_allow_remove: false }
+    render(<SubtitleAutomationPage />)
+    const toggles = screen.getAllByRole('switch')
+    fireEvent.click(toggles[toggles.length - 1])
+    expect(updateMutate).toHaveBeenCalledWith({ audio_cleanup_allow_remove: true }, expect.any(Object))
+  })
+
+  it('edits the keep languages as chips', () => {
+    mockConfig = { audio_cleanup_keep_languages: ['de', 'en'] }
+    render(<SubtitleAutomationPage />)
+    fireEvent.click(screen.getAllByLabelText('Remove: {{code}}')[0])
+    expect(updateMutate).toHaveBeenCalledWith({ audio_cleanup_keep_languages: ['en'] }, expect.any(Object))
+
+    updateMutate.mockClear()
+    const input = screen.getByPlaceholderText('Type a language code, comma or Enter')
+    fireEvent.change(input, { target: { value: 'JA,' } })
+    expect(updateMutate).toHaveBeenCalledWith(
+      { audio_cleanup_keep_languages: ['de', 'en', 'ja'] },
       expect.any(Object),
     )
   })

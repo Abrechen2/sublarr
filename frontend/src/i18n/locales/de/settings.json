@@ -2035,7 +2035,13 @@
       "sweep_extract": "Sweep: Extrahieren erlauben",
       "sweep_extract_help": "Erlaubt dem Aufräum-Sweep (Reparatur), jede eingebettete Textspur eines Videos als Sidecar zu schreiben – auch von Sprachen, die nicht gewünscht sind. Aus, bis du ihn einschaltest; die Vorschau geht immer.",
       "sweep_remove": "Sweep: Entfernen erlauben",
-      "sweep_remove_help": "Erlaubt dem Aufräum-Sweep, Spuren unerwünschter Sprachen per Remux aus dem Container zu entfernen (Backup im Trash). Nur mit geprüftem Sidecar, nie die letzte Untertitelspur. Aus, bis du es einschaltest."
+      "sweep_remove_help": "Erlaubt dem Aufräum-Sweep, Spuren unerwünschter Sprachen per Remux aus dem Container zu entfernen (Backup im Trash). Nur mit geprüftem Sidecar, nie die letzte Untertitelspur. Aus, bis du es einschaltest.",
+      "audio_remove": "Audio-Aufräumen: Entfernen erlauben",
+      "audio_remove_help": "Erlaubt dem Audio-Aufräumen (Reparatur), Audiospuren in Sprachen, die nicht auf der Behalten-Liste stehen, per Remux aus dem Container zu entfernen (Backup im Trash). Aus, bis du es einschaltest; Vorschau und Probelauf gehen immer.",
+      "audio_keep": "Audio-Aufräumen: Sprachen behalten",
+      "audio_keep_help": "Audiospuren in diesen Sprachen bleiben (ISO-Codes wie de, en, ja). Spuren ohne Sprache, als Original markierte Spuren und die letzte Spur bleiben immer.",
+      "audio_keep_placeholder": "Sprachcode eingeben, Komma oder Enter",
+      "audio_keep_remove": "Entfernen: {{code}}"
     },
     "status": {
       "title": "Live-Status",

@@ -16,6 +16,7 @@ import { DuplicateDialoguePanel } from './DuplicateDialoguePanel'
 import { LanguageAgreementPanel } from './LanguageAgreementPanel'
 import { SignCuePanel } from './SignCuePanel'
 import { StreamSweepPanel } from './StreamSweepPanel'
+import { AudioCleanupPanel } from './AudioCleanupPanel'
 
 export function SubtitleRepairPanel() {
   const { t } = useTranslation('common')
@@ -202,6 +203,7 @@ export function SubtitleRepairPanel() {
       <LanguageAgreementPanel language={language} />
       <SignCuePanel language={language} />
       <StreamSweepPanel />
+      <AudioCleanupPanel />
     </div>
   )
 }

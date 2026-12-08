@@ -2035,7 +2035,13 @@
       "sweep_extract": "Sweep: allow extraction",
       "sweep_extract_help": "Lets the cleanup sweep (Repair) write every embedded text track of a video as a sidecar, including languages that are not wanted. Off until you switch it on; the preview always works.",
       "sweep_remove": "Sweep: allow removal",
-      "sweep_remove_help": "Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Only with a verified sidecar, never the last subtitle track. Off until you switch it on."
+      "sweep_remove_help": "Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Only with a verified sidecar, never the last subtitle track. Off until you switch it on.",
+      "audio_remove": "Audio cleanup: allow removal",
+      "audio_remove_help": "Lets the audio cleanup (Repair) remux audio tracks of languages that are not on the keep list out of the container (backup goes to the trash). Off until you switch it on; the preview and the dry run always work.",
+      "audio_keep": "Audio cleanup: keep languages",
+      "audio_keep_help": "Audio tracks in these languages stay (ISO codes such as de, en, ja). Tracks without a language, tracks marked original and the last track always stay.",
+      "audio_keep_placeholder": "Type a language code, comma or Enter",
+      "audio_keep_remove": "Remove: {{code}}"
     },
     "status": {
       "title": "Live Status",

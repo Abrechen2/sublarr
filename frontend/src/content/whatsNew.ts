@@ -27,6 +27,8 @@ export const WHATS_NEW: Record<string, WhatsNewItem[]> = {
     { icon: DatabaseZap, titleKey: 'whatsnew.v1240.guard_title', descKey: 'whatsnew.v1240.guard_desc' },
     { icon: Search, titleKey: 'whatsnew.v1240.audits_title', descKey: 'whatsnew.v1240.audits_desc' },
     { icon: Wrench, titleKey: 'whatsnew.v1240.sweep_title', descKey: 'whatsnew.v1240.sweep_desc' },
+    { icon: Trash2, titleKey: 'whatsnew.v1240.signs_title', descKey: 'whatsnew.v1240.signs_desc' },
+    { icon: AudioLines, titleKey: 'whatsnew.v1240.audio_title', descKey: 'whatsnew.v1240.audio_desc' },
     { icon: Captions, titleKey: 'whatsnew.v1240.player_title', descKey: 'whatsnew.v1240.player_desc' },
   ],
   '1.22.1': [
