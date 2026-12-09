@@ -2,7 +2,7 @@
  * Clean up audio tracks: tracks of languages that are not on the keep list leave the container.
  *
  * Previewing is free (it probes one page of videos and writes nothing). A run is a dry run
- * first; the real run asks for confirmation with the numbers and needs
+ * first; the real run goes through the danger dialog with real examples and needs
  * "audio_cleanup_allow_remove" in the settings. One run takes up to RUN_LIMIT videos; the next
  * one resumes behind it, and the panel says how many are left.
  */
@@ -18,7 +18,8 @@ import {
   type AudioPreview,
   type AudioScope,
 } from '@/api/system/audioCleanup'
-import { ConfirmModal } from '@/components/shared/ConfirmModal'
+import { DangerConfirmDialog } from '@/components/common/DangerConfirmDialog'
+import { audioExamples } from '@/components/common/dangerExamples'
 import { AudioCleanupTracks } from './AudioCleanupTracks'
 
 const RUN_LIMIT = 500
@@ -305,13 +306,15 @@ export function AudioCleanupPanel() {
         </div>
       )}
 
-      <ConfirmModal
+      <DangerConfirmDialog
         open={confirming}
         title={t('repair.audio_cleanup.confirm_title')}
-        message={t('repair.audio_cleanup.confirm_message', {
+        what={t('repair.audio_cleanup.confirm_message', {
           remove: preview?.counts.remove ?? 0,
           videos: Math.min(preview?.total_videos ?? 0, RUN_LIMIT),
         })}
+        examples={audioExamples(preview?.videos ?? [], t)}
+        busy={start.isPending}
         confirmLabel={t('repair.audio_cleanup.confirm_button')}
         onConfirm={() => start.mutate(false)}
         onCancel={() => setConfirming(false)}

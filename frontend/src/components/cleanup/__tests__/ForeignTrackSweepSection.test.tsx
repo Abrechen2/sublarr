@@ -172,6 +172,9 @@ describe('ForeignTrackSweepSection — settings', () => {
     const toggle = await screen.findByRole('switch')
     await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('false'))
     fireEvent.click(toggle)
+    expect(http.put).not.toHaveBeenCalled()
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'danger.understood' }))
+    fireEvent.click(screen.getByText('danger.enable'))
     await waitFor(() =>
       expect(http.put).toHaveBeenCalledWith('/config', { foreign_track_sweep_enabled: true }),
     )

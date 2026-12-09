@@ -18,7 +18,7 @@ import { useConfig, useUpdateConfig } from '@/hooks/useApi'
 import { useSchedulerJob } from '@/hooks/useSchedulerJobs'
 import { useSchedulerMutations } from '@/hooks/useSchedulerMutations'
 import { useStatForeignTracks } from '@/hooks/useStatistics'
-import { Toggle } from '@/components/shared/Toggle'
+import { DangerToggle } from '@/components/common/DangerToggle'
 import { toast } from '@/components/shared/Toast'
 import { boolVal, numVal } from '@/lib/configUtils'
 import type { Trigger } from '@/lib/types'
@@ -151,7 +151,8 @@ export function ForeignTrackSweepSection({ ruleEnabled }: { ruleEnabled: boolean
         <div className="text-sm font-semibold text-foreground">{t('cleanup_card.sweep.title')}</div>
         <label className="flex items-center gap-2 text-xs text-secondary">
           {sweepEnabled ? t('cleanup_card.active') : t('cleanup_card.inactive')}
-          <Toggle
+          <DangerToggle
+            settingKey="foreign_track_sweep_enabled"
             checked={sweepEnabled}
             onChange={(v) => save({ foreign_track_sweep_enabled: v })}
             disabled={config === undefined}

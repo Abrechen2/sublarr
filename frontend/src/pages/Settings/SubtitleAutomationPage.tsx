@@ -5,6 +5,7 @@ import { SettingsSection } from '@/components/settings/SettingsSection'
 import { FormLayout } from '@/components/settings/layouts'
 import type { FormSectionDef } from '@/components/settings/layouts'
 import { SettingRow } from '@/components/shared/SettingRow'
+import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
 import { LanguageChipInput } from '@/components/settings/LanguageChipInput'
 import { toast } from '@/components/shared/Toast'
@@ -233,7 +234,8 @@ export function SubtitleAutomationPage() {
             'After extracting a stream to a sidecar, remux it out of the video file (backup goes to the trash folder). Off by default — keep-language streams are never removed, and hardlinked files follow the remux hardlink policy.'
           )}
         >
-          <Toggle
+          <DangerToggle
+            settingKey="embedded_extract_remove_from_container"
             checked={Boolean(cfg.embedded_extract_remove_from_container)}
             onChange={(v) => set('embedded_extract_remove_from_container', v)}
           />
@@ -245,7 +247,8 @@ export function SubtitleAutomationPage() {
             'Global default; per-series overrides live on the series settings panel.'
           )}
         >
-          <Toggle
+          <DangerToggle
+            settingKey="cleanup_foreign_tracks_default"
             checked={Boolean(cfg.cleanup_foreign_tracks_default)}
             onChange={(v) => set('cleanup_foreign_tracks_default', v)}
           />
@@ -370,7 +373,8 @@ export function SubtitleAutomationPage() {
             'Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Off by default.'
           )}
         >
-          <Toggle
+          <DangerToggle
+            settingKey="embedded_sweep_allow_remove"
             checked={Boolean(cfg.embedded_sweep_allow_remove)}
             onChange={(v) => set('embedded_sweep_allow_remove', v)}
           />
@@ -382,7 +386,8 @@ export function SubtitleAutomationPage() {
             'Lets the audio cleanup (Repair) remux audio tracks of languages that are not on the keep list out of the container (backup goes to the trash). Off by default; the preview and the dry run always work.'
           )}
         >
-          <Toggle
+          <DangerToggle
+            settingKey="audio_cleanup_allow_remove"
             checked={Boolean(cfg.audio_cleanup_allow_remove)}
             onChange={(v) => set('audio_cleanup_allow_remove', v)}
           />

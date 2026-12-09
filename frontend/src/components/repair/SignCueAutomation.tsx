@@ -1,13 +1,13 @@
 /**
  * The two settings of the sign-cue repair: the automatic mode (off by default; after each scan
  * the `strong` candidates go without asking, the original stays as a backup) and the list of
- * cue texts that are never taken for signs. Enabling the automatic mode asks once.
+ * cue texts that are never taken for signs. Enabling the automatic mode goes through the danger dialog.
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useConfig, useUpdateConfig } from '@/hooks/useApi'
 import { toast } from '@/components/shared/Toast'
-import { ConfirmModal } from '@/components/shared/ConfirmModal'
+import { useDangerConfirm } from '@/components/common/useDangerConfirm'
 
 export function SignCueAutomation() {
   const { t } = useTranslation('common')
@@ -17,7 +17,7 @@ export function SignCueAutomation() {
   const auto = config.sign_cue_auto_clean === true
   const storedKeep = String(config.sign_cue_keep_texts ?? '')
   const [keep, setKeep] = useState<string | null>(null)
-  const [confirming, setConfirming] = useState(false)
+  const { confirmThen, dialog } = useDangerConfirm('sign_cue_auto_clean')
 
   const save = (values: Record<string, unknown>, done?: () => void) =>
     update.mutate(values, {
@@ -32,7 +32,7 @@ export function SignCueAutomation() {
           type="checkbox"
           checked={auto}
           disabled={update.isPending}
-          onChange={() => (auto ? save({ sign_cue_auto_clean: false }) : setConfirming(true))}
+          onChange={() => (auto ? save({ sign_cue_auto_clean: false }) : confirmThen(() => save({ sign_cue_auto_clean: true })))}
           className="mt-0.5"
           data-testid="sign-cue-auto"
         />
@@ -57,14 +57,7 @@ export function SignCueAutomation() {
           className="mt-1 w-full rounded-md border border-border bg-page px-2 py-1 text-foreground"
         />
       </label>
-      <ConfirmModal
-        open={confirming}
-        title={t('repair.sign_cues.auto_confirm_title')}
-        message={t('repair.sign_cues.auto_confirm_message')}
-        confirmLabel={t('repair.sign_cues.auto_confirm_button')}
-        onConfirm={() => save({ sign_cue_auto_clean: true }, () => setConfirming(false))}
-        onCancel={() => setConfirming(false)}
-      />
+      {dialog}
     </div>
   )
 }

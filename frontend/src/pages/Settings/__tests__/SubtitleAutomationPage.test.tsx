@@ -49,6 +49,22 @@ vi.mock('@/hooks/useWantedApi', () => ({
   useRunAutomationNow: () => ({ mutate: runNowMutate, isPending: false }),
 }))
 
+vi.mock('@/api/system/audioCleanup', () => ({
+  previewAudioCleanup: vi.fn().mockResolvedValue({
+    videos: [
+      {
+        video: '/tv/Show/Show S01E01.mkv',
+        error: '',
+        blocked: '',
+        tracks: [
+          { language: 'ja', action: 'keep' },
+          { language: 'ro', action: 'remove' },
+        ],
+      },
+    ],
+  }),
+}))
+
 vi.mock('@/components/shared/Toast', () => ({
   toast: vi.fn(),
 }))
@@ -210,12 +226,42 @@ describe('SubtitleAutomationPage', () => {
 describe('SubtitleAutomationPage — audio cleanup settings', () => {
   beforeEach(resetMocks)
 
-  it('toggles audio_cleanup_allow_remove', () => {
+  it('asks through the danger dialog before audio_cleanup_allow_remove goes on', async () => {
     mockConfig = { audio_cleanup_allow_remove: false }
     render(<SubtitleAutomationPage />)
     const toggles = screen.getAllByRole('switch')
     fireEvent.click(toggles[toggles.length - 1])
+
+    // Nothing is saved yet; the dialog shows a real example from the library.
+    expect(updateMutate).not.toHaveBeenCalled()
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument()
+    expect(await screen.findByText('Show S01E01.mkv')).toBeInTheDocument()
+
+    const confirm = screen.getByText('danger.enable')
+    expect(confirm).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(confirm)
     expect(updateMutate).toHaveBeenCalledWith({ audio_cleanup_allow_remove: true }, expect.any(Object))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('leaves audio_cleanup_allow_remove off when the dialog is cancelled', () => {
+    mockConfig = { audio_cleanup_allow_remove: false }
+    render(<SubtitleAutomationPage />)
+    const toggles = screen.getAllByRole('switch')
+    fireEvent.click(toggles[toggles.length - 1])
+    fireEvent.click(screen.getByText('danger.cancel'))
+    expect(updateMutate).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
+
+  it('switches audio_cleanup_allow_remove off without asking', () => {
+    mockConfig = { audio_cleanup_allow_remove: true }
+    render(<SubtitleAutomationPage />)
+    const toggles = screen.getAllByRole('switch')
+    fireEvent.click(toggles[toggles.length - 1])
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(updateMutate).toHaveBeenCalledWith({ audio_cleanup_allow_remove: false }, expect.any(Object))
   })
 
   it('edits the keep languages as chips', () => {

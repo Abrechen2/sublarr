@@ -32,6 +32,9 @@ import {
 } from '@/hooks/useSystemApi'
 import type { CleanupRule, CleanupPreviewData } from '@/lib/types'
 import { strVal } from '@/lib/configUtils'
+import { useDangerConfirm } from '@/components/common/useDangerConfirm'
+
+const SIGNS_LEVELS = ['off', 'signs', 'signs_forced', 'signs_forced_songs']
 
 // ─── Fixed operation definitions ─────────────────────────────────────────────
 // Titles/descriptions are i18n keys (common namespace), translated at render time.
@@ -227,6 +230,8 @@ export function CleanupSettings() {
   const updateRule = useUpdateCleanupRule()
   const { data: config } = useConfig()
   const { mutate: updateConfig, isPending: isUpdatingConfig } = useUpdateConfig()
+  const signsLevel = strVal(config, 'cleanup_signs_removal_level', 'off')
+  const { confirmThen: confirmSigns, dialog: signsDialog } = useDangerConfirm('cleanup_signs_removal_level')
 
   // Dedup state
   const startScan = useStartCleanupScan()
@@ -396,8 +401,16 @@ export function CleanupSettings() {
               id="cleanup-signs-removal-level"
               data-testid="select-signs-removal-level"
               className="bg-elevated border border-border text-foreground rounded text-sm px-3 py-2 min-w-[200px]"
-              value={strVal(config, 'cleanup_signs_removal_level', 'off')}
-              onChange={(e) => updateConfig({ cleanup_signs_removal_level: e.target.value })}
+              value={signsLevel}
+              onChange={(e) => {
+                const next = e.target.value
+                // Raising the level above off removes subtitle lines: ask first. Lowering never asks.
+                if (SIGNS_LEVELS.indexOf(next) > SIGNS_LEVELS.indexOf(signsLevel)) {
+                  confirmSigns(() => updateConfig({ cleanup_signs_removal_level: next }))
+                } else {
+                  updateConfig({ cleanup_signs_removal_level: next })
+                }
+              }}
               disabled={isUpdatingConfig}
             >
               <option value="off">{t('cleanup.signs_removal.off')}</option>
@@ -405,6 +418,7 @@ export function CleanupSettings() {
               <option value="signs_forced">{t('cleanup.signs_removal.signs_forced')}</option>
               <option value="signs_forced_songs">{t('cleanup.signs_removal.signs_forced_songs')}</option>
             </select>
+            {signsDialog}
           </div>
         </div>
       </div>

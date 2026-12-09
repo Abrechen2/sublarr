@@ -4,6 +4,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { FormGroup } from '@/components/settings/FormGroup'
+import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
 import { useConfig, useUpdateConfig } from '@/hooks/useApi'
 import { strVal, boolVal } from '@/lib/configUtils'
@@ -146,7 +147,8 @@ export function UpgradeRulesContent() {
         htmlFor="upgrade-quarantine-sidecars"
         data-testid="form-group-upgrade-quarantine-sidecars"
       >
-        <Toggle
+        <DangerToggle
+          settingKey="upgrade_quarantine_sidecars"
           checked={boolVal(config, 'upgrade_quarantine_sidecars', false)}
           onChange={(v) => save({ upgrade_quarantine_sidecars: v })}
           disabled={updateConfig.isPending}

@@ -1482,5 +1482,69 @@
     "backingUp": "Backing up …",
     "backupDone": "Backup created: {{name}}",
     "backupFailed": "Backup failed"
+  },
+  "danger": {
+    "warning": "Use at your own risk",
+    "retention": "Removed data is only kept as a backup until the trash retention runs out. After that it is gone for good.",
+    "examples_heading": "Examples from your library",
+    "examples_loading": "Loading examples from your library …",
+    "examples_failed": "The examples could not be loaded. Check the setting carefully before you confirm.",
+    "examples_empty": "No example available: nothing in your library would change right now, or this function has no preview.",
+    "before": "Before",
+    "after": "After",
+    "understood": "I confirm that I understand what this function does and that removed data is gone once the trash retention has passed.",
+    "cancel": "Cancel",
+    "enable": "Switch on",
+    "example": {
+      "none": "none",
+      "audio_tracks": "{{count}} audio tracks ({{langs}})",
+      "audio_after": "{{count}} audio tracks ({{langs}}); removed: {{removed}}",
+      "sub_tracks": "{{count}} subtitle tracks ({{langs}})",
+      "cue": "\"{{text}}\"",
+      "cue_with_speech": "\"{{text}}\" (speech underneath: \"{{speech}}\")",
+      "cue_removed": "Line is removed (the original stays as a backup)"
+    },
+    "settings": {
+      "embedded_sweep_allow_remove": {
+        "title": "Allow removal in the stream sweep?",
+        "what": "The cleanup sweep remuxes subtitle tracks of unwanted languages out of your video files. This changes the containers in your library."
+      },
+      "audio_cleanup_allow_remove": {
+        "title": "Allow removing audio tracks?",
+        "what": "Audio cleanup remuxes every audio track whose language is not on the keep list out of your video files. This changes the containers in your library."
+      },
+      "sign_cue_auto_clean": {
+        "title": "Switch on automatic sign-cue removal?",
+        "what": "After each scan, clearly detected sign and caption lines are deleted from your subtitle files without asking. The original stays as a backup."
+      },
+      "upgrade_quarantine_sidecars": {
+        "title": "Set aside old subtitles on upgrade?",
+        "what": "On an upgrade the existing subtitle file next to the video is replaced by the new one and moved to quarantine instead of being kept."
+      },
+      "foreign_track_sweep_enabled": {
+        "title": "Switch on the scheduled foreign-track sweep?",
+        "what": "The sweep runs on a schedule and remuxes subtitle tracks of foreign languages out of your video files."
+      },
+      "cleanup_foreign_tracks_default": {
+        "title": "Strip foreign tracks by default?",
+        "what": "Subtitle tracks of foreign languages are removed from the containers by default unless a series says otherwise."
+      },
+      "embedded_extract_remove_from_container": {
+        "title": "Remove extracted tracks from the container?",
+        "what": "After extracting, the track is remuxed out of the video file. This changes the containers in your library."
+      },
+      "auto_cleanup_after_extract": {
+        "title": "Clean up automatically after extraction?",
+        "what": "After every extraction, duplicate and redundant subtitle files are deleted automatically."
+      },
+      "auto_process_hi_removal": {
+        "title": "Remove hearing-impaired cues automatically?",
+        "what": "On every processing run, hearing-impaired notes (e.g. [music], (sighs)) are deleted from the subtitles and the files are rewritten."
+      },
+      "cleanup_signs_removal_level": {
+        "title": "Raise the sign removal level?",
+        "what": "Depending on the level, cleanup deletes sign, forced and song lines from your subtitles."
+      }
+    }
   }
 }

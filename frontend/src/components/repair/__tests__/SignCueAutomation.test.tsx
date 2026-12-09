@@ -3,6 +3,7 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { SignCueAutomation } from '../SignCueAutomation'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (k: string) => k }) }))
+vi.mock('@/api/system/repair', () => ({ getSignCues: vi.fn().mockResolvedValue({ findings: [] }) }))
 vi.mock('@/components/shared/Toast', () => ({ toast: vi.fn() }))
 
 let config: Record<string, unknown> = {}
@@ -23,8 +24,19 @@ describe('SignCueAutomation', () => {
     expect(screen.getByTestId('sign-cue-auto')).not.toBeChecked()
     fireEvent.click(screen.getByTestId('sign-cue-auto'))
     expect(mutate).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByText('repair.sign_cues.auto_confirm_button'))
+    expect(screen.getByRole('alertdialog')).toBeTruthy()
+    expect((screen.getByText('danger.enable') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox', { name: 'danger.understood' }))
+    fireEvent.click(screen.getByText('danger.enable'))
     expect(mutate).toHaveBeenCalledWith({ sign_cue_auto_clean: true }, expect.anything())
+  })
+
+  it('stays off when the dialog is cancelled', () => {
+    render(<SignCueAutomation />)
+    fireEvent.click(screen.getByTestId('sign-cue-auto'))
+    fireEvent.click(screen.getByText('danger.cancel'))
+    expect(mutate).not.toHaveBeenCalled()
+    expect(screen.queryByRole('alertdialog')).toBeNull()
   })
 
   it('switches off without asking', () => {

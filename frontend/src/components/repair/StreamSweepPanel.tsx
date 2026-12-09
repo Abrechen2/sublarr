@@ -21,6 +21,8 @@ import {
   type SweepScope,
 } from '@/api/system/streamSweep'
 import { ConfirmModal } from '@/components/shared/ConfirmModal'
+import { DangerConfirmDialog } from '@/components/common/DangerConfirmDialog'
+import { sweepExamples } from '@/components/common/dangerExamples'
 import { StreamSweepTracks } from './StreamSweepTracks'
 
 const RUN_LIMIT = 500
@@ -321,8 +323,23 @@ export function StreamSweepPanel() {
         </div>
       )}
 
+      {/* Removing tracks goes through the danger dialog; an extract-only run changes no track. */}
+      <DangerConfirmDialog
+        open={confirming && doRemove}
+        title={t('repair.stream_sweep.confirm_title')}
+        what={t('repair.stream_sweep.confirm_message', {
+          extract: extract ? extractCount : 0,
+          remove: removeCount,
+          videos: Math.min(preview?.total_videos ?? 0, RUN_LIMIT),
+        })}
+        examples={sweepExamples(preview?.videos ?? [], t)}
+        busy={start.isPending}
+        confirmLabel={t('repair.stream_sweep.confirm_button')}
+        onConfirm={() => start.mutate(false)}
+        onCancel={() => setConfirming(false)}
+      />
       <ConfirmModal
-        open={confirming}
+        open={confirming && !doRemove}
         title={t('repair.stream_sweep.confirm_title')}
         message={t('repair.stream_sweep.confirm_message', {
           extract: extract ? extractCount : 0,

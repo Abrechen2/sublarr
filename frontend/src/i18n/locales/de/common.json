@@ -1482,5 +1482,69 @@
     "backingUp": "Sichere …",
     "backupDone": "Sicherung erstellt: {{name}}",
     "backupFailed": "Sicherung fehlgeschlagen"
+  },
+  "danger": {
+    "warning": "Nutzung auf eigene Gefahr",
+    "retention": "Entfernte Daten liegen nur bis zum Ablauf des Papierkorbs (Trash-Aufbewahrung) als Backup vor. Danach sind sie endgültig weg.",
+    "examples_heading": "Beispiele aus deiner Bibliothek",
+    "examples_loading": "Lade Beispiele aus deiner Bibliothek …",
+    "examples_failed": "Die Beispiele konnten nicht geladen werden. Prüfe die Einstellung gründlich, bevor du bestätigst.",
+    "examples_empty": "Kein Beispiel verfügbar: In deiner Bibliothek würde sich aktuell nichts ändern, oder für diese Funktion gibt es keine Vorschau.",
+    "before": "Vorher",
+    "after": "Nachher",
+    "understood": "Ich bestätige, dass ich verstanden habe, was diese Funktion tut, und dass entfernte Daten nach Ablauf des Papierkorbs weg sind.",
+    "cancel": "Abbrechen",
+    "enable": "Einschalten",
+    "example": {
+      "none": "keine",
+      "audio_tracks": "{{count}} Audiospuren ({{langs}})",
+      "audio_after": "{{count}} Audiospuren ({{langs}}); entfernt: {{removed}}",
+      "sub_tracks": "{{count}} Untertitelspuren ({{langs}})",
+      "cue": "„{{text}}“",
+      "cue_with_speech": "„{{text}}“ (darunter gesprochen: „{{speech}}“)",
+      "cue_removed": "Zeile wird entfernt (Original bleibt als Backup)"
+    },
+    "settings": {
+      "embedded_sweep_allow_remove": {
+        "title": "Entfernen im Stream-Sweep erlauben?",
+        "what": "Der Bereinigungs-Sweep remuxt Untertitelspuren unerwünschter Sprachen aus deinen Videodateien. Das verändert die Container deiner Bibliothek."
+      },
+      "audio_cleanup_allow_remove": {
+        "title": "Entfernen von Audiospuren erlauben?",
+        "what": "Die Audio-Bereinigung remuxt alle Audiospuren aus deinen Videodateien, deren Sprache nicht auf der Behalten-Liste steht. Das verändert die Container deiner Bibliothek."
+      },
+      "sign_cue_auto_clean": {
+        "title": "Automatisches Entfernen von Schilder-Zeilen einschalten?",
+        "what": "Nach jedem Scan werden eindeutig erkannte Schilder- und Beschriftungszeilen ohne Rückfrage aus deinen Untertiteldateien gelöscht. Das Original bleibt als Backup."
+      },
+      "upgrade_quarantine_sidecars": {
+        "title": "Alte Untertitel beim Upgrade beiseitelegen?",
+        "what": "Bei einem Upgrade wird die bisherige Untertiteldatei neben dem Video durch die neue ersetzt und in Quarantäne verschoben, statt sie zu behalten."
+      },
+      "foreign_track_sweep_enabled": {
+        "title": "Automatischen Fremdspur-Sweep einschalten?",
+        "what": "Der Sweep läuft nach Zeitplan und entfernt Untertitelspuren fremder Sprachen per Remux aus deinen Videodateien."
+      },
+      "cleanup_foreign_tracks_default": {
+        "title": "Fremdspuren standardmäßig entfernen?",
+        "what": "Untertitelspuren fremder Sprachen werden standardmäßig aus den Containern entfernt, sofern eine Serie nichts anderes festlegt."
+      },
+      "embedded_extract_remove_from_container": {
+        "title": "Extrahierte Spuren aus dem Container entfernen?",
+        "what": "Nach dem Extrahieren wird die Spur per Remux aus der Videodatei entfernt. Das verändert die Container deiner Bibliothek."
+      },
+      "auto_cleanup_after_extract": {
+        "title": "Automatisch bereinigen nach der Extraktion?",
+        "what": "Nach jeder Extraktion werden doppelte und überflüssige Untertiteldateien automatisch gelöscht."
+      },
+      "auto_process_hi_removal": {
+        "title": "Hörgeschädigten-Hinweise automatisch entfernen?",
+        "what": "Bei jeder Verarbeitung werden Hinweise für Hörgeschädigte (z. B. [Musik], (seufzt)) aus den Untertiteln gelöscht und die Dateien neu geschrieben."
+      },
+      "cleanup_signs_removal_level": {
+        "title": "Schilder-Entfernung hochstufen?",
+        "what": "Die Bereinigung löscht je nach Stufe Schilder-, Forced- und Songtext-Zeilen aus deinen Untertiteln."
+      }
+    }
   }
 }

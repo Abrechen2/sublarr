@@ -82,8 +82,11 @@ describe('CleanupSettings', () => {
     const options = Array.from(select.options).map((o) => o.value)
     expect(options).toContain('signs_forced')
 
-    // Selecting signs_forced triggers the config mutation
+    // Raising the level asks through the danger dialog first.
     fireEvent.change(select, { target: { value: 'signs_forced' } })
+    expect(mockUpdateConfigMutate).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'danger.understood' }))
+    fireEvent.click(screen.getByText('danger.enable'))
     expect(mockUpdateConfigMutate).toHaveBeenCalledWith({ cleanup_signs_removal_level: 'signs_forced' })
   })
 })

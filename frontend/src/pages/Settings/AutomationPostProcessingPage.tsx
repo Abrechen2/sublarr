@@ -3,6 +3,7 @@ import { Workflow } from 'lucide-react'
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import { FormGroup } from '@/components/settings/FormGroup'
+import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
 import { useConfig, useUpdateConfig } from '@/hooks/useApi'
 import { strVal, boolVal } from '@/lib/configUtils'
@@ -113,7 +114,8 @@ function ProcessingPipelineContent() {
         htmlFor="auto-cleanup-after-extract"
         data-testid="form-group-auto-cleanup-after-extract"
       >
-        <Toggle
+        <DangerToggle
+          settingKey="auto_cleanup_after_extract"
           checked={boolVal(config, 'auto_cleanup_after_extract', false)}
           onChange={(v) => save({ auto_cleanup_after_extract: v })}
           disabled={updateConfig.isPending}
@@ -137,7 +139,8 @@ function ProcessingPipelineContent() {
         hint={tS('automation_page.auto_hi_removal_hint')}
         data-testid="form-group-auto-process-hi-removal"
       >
-        <Toggle
+        <DangerToggle
+          settingKey="auto_process_hi_removal"
           checked={boolVal(config, 'auto_process_hi_removal', false)}
           onChange={(v) => save({ auto_process_hi_removal: v })}
           disabled={updateConfig.isPending}

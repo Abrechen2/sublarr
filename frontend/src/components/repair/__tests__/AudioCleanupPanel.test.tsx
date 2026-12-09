@@ -85,6 +85,9 @@ describe('AudioCleanupPanel', () => {
     expect(await screen.findByText(/"remove":1,"videos":1/)).toBeTruthy()
     expect(mockRun).toHaveBeenCalledTimes(1)
 
+    // The confirm button stays disabled until the checkbox is ticked.
+    expect((screen.getByText('repair.audio_cleanup.confirm_button') as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(screen.getByRole('checkbox'))
     fireEvent.click(screen.getByText('repair.audio_cleanup.confirm_button'))
     await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2))
     expect(mockRun.mock.calls[1][1]).toMatchObject({ dry_run: false })
@@ -107,6 +110,7 @@ describe('AudioCleanupPanel', () => {
     fireEvent.click(screen.getByText('repair.audio_cleanup.preview'))
     await screen.findByText('Show - S01E01.mkv')
     fireEvent.click(screen.getByText('repair.audio_cleanup.run'))
+    fireEvent.click(await screen.findByRole('checkbox'))
     fireEvent.click(await screen.findByText('repair.audio_cleanup.confirm_button'))
     expect(await screen.findByText('repair.audio_cleanup.refused')).toBeTruthy()
   })
