@@ -401,6 +401,8 @@ def health_detailed():
             }
         )
 
+        tasks.extend(_repair_job_tasks())
+
         subsystems["scheduler"] = {
             "healthy": True,
             "tasks": tasks,
@@ -422,3 +424,26 @@ def health_detailed():
             "subsystems": subsystems,
         }
     ), status_code
+
+
+def _repair_job_tasks() -> list[dict]:
+    """The long repair jobs (audio cleanup, stream sweep), so a running one is visible."""
+    tasks = []
+    for name, module in (
+        ("audio_cleanup", "services.audio_cleanup"),
+        ("stream_sweep", "services.embedded_sweep_job"),
+    ):
+        try:
+            state = __import__(module, fromlist=["get_state"]).get_state()
+        except Exception:  # noqa: BLE001 — a missing job must not break the health report
+            continue
+        tasks.append(
+            {
+                "name": name,
+                "running": bool(state.get("running")),
+                "last_run": state.get("finished_at") or state.get("started_at"),
+                "progress": {"done": state.get("done", 0), "total": state.get("total", 0)},
+                "dry_run": bool(state.get("dry_run", True)),
+            }
+        )
+    return tasks

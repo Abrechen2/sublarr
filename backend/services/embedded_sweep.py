@@ -706,6 +706,16 @@ def _remove_verified(plan: VideoPlan, result: VideoResult, identity: tuple | Non
         result.detail = "remux_skipped"
         return
     result.removed = len(verified)
+    from db.activity import log_activity
+
+    try:
+        log_activity(
+            "delete",
+            file_path=plan.video,
+            details={"action": "stream_sweep", "removed_subtitle_tracks": len(verified)},
+        )
+    except Exception as exc:  # noqa: BLE001 — the file is already cleaned; the log is a courtesy
+        logger.warning("stream sweep: activity row for %s not written: %s", plan.video, exc)
 
 
 def apply_plan(

@@ -211,12 +211,30 @@ def apply_plan(item: dict, *, dry_run: bool = True, now: float | None = None) ->
                 [(t.stream_index, t.language) for t in again.removals],
                 backup,
             )
+            _record_activity(video, again.removals)
     except Exception as exc:  # noqa: BLE001 — a video that fails must not stop the batch
         logger.warning("audio cleanup: %s failed: %s", video, exc, exc_info=True)
         result.status, result.detail = "failed", str(exc)[:200]
     finally:
         sweep._release(video)
     return result
+
+
+def _record_activity(video: str, removals) -> None:
+    """One Activity row per cleaned video, so the run shows up outside the repair panel."""
+    from db.activity import log_activity
+
+    try:
+        log_activity(
+            "delete",
+            file_path=video,
+            details={
+                "action": "audio_cleanup",
+                "removed": [{"index": t.stream_index, "language": t.language} for t in removals],
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 — the file is already cleaned; the log is a courtesy
+        logger.warning("audio cleanup: activity row for %s not written: %s", video, exc)
 
 
 # --- the job ---------------------------------------------------------------------------------
