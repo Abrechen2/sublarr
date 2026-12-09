@@ -234,14 +234,32 @@ History rows (`GET /history`) carry the verdict inline as `ai_quality` (`verdict
 | POST | `/repair/sign-cues/run` | Yes | Start the scan in the background (reads only). Body: `language`, `path` (folder or video). 409 `busy` while one runs; `POST .../cancel` stops it |
 | POST | `/repair/sign-cues/clean` | Yes | Body `{"items": [{"path", "positions", "sha256"}]}` (1-500, `positions` required): rewrite each SRT without the named cues. A file whose SHA-256 differs from the scan's is skipped (`changed`); only cues still found as signs go. The original is kept (`.sublarr/backups`), verified equal before anything is written. Returns the count per outcome |
 | GET | `/repair/audio-cleanup` | Yes | Plan per video for the audio tracks of languages not in `audio_cleanup_keep_languages`. Params: `scope`, `offset`, `limit`. Writes nothing |
-| POST | `/repair/audio-cleanup/run` | Yes | Body `scope`, `limit`, `resume`, `dry_run` (default true). A real run needs `audio_cleanup_allow_remove` (else 409) |
+| POST | `/repair/audio-cleanup/run` | Yes | Body `scope`, `limit`, `resume`, `dry_run` (default true). A real run needs `audio_cleanup_allow_remove` (else 409) and `"acknowledge_risk": true` (else 409 `risk_ack_required`) |
 | GET | `/repair/audio-cleanup/status` | Yes | Progress of the running or last run |
 | POST | `/repair/audio-cleanup/cancel` | Yes | Stop after the current video |
+| GET | `/automation/examples` | Yes | Params `kind` (a setting from the risk list below, else 400), `limit` (max 3). Up to 3 real before/after examples from the user's own sidecars, computed in dry mode (nothing is written; at most 200 files, about 2 s, cached 60 s). Returns `{"examples": [{"label", "before", "after"}], "scanned": n}`; empty when nothing would change or the setting has no preview |
 | GET | `/providers/leaderboard` | Yes | Providers ranked by the downloads that are still the newest subtitle of their video. Param: `days` (default 90) |
 | GET | `/path-mapping/suggest` | Yes | `remote=local` path-mapping suggestions from the media servers' library folders. Read-only |
 | GET | `/usage-stats/last-payload` | Yes | Consent, install ID and the exact payload that was last sent |
 | GET | `/health` | Yes | The `database` block holds the start-up checks: `quick_check`, `persistent_volume`, `needs_attention` |
 | POST | `/database/backup` | Yes | Create a database backup now (also behind the banner's "Back up now") |
+
+### Risk acknowledgement
+
+> USE AT YOUR OWN RISK. Settings and actions that change or delete library data (subtitle files, video containers, audio and subtitle tracks) need an explicit acknowledgement from the owner. Removed data is only kept as a backup until the trash retention runs out. An AI agent or script must show the owner real examples (`GET /automation/examples?kind=<setting>`) and get a confirmation before it sends `"acknowledge_risk": true`.
+
+Without the flag the server answers **409** and changes nothing:
+
+```json
+{"code": "risk_ack_required", "setting": "auto_process_hi_removal",
+ "warning": "USE AT YOUR OWN RISK. ...", "changes": "...", "retention": "...",
+ "examples_url": "/api/v1/automation/examples?kind=auto_process_hi_removal"}
+```
+
+- `PUT /config` and `POST /config/import`: a registered setting that goes from off to on (for `cleanup_signs_removal_level`: from `off` to any other level) needs `acknowledge_risk: true` in the body. Turning off, or saving a value that stays on, never asks. The flag is not stored.
+- `POST /repair/audio-cleanup/run` and `POST /repair/stream-sweep/run` with `remove: true`: a real run (`dry_run: false`) needs the flag. Dry runs and extract-only runs never ask.
+- `POST /repair/sign-cues/clean`: always needs the flag (it rewrites subtitle files).
+- Registered settings (`services/risk_gate.py`, kept equal to the UI list by a test): `embedded_sweep_allow_remove`, `audio_cleanup_allow_remove`, `embedded_extract_remove_from_container`, `cleanup_foreign_tracks_default`, `foreign_track_sweep_enabled`, `auto_cleanup_after_extract`, `auto_process_hi_removal`, `auto_process_credit_removal`, `auto_process_common_fixes`, `upgrade_quarantine_sidecars`, `sign_cue_auto_clean`, `cleanup_signs_removal_level`, `auto_repair_enabled`, `subtitle_health_auto_fix`, `auto_sync_after_download`.
 
 Audit-style `GET`s read the sidecars and cached video lengths and change nothing; the `POST .../requeue` routes move files to the subtitle trash (restorable under Library → Trash).
 

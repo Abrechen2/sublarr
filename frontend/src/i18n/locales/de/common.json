@@ -1544,6 +1544,26 @@
       "cleanup_signs_removal_level": {
         "title": "Schilder-Entfernung hochstufen?",
         "what": "Die Bereinigung löscht je nach Stufe Schilder-, Forced- und Songtext-Zeilen aus deinen Untertiteln."
+      },
+      "auto_process_credit_removal": {
+        "title": "Abspann-Zeilen automatisch entfernen?",
+        "what": "Bei jedem Verarbeitungslauf werden Staff-Credit-Zeilen aus den Untertiteln gelöscht und die Dateien neu geschrieben. Das Original bleibt als Backup."
+      },
+      "auto_process_common_fixes": {
+        "title": "Typische Korrekturen automatisch anwenden?",
+        "what": "Bei jedem Verarbeitungslauf werden Leerzeichen, Zeichensetzung und Kodierungsfehler in den Untertiteldateien neu geschrieben. Das Original bleibt als Backup."
+      },
+      "auto_repair_enabled": {
+        "title": "Automatische Reparatur einschalten?",
+        "what": "Downloads und Sidecars mit falschem Timing werden verschoben oder abgelehnt, Sidecars mit nur Signs oder Abspann gelten als fehlend und werden ersetzt."
+      },
+      "subtitle_health_auto_fix": {
+        "title": "Health-Sweep darf Dateien selbst reparieren?",
+        "what": "Der nächtliche Health-Sweep schreibt Sidecars ohne Nachfrage um: ASS-Escape-Codes werden repariert, Dateien nach UTF-8 umkodiert."
+      },
+      "auto_sync_after_download": {
+        "title": "Untertitel nach jedem Download neu takten?",
+        "what": "Jeder heruntergeladene Untertitel wird gegen das Video neu getaktet und an Ort und Stelle überschrieben."
       }
     }
   }

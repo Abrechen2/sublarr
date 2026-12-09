@@ -63,7 +63,12 @@ export async function runAudioCleanup(
   scope: AudioScope,
   opts: { dry_run: boolean; limit?: number; resume?: boolean },
 ): Promise<{ total: number; remaining: number }> {
-  const { data } = await api.post('/repair/audio-cleanup/run', { ...scope, ...opts })
+  const { data } = await api.post('/repair/audio-cleanup/run', {
+    ...scope,
+    ...opts,
+    // The panel asks through the danger dialog before a real run.
+    acknowledge_risk: !opts.dry_run,
+  })
   return data
 }
 

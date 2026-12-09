@@ -8,7 +8,13 @@ import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { DangerConfirmDialog, type DangerExample } from './DangerConfirmDialog'
-import { loadAudioExamples, loadSignCueExamples, loadSweepExamples } from './dangerExamples'
+import { rememberAck } from '@/lib/riskAck'
+import {
+  loadAudioExamples,
+  loadAutomationExamples,
+  loadSignCueExamples,
+  loadSweepExamples,
+} from './dangerExamples'
 
 /** Settings the dialog has copy for; keys under `danger.settings.<key>` in common.json. */
 export const DANGER_SETTING_KEYS = [
@@ -22,13 +28,18 @@ export const DANGER_SETTING_KEYS = [
   'auto_cleanup_after_extract',
   'auto_process_hi_removal',
   'cleanup_signs_removal_level',
+  'auto_process_credit_removal',
+  'auto_process_common_fixes',
+  'auto_repair_enabled',
+  'subtitle_health_auto_fix',
+  'auto_sync_after_download',
 ] as const
 
 export type DangerSettingKey = (typeof DANGER_SETTING_KEYS)[number]
 
 type Loader = (t: TFunction) => Promise<DangerExample[]>
 
-/** Settings with a read-only preview endpoint; the others show the empty-state hint. */
+/** Settings with a read-only preview; a kind without a dry run answers empty (hint text). */
 const LOADERS: Partial<Record<DangerSettingKey, Loader>> = {
   audio_cleanup_allow_remove: loadAudioExamples,
   embedded_sweep_allow_remove: loadSweepExamples,
@@ -37,6 +48,15 @@ const LOADERS: Partial<Record<DangerSettingKey, Loader>> = {
   cleanup_foreign_tracks_default: loadSweepExamples,
   sign_cue_auto_clean: loadSignCueExamples,
   cleanup_signs_removal_level: loadSignCueExamples,
+  // Dry run of the real function on the user's sidecars, computed by the server.
+  upgrade_quarantine_sidecars: loadAutomationExamples('upgrade_quarantine_sidecars'),
+  auto_cleanup_after_extract: loadAutomationExamples('auto_cleanup_after_extract'),
+  auto_process_hi_removal: loadAutomationExamples('auto_process_hi_removal'),
+  auto_process_credit_removal: loadAutomationExamples('auto_process_credit_removal'),
+  auto_process_common_fixes: loadAutomationExamples('auto_process_common_fixes'),
+  auto_repair_enabled: loadAutomationExamples('auto_repair_enabled'),
+  subtitle_health_auto_fix: loadAutomationExamples('subtitle_health_auto_fix'),
+  auto_sync_after_download: loadAutomationExamples('auto_sync_after_download'),
 }
 
 export function useDangerConfirm(settingKey: DangerSettingKey): {
@@ -57,6 +77,7 @@ export function useDangerConfirm(settingKey: DangerSettingKey): {
       loadExamples={loadExamples}
       confirmLabel={t('danger.enable')}
       onConfirm={() => {
+        rememberAck(settingKey)
         pending?.()
         setPending(null)
       }}

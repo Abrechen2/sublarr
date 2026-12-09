@@ -176,7 +176,10 @@ describe('ForeignTrackSweepSection — settings', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'danger.understood' }))
     fireEvent.click(screen.getByText('danger.enable'))
     await waitFor(() =>
-      expect(http.put).toHaveBeenCalledWith('/config', { foreign_track_sweep_enabled: true }),
+      expect(http.put).toHaveBeenCalledWith('/config', {
+        foreign_track_sweep_enabled: true,
+        acknowledge_risk: true,
+      }),
     )
   })
 

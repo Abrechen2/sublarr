@@ -3,6 +3,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { FormGroup } from '@/components/settings/FormGroup'
+import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
 import { useConfig, useUpdateConfig } from '@/hooks/useApi'
 import { boolVal } from '@/lib/configUtils'
@@ -28,11 +29,20 @@ export function SubtitleHealthSwitches() {
           htmlFor={key}
           data-testid={`form-group-${key}`}
         >
-          <Toggle
-            checked={boolVal(config, key, fallback)}
-            onChange={(v) => updateConfig.mutate({ [key]: v })}
-            disabled={updateConfig.isPending}
-          />
+          {key === 'subtitle_health_auto_fix' ? (
+            <DangerToggle
+              settingKey="subtitle_health_auto_fix"
+              checked={boolVal(config, key, fallback)}
+              onChange={(v) => updateConfig.mutate({ [key]: v })}
+              disabled={updateConfig.isPending}
+            />
+          ) : (
+            <Toggle
+              checked={boolVal(config, key, fallback)}
+              onChange={(v) => updateConfig.mutate({ [key]: v })}
+              disabled={updateConfig.isPending}
+            />
+          )}
         </FormGroup>
       ))}
     </div>

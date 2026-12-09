@@ -12,6 +12,7 @@ def register_blueprints(app):
     from routes.anidb_mapping import bp as anidb_mapping_bp
     from routes.api_keys import bp as api_keys_bp
     from routes.audio import bp as audio_bp
+    from routes.automation import bp as automation_bp
     from routes.blacklist import bp as blacklist_bp
     from routes.cleanup import bp as cleanup_bp
     from routes.config import bp as config_bp
@@ -93,6 +94,7 @@ def register_blueprints(app):
         repair_bp,
         repair_stream_sweep_bp,
         repair_audio_cleanup_bp,
+        automation_bp,
         integrations_bp,
         languages_bp,
         audio_bp,

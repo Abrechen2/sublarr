@@ -319,6 +319,10 @@ export interface SignCueCleanItem {
 
 /** Remove the picked cues; the original stays as a backup. Counts per outcome. */
 export async function cleanSignCues(items: SignCueCleanItem[]): Promise<Record<string, number>> {
-  const { data } = await api.post('/repair/sign-cues/clean', { items })
+  const { data } = await api.post('/repair/sign-cues/clean', {
+    items,
+    // The panel asks for confirmation before it calls this.
+    acknowledge_risk: true,
+  })
   return data.result
 }

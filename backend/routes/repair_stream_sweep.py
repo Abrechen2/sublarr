@@ -124,16 +124,20 @@ def run():
 
     ``limit`` caps this run; ``resume`` continues behind the last run of the same scope
     and actions. ``remaining`` is how many videos are left for the next resume.
+    A real run that removes tracks (``remove`` true, ``dry_run`` false) needs
+    ``"acknowledge_risk": true`` in the body, else 409 ``risk_ack_required`` with the warning,
+    the setting and ``examples_url``. Dry runs and extract-only runs never ask.
     ---
     post:
       summary: Run the embedded track sweep
       responses:
         202: {description: Started}
         400: {description: Bad scope}
-        409: {description: Already running, or the action is switched off in the settings}
+        409: {description: "Already running, switched off in the settings, or risk_ack_required"}
     """
     from services import embedded_sweep as sweep
     from services import embedded_sweep_job as job
+    from services import risk_gate
 
     body = request.get_json(silent=True) or {}
     scope, error = _scope_from(body)
@@ -144,6 +148,8 @@ def run():
     dry_run = _flag(body.get("dry_run"), True)
     if not extract and not remove:
         return jsonify({"error": "choose extract, remove or both"}), 400
+    if remove and not dry_run and not risk_gate.acknowledged(body):
+        return jsonify(risk_gate.risk_payload("embedded_sweep_allow_remove")), 409
     try:
         limit = max(1, int(body.get("limit") or RUN_DEFAULT_LIMIT))
     except (TypeError, ValueError):

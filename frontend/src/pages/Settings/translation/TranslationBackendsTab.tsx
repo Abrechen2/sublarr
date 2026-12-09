@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { Loader2, Wand2 } from 'lucide-react'
 import { toast } from '@/components/shared/Toast'
 import { SettingRow } from '@/components/shared/SettingRow'
-import { Toggle } from '@/components/shared/Toggle'
+import { DangerToggle } from '@/components/common/DangerToggle'
 import {
   useBackends, useTestBackend, useSaveBackendConfig, useBackendStats,
   useContextWindowSize, useConfig, useUpdateConfig,
@@ -121,7 +121,8 @@ export function AutoSyncSection() {
         label={t('settings:translation_backends.auto_sync_after_download')}
         helpText={t('settings:translation_backends.auto_sync_after_download_help')}
       >
-        <Toggle
+        <DangerToggle
+          settingKey="auto_sync_after_download"
           checked={!!enabled}
           onChange={handleToggle}
           disabled={updateConfig.isPending}

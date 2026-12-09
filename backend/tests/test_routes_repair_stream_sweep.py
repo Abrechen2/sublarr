@@ -133,7 +133,9 @@ def test_real_run_is_refused_while_the_settings_are_off(client, library, monkeyp
     monkeypatch.setattr("config.get_settings", lambda: s)
     with patch.object(sweep, "_remove_streams") as remove, patch.object(sweep, "_extract_tracks"):
         extract = client.post(f"{URL}/run", json={"extract": True, "dry_run": False})
-        removal = client.post(f"{URL}/run", json={"remove": True, "dry_run": False})
+        removal = client.post(
+            f"{URL}/run", json={"remove": True, "dry_run": False, "acknowledge_risk": True}
+        )
     assert extract.status_code == 409 and extract.get_json()["code"] == "extract_disabled"
     assert removal.status_code == 409 and removal.get_json()["code"] == "remove_disabled"
     remove.assert_not_called()

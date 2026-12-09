@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next'
 import { previewAudioCleanup, type AudioVideo } from '@/api/system/audioCleanup'
 import { previewSweep, type SweepVideo } from '@/api/system/streamSweep'
 import { getSignCues } from '@/api/system/repair'
+import { api } from '@/api/core'
 import type { DangerExample } from './DangerConfirmDialog'
 
 export const MAX_EXAMPLES = 3
@@ -81,4 +82,23 @@ export async function loadSignCueExamples(t: TFunction): Promise<DangerExample[]
       : t('danger.example.cue', { text: cue.text }),
     after: t('danger.example.cue_removed'),
   }))
+}
+
+interface AutomationExamples {
+  examples: { label: string; before: string; after: string }[]
+  scanned: number
+}
+
+/**
+ * Examples for the automations without a repair preview: the server runs the real processing
+ * function in dry mode on the user's own sidecars (GET /automation/examples, writes nothing).
+ * An empty answer shows the dialog's explanation text.
+ */
+export function loadAutomationExamples(kind: string) {
+  return async (): Promise<DangerExample[]> => {
+    const { data } = await api.get<AutomationExamples>('/automation/examples', {
+      params: { kind, limit: MAX_EXAMPLES },
+    })
+    return data.examples.slice(0, MAX_EXAMPLES)
+  }
 }

@@ -652,6 +652,9 @@ def clean_sign_cues():
     ``items`` is a list of ``{path, positions, sha256}`` taken from a finding; the cues to
     remove must be named. A file that changed since the scan (other SHA-256) is skipped, and
     only cues that are still found as signs go.
+
+    Needs ``"acknowledge_risk": true`` in the body, else 409 ``risk_ack_required`` with the
+    warning, the setting and ``examples_url``: this rewrites subtitle files.
     ---
     post:
       summary: Remove sign cues from the picked sidecars
@@ -660,11 +663,16 @@ def clean_sign_cues():
           description: Count per outcome (cleaned, changed, nothing, unsafe, ...)
         400:
           description: items is malformed
+        409:
+          description: risk_ack_required - repeat with acknowledge_risk true after the owner confirmed
     """
+    from services import risk_gate
     from services.srt_sign_audit import clean_sidecars
 
     body = request.get_json(silent=True) or {}
     items = body.get("items")
     if not (isinstance(items, list) and 0 < len(items) <= 500 and all(map(_clean_item_ok, items))):
         return jsonify({"error": "items must be 1-500 of {path, positions, sha256}"}), 400
+    if not risk_gate.acknowledged(body):
+        return jsonify(risk_gate.risk_payload("sign_cue_auto_clean")), 409
     return jsonify({"result": clean_sidecars(items)}), 200

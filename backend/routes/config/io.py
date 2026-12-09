@@ -143,15 +143,24 @@ def import_config():
                     additionalProperties: true
         400:
           description: No config data provided
+        409:
+          description: >
+            risk_ack_required - the import switches a setting on that changes or deletes
+            library data. Repeat with "acknowledge_risk": true after the owner confirmed.
     """
     from config import reload_settings
     from db.config import get_all_config_entries, save_config_entries
+    from services import risk_gate
     from services.wanted_scanner import invalidate_scanner
 
     data = request.get_json(silent=True) or {}
     # A JSON list/scalar would crash the .items() loop with AttributeError.
     if not isinstance(data, dict):
         return jsonify({"error": "Import payload must be a JSON object"}), 400
+    refusal = risk_gate.refusal_for_write(data)
+    data = {k: v for k, v in data.items() if k != risk_gate.ACK_FIELD}
+    if refusal:
+        return jsonify(refusal), 409
     if not data:
         return jsonify({"error": "No config data provided"}), 400
 

@@ -98,7 +98,8 @@ function ProcessingPipelineContent() {
         htmlFor="auto-sync-after-download"
         data-testid="form-group-auto-sync-after-download"
       >
-        <Toggle
+        <DangerToggle
+          settingKey="auto_sync_after_download"
           checked={boolVal(config, 'auto_sync_after_download', false)}
           onChange={(v) => save({ auto_sync_after_download: v })}
           disabled={updateConfig.isPending}
@@ -127,7 +128,8 @@ function ProcessingPipelineContent() {
         hint={tS('automation_page.auto_common_fixes_hint')}
         data-testid="form-group-auto-process-common-fixes"
       >
-        <Toggle
+        <DangerToggle
+          settingKey="auto_process_common_fixes"
           checked={boolVal(config, 'auto_process_common_fixes', false)}
           onChange={(v) => save({ auto_process_common_fixes: v })}
           disabled={updateConfig.isPending}
@@ -152,7 +154,8 @@ function ProcessingPipelineContent() {
         hint={tS('automation_page.auto_credit_removal_hint')}
         data-testid="form-group-auto-process-credit-removal"
       >
-        <Toggle
+        <DangerToggle
+          settingKey="auto_process_credit_removal"
           checked={boolVal(config, 'auto_process_credit_removal', false)}
           onChange={(v) => save({ auto_process_credit_removal: v })}
           disabled={updateConfig.isPending}

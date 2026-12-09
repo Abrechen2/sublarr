@@ -1544,6 +1544,26 @@
       "cleanup_signs_removal_level": {
         "title": "Raise the sign removal level?",
         "what": "Depending on the level, cleanup deletes sign, forced and song lines from your subtitles."
+      },
+      "auto_process_credit_removal": {
+        "title": "Remove staff credits automatically?",
+        "what": "On every processing run, staff-credit lines are deleted from the subtitles and the files are rewritten. The original stays as a backup."
+      },
+      "auto_process_common_fixes": {
+        "title": "Apply common fixes automatically?",
+        "what": "On every processing run, spacing, punctuation and encoding artefacts are rewritten in the subtitle files. The original stays as a backup."
+      },
+      "auto_repair_enabled": {
+        "title": "Switch on automatic repair?",
+        "what": "Downloads and sidecars with wrong timing are shifted or refused, and sidecars that hold only signs or credits are treated as missing and replaced."
+      },
+      "subtitle_health_auto_fix": {
+        "title": "Let the health sweep fix files on its own?",
+        "what": "The nightly health sweep rewrites sidecars without asking: leaked ASS escape codes are repaired and files are re-encoded to UTF-8."
+      },
+      "auto_sync_after_download": {
+        "title": "Re-time subtitles after every download?",
+        "what": "Each downloaded subtitle is re-timed against the video and rewritten in place."
       }
     }
   }

@@ -268,15 +268,25 @@ def update_config():
                     additionalProperties: true
         400:
           description: No config values provided
+        409:
+          description: >
+            risk_ack_required - the request switches a setting on that changes or deletes
+            library data (subtitle files, containers, tracks). Body has code, setting,
+            warning and examples_url; repeat the request with "acknowledge_risk": true once
+            the owner has seen the examples and confirmed.
     """
     from config import reload_settings
     from db.config import get_all_config_entries, save_config_entries
+    from services import risk_gate
     from services.wanted_scanner import invalidate_scanner
 
     data = request.get_json(silent=True) or {}
     # A JSON list/scalar payload would crash .items() with AttributeError.
     if not isinstance(data, dict):
         return jsonify({"error": "Config payload must be a JSON object"}), 400
+    # Risk acknowledgement (services.risk_gate): a flag of the request, never a setting.
+    refusal = risk_gate.refusal_for_write(data)
+    data = {k: v for k, v in data.items() if k != risk_gate.ACK_FIELD}
     if not data:
         return jsonify({"error": "No config values provided"}), 400
 
@@ -288,6 +298,9 @@ def update_config():
     checked = check_config_payload(data, mode="put")
     if checked.errors:
         return jsonify({"error": checked.errors[0]["error"], "errors": checked.errors}), 400
+    # Invalid values are a 400 first; only a valid payload is asked about the risk.
+    if refusal:
+        return jsonify(refusal), 409
 
     # Snapshot the provider-relevant values BEFORE anything is written, so the
     # revive below can tell a real change from a resend (#214). Only the keys

@@ -224,7 +224,9 @@ def test_the_run_route_answers_409_while_the_setting_is_off(client, monkeypatch)
 
     monkeypatch.setattr(get_settings(), "audio_cleanup_allow_remove", False, raising=False)
     with patch("services.embedded_sweep.list_videos", return_value=[]):
-        resp = client.post("/api/v1/repair/audio-cleanup/run", json={"dry_run": False})
+        resp = client.post(
+            "/api/v1/repair/audio-cleanup/run", json={"dry_run": False, "acknowledge_risk": True}
+        )
     assert resp.status_code == 409
     assert resp.get_json()["code"] == "remove_disabled"
 

@@ -93,22 +93,28 @@ def run():
 
     ``limit`` caps this run; ``resume`` continues behind the last run of the same scope
     and keep list. A real run needs ``audio_cleanup_allow_remove``.
+
+    A real run (``dry_run`` false) needs ``"acknowledge_risk": true`` in the body, else 409
+    ``risk_ack_required`` with the warning, the setting and ``examples_url``. Dry runs never ask.
     ---
     post:
       summary: Run the audio-track cleanup
       responses:
         202: {description: Started}
         400: {description: Bad scope}
-        409: {description: Already running, or switched off in the settings}
+        409: {description: "Already running, switched off in the settings, or risk_ack_required"}
     """
     from services import audio_cleanup as job
     from services import embedded_sweep as sweep
+    from services import risk_gate
 
     body = request.get_json(silent=True) or {}
     scope, error = _scope_from(body)
     if scope is None:
         return jsonify({"error": error}), 400
     dry_run = _flag(body.get("dry_run"), True)
+    if not dry_run and not risk_gate.acknowledged(body):
+        return jsonify(risk_gate.risk_payload("audio_cleanup_allow_remove")), 409
     try:
         limit = max(1, int(body.get("limit") or RUN_DEFAULT_LIMIT))
     except (TypeError, ValueError):

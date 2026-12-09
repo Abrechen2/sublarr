@@ -71,7 +71,12 @@ export async function runSweep(
   scope: SweepScope,
   opts: { extract: boolean; remove: boolean; dry_run: boolean; limit?: number; resume?: boolean },
 ): Promise<{ total: number; remaining: number }> {
-  const { data } = await api.post('/repair/stream-sweep/run', { ...scope, ...opts })
+  const { data } = await api.post('/repair/stream-sweep/run', {
+    ...scope,
+    ...opts,
+    // The panel asks through the danger dialog before a real run.
+    acknowledge_risk: !opts.dry_run,
+  })
   return data
 }
 

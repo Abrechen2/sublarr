@@ -1,4 +1,5 @@
 import { api } from './core'
+import { takeAck } from '@/lib/riskAck'
 import type {
   AppConfig, LanguageProfile, HookConfig, WebhookConfig,
   MediaServerType, MediaServerInstance, MediaServerTestResult, MediaServerHealthResult,
@@ -14,7 +15,8 @@ export async function getConfig(): Promise<AppConfig> {
 }
 
 export async function updateConfig(values: Record<string, unknown>) {
-  const { data } = await api.put('/config', values)
+  const body = takeAck(values) ? { ...values, acknowledge_risk: true } : values
+  const { data } = await api.put('/config', body)
   return data
 }
 
