@@ -321,6 +321,16 @@ def _log_stuck_stacks(job_id: str, worker_ident: int | None) -> None:
         logger.debug("scheduler: stack dump for %s failed", job_id, exc_info=True)
 
 
+# Jobs whose worker is inside spec.func right now (id -> start). The history row
+# is written only afterwards, so this is the only record of a run in progress.
+# The per-job lock keeps it to one entry per id.
+_active_runs: dict[str, datetime] = {}
+
+
+def active_runs() -> dict[str, datetime]:
+    return dict(_active_runs)
+
+
 def _tick_wrapper(
     app: Flask, spec: JobSpec, *, triggered_by: str = "schedule"
 ) -> Callable[[], None]:
@@ -393,6 +403,7 @@ def _tick_wrapper(
         def _fn_with_ctx() -> None:
             worker_ident["id"] = threading.get_ident()
             started.set()
+            _active_runs[spec.id] = datetime.now(UTC)
             token = cancellation.activate(cancel_event)
             try:
                 with app.app_context():
@@ -403,6 +414,7 @@ def _tick_wrapper(
                 # when the wait below gives up: an abandoned run must stay
                 # reachable, and its event must stay set, until it exits.
                 cancellation.end_run(spec.id, cancel_event)
+                _active_runs.pop(spec.id, None)
 
         # Set once the still-running worker has taken over releasing the job
         # lock, so the finally below leaves it alone.

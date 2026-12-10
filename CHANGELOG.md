@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-05
 
 ### Added
+- **The status bar shows every background run** — repair passes, audits, batches, translations
+  and scheduler jobs, with progress where it is known; clicking lists them all
+  (`GET /api/v1/system/running`).
 - **Remove sign cues from SRT sidecars** — fansub signs ("Item-Box", a place name) that
   were converted into a full SRT sit between the dialogue as cues of their own and stay on
   screen for seconds, hiding the speech. Settings → Subtitle repair has a scan that finds

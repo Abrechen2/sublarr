@@ -1,0 +1,88 @@
+"""GET /api/v1/system/running: every background run that is active right now."""
+
+import threading
+
+from flask import Flask
+
+
+def _tasks(client) -> dict:
+    response = client.get("/api/v1/system/running")
+    assert response.status_code == 200
+    tasks = response.get_json()["tasks"]
+    ids = [t["id"] for t in tasks]
+    assert len(ids) == len(set(ids)), f"listed twice: {ids}"
+    return {t["id"]: t for t in tasks}
+
+
+def test_nothing_running_is_an_empty_list(client):
+    assert _tasks(client) == {}
+
+
+def test_repair_job_reports_progress(client, monkeypatch):
+    from services import embedded_sweep_job as job
+
+    monkeypatch.setattr(
+        job, "_state", job.JobState(running=True, dry_run=False, done=3, total=10, started_at="t0")
+    )
+
+    assert _tasks(client)["stream_sweep"] == {
+        "id": "stream_sweep",
+        "done": 3,
+        "total": 10,
+        "started_at": "t0",
+        "dry_run": False,
+    }
+
+
+def test_audit_job_and_batch_states_are_listed(client, monkeypatch):
+    from routes.batch_state import _batch_extract_state
+    from services import audit_jobs
+
+    monkeypatch.setattr(audit_jobs.sign_cues, "_progress", audit_jobs._Progress(running=True))
+    monkeypatch.setitem(_batch_extract_state, "running", True)
+    monkeypatch.setitem(_batch_extract_state, "processed", 2)
+    monkeypatch.setitem(_batch_extract_state, "total", 5)
+
+    tasks = _tasks(client)
+
+    assert tasks["sign_cues"]["total"] is None  # not known yet, not "0 of 0"
+    assert (tasks["batch_extract"]["done"], tasks["batch_extract"]["total"]) == (2, 5)
+
+
+def test_scheduler_run_is_listed_until_its_worker_ends(client):
+    """Also after the wrapper stopped waiting: the work is still going on."""
+    from apscheduler.triggers.interval import IntervalTrigger
+
+    from services.scheduler.core import JobSpec
+    from services.scheduler.ticks import _tick_wrapper
+
+    release, inside = threading.Event(), threading.Event()
+
+    def work():
+        inside.set()
+        release.wait(10)
+
+    spec = JobSpec(
+        id="subtitle_automation",
+        func=work,
+        default_trigger=IntervalTrigger(hours=1),
+        timeout_s=1,
+        cancel_grace_s=1,
+        owner_module="tests",
+        description="",
+    )
+    wrapper = threading.Thread(target=_tick_wrapper(Flask(__name__), spec))
+    wrapper.start()
+    try:
+        assert inside.wait(5)
+        assert _tasks(client)["subtitle_automation"]["started_at"]
+        wrapper.join(10)  # timed out and abandoned
+        assert "subtitle_automation" in _tasks(client)
+    finally:
+        release.set()
+        wrapper.join(10)
+    for _ in range(100):
+        if "subtitle_automation" not in _tasks(client):
+            break
+        threading.Event().wait(0.05)
+    assert "subtitle_automation" not in _tasks(client)

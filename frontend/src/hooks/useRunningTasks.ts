@@ -1,0 +1,23 @@
+import { useQuery } from '@tanstack/react-query'
+import { api } from '@/api/core'
+
+export interface RunningTask {
+  id: string
+  done: number | null
+  /** null while the size of the run is not known. */
+  total: number | null
+  started_at: string | null
+  dry_run: boolean
+}
+
+const BUSY_REFETCH_MS = 5000
+const IDLE_REFETCH_MS = 10000
+
+export function useRunningTasks() {
+  return useQuery({
+    queryKey: ['running-tasks'],
+    queryFn: async () => (await api.get<{ tasks: RunningTask[] }>('/system/running')).data,
+    refetchInterval: (query) =>
+      query.state.data?.tasks.length ? BUSY_REFETCH_MS : IDLE_REFETCH_MS,
+  })
+}

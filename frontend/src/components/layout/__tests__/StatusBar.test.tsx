@@ -36,6 +36,10 @@ vi.mock('@/hooks/useProvidersApi', () => ({
   useProviderHealth: vi.fn(() => ({ data: { providers: [] } })),
 }))
 
+vi.mock('@/hooks/useRunningTasks', () => ({
+  useRunningTasks: () => ({ data: { tasks: [] } }),
+}))
+
 import { StatusBar } from '../StatusBar'
 
 describe('StatusBar', () => {

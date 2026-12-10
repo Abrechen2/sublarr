@@ -1,0 +1,137 @@
+"""Every background run that is active right now, for the status bar.
+
+All of it is process memory (one gunicorn worker) except the translation jobs.
+A scheduler job that only starts one of the passes below shows up once, as the
+pass, because its tick has returned by then.
+"""
+
+import logging
+
+from flask import jsonify
+
+from routes.system import bp
+
+logger = logging.getLogger(__name__)
+
+
+def _task(task_id: str, *, done=None, total=None, started_at=None, dry_run=False) -> dict:
+    """``total`` is None while the size of the run is not known."""
+    return {
+        "id": task_id,
+        "done": done if total else None,
+        "total": total or None,
+        "started_at": started_at,
+        "dry_run": bool(dry_run),
+    }
+
+
+def _repair_jobs():
+    from services import audio_cleanup, audit_jobs, embedded_sweep_job
+    from services.repair import job as repair_job
+
+    states = [
+        ("stream_sweep", embedded_sweep_job.get_state()),
+        ("audio_cleanup", audio_cleanup.get_state()),
+        ("subtitle_repair", repair_job.get_state()),
+    ]
+    states += [
+        (audit.name, audit.progress())
+        for audit in (
+            audit_jobs.duplicate_dialogue,
+            audit_jobs.language_agreement,
+            audit_jobs.sign_cues,
+        )
+    ]
+    for task_id, state in states:
+        if state.get("running"):
+            yield _task(
+                task_id,
+                done=state.get("done"),
+                total=state.get("total"),
+                started_at=state.get("started_at"),
+                dry_run=state.get("dry_run", False),
+            )
+
+
+def _batches():
+    from routes.batch_state import (
+        _batch_extract_state,
+        _batch_probe_state,
+        batch_state,
+        wanted_batch_state,
+    )
+    from routes.cleanup import _orphan_state, _scan_state
+    from services import mt_pending_approval
+
+    approval = mt_pending_approval.batch_state()
+    for task_id, state, done_key in (
+        ("batch_search", wanted_batch_state, "processed"),
+        ("batch_extract", _batch_extract_state, "processed"),
+        ("batch_probe", _batch_probe_state, "processed"),
+        ("batch_translate", batch_state, "processed"),
+        ("mt_approval", approval, "done"),
+        ("dedup_scan", _scan_state, "progress"),
+        ("orphan_scan", _orphan_state, "progress"),
+    ):
+        if state.get("running"):
+            yield _task(task_id, done=state.get(done_key), total=state.get("total"))
+
+
+def _scheduler_jobs():
+    from services.scheduler.ticks import active_runs
+
+    for job_id, started_at in active_runs().items():
+        yield _task(job_id, started_at=started_at.isoformat())
+
+
+def _scanner():
+    from services.wanted_scanner import get_scanner
+
+    scanner = get_scanner()
+    # Manual and startup runs; a scheduled one is already listed as its job.
+    if scanner.is_scanning:
+        yield _task("wanted_scanner")
+    if scanner.is_searching:
+        yield _task("wanted_search")
+
+
+def _translations():
+    from db.jobs import get_jobs
+
+    total = int(get_jobs(page=1, per_page=1, status="running").get("total", 0))
+    if total:
+        yield _task("translation", done=0, total=total)
+
+
+def _whisper():
+    from routes.whisper import _queue
+
+    if _queue is None:
+        return
+    active = [
+        j for j in _queue.get_all_jobs() if j.status in ("extracting", "transcribing", "saving")
+    ]
+    if active:
+        yield _task("whisper", done=0, total=len(active))
+
+
+@bp.route("/system/running", methods=["GET"])
+def running_tasks():
+    """List the active background runs.
+    ---
+    get:
+      tags:
+        - System
+      summary: Background runs that are active right now
+      responses:
+        200:
+          description: '{"tasks": [{"id", "done", "total", "started_at", "dry_run"}]}'
+    """
+    tasks: dict[str, dict] = {}
+    for source in (_scheduler_jobs, _repair_jobs, _batches, _scanner, _translations, _whisper):
+        try:
+            for task in source():
+                tasks.setdefault(task["id"], task)
+        except Exception:  # noqa: BLE001 — one broken source must not hide the others
+            logger.warning("running tasks: %s failed", source.__name__, exc_info=True)
+    return jsonify({"tasks": list(tasks.values())}), 200

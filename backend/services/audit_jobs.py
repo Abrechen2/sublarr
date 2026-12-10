@@ -104,6 +104,10 @@ class AuditJob:
     def is_running(self) -> bool:
         return self._progress.running
 
+    def progress(self) -> dict:
+        """The progress alone, without reading the stored result from disk."""
+        return asdict(self._progress)
+
     def state(self) -> dict:
         """``{"job": progress, "last": {params, finished_at, result} | None}``."""
         self._load_result()

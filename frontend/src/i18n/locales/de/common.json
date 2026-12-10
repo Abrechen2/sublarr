@@ -1566,5 +1566,45 @@
         "what": "Jeder heruntergeladene Untertitel wird gegen das Video neu getaktet und an Ort und Stelle überschrieben."
       }
     }
+  },
+  "running_tasks": {
+    "more": "+{{count}} weitere",
+    "dry_run": "Testlauf",
+    "task": {
+      "stream_sweep": "Untertitelspuren aus Videos entfernen",
+      "audio_cleanup": "Tonspuren aufräumen",
+      "subtitle_repair": "Untertitel reparieren",
+      "duplicate_dialogue": "Prüfung: doppelte Dialoge",
+      "language_agreement": "Prüfung: Sprachübereinstimmung",
+      "sign_cues": "Prüfung: Schild-Zeilen",
+      "batch_search": "Batch-Suche",
+      "batch_extract": "Batch-Extraktion",
+      "batch_probe": "Dateien analysieren",
+      "batch_translate": "Batch-Übersetzung",
+      "mt_approval": "Maschinenübersetzungen übernehmen",
+      "translation": "Übersetzung",
+      "whisper": "Whisper-Transkription",
+      "dedup_scan": "Duplikate suchen",
+      "orphan_scan": "Verwaiste Dateien suchen",
+      "wanted_scanner": "Bibliothek scannen",
+      "wanted_search": "Untertitel suchen",
+      "subtitle_automation": "Extrahieren, Übersetzen, Synchronisieren",
+      "foreign_track_sweep": "Fremdsprachige Spuren entfernen",
+      "cleanup": "Aufräumen",
+      "dubtitle_scan": "Dubtitle-Prüfung",
+      "subtitle_health_sweep": "Untertitel-Qualitätsprüfung",
+      "standalone_scan": "Ordner scannen",
+      "upgrade_scan": "Bessere Untertitel suchen",
+      "wanted_revive": "Gesuchte Einträge reaktivieren",
+      "mt_reseek": "Original statt Übersetzung suchen",
+      "repair_resume": "Reparatur fortsetzen",
+      "anidb_sync": "AniDB-Abgleich",
+      "scheduler_history_cleanup": "Verlauf aufräumen",
+      "provider_degradation_check": "Provider prüfen",
+      "disk_warning_check": "Speicherplatz prüfen",
+      "usage_stats_ping": "Nutzungsstatistik senden",
+      "translation_events_cleanup": "Übersetzungsprotokoll aufräumen",
+      "stats_rollup": "Statistik zusammenfassen"
+    }
   }
 }

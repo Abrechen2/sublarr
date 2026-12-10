@@ -1566,5 +1566,45 @@
         "what": "Each downloaded subtitle is re-timed against the video and rewritten in place."
       }
     }
+  },
+  "running_tasks": {
+    "more": "+{{count}} more",
+    "dry_run": "dry run",
+    "task": {
+      "stream_sweep": "Removing subtitle tracks from videos",
+      "audio_cleanup": "Cleaning up audio tracks",
+      "subtitle_repair": "Repairing subtitles",
+      "duplicate_dialogue": "Audit: duplicate dialogue",
+      "language_agreement": "Audit: language agreement",
+      "sign_cues": "Audit: sign cues",
+      "batch_search": "Batch search",
+      "batch_extract": "Batch extraction",
+      "batch_probe": "Analyzing files",
+      "batch_translate": "Batch translation",
+      "mt_approval": "Applying machine translations",
+      "translation": "Translation",
+      "whisper": "Whisper transcription",
+      "dedup_scan": "Scanning for duplicates",
+      "orphan_scan": "Scanning for orphaned files",
+      "wanted_scanner": "Scanning library",
+      "wanted_search": "Searching subtitles",
+      "subtitle_automation": "Extract, translate, sync",
+      "foreign_track_sweep": "Removing foreign-language tracks",
+      "cleanup": "Cleanup",
+      "dubtitle_scan": "Dubtitle check",
+      "subtitle_health_sweep": "Subtitle health check",
+      "standalone_scan": "Scanning folders",
+      "upgrade_scan": "Looking for upgrades",
+      "wanted_revive": "Reviving wanted items",
+      "mt_reseek": "Re-seeking originals",
+      "repair_resume": "Resuming repair",
+      "anidb_sync": "AniDB sync",
+      "scheduler_history_cleanup": "Pruning job history",
+      "provider_degradation_check": "Checking providers",
+      "disk_warning_check": "Checking disk space",
+      "usage_stats_ping": "Sending usage statistics",
+      "translation_events_cleanup": "Pruning translation events",
+      "stats_rollup": "Rolling up statistics"
+    }
   }
 }

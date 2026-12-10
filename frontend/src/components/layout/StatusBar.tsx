@@ -4,22 +4,18 @@ import { useHealth, useUpdateInfo } from '@/hooks/useApi'
 import { formatVersion } from '@/lib/version'
 import { useProviderHealth } from '@/hooks/useProvidersApi'
 import { useAutomationState } from '@/hooks/useAutomationState'
+import { RunningTasks } from './RunningTasks'
 
 export function StatusBar() {
   const { t } = useTranslation('common')
   const { data: health } = useHealth()
   const { data: updateInfo } = useUpdateInfo()
-  const { state: automationState, pausedJobIds, scannerStatus, batchSearch, batchProbe } =
-    useAutomationState(60_000)
+  const { state: automationState, pausedJobIds } = useAutomationState(60_000)
   const { data: providerHealth } = useProviderHealth(60_000)
   const [popoverOpen, setPopoverOpen] = useState(false)
   const popoverRef = useRef<HTMLDivElement>(null)
 
   const isHealthy = health?.status === 'healthy'
-  const isScanning = scannerStatus?.is_scanning ?? false
-  const isBatchSearching = batchSearch?.running ?? false
-  const isBatchExtracting = batchProbe?.running ?? false
-  const isAutomationActive = automationState === 'active'
   const hasUpdate = updateInfo?.available === true
 
   const throttledProviders = useMemo(() => {
@@ -178,25 +174,8 @@ export function StatusBar() {
         </span>
       )}
 
-      {/* Scanner / batch status */}
-      {isAutomationActive && (
-        <span data-testid="status-bar-scanning" className="flex items-center gap-1">
-          <span
-            className="w-1.5 h-1.5 rounded-full"
-            style={{
-              backgroundColor: 'var(--accent)',
-              animation: 'dotGlow 1.5s ease-in-out infinite',
-            }}
-          />
-          {isBatchExtracting
-            ? t('status.extracting', 'Extracting...')
-            : isBatchSearching
-              ? t('status.batch_searching', 'Batch search...')
-              : isScanning
-                ? t('status.scanning', 'Scanning...')
-                : t('status.searching', 'Searching...')}
-        </span>
-      )}
+      {/* Every active background run */}
+      <RunningTasks />
     </div>
   )
 }

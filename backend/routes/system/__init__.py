@@ -15,6 +15,7 @@ from routes.system import (  # noqa: E402, F401
     maintenance,
     notifications,
     path_mapping,
+    running,
     setup,
     statistics,
     support,
