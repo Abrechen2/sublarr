@@ -26,8 +26,7 @@ from translation.prompt_safety import escape_for_prompt
 logger = logging.getLogger(__name__)
 
 
-# The German prompt is what the anime-translator fine-tunes were trained on;
-# it stays byte-identical for German targets. Any other target gets the same
+# The German prompt stays byte-identical for German targets. Any other target gets the same
 # instruction naming the requested direction — the German one hard-coded
 # "englische ... ins Deutsche" for every request (prod 2026-09-16).
 _GERMAN_SYSTEM_PROMPT = (
@@ -277,8 +276,8 @@ class OllamaBackend(LLMBackend):
         # a strict retry would otherwise re-send a byte-identical prompt and
         # fail on the same line count it just failed on. It is threaded into
         # the prompt builder rather than appended, because a trailing
-        # instruction gets echoed back as an extra output line by the
-        # fine-tune (measured 4/10 on anime-translator-en-de-v15).
+        # instruction gets echoed back as an extra output line by some
+        # models.
         user_content = build_translation_prompt(
             lines, source_lang, target_lang, glossary_entries, strict=strict
         )
