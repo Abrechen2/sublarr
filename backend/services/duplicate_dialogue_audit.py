@@ -312,7 +312,7 @@ def _fingerprint_of(lines: frozenset[int] | None) -> Fingerprint | None:
     if not lines or len(lines) < MIN_LINES:
         return None
     packed = b"".join(h.to_bytes(8, "big") for h in sorted(lines))
-    digest = hashlib.sha1(packed).hexdigest()  # noqa: S324 — not security
+    digest = hashlib.sha1(packed, usedforsecurity=False).hexdigest()
     return Fingerprint(digest, len(lines), _sketch(lines))
 
 
