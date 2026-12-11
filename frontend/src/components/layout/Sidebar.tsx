@@ -20,6 +20,7 @@ import {
   Star,
   LogOut,
   Puzzle,
+  Wrench,
 } from 'lucide-react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { cn } from '@/lib/utils'
@@ -56,6 +57,7 @@ const navGroups: NavGroup[] = [
       { to: '/activity', labelKey: 'nav.activity', icon: Activity },
       { to: '/queue', labelKey: 'nav.queue', icon: ListOrdered },
       { to: '/history', labelKey: 'nav.history', icon: Clock },
+      { to: '/repair', labelKey: 'nav.repair', icon: Wrench },
       { to: '/blacklist', labelKey: 'nav.blacklist', icon: Ban },
     ],
   },

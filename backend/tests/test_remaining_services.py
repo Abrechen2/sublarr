@@ -232,7 +232,8 @@ class TestRetranslateItem:
 
     @patch("threading.Thread")
     @patch("db.jobs.create_job", return_value={"id": "job-123"})
-    @patch("services.retranslation.os.remove")
+    # Old targets go to the trash now (package E), not os.remove.
+    @patch("services.trash_actions.trash_replaced_targets", return_value=[])
     @patch("services.retranslation.os.path.exists", return_value=True)
     @patch("security_utils.is_safe_path", return_value=True)
     @patch("db.wanted.get_wanted_item")

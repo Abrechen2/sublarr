@@ -2249,7 +2249,9 @@
         "description": "Alle Einstellungen als JSON exportieren oder aus einer Backup-Datei importieren."
       },
       "subtitle_repair": {
-        "description": "Untertitel wiederherstellen, die der HI-Removal-Fehler in Versionen vor 1.6.6 beschädigt hat."
+        "description": "Untertitel wiederherstellen, die der HI-Removal-Fehler in Versionen vor 1.6.6 beschädigt hat.",
+        "moved": "Die Reparatur-Werkzeuge haben jetzt eine eigene Seite.",
+        "moved_link": "Reparatur öffnen"
       }
     },
     "translation": {
@@ -2906,7 +2908,20 @@
       "fix_dots": "Warte.. was?",
       "fix_dots_ok": "Warte… was?",
       "fix_quotes": "Er sagte ,,geh\"",
-      "fix_quotes_ok": "Er sagte „geh“"
+      "fix_quotes_ok": "Er sagte „geh“",
+      "sign_item_box": "Item-Box"
+    },
+    "wrong_episode": {
+      "title": "Untertitel einer anderen Folge",
+      "text": "Ein Untertitel, der nach Release-Name zu einer anderen Folge gehört (hier Folge 3 in Folge 2), wird für diese Folge gesperrt, in den Untertitel-Papierkorb verschoben und die Suche startet neu. Aus dem Papierkorb lässt er sich zurückholen."
+    },
+    "duplicate_dialogue": {
+      "title": "Derselbe Dialog in mehreren Folgen",
+      "text": "Zwei Folgen teilen nie ihren Dialog. Die Prüfung listet Dateien mit gleichem gesprochenem Text; die falsche (hier Folge 5) kommt in den Papierkorb, die Suche startet neu. Du wählst selbst, wo kein Release-Name entscheidet."
+    },
+    "sign_cues": {
+      "title": "Schilder in SRT-Untertiteln",
+      "text": "Zeilen für Schilder und Bildschirmtext („Item-Box“), die sekundenlang über dem Gesprochenen stehen, werden entfernt. Nur was du ankreuzt, und nur wenn die Datei seit dem Scan unverändert ist. Das Original bleibt als Sicherung."
     }
   }
 }

@@ -17,6 +17,7 @@ import { LanguageAgreementPanel } from './LanguageAgreementPanel'
 import { SignCuePanel } from './SignCuePanel'
 import { StreamSweepPanel } from './StreamSweepPanel'
 import { AudioCleanupPanel } from './AudioCleanupPanel'
+import { NewVideosNote } from './NewVideosNote'
 
 export function SubtitleRepairPanel() {
   const { t } = useTranslation('common')
@@ -199,11 +200,16 @@ export function SubtitleRepairPanel() {
       )}
 
       <WrongEpisodePanel language={language} />
+      <NewVideosNote topic="wrong_episode" risk="safe" newVideos="manual" />
       <DuplicateDialoguePanel language={language} />
+      <NewVideosNote topic="duplicate_dialogue" risk="safe" newVideos="manual" />
       <LanguageAgreementPanel language={language} />
       <SignCuePanel language={language} />
+      <NewVideosNote topic="sign_cues" risk="safe" newVideos="in_card" />
       <StreamSweepPanel />
+      <NewVideosNote topic="sweep_remove" risk="risky" newVideos="automation" />
       <AudioCleanupPanel />
+      <NewVideosNote topic="audio_cleanup" risk="risky" newVideos="manual" />
     </div>
   )
 }

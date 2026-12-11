@@ -20,6 +20,9 @@ export type ExplainerTopic =
   | 'auto_translate'
   | 'any_source'
   | 'auto_cleanup'
+  | 'wrong_episode'
+  | 'duplicate_dialogue'
+  | 'sign_cues'
 
 export type ExplainerDef =
   | { readonly kind: 'tracks'; readonly before: DiagramState; readonly after: DiagramState }
@@ -130,5 +133,17 @@ export const EXPLAINERS: Record<ExplainerTopic, ExplainerDef> = {
   auto_cleanup: tracks(
     { video: [JA], files: [file('Episode.de.srt'), file('Episode.de.1.srt'), file('Episode.de.srt.bak')] },
     { video: [JA], files: [file('Episode.de.srt'), file('Episode.de.1.srt', 'removed'), file('Episode.de.srt.bak', 'removed')] },
+  ),
+  wrong_episode: tracks(
+    { video: [JA], files: [file('S01E02.de.srt (dialogue of E03)')] },
+    { video: [JA], files: [file('S01E02.de.srt', 'removed'), { label: 'Searching again (Wanted)', tone: 'backup', state: 'new' }] },
+  ),
+  duplicate_dialogue: tracks(
+    { video: [JA], files: [file('S01E04.de.srt'), file('S01E05.de.srt (same dialogue)')] },
+    { video: [JA], files: [file('S01E04.de.srt'), file('S01E05.de.srt', 'removed'), { label: 'Searching again (Wanted)', tone: 'backup', state: 'new' }] },
+  ),
+  sign_cues: lines(
+    [{ text: 'sign_item_box' }, { text: 'hi_where' }, { text: 'hi_speaker_clean' }],
+    [{ text: 'sign_item_box', state: 'removed' }, { text: 'hi_where' }, { text: 'hi_speaker_clean' }],
   ),
 }

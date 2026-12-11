@@ -19,7 +19,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { SubtitleRepairPanel } from '@/components/repair/SubtitleRepairPanel'
 import {
   Shield, Archive, Key, Download, Activity, ExternalLink, Wrench,
 } from 'lucide-react'
@@ -290,7 +289,12 @@ export function SystemSettings() {
               )}
               icon={<Wrench size={16} style={{ color: 'var(--accent)' }} />}
             >
-              <SubtitleRepairPanel />
+              <p className="m-0 text-xs text-muted">
+                {t('settings.system.subtitle_repair.moved', 'The repair tools have their own page now.')}{' '}
+                <Link to="/repair" className="text-[var(--accent)] underline">
+                  {t('settings.system.subtitle_repair.moved_link', 'Open Repair')}
+                </Link>
+              </p>
             </SettingsSection>
           </div>
         </section>

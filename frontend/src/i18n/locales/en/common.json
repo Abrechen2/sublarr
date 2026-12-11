@@ -17,7 +17,8 @@
     "toggle_menu": "Toggle menu",
     "log_out": "Log out",
     "providers": "Providers",
-    "setup_hints": "Open setup hints: {{count}}"
+    "setup_hints": "Open setup hints: {{count}}",
+    "repair": "Repair"
   },
   "nav_groups": {
     "content": "Content",
@@ -1648,5 +1649,22 @@
     "timeout": "The time limit was reached.",
     "unknown": "The job failed.",
     "details": "Technical details"
+  },
+  "repair_page": {
+    "page_title": "Repair",
+    "page_subtitle": "Check, repair and tidy the subtitles and containers you already have",
+    "scope_title": "Existing library and new videos",
+    "scope_text": "The tools on this page work on your existing library and run when you start them. What should happen on its own for new videos is switched on in Subtitle automation. Each card says whether there is a switch for it.",
+    "scope_link": "Go to Subtitle automation",
+    "new_manual": "For new videos: none, on request only.",
+    "new_auto": "For new videos automatically:",
+    "new_auto_link": "Subtitle automation",
+    "new_sign": "For new videos: the “clean automatically” switch sits in this card.",
+    "example": "Example",
+    "risk_risky": "Risky",
+    "risk_risky_text": "Writes to the video file. A backup goes to the trash first; only after a preview and with the permission from Subtitle automation.",
+    "risk_safe": "Backed up",
+    "risk_safe_text": "Only moves or changes subtitle files. Everything goes to the trash or a backup and can be restored from the history.",
+    "warning": "These tools change files in your library. Each card says what is backed up; risky ones are marked and always start with a preview."
   }
 }

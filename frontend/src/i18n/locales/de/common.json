@@ -17,7 +17,8 @@
     "toggle_menu": "Menü umschalten",
     "log_out": "Abmelden",
     "providers": "Provider",
-    "setup_hints": "Offene Einrichtungshinweise: {{count}}"
+    "setup_hints": "Offene Einrichtungshinweise: {{count}}",
+    "repair": "Reparatur"
   },
   "nav_groups": {
     "content": "Inhalte",
@@ -1648,5 +1649,22 @@
     "timeout": "Das Zeitlimit wurde erreicht.",
     "unknown": "Der Auftrag ist fehlgeschlagen.",
     "details": "Technische Details"
+  },
+  "repair_page": {
+    "page_title": "Reparatur",
+    "page_subtitle": "Untertitel und Container im Bestand prüfen, reparieren und aufräumen",
+    "scope_title": "Bestand und neue Videos",
+    "scope_text": "Die Werkzeuge auf dieser Seite arbeiten auf deiner vorhandenen Bibliothek und laufen, wenn du sie startest. Was für neue Videos von selbst passieren soll, schaltest du in der Untertitel-Automation ein. Jede Karte sagt, ob es dafür einen Schalter gibt.",
+    "scope_link": "Zur Untertitel-Automation",
+    "new_manual": "Für neue Videos: gibt es nicht, nur auf Anfrage.",
+    "new_auto": "Für neue Videos automatisch:",
+    "new_auto_link": "Untertitel-Automation",
+    "new_sign": "Für neue Videos: der Schalter „automatisch bereinigen“ sitzt in dieser Karte.",
+    "example": "Beispiel",
+    "risk_risky": "Riskant",
+    "risk_risky_text": "Schreibt an der Videodatei. Vorher entsteht eine Sicherung im Papierkorb; erst nach Vorschau und mit Erlaubnis aus der Untertitel-Automation.",
+    "risk_safe": "Mit Sicherung",
+    "risk_safe_text": "Verschiebt oder ändert nur Untertiteldateien. Alles geht in den Papierkorb oder in eine Sicherung und lässt sich im Verlauf zurückholen.",
+    "warning": "Diese Werkzeuge verändern Dateien in deiner Bibliothek. Jede Karte sagt, was gesichert wird; Riskantes ist markiert und hat immer erst eine Vorschau."
   }
 }

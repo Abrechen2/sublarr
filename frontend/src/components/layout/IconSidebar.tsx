@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
-import { LayoutDashboard, BookOpen, Bell, Settings, Search, Trash2, ScrollText, BarChart3, HeartPulse, Server } from 'lucide-react'
+import { LayoutDashboard, BookOpen, Bell, Settings, Search, Trash2, ScrollText, BarChart3, HeartPulse, Server, Wrench } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { formatVersion } from '@/lib/version'
 import { useHealth, useUpdateInfo } from '@/hooks/useApi'
@@ -22,6 +22,7 @@ const mainNavItems: readonly NavItem[] = [
   { to: '/library', labelKey: 'nav.library', icon: BookOpen, testId: 'nav-link-library' },
   { to: '/wanted', labelKey: 'nav.wanted', icon: Search, testId: 'nav-link-wanted', showBadge: true },
   { to: '/activity', labelKey: 'nav.activity', icon: Bell, testId: 'nav-link-activity' },
+  { to: '/repair', labelKey: 'nav.repair', icon: Wrench, testId: 'nav-link-repair' },
   { to: '/trash', labelKey: 'nav.trash', icon: Trash2, testId: 'nav-link-trash' },
 ] as const
 

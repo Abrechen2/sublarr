@@ -2249,7 +2249,9 @@
         "description": "Export all settings as JSON or import from a backup file."
       },
       "subtitle_repair": {
-        "description": "Restore subtitles damaged by the HI-removal bug in versions before 1.6.6."
+        "description": "Restore subtitles damaged by the HI-removal bug in versions before 1.6.6.",
+        "moved": "The repair tools have their own page now.",
+        "moved_link": "Open Repair"
       }
     },
     "translation": {
@@ -2906,7 +2908,20 @@
       "fix_dots": "Wait.. what?",
       "fix_dots_ok": "Wait… what?",
       "fix_quotes": "He said ,,go\"",
-      "fix_quotes_ok": "He said “go”"
+      "fix_quotes_ok": "He said “go”",
+      "sign_item_box": "Item box"
+    },
+    "wrong_episode": {
+      "title": "Subtitles of another episode",
+      "text": "A subtitle that belongs to another episode by its release name (episode 3 on episode 2 here) is blocked for that episode, moved to the subtitle trash and the search starts again. You can restore it from the trash."
+    },
+    "duplicate_dialogue": {
+      "title": "Same dialogue in several episodes",
+      "text": "Two episodes never share their dialogue. The check lists files with the same spoken text; the wrong one (episode 5 here) goes to the trash and the search starts again. You choose where no release name decides."
+    },
+    "sign_cues": {
+      "title": "Sign cues in SRT subtitles",
+      "text": "Cues for signs and on-screen text (“Item box”) that stay on screen over the speech are removed. Only what you tick, and only if the file is unchanged since the scan. The original stays as a backup."
     }
   }
 }

@@ -42,6 +42,7 @@ const SetupPage = lazy(() => import('@/pages/Setup').then(m => ({ default: m.Set
 const LoginPage = lazy(() => import('@/pages/Login').then(m => ({ default: m.LoginPage })))
 const MovieDetailPage = lazy(() => import('@/pages/MovieDetail').then(m => ({ default: m.MovieDetailPage })))
 const StatisticsPage = lazy(() => import('@/pages/StatisticsPage').then(m => ({ default: m.StatisticsPage })))
+const RepairPage = lazy(() => import('@/pages/RepairPage').then(m => ({ default: m.RepairPage })))
 const HealthPage = lazy(() => import('@/pages/HealthPage').then(m => ({ default: m.HealthPage })))
 const ProvidersOverviewPage = lazy(() => import('@/pages/ProvidersOverview').then(m => ({ default: m.ProvidersOverviewPage })))
 const WantedPage = lazy(() => import('@/pages/Wanted').then(m => ({ default: m.WantedPage })))
@@ -93,6 +94,7 @@ function AnimatedRoutes() {
           <Route path="/language-profiles" element={<Navigate to="/settings/subtitles/languages" replace />} />
           <Route path="/movies/:id" element={<Suspense fallback={<FormSkeleton />}><MovieDetailPage /></Suspense>} />
           <Route path="/statistics" element={<Suspense fallback={<PageSkeleton />}><StatisticsPage /></Suspense>} />
+          <Route path="/repair" element={<Suspense fallback={<PageSkeleton />}><RepairPage /></Suspense>} />
           <Route path="/health" element={<Suspense fallback={<PageSkeleton />}><HealthPage /></Suspense>} />
           <Route path="/providers" element={<Suspense fallback={<PageSkeleton />}><ProvidersOverviewPage /></Suspense>} />
           {/* Redirect old standalone pages into settings sub-routes */}
