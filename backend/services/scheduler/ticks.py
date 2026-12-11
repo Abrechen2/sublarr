@@ -175,6 +175,35 @@ def _write_job_run(
             exc_info=True,
         )
         db.session.rollback()
+        return
+    _link_action_log(row.id, job_id, started_at, finished_at)
+
+
+def _link_action_log(
+    run_id: int, job_id: str, started_at: datetime, finished_at: datetime | None
+) -> None:
+    """Point the action-log rows this run wrote at its scheduler_job_runs row.
+
+    The run row only exists once the run is over, so record_action cannot set
+    job_run_id itself; it sets job_id, and runs of one job never overlap (per-
+    job lock). Best effort: a failure leaves the rows with job_id alone.
+    """
+    from db.models.activity import ActivityLog
+    from extensions import db
+
+    try:
+        query = db.session.query(ActivityLog).filter(
+            ActivityLog.job_id == job_id,
+            ActivityLog.job_run_id.is_(None),
+            ActivityLog.created_at >= started_at,
+        )
+        if finished_at is not None:
+            query = query.filter(ActivityLog.created_at <= finished_at)
+        query.update({ActivityLog.job_run_id: run_id}, synchronize_session=False)
+        db.session.commit()
+    except Exception:
+        logger.warning("scheduler: could not link action-log rows to run %s", run_id, exc_info=True)
+        db.session.rollback()
 
 
 # Module-level registry used by picklable tick dispatchers (SQLAlchemyJobStore
