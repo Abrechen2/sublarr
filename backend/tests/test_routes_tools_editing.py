@@ -50,9 +50,18 @@ def _make_ass(path: str, content: str | None = None) -> str:
     return abs_path
 
 
+def _bak_for(path: str) -> str:
+    """Where the tools keep the single-slot backup (hidden .sublarr/backups/)."""
+    from subtitle_filename import bak_path_for
+
+    return bak_path_for(path)
+
+
 def _cleanup(path: str) -> None:
-    """Remove a file and its .bak sibling if they exist."""
-    for p in (path, path.replace(".srt", ".bak.srt"), path.replace(".ass", ".bak.ass")):
+    """Remove a file and its backup (hidden or legacy sibling) if they exist."""
+    from subtitle_filename import bak_path_for, legacy_bak_path_for
+
+    for p in (path, bak_path_for(path), legacy_bak_path_for(path)):
         try:
             if os.path.exists(p):
                 os.unlink(p)
@@ -128,7 +137,7 @@ class TestRemoveHI:
 
     def test_remove_hi_creates_backup(self, client):
         srt = _make_srt("test_remove_hi_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak_for(srt)
         try:
             with patch("hi_remover.remove_hi_from_srt", return_value="cleaned"):
                 rv = client.post("/api/v1/tools/remove-hi", json={"file_path": srt})
@@ -243,7 +252,7 @@ class TestRemoveCredits:
 
     def test_remove_credits_creates_backup(self, client):
         srt = _make_srt("test_credits_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak_for(srt)
         try:
             with patch("credit_remover.remove_credits_from_srt", return_value=("cleaned", 0)):
                 rv = client.post("/api/v1/tools/remove-credits", json={"file_path": srt})
@@ -486,7 +495,7 @@ class TestAdjustTiming:
 
     def test_adjust_creates_backup(self, client):
         srt = _make_srt("test_adjust_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak_for(srt)
         try:
             rv = client.post(
                 "/api/v1/tools/adjust-timing",
@@ -705,7 +714,7 @@ class TestCommonFixes:
 
     def test_common_fixes_creates_backup(self, client):
         srt = _make_srt("test_fixes_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak_for(srt)
         try:
             rv = client.post(
                 "/api/v1/tools/common-fixes",
@@ -830,7 +839,7 @@ class TestBackupIdempotence:
             "test_backup_idempotence.srt",
             content="1\n00:00:01,000 --> 00:00:03,000\n[music] Hello\n",
         )
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak_for(srt)
         try:
             with patch("hi_remover.remove_hi_from_srt", return_value="FIRST_RUN_OUTPUT"):
                 rv1 = client.post("/api/v1/tools/remove-hi", json={"file_path": srt})

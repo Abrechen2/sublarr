@@ -41,18 +41,26 @@ def _validate_file_path(file_path: str) -> tuple:
 
 
 def _create_backup(file_path: str) -> str:
-    """Create a .bak backup of a file before modifying it.
+    """Create the single-slot backup of a file before modifying it.
 
-    Idempotent: if a backup already exists for this file we keep it instead
-    of overwriting. Otherwise the second tool run on the same file would
-    rotate the .bak to "result of the first op", and the user could no
-    longer recover the original via GET /tools/backup.
+    The backup lives in the hidden ``.sublarr/backups/`` folder beside the
+    file, like every other subtitle backup. A sibling ``<base>.<lang>.bak.<ext>``
+    is read by Plex/Emby/Jellyfin as a subtitle track in "Bashkir".
+
+    Idempotent: if a backup already exists for this file (hidden or legacy
+    sibling layout) we keep it instead of overwriting. Otherwise the second
+    tool run on the same file would rotate the backup to "result of the first
+    op", and the user could no longer recover the original via GET /tools/backup.
 
     Returns:
         Path to the backup file.
     """
-    base, ext = os.path.splitext(file_path)
-    bak_path = f"{base}.bak{ext}"
-    if not os.path.exists(bak_path):
-        shutil.copy2(file_path, bak_path)
+    from subtitle_filename import bak_path_for, find_existing_bak
+
+    existing = find_existing_bak(file_path)
+    if existing:
+        return existing
+    bak_path = bak_path_for(file_path)
+    os.makedirs(os.path.dirname(bak_path), exist_ok=True)
+    shutil.copy2(file_path, bak_path)
     return bak_path

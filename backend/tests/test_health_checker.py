@@ -915,8 +915,9 @@ class TestApplyFixes:
             "Dialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,Hello",
         ]
         path = _make_ass(tmp_path, lines=lines)
-        base, ext = os.path.splitext(path)
-        bak_path = f"{base}.bak{ext}"
+        from subtitle_filename import bak_path_for
+
+        bak_path = bak_path_for(path)
 
         result = apply_fixes(path, ["duplicate_lines"])
         assert os.path.exists(bak_path)

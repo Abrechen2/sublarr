@@ -79,7 +79,9 @@ class TestDiffApplyRefusesAStaleTab:
 
         assert resp.status_code == 409
         assert path.read_text(encoding="utf-8") == SAVED_ELSEWHERE
-        assert not (tmp_path / "episode.bak.ass").exists(), "no backup for a refused write"
+        assert not (tmp_path / ".sublarr" / "backups" / "episode.bak.ass").exists(), (
+            "no backup for a refused write"
+        )
 
     def test_last_modified_is_required(self, client, tmp_path):
         path = _episode(tmp_path)
@@ -105,7 +107,9 @@ class TestDiffApplyBackupIsTheSharedOne:
         resp = _apply(client, path, os.path.getmtime(path))
 
         assert resp.status_code == 200, resp.get_json()
-        assert resp.get_json()["backup"] == str(tmp_path / "episode.bak.ass")
+        assert resp.get_json()["backup"] == str(
+            tmp_path / ".sublarr" / "backups" / "episode.bak.ass"
+        )
         assert not (tmp_path / "episode.ass.bak").exists()
 
     def test_the_backup_is_reachable_through_the_backup_endpoint(self, client, tmp_path):
