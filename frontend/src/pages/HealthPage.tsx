@@ -12,6 +12,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { StatTile } from '@/components/statistics/primitives'
+import { RepairOverview } from '@/components/health/RepairOverview'
 import { getLibraryHealth, type HealthProblemRow, type HealthProviderRow } from '@/api/system/healthLibrary'
 import { formatRelativeTime, formatProviderName } from '@/lib/utils'
 
@@ -165,6 +166,8 @@ export function HealthPage() {
             activity recorded yet" are different statements (forgejo #17). */}
         <StatTile label={t('totals.providers_no_activity')} value={totals?.providers_no_activity ?? 0} />
       </div>
+
+      <RepairOverview />
 
       {/* Series with missing subtitles */}
       <Section title={t('series.title')}>

@@ -54,5 +54,16 @@
     "state_half_open": "Half-open",
     "auto_disabled": "Auto-disabled",
     "empty": "No provider activity recorded yet."
+  },
+  "repair": {
+    "title": "Repair (last 30 days)",
+    "open": "Open repair",
+    "fixed": "Repaired",
+    "failed": "Failed",
+    "most_frequent": "Most frequent repair",
+    "empty": "Nothing was repaired in the last 30 days.",
+    "n_failed_one": "{{count}} failed",
+    "n_failed_other": "{{count}} failed",
+    "hint": "Counts repairs and clean-ups from the history, whether automatic or started by you. Look for broken files on the Repair page."
   }
 }
