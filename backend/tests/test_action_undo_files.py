@@ -180,6 +180,7 @@ def test_remux_undo_runs_in_the_background_and_restores_the_video(client, media,
 
     assert resp.status_code == 202, resp.get_data(as_text=True)
     handle = resp.get_json()["handle"]
+    assert resp.get_json()["estimate_minutes"] >= 1
     assert _read(video) == b"remuxed container", "nothing happens inside the request"
     running = client.get("/api/v1/system/running").get_json()["tasks"]
     assert "action_undo" in [t["id"] for t in running]

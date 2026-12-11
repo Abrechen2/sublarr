@@ -163,7 +163,12 @@ def undo(row_id: int, app) -> tuple[int, dict]:
         plan = _plan(row)
         if plan.background:
             handle = _start_job(app, plan, row)
-            return 202, {"status": "running", "handle": handle, "entry": _entry(row_id)}
+            return 202, {
+                "status": "running",
+                "handle": handle,
+                "estimate_minutes": plan.estimate_minutes,
+                "entry": _entry(row_id),
+            }
         undone_id = _run(plan, row)
     except BaseException:
         _release(row_id)
