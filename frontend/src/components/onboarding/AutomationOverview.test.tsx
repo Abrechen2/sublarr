@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import de from '@/i18n/locales/de/onboarding.json'
 import en from '@/i18n/locales/en/onboarding.json'
 import { AutomationOverview, AUTOMATION_GROUPS } from './AutomationOverview'
+import { AUTOMATION_SWITCHES } from './automationSwitches'
 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }))
 
@@ -11,7 +12,7 @@ const resolve = (tree: unknown, key: string) =>
 
 describe('AutomationOverview', () => {
   it('names and explains every automation in German and English', () => {
-    render(<AutomationOverview />)
+    render(<AutomationOverview values={{}} onChange={() => {}} />)
     const keys = AUTOMATION_GROUPS.flatMap((g) => [
       `automation_step.overview.group.${g.id}`,
       ...g.items.flatMap((i) => [
@@ -26,8 +27,17 @@ describe('AutomationOverview', () => {
     }
   })
 
-  it('offers no switches', () => {
-    render(<AutomationOverview />)
-    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+  it('offers one switch per setting, named in German and English', () => {
+    render(<AutomationOverview values={{}} onChange={() => {}} />)
+    const all = Object.entries(AUTOMATION_SWITCHES).flatMap(([item, list]) =>
+      (list ?? []).map((setting) => ({ item, setting })),
+    )
+    expect(screen.getAllByRole('switch')).toHaveLength(all.length)
+    for (const { item, setting } of all) {
+      const key = `automation_step.overview.${item}.${setting.label ?? 'name'}`
+      expect(screen.getByRole('switch', { name: key })).toBeInTheDocument()
+      expect(resolve(de, key), `de ${key}`).toBeTruthy()
+      expect(resolve(en, key), `en ${key}`).toBeTruthy()
+    }
   })
 })
