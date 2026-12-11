@@ -7,6 +7,7 @@ from flask import jsonify, request
 
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 from utils.atomic_write import atomic_write_bytes
 
 logger = logging.getLogger(__name__)
@@ -274,5 +275,6 @@ def apply_diff():
 
     # Atomic, and readable by the media server (a bare mkstemp swap left 0600)
     atomic_write_bytes(abs_path, result_subs.to_string(out_format).encode(encode))
+    record_sidecar_change("edited", abs_path, bak_path, details={"tool": "diff-apply"})
 
     return jsonify({"status": "applied", "file_path": abs_path, "backup": bak_path})

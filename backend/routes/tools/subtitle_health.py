@@ -1,6 +1,7 @@
 """Subtitle health routes: health-check (scan + persist), health-fix (apply auto-fixes)."""
 
 import logging
+import os
 
 from flask import jsonify, request
 
@@ -294,6 +295,18 @@ def health_fix():
             logger.warning("Failed to persist health result for %s: %s", abs_path, e)
 
         logger.info("Health fix applied to %s: %s", abs_path, fix_result["fixes_applied"])
+        if fix_result["fixes_applied"]:
+            from services.action_log_undo import record_sidecar_change
+
+            # apply_fixes backs the file up as <base>.bak<ext> beside it.
+            base, ext = os.path.splitext(abs_path)
+            record_sidecar_change(
+                "health_fixed",
+                abs_path,
+                f"{base}.bak{ext}",
+                params={"fixes": fix_result["fixes_applied"]},
+                details={"tool": "health-fix", "counts": fix_result["counts"]},
+            )
 
         return jsonify(
             {

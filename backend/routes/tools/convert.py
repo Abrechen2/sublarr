@@ -13,6 +13,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import PYSUBS2_EXT, SUPPORTED_FORMATS, _validate_file_path
+from services.action_log import record_action
 from subtitle_encoding import load_subtitle_file
 
 logger = logging.getLogger(__name__)
@@ -227,6 +228,13 @@ def convert_format():
                 os.unlink(source_path)
 
     logger.info("Converted %s -> %s (%s)", source_path, output_path, target_format)
+    # A new file next to the source; nothing to revert but deleting it.
+    record_action(
+        "converted",
+        file_path=output_path,
+        params={"format": target_format},
+        details={"source": file_path or video_path, "track_index": track_index},
+    )
     return jsonify({"output_path": output_path, "format": target_format})
 
 

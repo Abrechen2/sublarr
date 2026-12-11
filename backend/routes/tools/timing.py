@@ -9,6 +9,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 
 logger = logging.getLogger(__name__)
 
@@ -222,13 +223,21 @@ def adjust_timing():
             result_content = "\n".join(new_lines)
 
         # Create backup before modifying
-        _create_backup(abs_path)
+        bak_path = _create_backup(abs_path)
 
         with open(abs_path, "w", encoding="utf-8") as f:
             f.write(result_content)
 
         logger.info(
             "Timing adjusted: %s -- %d lines shifted by %dms", abs_path, modified_count, offset_ms
+        )
+        record_sidecar_change(
+            "timing_adjusted",
+            abs_path,
+            bak_path,
+            summary_key="timing_shifted",
+            params={"offset_ms": offset_ms, "count": modified_count},
+            details={"tool": "adjust-timing"},
         )
 
         return jsonify(

@@ -213,6 +213,13 @@
         "remux_restored": "Video restored from backup",
         "nfo_exported": "NFO exported",
         "undone": "Action undone",
+        "hi_removed_n": "{{count}} hearing-impaired lines removed",
+        "credits_removed_n": "{{count}} credit lines removed",
+        "timing_shifted": "Timing shifted by {{offset_ms}} ms",
+        "overlaps_fixed": "{{count}} overlaps fixed",
+        "timing_normalized": "{{count}} too-short lines extended",
+        "lines_merged": "{{count}} lines merged",
+        "lines_split": "{{count}} lines split",
         "other": "Action performed"
       },
       "detail": {

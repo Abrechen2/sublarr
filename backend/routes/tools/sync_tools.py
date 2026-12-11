@@ -7,6 +7,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 from subtitle_encoding import load_subtitle_file
 
 logger = logging.getLogger(__name__)
@@ -225,7 +226,7 @@ def advanced_sync():
                 if preview:
                     return _chapter_range_preview(in_range, offset_ms, cr_start, cr_end)
 
-                _create_backup(abs_path)
+                bak_path = _create_backup(abs_path)
                 for event in in_range:
                     event.start += offset_ms
                     event.end += offset_ms
@@ -237,6 +238,14 @@ def advanced_sync():
                     cr_end,
                     abs_path,
                     len(in_range),
+                )
+                record_sidecar_change(
+                    "timing_adjusted",
+                    abs_path,
+                    bak_path,
+                    summary_key="timing_shifted",
+                    params={"offset_ms": offset_ms, "count": len(in_range)},
+                    details={"tool": "advanced-sync", "chapter_range": [cr_start, cr_end]},
                 )
                 return jsonify(
                     {
@@ -253,9 +262,17 @@ def advanced_sync():
                     subs, lambda s: s.shift(ms=offset_ms), operation, offset_ms=offset_ms
                 )
 
-            _create_backup(abs_path)
+            bak_path = _create_backup(abs_path)
             subs.shift(ms=offset_ms)
             subs.save(abs_path)
+            record_sidecar_change(
+                "timing_adjusted",
+                abs_path,
+                bak_path,
+                summary_key="timing_shifted",
+                params={"offset_ms": offset_ms, "count": event_count},
+                details={"tool": "advanced-sync"},
+            )
 
             logger.info("Advanced sync (offset %dms) applied to %s", offset_ms, abs_path)
             return jsonify(
@@ -285,9 +302,16 @@ def advanced_sync():
             if preview:
                 return _sync_preview(subs, apply_speed, operation, speed_factor=speed_factor)
 
-            _create_backup(abs_path)
+            bak_path = _create_backup(abs_path)
             apply_speed(subs)
             subs.save(abs_path)
+            record_sidecar_change(
+                "timing_adjusted",
+                abs_path,
+                bak_path,
+                params={"speed_factor": speed_factor},
+                details={"tool": "advanced-sync", "operation": "speed"},
+            )
 
             logger.info("Advanced sync (speed %.2fx) applied to %s", speed_factor, abs_path)
             return jsonify(
@@ -320,9 +344,16 @@ def advanced_sync():
                     out_fps=out_fps,
                 )
 
-            _create_backup(abs_path)
+            bak_path = _create_backup(abs_path)
             subs.transform_framerate(in_fps, out_fps)
             subs.save(abs_path)
+            record_sidecar_change(
+                "timing_adjusted",
+                abs_path,
+                bak_path,
+                params={"in_fps": in_fps, "out_fps": out_fps},
+                details={"tool": "advanced-sync", "operation": "framerate"},
+            )
 
             logger.info(
                 "Advanced sync (framerate %.3f->%.3f) applied to %s", in_fps, out_fps, abs_path

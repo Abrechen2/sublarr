@@ -213,6 +213,13 @@
         "remux_restored": "Video aus Sicherung wiederhergestellt",
         "nfo_exported": "NFO exportiert",
         "undone": "Aktion rückgängig gemacht",
+        "hi_removed_n": "{{count}} Hörgeschädigten-Zeilen entfernt",
+        "credits_removed_n": "{{count}} Credit-Zeilen entfernt",
+        "timing_shifted": "Timing um {{offset_ms}} ms verschoben",
+        "overlaps_fixed": "{{count}} Überlappungen behoben",
+        "timing_normalized": "{{count}} zu kurze Zeilen verlängert",
+        "lines_merged": "{{count}} Zeilen zusammengeführt",
+        "lines_split": "{{count}} Zeilen aufgeteilt",
         "other": "Aktion ausgeführt"
       },
       "detail": {
