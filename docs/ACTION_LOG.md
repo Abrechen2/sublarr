@@ -153,3 +153,18 @@ available} | null`.
 
 `GET /api/v1/activity/facets` — `{all_groups, groups, actions, triggers,
 series}` with counts, for the filter controls.
+
+## Statistics
+
+`GET /api/v1/statistics/activity?range=` counts the log per group, action,
+trigger (`unknown` when NULL) and scheduler job, with a daily series per
+group (`services/statistics_activity.py`). A row without `action` is counted
+by its legacy mapping; when that gives nothing it keeps its old `event_type`
+with `legacy: true`, in that group if it names one, else in `other`.
+
+`GET /api/v1/statistics/jobs?range=` summarises `scheduler_job_runs` per job.
+A job function may return an int or a dict of counts; the tick wrapper keeps
+the numeric part in `scheduler_job_runs.result_json` (migration
+`sj1_job_run_result`, `services/scheduler/results.py`). `result_totals` sums
+the counts of successful runs except state keys (`total`, `total_wanted`,
+durations); `last_result` is the newest successful run's result.

@@ -1618,30 +1618,39 @@
         "desc": "Löscht Einträge aus Aktivität → Verlauf, die älter als die Aufbewahrungsfrist sind."
       },
       "disk_warning_check": {
+        "name": "Speicherplatz-Warnung",
         "desc": "Prüft den freien Speicherplatz und warnt, wenn er knapp wird."
       },
       "dubtitle_scan": {
+        "name": "Dubtitle-Prüfung",
         "desc": "Prüft englische Spuren darauf, ob sie nur die Synchronfassung abschreiben. Ändert nichts, markiert nur."
       },
       "foreign_track_sweep": {
+        "name": "Fremdspur-Bereinigung",
         "desc": "Entfernt nach Zeitplan Untertitelspuren fremder Sprachen aus den Videodateien. Läuft nur, wenn eingeschaltet, und legt vorher eine Sicherung an."
       },
       "mt_reseek": {
+        "name": "Original statt MT suchen",
         "desc": "Sucht für maschinell übersetzte Untertitel nach einem echten Untertitel in der Zielsprache und ersetzt die Übersetzung."
       },
       "provider_degradation_check": {
+        "name": "Provider-Überwachung",
         "desc": "Beobachtet die Untertitel-Anbieter und meldet, wenn einer dauerhaft Fehler liefert."
       },
       "repair_resume": {
+        "name": "Reparatur fortsetzen",
         "desc": "Setzt eine unterbrochene Reparatur nach einem Neustart fort."
       },
       "stats_rollup": {
+        "name": "Statistik zusammenfassen",
         "desc": "Fasst die Zahlen für die Statistik täglich zusammen."
       },
       "usage_stats_ping": {
+        "name": "Nutzungsstatistik senden",
         "desc": "Sendet, falls erlaubt, anonyme Nutzungsstatistik. Ohne deine Zustimmung passiert nichts."
       },
       "wanted_revive": {
+        "name": "Aufgegebene neu versuchen",
         "desc": "Gibt aufgegebenen Einträgen eine zweite Chance, zum Beispiel wenn ein neuer Anbieter dazugekommen ist."
       }
     },

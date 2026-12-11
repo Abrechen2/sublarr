@@ -1,4 +1,7 @@
-/** Statistics page (V1.6 #9) — six analytics sections with a shared time range. */
+/**
+ * Statistics page (V1.6 #9) — analytics sections with a shared time range,
+ * plus everything the action log and the scheduler runs record.
+ */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, Loader2 } from 'lucide-react'
@@ -6,10 +9,13 @@ import type { ReactNode } from 'react'
 import type { StatRange } from '@/api/client'
 import {
   useStatSubtitles, useStatTranslation, useStatProviders, useStatSystem,
-  useStatLibrary, useStatTrends,
+  useStatLibrary, useStatTrends, useStatActions, useStatJobs,
 } from '@/hooks/useStatistics'
+import type { ActionStats } from '@/api/client'
 import { StatTile, BreakdownBars, TrendsChart } from '@/components/statistics/primitives'
 import { ForeignTrackCleanupCard } from '@/components/statistics/ForeignTrackCleanupCard'
+import { ActionStatsSection } from '@/components/statistics/ActionStatsSection'
+import { JobStatsSection } from '@/components/statistics/JobStatsSection'
 
 const RANGES: StatRange[] = ['24h', '7d', '30d', 'all']
 
@@ -32,10 +38,22 @@ function fmtCost(micro: number): string {
   return `$${(micro / 1_000_000).toFixed(2)}`
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+/** Translated subtitles: successful translated/retranslated actions, not backend calls. */
+const TRANSLATION_ACTIONS = new Set(['translated', 'retranslated'])
+
+function succeededActions(data: ActionStats | undefined, names: Set<string>): number {
+  return (data?.by_action ?? [])
+    .filter((a) => !a.legacy && names.has(a.action))
+    .reduce((sum, a) => sum + a.count - a.failed, 0)
+}
+
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-semibold text-secondary">{title}</h2>
+      <div className="flex items-baseline gap-2 flex-wrap">
+        <h2 className="text-sm font-semibold text-secondary">{title}</h2>
+        {hint && <span className="text-[11px] text-muted">{hint}</span>}
+      </div>
       {children}
     </section>
   )
@@ -51,6 +69,9 @@ export function StatisticsPage() {
   const system = useStatSystem()
   const library = useStatLibrary()
   const trends = useStatTrends(range)
+  const actions = useStatActions(range)
+  const jobs = useStatJobs(range)
+  const rangeLabel = t(`range.${range}`)
 
   const loading = subtitles.isLoading || library.isLoading
 
@@ -93,13 +114,32 @@ export function StatisticsPage() {
           {/* Overview */}
           <Section title={t('overview.title')}>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2">
-              <StatTile label={t('overview.subtitle_files')} value={fmtNum(library.data?.subtitle_files ?? 0)} />
-              <StatTile label={t('overview.downloads')} value={fmtNum(subtitles.data?.total ?? 0)} />
-              <StatTile label={t('overview.translations')} value={fmtNum(translation.data?.total ?? 0)} />
-              <StatTile label={t('overview.wanted')} value={fmtNum(library.data?.wanted_items ?? 0)} />
+              {/* All SubtitleDownload rows ever: downloads, not files on disk. */}
+              <StatTile
+                label={t('overview.downloads_all_time')}
+                value={fmtNum(library.data?.subtitle_files ?? 0)}
+                sub={t('overview.since_start')}
+              />
+              <StatTile label={t('overview.downloads')} value={fmtNum(subtitles.data?.total ?? 0)} sub={rangeLabel} />
+              {/* Translated subtitles from the action log; translation.total counts backend calls. */}
+              <StatTile
+                label={t('overview.translations')}
+                value={fmtNum(succeededActions(actions.data, TRANSLATION_ACTIONS))}
+                sub={rangeLabel}
+              />
+              <StatTile
+                label={t('overview.wanted_open')}
+                value={fmtNum(library.data?.wanted_open ?? library.data?.wanted_items ?? 0)}
+                sub={t('overview.wanted_rows', { count: library.data?.wanted_items ?? 0 })}
+              />
               <StatTile label={t('overview.mt_awaiting')} value={fmtNum(translation.data?.mt_awaiting_original ?? 0)} />
               <StatTile label={t('overview.avg_score')} value={subtitles.data?.avg_score ?? 0} />
             </div>
+          </Section>
+
+          {/* Everything Sublarr did, from the action log */}
+          <Section title={t('actions.title')} hint={rangeLabel}>
+            <ActionStatsSection data={actions.data} />
           </Section>
 
           {/* Foreign-track sweep: what it has cleaned so far */}
@@ -133,9 +173,12 @@ export function StatisticsPage() {
               <StatTile label={t('subtitles.sync_ok')} value={fmtNum(subtitles.data?.sync_ok ?? 0)} />
               <StatTile
                 label={t('subtitles.sync_failed')}
-                value={fmtNum((subtitles.data?.sync_runs ?? 0) - (subtitles.data?.sync_ok ?? 0))}
+                value={fmtNum(
+                  subtitles.data?.sync_failed ?? (subtitles.data?.sync_runs ?? 0) - (subtitles.data?.sync_ok ?? 0),
+                )}
               />
-              <StatTile label={t('overview.avg_score')} value={subtitles.data?.avg_score ?? 0} />
+              {/* Skipped runs had nothing to sync; they used to count as failed. */}
+              <StatTile label={t('subtitles.sync_skipped')} value={fmtNum(subtitles.data?.sync_skipped ?? 0)} />
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {(['by_source', 'by_language', 'by_provider'] as const).map((k) => (
@@ -152,7 +195,14 @@ export function StatisticsPage() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-2">
               <StatTile label={t('translation.chars')} value={fmtNum(translation.data?.total_chars ?? 0)} />
               <StatTile label={t('translation.cost')} value={fmtCost(translation.data?.total_cost_micro_usd ?? 0)} />
-              <StatTile label={t('translation.pass_rate')} value={`${Math.round((translation.data?.pass_rate ?? 0) * 100)}%`} />
+              <StatTile
+                label={t('translation.call_success_rate')}
+                value={`${Math.round((translation.data?.pass_rate ?? 0) * 100)}%`}
+                sub={t('translation.calls', {
+                  ok: fmtNum(translation.data?.succeeded ?? 0),
+                  total: fmtNum(translation.data?.total ?? 0),
+                })}
+              />
               <StatTile label={t('translation.avg_latency')} value={`${fmtNum(translation.data?.avg_latency_ms ?? 0)} ms`} />
             </div>
             <div className="rounded-lg p-3 bg-surface border border-border">
@@ -162,7 +212,7 @@ export function StatisticsPage() {
           </Section>
 
           {/* Providers table */}
-          <Section title={t('providers.title')}>
+          <Section title={t('providers.title')} hint={t('providers.all_time_hint')}>
             <div className="rounded-lg bg-surface border border-border overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
@@ -190,6 +240,11 @@ export function StatisticsPage() {
                 </tbody>
               </table>
             </div>
+          </Section>
+
+          {/* Scheduler runs per job, with what each run reported */}
+          <Section title={t('jobs.title')} hint={rangeLabel}>
+            <JobStatsSection jobs={jobs.data?.jobs} actionsByJob={actions.data?.by_job ?? {}} />
           </Section>
 
           {/* System */}

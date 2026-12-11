@@ -1627,30 +1627,39 @@
         "desc": "Prunes Activity → History entries older than the retention window."
       },
       "disk_warning_check": {
+        "name": "Disk space warning",
         "desc": "Checks free disk space and warns when it runs low."
       },
       "dubtitle_scan": {
+        "name": "Dubtitle check",
         "desc": "Checks English tracks for being a transcript of the dub. Changes nothing, only flags."
       },
       "foreign_track_sweep": {
+        "name": "Foreign-track sweep",
         "desc": "Removes subtitle tracks of other languages from video files on a schedule. Runs only when switched on and makes a backup first."
       },
       "mt_reseek": {
+        "name": "Re-seek originals for MT",
         "desc": "Looks for a real subtitle in the target language for machine-translated ones and replaces the translation."
       },
       "provider_degradation_check": {
+        "name": "Provider watch",
         "desc": "Watches the subtitle providers and reports when one keeps failing."
       },
       "repair_resume": {
+        "name": "Resume repair",
         "desc": "Resumes an interrupted repair after a restart."
       },
       "stats_rollup": {
+        "name": "Statistics rollup",
         "desc": "Rolls the numbers for the statistics up once a day."
       },
       "usage_stats_ping": {
+        "name": "Usage statistics ping",
         "desc": "Sends anonymous usage statistics if you allowed it. Nothing happens without your consent."
       },
       "wanted_revive": {
+        "name": "Revive given-up items",
         "desc": "Gives given-up items a second chance, for example when a new provider was added."
       }
     },

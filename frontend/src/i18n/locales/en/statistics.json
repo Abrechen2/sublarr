@@ -10,12 +10,15 @@
   },
   "overview": {
     "title": "Overview",
-    "subtitle_files": "Subtitle files",
     "downloads": "Downloads",
-    "translations": "Translations",
-    "wanted": "Wanted",
+    "translations": "Translated subtitles",
     "mt_awaiting": "MT awaiting original",
-    "avg_score": "Avg download score"
+    "avg_score": "Avg download score",
+    "downloads_all_time": "All-time downloads",
+    "since_start": "since the start",
+    "wanted_open": "Still wanted",
+    "wanted_rows_one": "{{count}} entry in the wanted list",
+    "wanted_rows_other": "{{count}} entries in the wanted list"
   },
   "trends": {
     "title": "Trends",
@@ -32,15 +35,17 @@
     "sync_runs_one": "{{count}} sync run",
     "sync_runs_other": "{{count}} sync runs",
     "sync_ok": "Syncs OK",
-    "sync_failed": "Syncs failed"
+    "sync_failed": "Syncs failed",
+    "sync_skipped": "Syncs skipped"
   },
   "translation": {
     "title": "Translation",
     "chars": "Characters translated",
     "cost": "Estimated cost",
-    "pass_rate": "Quality-gate pass rate",
     "avg_latency": "Avg latency",
-    "by_backend": "By backend"
+    "by_backend": "By backend",
+    "call_success_rate": "Successful backend calls",
+    "calls": "{{ok}} of {{total}} calls"
   },
   "providers": {
     "title": "Providers",
@@ -49,7 +54,8 @@
     "hit_rate": "Hit rate",
     "downloads": "Downloads",
     "avg_score": "Avg score",
-    "disabled": "disabled"
+    "disabled": "disabled",
+    "all_time_hint": "since the start, regardless of the period"
   },
   "system": {
     "title": "System",
@@ -59,6 +65,52 @@
     "uptime": "Uptime",
     "db_size": "Database size",
     "recent_jobs": "Recent scheduler runs"
+  },
+  "actions": {
+    "title": "Actions",
+    "total": "Actions in total",
+    "failed_count_one": "{{count}} failed",
+    "failed_count_other": "{{count}} failed",
+    "per_day": "Per day by category",
+    "by_trigger": "Started by",
+    "trigger_unknown": "Unknown",
+    "trigger_hint": "\"Unknown\" are older entries from before the trigger was recorded.",
+    "action": "Action",
+    "category": "Category",
+    "count": "Count",
+    "failed": "Failed",
+    "legacy_type": "Older entry ({{type}})",
+    "empty": "No action was recorded in the selected period."
+  },
+  "jobs": {
+    "title": "Scheduled tasks",
+    "job": "Task",
+    "runs": "Runs",
+    "failed": "Failed",
+    "skipped": "Skipped",
+    "avg_duration": "Avg duration",
+    "last_result": "Last result",
+    "result_totals": "Total in period",
+    "actions": "Actions",
+    "empty": "No scheduled task ran in the selected period.",
+    "hint": "Results exist only for runs that report their numbers; older runs have none.",
+    "result": {
+      "found": "{{count}} found",
+      "processed": "{{count}} processed",
+      "failed": "{{count}} failed",
+      "skipped": "{{count}} skipped",
+      "added": "{{count}} added",
+      "updated": "{{count}} updated",
+      "removed": "{{count}} removed",
+      "total_wanted": "{{count}} wanted in total",
+      "queued": "{{count}} queued",
+      "searched": "{{count}} searched",
+      "count": "{{count}}",
+      "total": "{{count}} in total",
+      "deleted": "{{count}} deleted",
+      "revived": "{{count}} revived",
+      "duration_seconds": "{{count}} s"
+    }
   },
   "providers_page": {
     "title": "Providers",
