@@ -1606,7 +1606,8 @@
       "usage_stats_ping": "Sending usage statistics",
       "translation_events_cleanup": "Pruning translation events",
       "stats_rollup": "Rolling up statistics",
-      "activity_log_cleanup": "Pruning the action log"
+      "activity_log_cleanup": "Pruning the action log",
+      "action_undo": "Undoing an action"
     }
   }
 }

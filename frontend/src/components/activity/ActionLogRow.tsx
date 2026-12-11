@@ -2,12 +2,14 @@
  * One entry of the action log: icon, "Title · episode: what happened", a fact
  * line, the trigger pill and the undo slot. A click on the text expands the
  * technical details. The undo button opens a confirmation whose text depends
- * on undo.kind; it stays disabled until an onUndo handler is wired (undo
- * endpoint, docs/ACTION_LOG.md).
+ * on undo.kind; it asks the server first whether the undo is possible and,
+ * for a video, how long it takes. The button stays disabled without an
+ * onUndo handler (docs/ACTION_LOG.md).
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ActionLogEntry } from '@/api/system/activity'
+import { useUndoPreflight } from '@/hooks/useSystemApi'
 import {
   GROUP_ICONS, factLine, fileName, headline, isAutomatic, languageName, relativeTime, shortDate,
 } from './actionLogFormat'
@@ -30,13 +32,20 @@ function TriggerPill({ entry }: { entry: ActionLogEntry }) {
   )
 }
 
-function UndoSlot({ entry, onOpen, canUndo }: {
-  entry: ActionLogEntry; onOpen: () => void; canUndo: boolean
+function UndoSlot({ entry, onOpen, canUndo, running }: {
+  entry: ActionLogEntry; onOpen: () => void; canUndo: boolean; running: boolean
 }) {
   const { t, i18n } = useTranslation('activity')
   const undo = entry.undo
   const muted = 'shrink-0 whitespace-nowrap text-xs text-muted'
   if (!undo) return <span className={muted}>{t('history.log.undo.nothing')}</span>
+  if (running && !undo.undone_at) {
+    return (
+      <span data-testid="undo-running" className="shrink-0 whitespace-nowrap text-xs text-accent">
+        {t('history.log.undo.running')}
+      </span>
+    )
+  }
   if (undo.undone_at) {
     return (
       <span className="shrink-0 rounded-full border border-success px-2 py-px text-[11.5px] text-success">
@@ -72,21 +81,38 @@ function UndoConfirm({ entry, onUndo, onClose }: {
   const { t } = useTranslation('activity')
   const kind = entry.undo?.kind ?? 'db'
   const file = fileName(entry.file_path)
+  const { data: check } = useUndoPreflight(entry.id, true)
+  const audio = kind === 'remux_bak' && entry.action === 'audio_cleaned'
+  const blocked = check?.available === false
   return (
     <div
       data-testid={`undo-confirm-${entry.id}`}
       className="mt-2.5 rounded-md border border-warning bg-warning-bg px-3 py-2.5 text-[13px]"
     >
-      <b className="text-warning">{t(`history.log.undo.confirm.${kind}.title`)}</b>{' '}
+      <b className="text-warning">
+        {t(`history.log.undo.confirm.${kind}.${audio ? 'title_audio' : 'title'}`)}
+      </b>{' '}
       {t(`history.log.undo.confirm.${kind}.body`, { file })}
+      {check?.available && check.background && (
+        <> {t('history.log.undo.duration', { count: check.estimate_minutes ?? 1 })}</>
+      )}
+      {blocked && (
+        <div data-testid="undo-blocked" className="mt-1.5 text-error">
+          {t(`history.log.undo.error.${check.code}`, {
+            defaultValue: check.message ?? t('history.log.undo.error.restore_failed'),
+          })}
+        </div>
+      )}
       <div className="mt-2.5 flex gap-2">
-        <button
-          type="button"
-          onClick={() => { onUndo(entry); onClose() }}
-          className="rounded-md bg-accent px-3 py-1.5 font-semibold text-white"
-        >
-          {t(`history.log.undo.confirm.${kind}.go`)}
-        </button>
+        {!blocked && (
+          <button
+            type="button"
+            onClick={() => { onUndo(entry); onClose() }}
+            className="rounded-md bg-accent px-3 py-1.5 font-semibold text-white"
+          >
+            {t(`history.log.undo.confirm.${kind}.go`)}
+          </button>
+        )}
         <button
           type="button"
           onClick={onClose}
@@ -106,6 +132,7 @@ function Details({ entry }: { entry: ActionLogEntry }) {
   if (entry.job_id) rows.push([t('history.log.expand.job'), entry.job_id])
   rows.push([t('history.log.expand.status'), entry.status])
   for (const [key, value] of Object.entries({ ...(entry.params ?? {}), ...(entry.details ?? {}) })) {
+    if (key.startsWith('_')) continue // internal, e.g. the undo fingerprint
     rows.push([key, typeof value === 'string' ? value : JSON.stringify(value)])
   }
   return (
@@ -123,7 +150,9 @@ function Details({ entry }: { entry: ActionLogEntry }) {
   )
 }
 
-export function ActionLogRow({ entry, onUndo }: { entry: ActionLogEntry; onUndo?: UndoHandler }) {
+export function ActionLogRow({ entry, onUndo, undoRunning = false }: {
+  entry: ActionLogEntry; onUndo?: UndoHandler; undoRunning?: boolean
+}) {
   const { t, i18n } = useTranslation('activity')
   const [expanded, setExpanded] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -163,10 +192,15 @@ export function ActionLogRow({ entry, onUndo }: { entry: ActionLogEntry; onUndo?
           </span>
         )}
         <TriggerPill entry={entry} />
-        <UndoSlot entry={entry} canUndo={!!onUndo} onOpen={() => setConfirming((c) => !c)} />
+        <UndoSlot
+          entry={entry}
+          canUndo={!!onUndo}
+          running={undoRunning}
+          onOpen={() => setConfirming((c) => !c)}
+        />
       </div>
       {expanded && <Details entry={entry} />}
-      {confirming && onUndo && (
+      {confirming && onUndo && !undoRunning && (
         <UndoConfirm entry={entry} onUndo={onUndo} onClose={() => setConfirming(false)} />
       )}
     </div>

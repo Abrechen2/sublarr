@@ -239,8 +239,9 @@
             "go": "Restore"
           },
           "remux_bak": {
-            "title": "Restore the video from its backup?",
-            "body": "The video {{file}} is rewritten from the backup. This can take a few minutes.",
+            "title": "Put the track back?",
+            "body": "The video {{file}} is rewritten from its backup.",
+            "title_audio": "Put the audio track back?",
             "go": "Restore"
           },
           "trash_batch": {
@@ -258,6 +259,30 @@
             "body": "The previous state is restored in the database.",
             "go": "Revert"
           }
+        },
+        "running": "undoing …",
+        "duration_one": "This takes about {{count}} minute.",
+        "duration_other": "This takes about {{count}} minutes.",
+        "toast": {
+          "done": "Undone: {{title}}",
+          "running_one": "Restoring in the background (about {{count}} minute).",
+          "running_other": "Restoring in the background (about {{count}} minutes).",
+          "failed": "Could not undo: {{reason}}"
+        },
+        "error": {
+          "not_found": "This entry no longer exists.",
+          "not_undoable": "This action cannot be undone.",
+          "already_undone": "This action has already been undone.",
+          "undo_in_progress": "This action is being undone right now.",
+          "expired": "The backup of this action has expired.",
+          "backup_missing": "The backup of this action is gone.",
+          "changed_since": "The file was changed again after this action. Undoing it would overwrite the newer version, so nothing was changed.",
+          "target_occupied": "A new file has been saved at the original place since. It was not overwritten.",
+          "target_missing": "What this action changed no longer exists.",
+          "invalid_ref": "The undo information of this entry is not valid.",
+          "busy": "Other work on video files is running. Try again in a few minutes.",
+          "restore_failed": "Undo failed. Nothing was changed.",
+          "network": "The server could not be reached."
         }
       },
       "expand": {

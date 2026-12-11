@@ -239,8 +239,9 @@
             "go": "Wiederherstellen"
           },
           "remux_bak": {
-            "title": "Video aus der Sicherung wiederherstellen?",
-            "body": "Das Video {{file}} wird aus der Sicherung neu geschrieben. Das kann einige Minuten dauern.",
+            "title": "Spur wieder einsetzen?",
+            "body": "Das Video {{file}} wird aus der Sicherung neu geschrieben.",
+            "title_audio": "Tonspur wieder einsetzen?",
             "go": "Wiederherstellen"
           },
           "trash_batch": {
@@ -258,6 +259,30 @@
             "body": "Der vorherige Stand wird in der Datenbank wiederhergestellt.",
             "go": "Zurücknehmen"
           }
+        },
+        "running": "wird rückgängig gemacht …",
+        "duration_one": "Das dauert etwa {{count}} Minute.",
+        "duration_other": "Das dauert etwa {{count}} Minuten.",
+        "toast": {
+          "done": "Rückgängig gemacht: {{title}}",
+          "running_one": "Wird im Hintergrund wiederhergestellt (etwa {{count}} Minute).",
+          "running_other": "Wird im Hintergrund wiederhergestellt (etwa {{count}} Minuten).",
+          "failed": "Rückgängig nicht möglich: {{reason}}"
+        },
+        "error": {
+          "not_found": "Dieser Eintrag existiert nicht mehr.",
+          "not_undoable": "Diese Aktion lässt sich nicht rückgängig machen.",
+          "already_undone": "Diese Aktion wurde bereits rückgängig gemacht.",
+          "undo_in_progress": "Diese Aktion wird gerade rückgängig gemacht.",
+          "expired": "Die Sicherung dieser Aktion ist abgelaufen.",
+          "backup_missing": "Die Sicherung dieser Aktion ist nicht mehr vorhanden.",
+          "changed_since": "Die Datei wurde nach dieser Aktion noch einmal geändert. Rückgängig würde die neuere Fassung überschreiben, deshalb wurde nichts verändert.",
+          "target_occupied": "Am ursprünglichen Ort liegt inzwischen eine neue Datei. Sie wurde nicht überschrieben.",
+          "target_missing": "Was diese Aktion geändert hat, gibt es nicht mehr.",
+          "invalid_ref": "Die Angaben zum Rückgängigmachen dieses Eintrags sind ungültig.",
+          "busy": "Gerade läuft andere Arbeit an Videodateien. Bitte in ein paar Minuten noch einmal versuchen.",
+          "restore_failed": "Rückgängig ist fehlgeschlagen. Es wurde nichts verändert.",
+          "network": "Der Server war nicht erreichbar."
         }
       },
       "expand": {

@@ -90,3 +90,45 @@ export async function getActionLogFacets(): Promise<ActionLogFacets> {
   const { data } = await api.get('/activity/facets')
   return data
 }
+
+// ─── Undo (POST /activity/<id>/undo) ─────────────────────────────────────────
+
+export type UndoErrorCode =
+  | 'not_found' | 'not_undoable' | 'already_undone' | 'undo_in_progress' | 'expired'
+  | 'backup_missing' | 'changed_since' | 'target_occupied' | 'target_missing'
+  | 'invalid_ref' | 'busy' | 'restore_failed'
+
+export type UndoResult =
+  | { status: 'undone'; entry: ActionLogEntry; undone_entry_id: number | null }
+  | { status: 'running'; handle: string; estimate_minutes: number; entry: ActionLogEntry }
+
+export interface UndoPreflight {
+  available: boolean
+  code?: UndoErrorCode
+  message?: string
+  background?: boolean
+  estimate_minutes?: number
+}
+
+export interface UndoJob {
+  status: 'running' | 'done' | 'failed'
+  estimate_minutes?: number
+  code?: UndoErrorCode | null
+  message?: string | null
+  entry?: ActionLogEntry | null
+}
+
+export async function undoAction(id: number): Promise<UndoResult> {
+  const { data } = await api.post(`/activity/${id}/undo`)
+  return data
+}
+
+export async function getUndoPreflight(id: number): Promise<UndoPreflight> {
+  const { data } = await api.get(`/activity/${id}/undo`)
+  return data
+}
+
+export async function getUndoJob(handle: string): Promise<UndoJob> {
+  const { data } = await api.get(`/activity/undo/jobs/${handle}`)
+  return data
+}

@@ -49,7 +49,11 @@ function Chip({ id, active, label, onClick }: {
 const selectClass =
   'rounded-md border border-border bg-surface px-2.5 py-1.5 text-[13px] text-foreground'
 
-export function ActionLogView({ onUndo }: { onUndo?: UndoHandler }) {
+export function ActionLogView({ onUndo, undoPending }: {
+  onUndo?: UndoHandler
+  /** Entries whose undo the server is still working on. */
+  undoPending?: ReadonlySet<number>
+}) {
   const { t } = useTranslation('activity')
   const [showDownloads, setShowDownloads] = useState(false)
   const [group, setGroup] = useState<ActionGroup | null>(null)
@@ -153,7 +157,14 @@ export function ActionLogView({ onUndo }: { onUndo?: UndoHandler }) {
           {filtered ? t('history.log.empty_filtered') : t('history.log.empty')}
         </div>
       ) : (
-        entries.map((entry) => <ActionLogRow key={entry.id} entry={entry} onUndo={onUndo} />)
+        entries.map((entry) => (
+          <ActionLogRow
+            key={entry.id}
+            entry={entry}
+            onUndo={onUndo}
+            undoRunning={undoPending?.has(entry.id) ?? false}
+          />
+        ))
       )}
 
       {totalPages > 1 && (

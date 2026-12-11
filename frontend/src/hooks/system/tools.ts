@@ -4,7 +4,7 @@ import {
   getFfprobeStats, triggerFfprobeCleanup, triggerDbVacuum,
   getActionLog, getActionLogFacets,
 } from '@/api/client'
-import type { ActionLogQuery } from '@/api/system/activity'
+import { getUndoPreflight, type ActionLogQuery } from '@/api/system/activity'
 
 // ─── ffprobe Cache ────────────────────────────────────────────────────────────
 
@@ -49,5 +49,15 @@ export function useActionLogFacets() {
     queryKey: ['activity', 'facets'],
     queryFn: getActionLogFacets,
     staleTime: 60_000,
+  })
+}
+
+/** Whether an entry can be undone now (and how long a video restore takes). */
+export function useUndoPreflight(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: ['activity', 'undo-preflight', id],
+    queryFn: () => getUndoPreflight(id),
+    enabled,
+    staleTime: 0,
   })
 }
