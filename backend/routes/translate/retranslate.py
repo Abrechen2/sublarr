@@ -138,14 +138,23 @@ def retranslate_single(job_id):
     else:
         target_code = resolve_translation_target(file_path, (job or {}).get("arr_context")).code
 
-    # Delete existing translated subtitle
+    # Move the existing translation into the trash (restorable, undoable from
+    # the history). One that cannot be moved stays, and nothing is retranslated.
+    from services.trash_actions import trash_replaced_targets
+
     base = os.path.splitext(file_path)[0]
-    for fmt in ["ass", "srt"]:
-        for pattern in target_sidecar_patterns(target_code, fmt):
-            target = base + pattern
-            if os.path.exists(target):
-                os.remove(target)
-                logger.info("Re-translate: removed %s", target)
+    kept = trash_replaced_targets(
+        [base + p for fmt in ("ass", "srt") for p in target_sidecar_patterns(target_code, fmt)]
+    )
+    if kept:
+        logger.warning("Re-translate: %s stays, not retranslating: %s", kept[0][0], kept[0][1])
+        return jsonify(
+            {
+                "error": "The existing translation could not be moved to the trash; "
+                "nothing was changed.",
+                "paths": [path for path, _why in kept],
+            }
+        ), 409
 
     # Re-translate with force
     context = dict((job or {}).get("arr_context") or {})
@@ -229,6 +238,7 @@ def retranslate_batch():
     """
     from config import get_settings
     from db.jobs import get_outdated_jobs, update_job
+    from services.trash_actions import trash_replaced_targets
     from translator import translate_file
     from translator.target_resolution import resolve_translation_target, target_sidecar_patterns
 
@@ -265,15 +275,24 @@ def retranslate_batch():
                     failed += 1
                     continue
 
-                # Remove existing target subs of the language this file's
-                # profile translates into (#254), then translate into it.
+                # Trash the existing target subs of the language this file's
+                # profile translates into (#254), then translate into it. A
+                # target that cannot be trashed stays: that file is skipped.
                 target = resolve_translation_target(file_path, context)
                 base = os.path.splitext(file_path)[0]
-                for fmt in ["ass", "srt"]:
-                    for pattern in target_sidecar_patterns(target.code, fmt):
-                        sidecar = base + pattern
-                        if os.path.exists(sidecar):
-                            os.remove(sidecar)
+                kept = trash_replaced_targets(
+                    [
+                        base + pattern
+                        for fmt in ("ass", "srt")
+                        for pattern in target_sidecar_patterns(target.code, fmt)
+                    ],
+                    trigger="manual",
+                )
+                if kept:
+                    logger.warning("Batch re-translate: %s stays: %s", kept[0][0], kept[0][1])
+                    processed += 1
+                    failed += 1
+                    continue
 
                 try:
                     result = translate_file(

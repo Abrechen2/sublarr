@@ -6,7 +6,6 @@ from __future__ import annotations
 import logging
 import os
 import re
-import shutil
 from dataclasses import dataclass, field
 from enum import StrEnum
 
@@ -41,6 +40,8 @@ class ProcessingResult:
     backed_up: bool
     output_path: str
     dry_run: bool
+    # The backup holding the state before this run (``sub_bak`` undo reference).
+    backup_path: str | None = None
 
 
 def _make_bak_path(path: str) -> str:
@@ -95,9 +96,8 @@ def apply_mods(
         all_changes.extend(changes)
 
     backed_up = False
+    backup_path = None
     if not dry_run and all_changes:
-        from subtitle_filename import find_existing_bak
-
         # find_existing_bak checks the canonical hidden location AND the legacy
         # sibling one. Checking only the canonical path (as this did) meant that
         # after the backups moved to .sublarr/backups/ every pre-migration file
@@ -105,11 +105,16 @@ def apply_mods(
         # from an ALREADY-processed file, destroying the only record of the
         # original. The bak is a single-slot undo; it must never be rewritten
         # once one exists anywhere.
-        if find_existing_bak(path) is None:
-            bak_path = _make_bak_path(path)
-            os.makedirs(os.path.dirname(bak_path), exist_ok=True)
-            shutil.copy2(path, bak_path)
-            backed_up = True
+        #
+        # Once the slot is taken, the state right before this run is kept as
+        # a version (services.subtitle_versions), so an undo can step back one
+        # change instead of jumping to the original. A backup that cannot be
+        # written raises here, before the file is touched.
+        from services.subtitle_versions import backup_before_change
+        from subtitle_filename import find_existing_bak
+
+        backed_up = find_existing_bak(path) is None
+        backup_path = backup_before_change(path)
         from utils.atomic_write import atomic_save_subs
 
         atomic_save_subs(subs, path, format_=fmt, encoding="utf-8")
@@ -120,6 +125,7 @@ def apply_mods(
         backed_up=backed_up,
         output_path=path,
         dry_run=dry_run,
+        backup_path=backup_path,
     )
 
 

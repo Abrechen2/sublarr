@@ -14,8 +14,6 @@ working unchanged.
 """
 
 import logging
-import os
-import shutil
 from datetime import UTC, datetime
 
 from health_checks import (
@@ -170,14 +168,12 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
         Dict with fixes_applied, counts, new_score.
     """
 
-    # Same single-slot backup as the tool routes: hidden .sublarr/backups/,
-    # never beside the video, never overwriting an existing one.
-    from subtitle_filename import bak_path_for, find_existing_bak
+    # Same backup as the tools: the original stays in the single slot, later
+    # states become versions. This used to copy2 onto a sibling .bak on every
+    # run, overwriting the original with the previous run's result.
+    from services.subtitle_versions import backup_before_change
 
-    if find_existing_bak(file_path) is None:
-        bak_path = bak_path_for(file_path)
-        os.makedirs(os.path.dirname(bak_path), exist_ok=True)
-        shutil.copy2(file_path, bak_path)
+    backup_before_change(file_path)
 
     subs = load_subtitle_file(file_path)
 

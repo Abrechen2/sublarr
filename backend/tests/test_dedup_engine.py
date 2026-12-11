@@ -560,12 +560,13 @@ class TestDeleteDuplicates:
             patch("config.get_settings", return_value=mock_settings),
             patch("dedup_engine.is_safe_path", return_value=True),
             patch("db.repositories.cleanup.CleanupRepository", return_value=mock_repo),
-            patch("dedup_engine.os.remove", side_effect=PermissionError("locked")),
+            patch("services.sidecar_trash.shutil.move", side_effect=PermissionError("locked")),
         ):
             result = delete_duplicates([str(dup)], str(keep))
 
         assert result["deleted"] == 0
         assert any("Failed to delete" in e for e in result["errors"])
+        assert dup.exists(), "a duplicate the trash cannot take stays where it is"
 
     def test_bytes_freed_accumulated(self, tmp_path):
         keep = _write_file(tmp_path / "keep.srt", "content")

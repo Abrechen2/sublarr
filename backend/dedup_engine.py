@@ -237,15 +237,21 @@ def scan_for_duplicates(media_path: str, socketio=None) -> dict:
     }
 
 
-def delete_duplicates(file_paths: list[str], keep_path: str) -> dict:
-    """Safely delete duplicate files, keeping exactly one.
+def delete_duplicates(file_paths: list[str], keep_path: str, *, trash=None) -> dict:
+    """Safely remove duplicate files, keeping exactly one.
 
     CRITICAL SAFETY: Refuses to proceed if keep_path is in file_paths
     or if keep_path does not exist.
 
+    The duplicates go into a restorable trash batch (they used to be
+    deleted for good). A file the trash cannot keep stays and is reported.
+
     Args:
         file_paths: List of file paths to delete.
         keep_path: Path to the file that must be kept (safety guard).
+        trash: A ``services.trash_actions.TrashBatch`` shared by several
+            calls (the caller closes and records it). Without one, this call
+            uses its own batch and records one ``duplicates_removed`` row.
 
     Returns:
         Dict with deleted count, bytes_freed, and any errors.
@@ -284,6 +290,12 @@ def delete_duplicates(file_paths: list[str], keep_path: str) -> dict:
             "errors": [f"SAFETY: keep_path does not exist: {keep_path}"],
         }
 
+    from services.trash_actions import TrashBatch
+
+    own_batch = trash is None
+    if own_batch:
+        trash = TrashBatch()
+
     deleted = 0
     bytes_freed = 0
     errors = []
@@ -308,15 +320,27 @@ def delete_duplicates(file_paths: list[str], keep_path: str) -> dict:
                 continue
 
             file_size = os.path.getsize(fp)
-            os.remove(fp)
+            refusal = trash.move(fp)
+            if refusal:
+                errors.append(f"Failed to delete {fp}: {refusal}")
+                continue
             deleted += 1
             bytes_freed += file_size
             deleted_paths.append(fp)
-            logger.info("Deleted duplicate: %s (%d bytes)", fp, file_size)
+            logger.info("Trashed duplicate: %s (%d bytes)", fp, file_size)
 
         except Exception as e:
             errors.append(f"Failed to delete {fp}: {e}")
             logger.error("Failed to delete %s: %s", fp, e)
+
+    if own_batch:
+        trash.close()
+        if trash.moved:
+            trash.record(
+                "duplicates_removed",
+                summary_key="duplicates_trashed_n",
+                details={"kept": keep_path},
+            )
 
     # Remove hashes from DB for deleted files
     if deleted_paths:

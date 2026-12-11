@@ -209,3 +209,55 @@ the numeric part in `scheduler_job_runs.result_json` (migration
 `sj1_job_run_result`, `services/scheduler/results.py`). `result_totals` sums
 the counts of successful runs except state keys (`total`, `total_wanted`,
 durations); `last_result` is the newest successful run's result.
+
+## Versioned backups and the trash (package E)
+
+**Subtitle versions** (`services/subtitle_versions.py`). The single-slot
+`.sublarr/backups/<name>.bak.<ext>` keeps the state before Sublarr first
+changed a sidecar and is never rewritten. Every later change keeps the state
+right before it as a version:
+`.sublarr/backups/versions/<name stem>.v<YYYYmmddTHHMMSSffffff>.bak.<ext>`.
+The newest `MAX_SUBTITLE_VERSIONS` (3) per sidecar are kept; taking a fourth
+removes the oldest, so an undo of an older row can answer `backup_missing`.
+
+- A writer calls `backup_before_change(path)` **before** it writes and passes
+  the returned path as `undo_ref` (`sub_bak_undo(path)` builds the
+  `record_action` arguments, expiry counted from the version's stamp). It is
+  the single slot on the first change, a version afterwards. It raises
+  `OSError` (free space below 64 MiB after the copy, write failure); the
+  writer must then leave the file alone. `create_or_get_bak` and
+  `backup_before_replace` (sync, downloads) keep a version too, best effort.
+- A version keeps the mtime of the state it holds. Undoing the newest row
+  restores its version and keeps the current state as a new version first;
+  the restored file then matches the previous row's fingerprint, so that row
+  can be undone next. An older row refuses with `changed_since` while a newer
+  change stands.
+- Retention: `subtitle_bak_retention_days`, counted from the stamp. Rows with
+  a single-slot or legacy sibling `.bak` ref keep working (swap restore).
+
+**Trash instead of delete** (`services/trash_actions.py`). These paths move
+files into one restorable trash batch per run (`subtitle_trash_retention_days`)
+and record one row with `undo_kind = trash_batch`:
+
+| Path | Row |
+|---|---|
+| Duplicates (`POST /cleanup/duplicates/delete`) | `duplicates_removed` |
+| Cleanup rules language filter, format upgrade, orphan files (manual and scheduled) | `cleanup_rule_applied` |
+| Orphan delete (`POST /cleanup/orphaned/delete`) | `orphans_removed` |
+| Old target of a retranslation (single, batch, wanted item) | `trashed` (`retranslate_replaced`) |
+
+A file the batch cannot keep (outside the primary media folder, not a
+subtitle, no room for a copy to another drive) stays where it is: a
+retranslation is then refused (409) instead of overwriting it; a cleanup rule
+falls back to the flat `.sublarr/trash/` as before (counted in
+`params.not_restorable`, not part of the undo). Undoing a
+`retranslate_replaced` row refuses with `target_occupied` while the new
+translation is in place; nothing is ever restored over a file.
+
+Overwrites with a version instead: a **repair** (`repaired`, `sub_bak`) and a
+**combine** that replaces an existing combined file (`combined`,
+`combined_replaced`, `sub_bak`); without a backup neither writes.
+
+**Not undoable, on purpose:** `permanent_delete` in a cleanup rule or the
+orphan delete records `deleted` without undo; emptying the trash and purging
+backups delete the undo copies themselves.

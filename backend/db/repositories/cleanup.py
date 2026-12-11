@@ -644,7 +644,17 @@ class CleanupRepository(BaseRepository):
 _SKIP_FRAGMENTS = ("backup", "bak", "trash_purge", "foreign")
 
 
+# Runs whose code records its own, restorable action row (services/trash_actions
+# collects the run into one trash batch): a second summary row here would show
+# the same run twice in the history.
+_RECORDED_BY_RUN = frozenset(
+    {"language_filter", "format_upgrade", "orphan_files", "dedup_delete", "orphaned_delete"}
+)
+
+
 def _cleanup_action(action_type: str) -> str | None:
+    if action_type in _RECORDED_BY_RUN:
+        return None
     if any(fragment in action_type for fragment in _SKIP_FRAGMENTS):
         return None
     if "dedup" in action_type or "duplicates" in action_type:

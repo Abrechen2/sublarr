@@ -43,7 +43,9 @@ from datetime import UTC, datetime, timedelta
 from subtitle_filename import (
     BAK_HIDDEN_DIR,
     BAK_SUBDIR,
+    BAK_VERSIONS_SUBDIR,
     active_path_for_bak,
+    is_version_backup,
     parse_subtitle_filename,
 )
 
@@ -90,7 +92,14 @@ def iter_subtitle_baks(media_roots: list[str]) -> Iterator[str]:
             elif (
                 base == BAK_SUBDIR and os.path.basename(os.path.dirname(dirpath)) == BAK_HIDDEN_DIR
             ):
-                # Inside .sublarr/backups — flat directory, no descent.
+                # Inside .sublarr/backups — only the versions ring below it.
+                dirnames[:] = [d for d in dirnames if d == BAK_VERSIONS_SUBDIR]
+            elif (
+                base == BAK_VERSIONS_SUBDIR
+                and os.path.basename(os.path.dirname(dirpath)) == BAK_SUBDIR
+                and os.path.basename(os.path.dirname(os.path.dirname(dirpath))) == BAK_HIDDEN_DIR
+            ):
+                # Inside .sublarr/backups/versions — flat.
                 dirnames[:] = []
             else:
                 # Visible territory: prune all hidden dirs except .sublarr
@@ -101,6 +110,9 @@ def iter_subtitle_baks(media_roots: list[str]) -> Iterator[str]:
                 if not _is_bak_filename(fname):
                     continue
                 fpath = os.path.join(dirpath, fname)
+                if is_version_backup(fpath):
+                    yield fpath
+                    continue
                 parsed = parse_subtitle_filename(fpath)
                 if parsed is not None and parsed.is_backup:
                     yield fpath
@@ -109,6 +121,18 @@ def iter_subtitle_baks(media_roots: list[str]) -> Iterator[str]:
 # ---------------------------------------------------------------------------
 # Path derivation + orphan detection
 # ---------------------------------------------------------------------------
+
+
+def backup_created_at(bak_path: str) -> float:
+    """When a backup was made: a version's stamp, else the file's mtime.
+
+    A version keeps the mtime of the state it holds (for the undo
+    fingerprint), so its age must come from the stamp in its name.
+    """
+    from services.subtitle_versions import version_created_at
+
+    created = version_created_at(bak_path)
+    return created if created is not None else os.path.getmtime(bak_path)
 
 
 def derive_active_sub_path(bak_path: str) -> str | None:
@@ -134,10 +158,13 @@ def derive_video_path(bak_path: str) -> str | None:
     for both layouts: a bak inside ``.sublarr/backups/`` correctly maps
     back to its series folder before the lookup.
     """
-    parsed = parse_subtitle_filename(bak_path)
+    active_path = active_path_for_bak(bak_path)
+    # A version's own name carries no language; its sidecar's does.
+    parsed = parse_subtitle_filename(
+        active_path if is_version_backup(bak_path) and active_path else bak_path
+    )
     if parsed is None:
         return None
-    active_path = active_path_for_bak(bak_path)
     series_dir = os.path.dirname(active_path) if active_path else os.path.dirname(bak_path)
     base_path = os.path.join(series_dir, parsed.base)
     for ext in (".mkv", ".mp4", ".m4v", ".avi", ".webm", ".ts"):
@@ -188,6 +215,7 @@ def list_subtitle_baks(
             continue
         try:
             stat = os.stat(bak_path)
+            created = backup_created_at(bak_path)
         except OSError:
             continue
         active = derive_active_sub_path(bak_path)
@@ -196,9 +224,7 @@ def list_subtitle_baks(
 
         expires_at: str | None = None
         if retention_days > 0:
-            expires_dt = datetime.fromtimestamp(stat.st_mtime, tz=UTC) + timedelta(
-                days=retention_days
-            )
+            expires_dt = datetime.fromtimestamp(created, tz=UTC) + timedelta(days=retention_days)
             expires_at = expires_dt.isoformat()
 
         entry = {
@@ -264,7 +290,7 @@ def cleanup_subtitle_baks(
 
     for bak_path in iter_subtitle_baks(media_roots):
         try:
-            mtime = os.path.getmtime(bak_path)
+            mtime = backup_created_at(bak_path)
             orphan = is_orphan(bak_path)
 
             should_delete = False

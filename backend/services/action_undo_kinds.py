@@ -144,7 +144,7 @@ def check_unchanged(row, path: str) -> None:
 
 
 def _check_sub_bak(row) -> tuple[str, str]:
-    from subtitle_filename import active_path_for_bak, find_existing_bak
+    from subtitle_filename import active_path_for_bak, find_existing_bak, is_version_backup
 
     bak = row.undo_ref or ""
     active = active_path_for_bak(bak) if bak else None
@@ -155,10 +155,11 @@ def _check_sub_bak(row) -> tuple[str, str]:
         raise UndoRefusedError("invalid_ref")
     if not os.path.isfile(bak):
         raise UndoRefusedError("backup_missing")
-    existing = find_existing_bak(active)
-    if existing is None or _norm(existing) != _norm(bak):
-        # restore_from_bak would swap in a different backup than this row's
-        raise UndoRefusedError("invalid_ref")
+    if not is_version_backup(bak):
+        existing = find_existing_bak(active)
+        if existing is None or _norm(existing) != _norm(bak):
+            # restore_from_bak would swap in a different backup than this row's
+            raise UndoRefusedError("invalid_ref")
     check_unchanged(row, active)
     return bak, active
 
@@ -167,11 +168,16 @@ def plan_sub_bak(row) -> UndoPlan:
     _check_sub_bak(row)
 
     def run() -> None:
-        from services import subtitle_restore
+        from services import subtitle_restore, subtitle_versions
+        from subtitle_filename import is_version_backup
 
-        _bak, active = _check_sub_bak(row)
+        bak, active = _check_sub_bak(row)
         try:
-            result = subtitle_restore.restore_from_bak(active)
+            if is_version_backup(bak):
+                # The version this row took; the current state is kept as a new one.
+                result = subtitle_versions.restore_version(active, bak)
+            else:
+                result = subtitle_restore.restore_from_bak(active)
         except subtitle_restore.RestoreError as exc:
             logger.warning("undo %d: restore of %s failed: %s", row.id, active, exc)
             raise UndoRefusedError("restore_failed") from exc

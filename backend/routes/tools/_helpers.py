@@ -1,7 +1,6 @@
 """Shared helpers for the tools Blueprint package."""
 
 import os
-import shutil
 
 from security_utils import is_safe_path
 
@@ -41,26 +40,24 @@ def _validate_file_path(file_path: str) -> tuple:
 
 
 def _create_backup(file_path: str) -> str:
-    """Create the single-slot backup of a file before modifying it.
+    """Back up a file before a tool modifies it; return the backup's path.
 
-    The backup lives in the hidden ``.sublarr/backups/`` folder beside the
-    file, like every other subtitle backup. A sibling ``<base>.<lang>.bak.<ext>``
-    is read by Plex/Emby/Jellyfin as a subtitle track in "Bashkir".
+    The first change keeps the original in the single-slot ``.bak`` under
+    ``.sublarr/backups/`` (never rewritten, so GET /tools/backup still shows
+    the original); every later change keeps the state right before it as a
+    version (``services.subtitle_versions``). The returned path holds the
+    state before THIS change: the ``sub_bak`` reference for the action log.
 
-    Idempotent: if a backup already exists for this file (hidden or legacy
-    sibling layout) we keep it instead of overwriting. Otherwise the second
-    tool run on the same file would rotate the backup to "result of the first
-    op", and the user could no longer recover the original via GET /tools/backup.
+    Until 2026-12 this wrote ``<base>.bak.<ext>`` next to the file, which
+    Plex/Emby/Jellyfin read as a Bashkir track. Existing sibling baks are
+    still found and keep their meaning.
 
-    Returns:
-        Path to the backup file.
+    Raises ``OSError`` when no backup could be written; the tool must then
+    leave the file alone.
     """
-    from subtitle_filename import bak_path_for, find_existing_bak
+    from services.subtitle_versions import backup_before_change
 
-    existing = find_existing_bak(file_path)
-    if existing:
-        return existing
-    bak_path = bak_path_for(file_path)
-    os.makedirs(os.path.dirname(bak_path), exist_ok=True)
-    shutil.copy2(file_path, bak_path)
+    bak_path = backup_before_change(file_path)
+    if bak_path is None:
+        raise OSError(f"Cannot back up missing file: {file_path}")
     return bak_path

@@ -10,6 +10,8 @@ points flag MT output and resolve the wanted item identically.
 
 from unittest.mock import patch
 
+import pytest
+
 from db.config import save_config_entry
 from db.wanted import get_wanted_item, upsert_wanted_item
 
@@ -294,6 +296,17 @@ class TestRetranslateUsesItemLanguage:
     ('de') and kept the real one, then translated toward 'de' as well."""
 
     _RU = {"target_languages": ["ru"], "target_language_names": ["Russian"]}
+
+    @pytest.fixture(autouse=True)
+    def _own_media_root(self, tmp_path, monkeypatch):
+        """The replaced target goes to the trash under the media root: keep it in tmp_path."""
+        monkeypatch.setenv("SUBLARR_MEDIA_PATH", str(tmp_path))
+        from config import reload_settings
+
+        reload_settings()
+        yield
+        monkeypatch.undo()
+        reload_settings()
 
     def _media(self, tmp_path):
         media = tmp_path / "ep.mkv"
