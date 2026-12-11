@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { updateConfig, completeOnboarding, getMediaServerTypes, saveMediaServerInstances, testMediaServer, saveWatchedFolder, triggerStandaloneScan, getScoringPreset, importScoringPreset } from '@/api/client'
+import { updateConfig, completeOnboarding, getMediaServerTypes, saveMediaServerInstances, testMediaServer, saveWatchedFolder, triggerStandaloneScan, getScoringPreset, importScoringPreset, getConfig, getMediaServerInstances } from '@/api/client'
 import type { SetupProfile } from '@/api/health'
 import { testSonarrInstance, testRadarrInstance, testApiKey } from '@/api/settings'
 import { toast } from '@/components/shared/Toast'
@@ -11,6 +11,8 @@ import { Loader2, CheckCircle, ArrowRight, ArrowLeft, Server, Globe, Search, Pla
 import type { MediaServerType, MediaServerInstance, MediaServerTestResult } from '@/lib/types'
 import { AutomationOverview } from '@/components/onboarding/AutomationOverview'
 import { SetupSummary } from '@/components/onboarding/SetupSummary'
+import { ProfileBackendNotice } from '@/components/onboarding/ProfileBackendNotice'
+import { fromConfig, touchedValues } from '@/components/onboarding/savedValues'
 import { TranslationStep } from '@/components/onboarding/TranslationStep'
 import { useTranslationSetup } from '@/components/onboarding/useTranslationSetup'
 import { clearOnboardingPending, isFirstRun } from '@/components/Setup/onboardingRedirect'
@@ -93,6 +95,11 @@ const inputStyle = {
 // Order matters — the first entry is the default offered to new users.
 const TARGET_LANG_CODES = ['de','en','fr','es','it','pt','nl','pl','zh','ja','ko','hr','sr','cs','hu','ro','tr','ru','ar','he','el'] as const
 const SOURCE_LANG_CODES = ['en','ja','ko','zh','de','fr','es'] as const
+
+const withSaved = (codes: readonly string[], saved: string) =>
+  codes.includes(saved) ? codes : [...codes, saved]
+
+const INTERVAL_HOURS = ['1', '3', '6', '12', '24']
 
 // Module-level Field input (B1). Defining inputs inside the parent component
 // remounts the underlying <input> on every render, which drops keyboard focus
@@ -197,14 +204,21 @@ export default function Onboarding() {
   const [msTestResults, setMsTestResults] = useState<Record<string, MediaServerTestResult | 'testing'>>({})
   const [msShowPasswords, setMsShowPasswords] = useState<Record<string, boolean>>({})
   const [msTypesError, setMsTypesError] = useState(false)
+  // Saving replaces the whole list, so it must hold the saved servers first.
+  const msDirty = useRef(false)
+
 
   // Load media server types when reaching that step. On failure we surface a
   // retry button (N3); the previous catch block ignored the error so users sat
   // in front of an indefinite loading spinner.
   const loadMsTypes = () => {
     setMsTypesError(false)
-    getMediaServerTypes()
-      .then((ts) => setMsTypes(ts))
+    Promise.all([getMediaServerTypes(), getMediaServerInstances()])
+      .then(([ts, saved]) => {
+        msInstanceIds.current = saved.map(() => nextUid())
+        setMsInstances(saved)
+        setMsTypes(ts)
+      })
       .catch(() => setMsTypesError(true))
   }
 
@@ -214,8 +228,39 @@ export default function Onboarding() {
     }
   }, [currentStepDef.id, msTypes.length, msTypesError])
 
-  const set = (key: string, val: string) =>
-    setValues((v) => ({ ...v, [key]: val }))
+  // Show what is configured; only what the user changes is written back.
+  const touched = useRef(new Set<string>())
+  const [stored, setStored] = useState<string[]>([])
+  const [configLoading, setConfigLoading] = useState(true)
+
+  useEffect(() => {
+    getConfig()
+      .then((config) => {
+        const saved = fromConfig(config)
+        setStored(saved.stored)
+        setValues((v) => {
+          const next: Record<string, string> = { ...v }
+          for (const [k, val] of Object.entries(saved.values)) {
+            if (!touched.current.has(k)) next[k] = val
+          }
+          return next as typeof v
+        })
+      })
+      // Unreadable: the form keeps its defaults, none of which gets written.
+      .catch(() => toast(t('errors.config_load'), 'error'))
+      .finally(() => setConfigLoading(false))
+  }, [])
+
+  const change = (changes: Record<string, string>) => {
+    for (const key of Object.keys(changes)) touched.current.add(key)
+    setValues((v) => ({ ...v, ...changes }))
+  }
+  const set = (key: string, val: string) => change({ [key]: val })
+
+  // A re-run keeps the scoring as it is unless another library type is picked.
+  useEffect(() => {
+    if (!statusLoading && !firstRun) setLibraryType((prev) => prev ?? 'mixed')
+  }, [statusLoading, firstRun])
 
   // Keys that only apply to one setup mode (ARR_ONLY_KEYS /
   // STANDALONE_ONLY_KEYS): buildOnboardingPayload filters by setupMode so a
@@ -264,7 +309,7 @@ export default function Onboarding() {
         return
       }
 
-      const toSave = buildOnboardingPayload(values, setupMode)
+      const toSave = buildOnboardingPayload(touchedValues(values, touched.current), setupMode)
 
       if (currentStepDef.id === 'standalone') {
         toSave.standalone_enabled = 'true'
@@ -284,11 +329,11 @@ export default function Onboarding() {
           // Show why (e.g. a folder outside the media folder), not just how many.
           toast(apiErrorMessage(rejected[0].reason, t('errors.folder_save', { count: rejected.length })), 'error')
         }
-      } else {
+      } else if (Object.keys(toSave).length > 0) {
         await updateConfig(toSave)
       }
 
-      if (currentStepDef.id === 'mediaservers' && msInstances.length > 0) {
+      if (currentStepDef.id === 'mediaservers' && msDirty.current) {
         await saveMediaServerInstances(msInstances)
       }
 
@@ -371,18 +416,11 @@ export default function Onboarding() {
     }
   }
 
-  // Switching setup mode mid-flow used to leave stale credentials in `values`
-  // that would later be POSTed by saveAndNext (B16). Clear keys that no longer
-  // apply when the user picks a different mode card.
+  // The payload drops the keys of the other mode, so nothing has to be cleared
+  // here when the user switches (B16).
   const chooseSetupMode = (mode: 'arr' | 'standalone') => {
     setSetupMode(mode)
     setStep(1)
-    setValues((v) => {
-      const next = { ...v }
-      const clearKeys = mode === 'arr' ? STANDALONE_ONLY_KEYS : ARR_ONLY_KEYS
-      for (const k of clearKeys) next[k as keyof typeof next] = ''
-      return next
-    })
   }
 
   // Media server helpers
@@ -395,11 +433,13 @@ export default function Onboarding() {
     for (const field of serverType.config_fields) {
       newInst[field.key] = field.default ?? ''
     }
+    msDirty.current = true
     msInstanceIds.current = [...msInstanceIds.current, nextUid()]
     setMsInstances((prev) => [...prev, newInst])
   }
 
   const updateMsField = (idx: number, key: string, value: unknown) => {
+    msDirty.current = true
     setMsInstances((prev) => {
       const updated = [...prev]
       updated[idx] = { ...updated[idx], [key]: value }
@@ -408,6 +448,7 @@ export default function Onboarding() {
   }
 
   const removeMsInstance = (idx: number) => {
+    msDirty.current = true
     const removedId = msInstanceIds.current[idx]
     msInstanceIds.current = msInstanceIds.current.filter((_, i) => i !== idx)
     setMsInstances((prev) => prev.filter((_, i) => i !== idx))
@@ -453,12 +494,13 @@ export default function Onboarding() {
   const fieldFor = (keyName: keyof typeof values) => ({
     value: values[keyName] ?? '',
     onChange: (v: string) => set(keyName, v),
+    ...(stored.includes(keyName) ? { placeholder: t('translation_step.stored') } : {}),
   })
 
   const languageName = (code: string) => tc(`language_names.${code}`)
   const editStep = (id: string) => setStep(visibleSteps.findIndex((s) => s.id === id))
   const providerKeys = (['opensubtitles', 'jimaku', 'subdl'] as const)
-    .filter((p) => values[`${p}_api_key`])
+    .filter((p) => values[`${p}_api_key`] || stored.includes(`${p}_api_key`))
     .map((p) => ({ opensubtitles: 'OpenSubtitles', jimaku: 'Jimaku', subdl: 'SubDL' })[p])
   const searchOn = values.automation_enabled === 'true'
   const translationName = translation.enabled
@@ -487,6 +529,7 @@ export default function Onboarding() {
   ]
 
   const nextBlocked = currentStepDef.id === 'mode'
+    || configLoading
     || (currentStepDef.id === 'library' && !libraryType)
     || (currentStepDef.id === 'translation' && (!['ready', 'error'].includes(translation.loadState) || !translation.complete))
     || (currentStepDef.id === 'performance' && setupLoading)
@@ -688,7 +731,7 @@ export default function Onboarding() {
 
           {currentStepDef.id === 'arr' && (
             <div className="space-y-4">
-              <Field label={t('arr_step.sonarr_url')} placeholder="http://localhost:8989" {...fieldFor('sonarr_url')} />
+              <Field label={t('arr_step.sonarr_url')} {...fieldFor('sonarr_url')} placeholder="http://localhost:8989" />
               <Field label={t('arr_step.sonarr_api_key')} type="password" {...fieldFor('sonarr_api_key')} />
               <button
                 type="button"
@@ -700,7 +743,7 @@ export default function Onboarding() {
                 {testing === 'sonarr' ? <Loader2 size={12} className="animate-spin" /> : <TestTube size={12} />}
                 {t('arr_step.test_sonarr')}
               </button>
-              <Field label={t('arr_step.radarr_url')} placeholder="http://localhost:7878" {...fieldFor('radarr_url')} />
+              <Field label={t('arr_step.radarr_url')} {...fieldFor('radarr_url')} placeholder="http://localhost:7878" />
               <Field label={t('arr_step.radarr_api_key')} type="password" {...fieldFor('radarr_api_key')} />
               <button
                 type="button"
@@ -828,16 +871,15 @@ export default function Onboarding() {
                   // name would drift (target_language='fr', name='German').
                   onChange={(e) => {
                     const code = e.target.value
-                    setValues((v) => ({
-                      ...v,
+                    change({
                       target_language: code,
                       target_language_name: tc(`language_names.${code}`).replace(/\s*\([a-z]+\)\s*$/, ''),
-                    }))
+                    })
                   }}
                   className="w-full px-3 py-2 rounded-md text-sm focus:outline-none"
                   style={inputStyle}
                 >
-                  {TARGET_LANG_CODES.map((code) => (
+                  {withSaved(TARGET_LANG_CODES, values.target_language).map((code) => (
                     <option key={code} value={code}>{tc(`language_names.${code}`)}</option>
                   ))}
                 </select>
@@ -850,16 +892,15 @@ export default function Onboarding() {
                   value={values.source_language}
                   onChange={(e) => {
                     const code = e.target.value
-                    setValues((v) => ({
-                      ...v,
+                    change({
                       source_language: code,
                       source_language_name: tc(`language_names.${code}`).replace(/\s*\([a-z]+\)\s*$/, ''),
-                    }))
+                    })
                   }}
                   className="w-full px-3 py-2 rounded-md text-sm focus:outline-none"
                   style={inputStyle}
                 >
-                  {SOURCE_LANG_CODES.map((code) => (
+                  {withSaved(SOURCE_LANG_CODES, values.source_language).map((code) => (
                     <option key={code} value={code}>{tc(`language_names.${code}`)}</option>
                   ))}
                 </select>
@@ -918,11 +959,11 @@ export default function Onboarding() {
                     className="w-full px-3 py-2 rounded-md text-sm focus:outline-none"
                     style={inputStyle}
                   >
-                    <option value="1">{t('automation_step.interval_1h')}</option>
-                    <option value="3">{t('automation_step.interval_3h')}</option>
-                    <option value="6">{t('automation_step.interval_6h')}</option>
-                    <option value="12">{t('automation_step.interval_12h')}</option>
-                    <option value="24">{t('automation_step.interval_24h')}</option>
+                    {withSaved(INTERVAL_HOURS, values.search_interval_hours).map((h) => (
+                      <option key={h} value={h}>
+                        {INTERVAL_HOURS.includes(h) ? t(`automation_step.interval_${h}h`) : t('automation_step.interval_other', { count: Number(h) })}
+                      </option>
+                    ))}
                   </select>
                 </div>
               )}
@@ -1130,6 +1171,9 @@ export default function Onboarding() {
           {currentStepDef.id === 'scan' && (
             <div className="space-y-4 text-center">
               <SetupSummary items={summaryItems} next={nextLines} onEdit={editStep} />
+              {translation.enabled && translation.name && (
+                <ProfileBackendNotice chosen={translation.name} chosenLabel={translationName} />
+              )}
               <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
                 {t('scan_step.info')}
               </p>

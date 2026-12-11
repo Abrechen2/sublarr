@@ -38,6 +38,9 @@ vi.mock('@/api/client', () => ({
   refreshWanted: vi.fn(),
   getScoringPreset: vi.fn(),
   importScoringPreset: vi.fn(),
+  getMediaServerInstances: vi.fn(),
+  getLanguageProfiles: vi.fn(),
+  updateLanguageProfile: vi.fn(),
 }))
 
 const field = (key: string, type: string, required: boolean, value = '') => ({
@@ -73,6 +76,10 @@ const next = () => screen.getByRole('button', { name: /navigation\.(next|skip|sa
 
 async function walkTo(step: string) {
   fireEvent.click(screen.getByText('mode_step.arr_title'))
+  await walkOn(step)
+}
+
+async function walkOn(step: string) {
   for (let i = 0; i < 12 && heading() !== `steps.${step}`; i++) {
     const before = heading()
     if (before === 'steps.library') fireEvent.click(screen.getByTestId('library-type-mixed'))
@@ -95,6 +102,8 @@ beforeEach(() => {
   vi.mocked(api.saveBackendConfig).mockResolvedValue()
   vi.mocked(api.testBackend).mockResolvedValue({ healthy: true, message: 'ok' })
   vi.mocked(api.getMediaServerTypes).mockResolvedValue([])
+  vi.mocked(api.getMediaServerInstances).mockResolvedValue([])
+  vi.mocked(api.getLanguageProfiles).mockResolvedValue([])
 })
 
 describe('leaving the wizard', () => {
@@ -208,5 +217,91 @@ describe('last step', () => {
 
     fireEvent.click(screen.getByTestId('summary-edit-translation'))
     expect(heading()).toBe('steps.translation')
+  })
+})
+
+const SAVED_CONFIG = {
+  translation_enabled: false,
+  sonarr_url: 'http://sonarr:8989',
+  sonarr_api_key: '***configured***',
+  opensubtitles_api_key: '***configured***',
+  target_language: 'fr',
+  target_language_name: 'French',
+  source_language: 'ja',
+  source_language_name: 'Japanese',
+  wanted_search_interval_hours: 12,
+  upgrade_enabled: false,
+}
+
+describe('re-running the wizard', () => {
+  beforeEach(() => {
+    vi.mocked(api.getConfig).mockResolvedValue(SAVED_CONFIG)
+    vi.mocked(api.getSetupStatus).mockResolvedValue(setupStatus('light'))
+  })
+
+  it('shows the saved values and writes nothing the user did not touch', async () => {
+    vi.mocked(api.getMediaServerInstances).mockResolvedValue([{ type: 'plex', name: 'Plex', enabled: true }])
+    mount({ fresh: false })
+    await walkTo('scan')
+
+    // Only the translation step writes, and it writes what is saved already.
+    expect(vi.mocked(api.updateConfig).mock.calls).toEqual([[{ translation_enabled: 'false' }]])
+    expect(api.saveMediaServerInstances).not.toHaveBeenCalled()
+    expect(api.importScoringPreset).not.toHaveBeenCalled()
+    expect(screen.getByTestId('summary-language').textContent).toContain('language_names.fr')
+    expect(screen.getByTestId('summary-providers').textContent).toContain('OpenSubtitles')
+  })
+
+  it('writes only the value the user changed', async () => {
+    mount({ fresh: false })
+    await walkTo('automation')
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('12'))
+    expect(screen.getByLabelText('automation_step.upgrade_label')).not.toBeChecked()
+    fireEvent.click(screen.getByLabelText('automation_step.upgrade_label'))
+    fireEvent.click(next())
+
+    await waitFor(() => expect(heading()).toBe('steps.translation'))
+    expect(api.updateConfig).toHaveBeenCalledWith({ upgrade_enabled: 'true' })
+  })
+
+  it('offers an interval the list does not have', async () => {
+    vi.mocked(api.getConfig).mockResolvedValue({ ...SAVED_CONFIG, wanted_search_interval_hours: 8 })
+    mount({ fresh: false })
+    await walkTo('automation')
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('8'))
+  })
+})
+
+describe('default profile with its own translation backend', () => {
+  const profile = (backend: string) => ({ id: 3, name: 'Standard', is_default: true, translation_backend: backend })
+
+  async function chooseDeepl() {
+    mount()
+    await walkTo('translation')
+    fireEvent.click(await screen.findByRole('radio', { name: /translation_step\.yes/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'DeepL' }))
+    fireEvent.change(await screen.findByLabelText(/api_key-label/), { target: { value: 'k' } })
+    await walkOn('scan')
+  }
+
+  it('is left alone and shown, until the user switches it over', async () => {
+    vi.mocked(api.getLanguageProfiles).mockResolvedValue([profile('ollama')] as never)
+    await chooseDeepl()
+
+    const button = await screen.findByRole('button', { name: 'summary.use_backend' })
+    expect(screen.getByText('summary.profile_backend')).toBeInTheDocument()
+    expect(api.updateLanguageProfile).not.toHaveBeenCalled()
+
+    vi.mocked(api.getLanguageProfiles).mockResolvedValue([profile('')] as never)
+    fireEvent.click(button)
+
+    await waitFor(() => expect(api.updateLanguageProfile).toHaveBeenCalledWith(3, { translation_backend: '', fallback_chain: [] }))
+    await waitFor(() => expect(screen.queryByText('summary.profile_backend')).toBeNull())
+  })
+
+  it('says nothing when the profile inherits the default', async () => {
+    vi.mocked(api.getLanguageProfiles).mockResolvedValue([profile('')] as never)
+    await chooseDeepl()
+    expect(screen.queryByText('summary.profile_backend')).toBeNull()
   })
 })

@@ -131,6 +131,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **Running the setup wizard again keeps your settings** — it shows the saved values and writes
+  only what you change; media servers are kept, and a language profile with its own translation
+  backend is named in the summary so you can switch it over (it is never changed on its own).
 - **The setup wizard cannot be left by accident** — no sidebar, bars or shortcuts on it; on a
   first run there is no skip and every route leads back until it is finished. Installs with
   Sonarr/Radarr or a completed setup are not affected; a re-run has a Cancel button.

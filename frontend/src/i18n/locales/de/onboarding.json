@@ -152,7 +152,8 @@
         "name": "Automatische Reparatur",
         "text": "Verschiebt falsch getaktete Untertitel oder ersetzt unbrauchbare."
       }
-    }
+    },
+    "interval_other": "{{count}} Stunden"
   },
   "mediaservers_step": {
     "description": "Konfiguriere Medienserver für automatische Bibliotheksaktualisierung nach Untertitel-Downloads.",
@@ -185,7 +186,8 @@
     "save_failed": "Einstellungen konnten nicht gespeichert werden",
     "complete_failed": "Onboarding konnte nicht abgeschlossen werden — bitte erneut versuchen oder Einstellungen öffnen.",
     "folder_save": "{{count}} Ordner konnte nicht gespeichert werden",
-    "folder_save_plural": "{{count}} Ordner konnten nicht gespeichert werden"
+    "folder_save_plural": "{{count}} Ordner konnten nicht gespeichert werden",
+    "config_load": "Vorhandene Einstellungen konnten nicht geladen werden – gespeichert wird nur, was du änderst."
   },
   "setup": {
     "title": "Willkommen bei Sublarr",
@@ -264,6 +266,9 @@
     "next_search_other": "Danach sucht Sublarr alle {{count}} Stunden automatisch bei den Anbietern.",
     "next_manual": "Gesucht wird nur, wenn du die Suche selbst startest.",
     "next_translation": "Übersetzt wird mit {{backend}}.",
-    "next_settings": "Alles lässt sich später in den Einstellungen ändern."
+    "next_settings": "Alles lässt sich später in den Einstellungen ändern.",
+    "profile_backend": "Das Sprachprofil „{{profile}}“ übersetzt weiterhin mit {{current}}, nicht mit {{chosen}}.",
+    "use_backend": "{{chosen}} auch für dieses Profil verwenden",
+    "profile_check_failed": "Sprachprofile konnten nicht geprüft werden."
   }
 }

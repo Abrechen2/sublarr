@@ -152,7 +152,8 @@
         "name": "Automatic repair",
         "text": "Shifts badly timed subtitles or replaces unusable ones."
       }
-    }
+    },
+    "interval_other": "{{count}} hours"
   },
   "mediaservers_step": {
     "description": "Configure media servers for automatic library refresh after subtitle downloads.",
@@ -185,7 +186,8 @@
     "save_failed": "Failed to save settings",
     "complete_failed": "Could not finalise onboarding — try again or visit Settings.",
     "folder_save": "{{count}} folder could not be saved",
-    "folder_save_plural": "{{count}} folders could not be saved"
+    "folder_save_plural": "{{count}} folders could not be saved",
+    "config_load": "The existing settings could not be loaded – only what you change gets saved."
   },
   "setup": {
     "title": "Welcome to Sublarr",
@@ -264,6 +266,9 @@
     "next_search_other": "After that Sublarr searches the providers every {{count}} hours on its own.",
     "next_manual": "Searches only run when you start them.",
     "next_translation": "Translation uses {{backend}}.",
-    "next_settings": "Everything can be changed later in Settings."
+    "next_settings": "Everything can be changed later in Settings.",
+    "profile_backend": "The language profile \"{{profile}}\" still translates with {{current}}, not {{chosen}}.",
+    "use_backend": "Use {{chosen}} for this profile too",
+    "profile_check_failed": "Language profiles could not be checked."
   }
 }

@@ -87,3 +87,19 @@ def test_without_a_language_profile_the_global_default_backend_is_used(app_ctx):
     save_config_entry("translation_default_backend", "deepl")
 
     assert _resolve_backend_for_context(None, "de")[0] == "deepl"
+
+
+def test_a_profile_can_be_switched_back_to_the_default_backend(client):
+    """What the wizard summary sends when the user picks its backend."""
+    created = client.post(
+        "/api/v1/language-profiles",
+        json={"name": "Own", "target_languages": ["de"], "translation_backend": "ollama"},
+    ).get_json()
+
+    resp = client.put(
+        f"/api/v1/language-profiles/{created['id']}",
+        json={"translation_backend": "", "fallback_chain": []},
+    )
+
+    assert resp.status_code == 200, resp.get_json()
+    assert resp.get_json()["translation_backend"] == ""
