@@ -166,6 +166,20 @@ def _record_combined(
         logger.warning("combine: history record failed for %s: %s", out_path, exc)
 
 
+def _record_replaced(out_path: str, languages: list[str], backup: str) -> None:
+    """One ``combined`` action-log row for a replaced file; undo restores the old one."""
+    from services.action_log import record_action
+    from services.subtitle_versions import sub_bak_undo
+
+    record_action(
+        "combined",
+        file_path=out_path,
+        summary_key="combined_replaced",
+        params={"languages": "-".join(languages)},
+        **sub_bak_undo(backup),
+    )
+
+
 def combine_for_video(
     video_path: str,
     languages: list[str],
@@ -203,8 +217,24 @@ def combine_for_video(
     if media_root is None:
         raise CombineError(400, "Resolved combined path is outside the media directory")
 
+    # A combined file from an earlier run is replaced: keep it as a version
+    # first (it used to be overwritten for good). No backup, no overwrite.
+    backup = None
+    if os.path.isfile(out_path):
+        from services.subtitle_versions import backup_before_change
+
+        try:
+            backup = backup_before_change(out_path, versions_only=True)
+        except OSError as exc:
+            logger.warning("combine: no backup of %s, not replacing it: %s", out_path, exc)
+            raise CombineError(
+                507, "The existing combined subtitle could not be backed up; nothing was changed"
+            ) from exc
+
     atomic_write_bytes(out_path, content)
     _record_combined(out_path, languages[0], fmt, content, video_path)
+    if backup:
+        _record_replaced(out_path, languages, backup)
 
     return {"combined_path": out_path, "languages": languages, "format": fmt}
 

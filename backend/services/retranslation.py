@@ -71,21 +71,26 @@ def retranslate_item(item_id: int) -> str | None:
 
     target_lang = item.get("target_language") or settings.target_language
 
+    # Move this item's translated sidecars (its language, not the global
+    # default — #254) into the trash so re-translation starts clean; they stay
+    # restorable. One that cannot be moved stays, and nothing is retranslated
+    # (the new file would overwrite it).
+    from services.trash_actions import trash_replaced_targets
     from translator.target_resolution import TRANSLATE_TO_KEY, target_sidecar_patterns
     from wanted_search.process import _build_arr_context
 
-    # Remove this item's translated sidecars (its language, not the global
-    # default — #254) so re-translation starts clean
     base = os.path.splitext(file_path)[0]
-    for fmt in ("ass", "srt"):
-        for pattern in target_sidecar_patterns(target_lang, fmt):
-            target = base + pattern
-            if os.path.exists(target):
-                try:
-                    os.remove(target)
-                    logger.info("retranslate_item: removed existing sidecar %s", target)
-                except OSError as exc:
-                    logger.warning("retranslate_item: could not remove %s: %s", target, exc)
+    kept = trash_replaced_targets(
+        [base + p for fmt in ("ass", "srt") for p in target_sidecar_patterns(target_lang, fmt)]
+    )
+    if kept:
+        logger.warning(
+            "retranslate_item: %s stays, item %s not retranslated: %s",
+            kept[0][0],
+            item_id,
+            kept[0][1],
+        )
+        return None
 
     new_job = create_job(
         file_path,

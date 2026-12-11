@@ -277,7 +277,11 @@ def delete_duplicates():
         if keep in delete_paths:
             return jsonify({"error": f"Group {i}: keep path '{keep}' is in the delete list"}), 400
 
-    # Execute deletions
+    # Execute deletions: every group into one restorable trash batch, recorded
+    # as one action whose undo puts them all back.
+    from services.trash_actions import TrashBatch
+
+    trash = TrashBatch()
     results = []
     total_deleted = 0
     total_bytes_freed = 0
@@ -286,10 +290,20 @@ def delete_duplicates():
         result = do_delete(
             file_paths=group["delete"],
             keep_path=group["keep"],
+            trash=trash,
         )
         results.append(result)
         total_deleted += result["deleted"]
         total_bytes_freed += result["bytes_freed"]
+
+    trash.close()
+    if trash.moved:
+        trash.record(
+            "duplicates_removed",
+            summary_key="duplicates_trashed_n",
+            params={"groups": len(groups)},
+            status="warning" if any(r["errors"] for r in results) else "success",
+        )
 
     return jsonify(
         {

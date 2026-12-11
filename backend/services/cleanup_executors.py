@@ -322,6 +322,14 @@ def _trash_path(path: str) -> bool:
     import time as _time
     import uuid
 
+    from services.trash_actions import trash_into_active_batch
+
+    # Inside a recorded run (``_records_run``) a subtitle goes into its
+    # restorable trash batch; the flat folder only keeps what that cannot.
+    in_batch = trash_into_active_batch(path)
+    if in_batch is not None:
+        return in_batch
+
     try:
         from config import get_settings
         from remux import _resolve_trash_dir
@@ -357,6 +365,57 @@ def _delete_or_trash(path: str, *, permanent: bool) -> bool:
             logger.warning("Cleanup: hard-delete failed for %s: %s", path, exc)
             return False
     return _trash_path(path)
+
+
+def _records_run(executor):
+    """Run a trashing executor as one restorable action (docs/ACTION_LOG.md).
+
+    A real run collects every trashed subtitle into one trash batch and
+    records one row whose ``trash_batch`` undo restores the run. With
+    ``permanent_delete`` the files are gone for good: the row is a
+    ``deleted`` one without undo. A dry run and a run that removed nothing
+    record nothing.
+    """
+    import functools
+
+    rule = executor.__name__.removeprefix("execute_")
+
+    @functools.wraps(executor)
+    def wrapper(media_path: str, config: dict, dry_run: bool = False) -> dict:
+        if dry_run:
+            return executor(media_path, config, dry_run=True)
+        from services.trash_actions import collect_trash
+
+        permanent = bool(config.get("permanent_delete", False))
+        with collect_trash() as batch:
+            result = executor(media_path, config, dry_run=False)
+        _record_run(rule, batch, result, permanent)
+        return result
+
+    return wrapper
+
+
+def _record_run(rule: str, batch, result: dict, permanent: bool) -> None:
+    count = int(result.get("deleted", 0) or 0)
+    if not count:
+        return
+    if permanent:
+        from services.action_log import record_action
+
+        record_action(
+            "deleted",
+            summary_key="cleanup_deleted_n",
+            params={"count": count, "rule": rule},
+            details={"permanent": True},
+        )
+        return
+    # Files the batch could not keep (outside the primary media folder) went to
+    # the flat trash as before: counted, but not part of the undo.
+    batch.record(
+        "cleanup_rule_applied",
+        summary_key="cleanup_trashed_n",
+        params={"count": count, "rule": rule, "not_restorable": count - len(batch.moved)},
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -399,6 +458,7 @@ def _is_sweep_owned(path: str, owned: set[tuple[str, str]]) -> bool:
     return bool(parts) and (parts[0], parts[1]) in owned
 
 
+@_records_run
 def execute_language_filter(media_path: str, config: dict, dry_run: bool = False) -> dict:
     """Move subtitle sidecars in non-allowed languages to the trash.
 
@@ -492,6 +552,7 @@ def execute_language_filter(media_path: str, config: dict, dry_run: bool = False
     return {"deleted": deleted, "kept": kept, "bytes_freed": bytes_freed}
 
 
+@_records_run
 def execute_format_upgrade(media_path: str, config: dict, dry_run: bool = False) -> dict:
     """Trash lower-quality format when higher-quality exists for same logical track.
 
@@ -605,6 +666,7 @@ def execute_format_upgrade(media_path: str, config: dict, dry_run: bool = False)
     return {"deleted": deleted, "bytes_freed": bytes_freed}
 
 
+@_records_run
 def execute_orphan_files(media_path: str, config: dict, dry_run: bool = False) -> dict:
     """Trash subtitle sidecars with no matching video file (basename match).
 

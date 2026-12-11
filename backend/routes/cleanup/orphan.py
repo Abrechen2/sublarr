@@ -182,45 +182,51 @@ def delete_orphaned():
     bytes_freed = 0
     errors = []
 
-    for fp in file_paths:
-        try:
-            real_fp = os.path.realpath(fp)
-            # Audit Gemini-2026-05-09 R6: replace the brittle
-            # ``startswith(media_root + os.sep)`` boundary check with the
-            # canonical ``is_safe_path`` helper. Same semantics on Linux,
-            # but ``is_safe_path`` handles Windows separator quirks and
-            # already-normalised inputs cleanly, and matches the policy
-            # used everywhere else in the codebase. Argument order is
-            # ``is_safe_path(file_path, base_dir)`` — same convention
-            # already used by ``_validate_extract_target``.
-            if not is_safe_path(real_fp, media_root):
-                errors.append(f"Rejected (outside media dir): {fp}")
-                continue
+    from services.trash_actions import collect_trash
 
-            if not os.path.isfile(real_fp):
-                errors.append(f"File not found: {fp}")
-                continue
+    # One restorable trash batch per request; recorded below as one action.
+    with collect_trash() as batch:
+        for fp in file_paths:
+            try:
+                real_fp = os.path.realpath(fp)
+                # Audit Gemini-2026-05-09 R6: replace the brittle
+                # ``startswith(media_root + os.sep)`` boundary check with the
+                # canonical ``is_safe_path`` helper. Same semantics on Linux,
+                # but ``is_safe_path`` handles Windows separator quirks and
+                # already-normalised inputs cleanly, and matches the policy
+                # used everywhere else in the codebase. Argument order is
+                # ``is_safe_path(file_path, base_dir)`` — same convention
+                # already used by ``_validate_extract_target``.
+                if not is_safe_path(real_fp, media_root):
+                    errors.append(f"Rejected (outside media dir): {fp}")
+                    continue
 
-            file_size = os.path.getsize(real_fp)
-            # Audit E1-2: route now goes through the shared trash helper
-            # so deletions are recoverable by default. Setting
-            # ``permanent_delete=true`` in the request body keeps the
-            # legacy hard-delete behaviour for callers that explicitly
-            # want it.
-            if not _delete_or_trash(real_fp, permanent=permanent):
-                errors.append(f"Failed to {'delete' if permanent else 'trash'} {fp}")
-                continue
-            deleted += 1
-            bytes_freed += file_size
-            logger.info(
-                "%s orphaned subtitle: %s (%d bytes)",
-                "Deleted" if permanent else "Trashed",
-                fp,
-                file_size,
-            )
-        except Exception as e:
-            logger.warning("Failed to delete orphaned subtitle %s: %s", fp, e)
-            errors.append(f"Failed to delete {fp}")
+                if not os.path.isfile(real_fp):
+                    errors.append(f"File not found: {fp}")
+                    continue
+
+                file_size = os.path.getsize(real_fp)
+                # Audit E1-2: route now goes through the shared trash helper
+                # so deletions are recoverable by default. Setting
+                # ``permanent_delete=true`` in the request body keeps the
+                # legacy hard-delete behaviour for callers that explicitly
+                # want it.
+                if not _delete_or_trash(real_fp, permanent=permanent):
+                    errors.append(f"Failed to {'delete' if permanent else 'trash'} {fp}")
+                    continue
+                deleted += 1
+                bytes_freed += file_size
+                logger.info(
+                    "%s orphaned subtitle: %s (%d bytes)",
+                    "Deleted" if permanent else "Trashed",
+                    fp,
+                    file_size,
+                )
+            except Exception as e:
+                logger.warning("Failed to delete orphaned subtitle %s: %s", fp, e)
+                errors.append(f"Failed to delete {fp}")
+
+    _record_orphan_delete(batch, deleted, permanent)
 
     # Log to cleanup history
     try:
@@ -242,3 +248,20 @@ def delete_orphaned():
             "errors": errors,
         }
     )
+
+
+def _record_orphan_delete(batch, deleted: int, permanent: bool) -> None:
+    """One action-log row: the trash batch undoes it; a permanent delete cannot."""
+    if not deleted:
+        return
+    if permanent:
+        from services.action_log import record_action
+
+        record_action(
+            "deleted",
+            summary_key="orphans_deleted_n",
+            params={"count": deleted},
+            details={"permanent": True},
+        )
+        return
+    batch.record("orphans_removed", summary_key="orphans_trashed_n", params={"count": deleted})

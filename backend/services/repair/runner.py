@@ -306,9 +306,17 @@ def repair_one(
         # many repairs are free (from a backup) before spending any quota.
         return RepairOutcome(candidate.file_path, status, f"dry run — {detail}")
 
-    # Gate 3 — atomic write, then remember it so it is never repaired twice.
+    # Gate 3 — keep the file as it is (versioned backup), atomic write, then
+    # remember it so it is never repaired twice. Without a backup nothing is
+    # written: the overwrite used to be the one repair step without undo.
+    from services.subtitle_versions import backup_before_change
     from utils.atomic_write import atomic_write_bytes
 
+    try:
+        backup = backup_before_change(candidate.file_path)
+    except OSError as exc:
+        logger.warning("repair: no backup of %s, not writing: %s", candidate.file_path, exc)
+        return RepairOutcome(candidate.file_path, "error", f"backup failed: {exc}")
     try:
         atomic_write_bytes(candidate.file_path, repaired)
     except OSError as exc:
@@ -317,7 +325,26 @@ def repair_one(
         return RepairOutcome(candidate.file_path, "error", f"write failed: {exc}")
     _record_repair(candidate, repaired_hash=content_hash(candidate.file_path) or "", status=status)
     logger.info("repair: restored %s (%s)", candidate.file_path, detail)
+    _record_repaired_action(candidate, backup, source, status, detail)
     return RepairOutcome(candidate.file_path, status, detail)
+
+
+def _record_repaired_action(
+    candidate: RepairCandidate, backup: str | None, source: str, status: str, detail: str
+) -> None:
+    """One ``repaired`` action-log row; its ``sub_bak`` undo puts the damaged file back."""
+    from services.action_log import record_action
+    from services.subtitle_versions import sub_bak_undo
+
+    record_action(
+        "repaired",
+        status="warning" if status == "partial" else "success",
+        file_path=candidate.file_path,
+        language=candidate.language,
+        params={"source": source, "kind": candidate.kind},
+        details={"detail": detail, "provider": candidate.provider},
+        **sub_bak_undo(backup),
+    )
 
 
 def _still_damaged(candidate: RepairCandidate, repaired: bytes) -> int:

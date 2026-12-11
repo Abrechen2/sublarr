@@ -212,10 +212,12 @@ class TestCleanupTrashDefault:
         assert res["deleted"] == 1
         # Original gone
         assert not f.exists()
-        # Trash copy exists somewhere under .sublarr/trash/<date>/
-        trash_root = tmp_path / ".sublarr" / "trash"
+        # Trash copy exists in a restorable batch of the sidecar trash
+        # (it went to the flat .sublarr/trash/<date>/ before 2026-12).
+        trash_root = tmp_path / ".sublarr_trash"
         found = list(trash_root.rglob("show.fr.ass"))
         assert found, f"expected trashed copy under {trash_root}"
+        assert (found[0].parent / "manifest.json").exists()
 
     def test_language_filter_permanent_delete_uses_os_remove(self, tmp_path, app_ctx):
         from services.cleanup_executors import execute_language_filter

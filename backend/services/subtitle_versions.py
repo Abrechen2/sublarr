@@ -230,3 +230,25 @@ def restore_version(active_path: str, version_path: str) -> dict:
     mark_restored_safely(active_path)
     logger.info("versions: restored %s from %s", active_path, version_path)
     return {"status": "restored", "path": active_path, "swapped": False}
+
+
+def sub_bak_undo(backup_path: str | None) -> dict:
+    """``record_action`` undo arguments for a subtitle backup, or {}.
+
+    Expires when ``subtitle_bak_retention_days`` purges it, counted from when
+    the backup was made (a version's stamp, not its kept mtime).
+    """
+    if not backup_path:
+        return {}
+    from config import get_settings
+    from services.subtitle_backups import backup_created_at
+
+    expires = None
+    try:
+        days = int(getattr(get_settings(), "subtitle_bak_retention_days", 0) or 0)
+        if days > 0:
+            created = datetime.fromtimestamp(backup_created_at(backup_path), tz=UTC)
+            expires = created + timedelta(days=days)
+    except (OSError, ValueError, TypeError) as exc:
+        logger.debug("versions: no expiry for %s: %s", backup_path, exc)
+    return {"undo_kind": "sub_bak", "undo_ref": backup_path, "undo_expires_at": expires}
