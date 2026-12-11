@@ -81,7 +81,12 @@ def restore_backup_file(bak_path: str, video_path: str) -> None:
         from utils.atomic_write import atomic_copyfile
 
         atomic_copyfile(bak_path, video_path)
-        os.remove(bak_path)
+        try:
+            os.remove(bak_path)
+        except OSError as rm_exc:
+            # The video is back; a leftover copy is only space until retention.
+            logger.warning("Restored %s, but could not remove %s: %s", video_path, bak_path, rm_exc)
+            return
     remove_origin(bak_path)
 
 
