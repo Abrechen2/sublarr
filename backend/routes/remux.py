@@ -363,7 +363,7 @@ def restore_backup():
     # A backup restores only onto the video it was taken from: the central
     # trash keeps basenames only, and a same-named video elsewhere was once
     # offered and overwritten (#47).
-    from remux.backup_cleanup import read_origin, remove_origin
+    from remux.backup_cleanup import read_origin, restore_backup_file
 
     origin = read_origin(backup_path)
     if origin is None or os.path.normpath(origin) != os.path.normpath(video_path):
@@ -371,8 +371,7 @@ def restore_backup():
 
     try:
         # Replace the remuxed file with the backup (atomic on same filesystem)
-        os.replace(backup_path, video_path)
-        remove_origin(backup_path)
+        restore_backup_file(backup_path, video_path)
         logger.info("Remux restore: %s → %s", backup_path, video_path)
     except OSError as exc:
         logger.error("Remux restore failed: %s", exc)

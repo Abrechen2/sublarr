@@ -138,6 +138,170 @@
       "green": "KI-Qualitätsprüfung: keine Auffälligkeiten",
       "yellow": "KI-Qualitätsprüfung: kleinere Auffälligkeiten",
       "red": "KI-Qualitätsprüfung: deutliche Mängel"
+    },
+    "log": {
+      "groups": {
+        "all": "Alles",
+        "download": "Downloads",
+        "translation": "Übersetzt",
+        "extraction": "Extrahiert",
+        "cleanup": "Bereinigt",
+        "delete": "Gelöscht",
+        "scan": "Scans & Suche",
+        "sync": "Zeitabgleich",
+        "repair": "Repariert",
+        "other": "Sonstiges"
+      },
+      "filters": {
+        "all_series": "Alle Serien",
+        "all_triggers": "Automatik und manuell",
+        "only_automatic": "Nur Automatik",
+        "only_manual": "Nur manuell",
+        "only_webhook": "Nur Webhook",
+        "search_placeholder": "Suchen …",
+        "series_label": "Serie",
+        "trigger_label": "Auslöser",
+        "search_label": "Suche"
+      },
+      "triggers": {
+        "schedule": "Automatik",
+        "automation": "Automatik",
+        "webhook": "Webhook",
+        "manual": "Manuell"
+      },
+      "status": {
+        "failed": "Fehler",
+        "warning": "teilweise",
+        "rollback": "zurückgesetzt"
+      },
+      "summary": {
+        "downloaded": "Untertitel geladen",
+        "upgraded": "Untertitel verbessert",
+        "uploaded": "Untertitel hochgeladen",
+        "combined": "Zweisprachige Untertitel erstellt",
+        "transcribed": "Untertitel per Whisper erstellt",
+        "mt_approved": "Maschinelle Übersetzung ersetzt",
+        "rolled_back": "Vorherige Version wiederhergestellt",
+        "translated": "Untertitel übersetzt",
+        "retranslated": "Untertitel neu übersetzt",
+        "extracted": "Untertitel extrahiert",
+        "hi_removed": "Hörgeschädigten-Hinweise entfernt",
+        "credits_removed": "Credits entfernt",
+        "common_fixes_applied": "Untertitel bereinigt",
+        "signs_cleaned": "Schild-Zeilen entfernt",
+        "stream_swept": "Eingebettete Untertitelspuren entfernt",
+        "audio_cleaned": "Tonspur entfernt",
+        "track_stripped": "Spur entfernt",
+        "foreign_tracks_stripped": "Fremdsprachige Spuren entfernt",
+        "duplicates_removed": "Doppelte Datei gelöscht",
+        "orphans_removed": "Verwaiste Untertitel entfernt",
+        "cleanup_rule_applied": "Aufräumregel angewendet",
+        "trashed": "In den Papierkorb verschoben",
+        "deleted": "Endgültig gelöscht",
+        "trash_purged": "Papierkorb geleert",
+        "backups_pruned": "Alte Sicherungen gelöscht",
+        "scanned": "Bibliothek gescannt",
+        "searched": "Suche abgeschlossen",
+        "health_scanned": "Qualitätsprüfung abgeschlossen",
+        "synced": "Zeitabgleich durchgeführt",
+        "repaired": "Untertitel repariert",
+        "health_fixed": "Qualitätsproblem behoben",
+        "requeued": "Erneut zur Suche vorgemerkt",
+        "edited": "Untertitel bearbeitet",
+        "timing_adjusted": "Timing angepasst",
+        "converted": "Untertitel umgewandelt",
+        "default_track_set": "Standardspur gesetzt",
+        "trash_restored": "Aus dem Papierkorb wiederhergestellt",
+        "remux_restored": "Video aus Sicherung wiederhergestellt",
+        "nfo_exported": "NFO exportiert",
+        "undone": "Aktion rückgängig gemacht",
+        "other": "Aktion ausgeführt"
+      },
+      "detail": {
+        "search": "{{processed}} geprüft · {{found}} gefunden · {{failed}} fehlgeschlagen",
+        "scan": "{{added}} neu · {{removed}} entfernt",
+        "provider": "von {{provider}}",
+        "score": "Score {{score}}",
+        "tracks_removed": "{{count}} Spuren entfernt",
+        "untranslated": "{{count}} Zeilen nicht übersetzt",
+        "extracted_count": "{{count}} Spuren"
+      },
+      "undo": {
+        "button": "↶ Rückgängig · bis {{date}}",
+        "button_no_date": "↶ Rückgängig",
+        "button_trash": "↶ Aus Papierkorb · bis {{date}}",
+        "expired": "Frist abgelaufen ({{date}})",
+        "nothing": "nichts rückgängig zu machen",
+        "done": "rückgängig gemacht",
+        "cancel": "Abbrechen",
+        "confirm": {
+          "sub_bak": {
+            "title": "Vorherige Version wiederherstellen?",
+            "body": "Die Datei {{file}} wird durch den Stand von vor dieser Aktion ersetzt.",
+            "go": "Wiederherstellen"
+          },
+          "remux_bak": {
+            "title": "Spur wieder einsetzen?",
+            "body": "Das Video {{file}} wird aus der Sicherung neu geschrieben.",
+            "title_audio": "Tonspur wieder einsetzen?",
+            "go": "Wiederherstellen"
+          },
+          "trash_batch": {
+            "title": "Datei zurückholen?",
+            "body": "Die Datei {{file}} wird aus dem Papierkorb an ihren Platz gelegt.",
+            "go": "Zurückholen"
+          },
+          "health_fix": {
+            "title": "Korrektur zurücknehmen?",
+            "body": "Die Änderung der Qualitätsprüfung an {{file}} wird zurückgenommen.",
+            "go": "Zurücknehmen"
+          },
+          "db": {
+            "title": "Änderung zurücknehmen?",
+            "body": "Der vorherige Stand wird in der Datenbank wiederhergestellt.",
+            "go": "Zurücknehmen"
+          }
+        },
+        "running": "wird rückgängig gemacht …",
+        "duration_one": "Das dauert etwa {{count}} Minute.",
+        "duration_other": "Das dauert etwa {{count}} Minuten.",
+        "toast": {
+          "done": "Rückgängig gemacht: {{title}}",
+          "running_one": "Wird im Hintergrund wiederhergestellt (etwa {{count}} Minute).",
+          "running_other": "Wird im Hintergrund wiederhergestellt (etwa {{count}} Minuten).",
+          "failed": "Rückgängig nicht möglich: {{reason}}"
+        },
+        "error": {
+          "not_found": "Dieser Eintrag existiert nicht mehr.",
+          "not_undoable": "Diese Aktion lässt sich nicht rückgängig machen.",
+          "already_undone": "Diese Aktion wurde bereits rückgängig gemacht.",
+          "undo_in_progress": "Diese Aktion wird gerade rückgängig gemacht.",
+          "expired": "Die Sicherung dieser Aktion ist abgelaufen.",
+          "backup_missing": "Die Sicherung dieser Aktion ist nicht mehr vorhanden.",
+          "changed_since": "Die Datei wurde nach dieser Aktion noch einmal geändert. Rückgängig würde die neuere Fassung überschreiben, deshalb wurde nichts verändert.",
+          "target_occupied": "Am ursprünglichen Ort liegt inzwischen eine neue Datei. Sie wurde nicht überschrieben.",
+          "target_missing": "Was diese Aktion geändert hat, gibt es nicht mehr.",
+          "invalid_ref": "Die Angaben zum Rückgängigmachen dieses Eintrags sind ungültig.",
+          "busy": "Gerade läuft andere Arbeit an Videodateien. Bitte in ein paar Minuten noch einmal versuchen.",
+          "restore_failed": "Rückgängig ist fehlgeschlagen. Es wurde nichts verändert.",
+          "network": "Der Server war nicht erreichbar."
+        }
+      },
+      "expand": {
+        "file": "Datei",
+        "job": "Lauf",
+        "trigger": "Auslöser",
+        "status": "Status",
+        "language": "Sprache",
+        "none": "Keine weiteren Angaben"
+      },
+      "empty": "Noch keine Aktionen aufgezeichnet.",
+      "empty_filtered": "Keine Aktionen für diese Filter.",
+      "loading": "Lade …",
+      "error": "Der Verlauf konnte nicht geladen werden.",
+      "events": "Einträge",
+      "downloads_link": "Download-Verlauf (Anbieter, Score, Zurücksetzen)",
+      "back_to_log": "← Zurück zum Verlauf"
     }
   },
   "blacklist": {

@@ -305,7 +305,7 @@ def _reseek() -> dict:
     return {"searched": searched, "found": found, "skipped": skipped}
 
 
-def mt_reseek_tick() -> None:
+def mt_reseek_tick() -> dict:
     """Module-level tick (picklable) invoked by APScheduler.
 
     Runs inside the app context established by the scheduler ``_tick_wrapper``
@@ -318,3 +318,4 @@ def mt_reseek_tick() -> None:
         result.get("found", 0),
         result.get("skipped", 0),
     )
+    return result

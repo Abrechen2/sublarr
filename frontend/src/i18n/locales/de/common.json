@@ -1607,7 +1607,9 @@
       "disk_warning_check": "Speicherplatz prüfen",
       "usage_stats_ping": "Nutzungsstatistik senden",
       "translation_events_cleanup": "Übersetzungsprotokoll aufräumen",
-      "stats_rollup": "Statistik zusammenfassen"
+      "stats_rollup": "Statistik zusammenfassen",
+      "activity_log_cleanup": "Aktionsprotokoll aufräumen",
+      "action_undo": "Aktion rückgängig machen"
     }
   },
   "categories": {

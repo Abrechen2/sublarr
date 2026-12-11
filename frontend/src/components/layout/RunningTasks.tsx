@@ -21,6 +21,7 @@ const TASK_PATHS: Record<string, string> = {
   whisper: '/settings/translation/queue',
   dedup_scan: '/settings/cleanup',
   orphan_scan: '/settings/cleanup',
+  action_undo: '/activity?tab=history',
 }
 const SCHEDULER_PATH = '/settings/system/scheduler'
 

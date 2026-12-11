@@ -98,6 +98,7 @@ def _build_default_jobs() -> list[JobSpec]:
     from standalone import standalone_scan_tick
     from upgrade_scheduler import upgrade_tick
     from utils.scheduler_retention import internal_history_cleanup
+    from utils.scheduler_retention_activity import delete_old_activity
     from utils.scheduler_retention_translation import delete_old_translation_events
 
     # Read wanted scan/search intervals at build time, falling back to
@@ -177,6 +178,14 @@ def _build_default_jobs() -> list[JobSpec]:
             timeout_s=120,
             owner_module="utils.scheduler_retention_translation",
             description="Delete old translation_events rows per retention policy.",
+        ),
+        JobSpec(
+            id="activity_log_cleanup",
+            func=delete_old_activity,
+            default_trigger=CronTrigger(hour=3, minute=35),
+            timeout_s=300,
+            owner_module="utils.scheduler_retention_activity",
+            description="Delete action-log rows past activity_log_retention_days (0 = keep).",
         ),
         JobSpec(
             id="stats_rollup",

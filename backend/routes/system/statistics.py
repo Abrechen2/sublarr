@@ -322,6 +322,114 @@ def statistics_trends():
     return jsonify(get_trends(_range_param()))
 
 
+@bp.route("/statistics/activity", methods=["GET"])
+@cached_get(ttl_seconds=120)
+def statistics_activity():
+    """What Sublarr did, from the action log.
+    ---
+    get:
+      security:
+        - apiKeyAuth: []
+      tags: [Statistics]
+      summary: Action counts per group, action, trigger and job
+      description: >
+        Counts `activity_log` rows in the range (docs/ACTION_LOG.md). Rows
+        from before the action column keep their old type (`legacy: true`);
+        a missing trigger counts as `unknown`.
+      parameters:
+        - in: query
+          name: range
+          schema: {type: string, enum: ["24h", "7d", "30d", "all"], default: "30d"}
+      responses:
+        200:
+          description: Action statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  range: {type: string}
+                  total: {type: integer}
+                  failed: {type: integer}
+                  by_group: {type: object, additionalProperties: {type: integer}}
+                  by_trigger: {type: object, additionalProperties: {type: integer}}
+                  by_job: {type: object, additionalProperties: {type: integer}}
+                  by_action:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        action: {type: string}
+                        group: {type: string}
+                        legacy: {type: boolean}
+                        count: {type: integer}
+                        failed: {type: integer}
+                        triggers: {type: object, additionalProperties: {type: integer}}
+                  daily:
+                    type: object
+                    properties:
+                      dates: {type: array, items: {type: string}}
+                      groups:
+                        type: object
+                        additionalProperties: {type: array, items: {type: integer}}
+    """
+    from services.statistics_activity import get_action_stats
+
+    return jsonify(get_action_stats(_range_param()))
+
+
+@bp.route("/statistics/jobs", methods=["GET"])
+@cached_get(ttl_seconds=120)
+def statistics_jobs():
+    """Scheduler runs per job, with the counts the runs reported.
+    ---
+    get:
+      security:
+        - apiKeyAuth: []
+      tags: [Statistics]
+      summary: Scheduler run results per job
+      description: >
+        Summarises `scheduler_job_runs` in the range per job: runs, ok,
+        failed, skipped, average duration, the last run and the counts the
+        runs reported (`result_totals` sums additive counts, `last_result` is
+        the newest successful run's result).
+      parameters:
+        - in: query
+          name: range
+          schema: {type: string, enum: ["24h", "7d", "30d", "all"], default: "30d"}
+      responses:
+        200:
+          description: Job statistics
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  range: {type: string}
+                  jobs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        job_id: {type: string}
+                        runs: {type: integer}
+                        ok: {type: integer}
+                        failed: {type: integer}
+                        skipped: {type: integer}
+                        avg_duration_ms: {type: integer}
+                        last_started_at: {type: string, nullable: true}
+                        last_status: {type: string, nullable: true}
+                        last_result:
+                          type: object
+                          nullable: true
+                          additionalProperties: {type: number}
+                        result_totals: {type: object, additionalProperties: {type: integer}}
+    """
+    from services.statistics_activity import get_job_stats
+
+    return jsonify(get_job_stats(_range_param()))
+
+
 @bp.route("/statistics/foreign-tracks", methods=["GET"])
 @cached_get(ttl_seconds=60)
 def statistics_foreign_tracks():

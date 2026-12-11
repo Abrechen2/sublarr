@@ -19,6 +19,10 @@ logger = logging.getLogger(__name__)
 
 _RANGE_DAYS: dict[str, int | None] = {"24h": 1, "7d": 7, "30d": 30, "all": None}
 
+# sync_job_runs.status: "skipped" means the engine never tried (nothing to do),
+# so it is neither a success nor a failure.
+_SYNC_SKIPPED = "skipped"
+
 
 def _range_start(range_key: str) -> datetime | None:
     days = _RANGE_DAYS.get(range_key, 7)
@@ -59,6 +63,8 @@ def get_subtitles_stats(range_key: str = "30d") -> dict:
     sync_by_status = {row[0]: row[1] for row in db.session.execute(sync_stmt).all()}
     sync_runs = sum(sync_by_status.values())
     sync_ok = sync_by_status.get("ok", 0)
+    sync_skipped = sync_by_status.get(_SYNC_SKIPPED, 0)
+    sync_attempts = sync_runs - sync_skipped
 
     return {
         "range": range_key,
@@ -69,7 +75,10 @@ def get_subtitles_stats(range_key: str = "30d") -> dict:
         "avg_score": round(sum(scores) / len(scores), 1) if scores else 0,
         "sync_runs": int(sync_runs),
         "sync_ok": int(sync_ok),
-        "sync_rate": round(sync_ok / sync_runs, 3) if sync_runs else None,
+        "sync_failed": int(sync_attempts - sync_ok),
+        "sync_skipped": int(sync_skipped),
+        # Over the runs that tried to sync; skipped runs used to count as failures.
+        "sync_rate": round(sync_ok / sync_attempts, 3) if sync_attempts else None,
     }
 
 
@@ -104,7 +113,9 @@ def get_translation_stats(range_key: str = "30d") -> dict:
 
     return {
         "range": range_key,
+        # Backend calls (one per batch of lines), not translated files.
         "total": total,
+        "succeeded": len(ok),
         "by_backend": dict(by_backend),
         "total_chars": total_chars,
         "total_cost_micro_usd": total_cost,
@@ -200,6 +211,7 @@ def get_system_stats() -> dict:
     try:
         from db.models.scheduler import JobRun
         from extensions import db
+        from services.scheduler.results import decode_job_result
 
         recent = (
             db.session.execute(select(JobRun).order_by(JobRun.started_at.desc()).limit(10))
@@ -207,7 +219,13 @@ def get_system_stats() -> dict:
             .all()
         )
         result["scheduler_runs"] = [
-            {"job_id": r.job_id, "status": r.status, "duration_ms": r.duration_ms} for r in recent
+            {
+                "job_id": r.job_id,
+                "status": r.status,
+                "duration_ms": r.duration_ms,
+                "result": decode_job_result(r.result_json),
+            }
+            for r in recent
         ]
     except Exception as exc:
         logger.debug("system stats: scheduler runs unavailable: %s", exc)
@@ -231,11 +249,19 @@ def get_library_stats() -> dict:
         if row[0]
     ]
     wanted = session.execute(select(func.count(WantedItem.id))).scalar_one() or 0
+    # Still searched for; wanted_items also holds found, ignored and provisional rows.
+    wanted_open = (
+        session.execute(
+            select(func.count(WantedItem.id)).where(WantedItem.status == "wanted")
+        ).scalar_one()
+        or 0
+    )
 
     return {
         "subtitle_files": int(subtitle_files),
         "languages": sorted(languages),
         "wanted_items": int(wanted),
+        "wanted_open": int(wanted_open),
     }
 
 

@@ -10,12 +10,15 @@
   },
   "overview": {
     "title": "Überblick",
-    "subtitle_files": "Untertitel-Dateien",
     "downloads": "Downloads",
-    "translations": "Übersetzungen",
-    "wanted": "Gesucht",
+    "translations": "Übersetzte Untertitel",
     "mt_awaiting": "MT wartet auf Original",
-    "avg_score": "Ø Download-Score"
+    "avg_score": "Ø Download-Score",
+    "downloads_all_time": "Downloads gesamt",
+    "since_start": "seit Beginn",
+    "wanted_open": "Noch gesucht",
+    "wanted_rows_one": "{{count}} Eintrag in der Wanted-Liste",
+    "wanted_rows_other": "{{count}} Einträge in der Wanted-Liste"
   },
   "trends": {
     "title": "Verlauf",
@@ -32,15 +35,17 @@
     "sync_runs_one": "{{count}} Sync-Lauf",
     "sync_runs_other": "{{count}} Sync-Läufe",
     "sync_ok": "Syncs OK",
-    "sync_failed": "Syncs fehlgeschlagen"
+    "sync_failed": "Syncs fehlgeschlagen",
+    "sync_skipped": "Syncs übersprungen"
   },
   "translation": {
     "title": "Übersetzung",
     "chars": "Übersetzte Zeichen",
     "cost": "Geschätzte Kosten",
-    "pass_rate": "Qualitäts-Gate-Erfolgsquote",
     "avg_latency": "Ø Latenz",
-    "by_backend": "Nach Backend"
+    "by_backend": "Nach Backend",
+    "call_success_rate": "Erfolgreiche Backend-Aufrufe",
+    "calls": "{{ok}} von {{total}} Aufrufen"
   },
   "providers": {
     "title": "Provider",
@@ -49,7 +54,8 @@
     "hit_rate": "Trefferquote",
     "downloads": "Downloads",
     "avg_score": "Ø Score",
-    "disabled": "deaktiviert"
+    "disabled": "deaktiviert",
+    "all_time_hint": "seit Beginn, unabhängig vom Zeitraum"
   },
   "system": {
     "title": "System",
@@ -59,6 +65,52 @@
     "uptime": "Laufzeit",
     "db_size": "Datenbankgröße",
     "recent_jobs": "Letzte Scheduler-Läufe"
+  },
+  "actions": {
+    "title": "Aktionen",
+    "total": "Aktionen gesamt",
+    "failed_count_one": "{{count}} fehlgeschlagen",
+    "failed_count_other": "{{count}} fehlgeschlagen",
+    "per_day": "Pro Tag nach Kategorie",
+    "by_trigger": "Ausgelöst durch",
+    "trigger_unknown": "Unbekannt",
+    "trigger_hint": "„Unbekannt“ sind ältere Einträge, bei denen der Auslöser noch nicht gespeichert wurde.",
+    "action": "Aktion",
+    "category": "Kategorie",
+    "count": "Anzahl",
+    "failed": "Fehlgeschlagen",
+    "legacy_type": "Älterer Eintrag ({{type}})",
+    "empty": "Im gewählten Zeitraum wurde keine Aktion aufgezeichnet."
+  },
+  "jobs": {
+    "title": "Geplante Aufgaben",
+    "job": "Aufgabe",
+    "runs": "Läufe",
+    "failed": "Fehler",
+    "skipped": "Übersprungen",
+    "avg_duration": "Ø Dauer",
+    "last_result": "Letztes Ergebnis",
+    "result_totals": "Summe im Zeitraum",
+    "actions": "Aktionen",
+    "empty": "Im gewählten Zeitraum ist keine geplante Aufgabe gelaufen.",
+    "hint": "Ergebnisse gibt es nur für Läufe, die ihre Zahlen melden; ältere Läufe haben keine.",
+    "result": {
+      "found": "{{count}} gefunden",
+      "processed": "{{count}} bearbeitet",
+      "failed": "{{count}} fehlgeschlagen",
+      "skipped": "{{count}} übersprungen",
+      "added": "{{count}} neu",
+      "updated": "{{count}} aktualisiert",
+      "removed": "{{count}} entfernt",
+      "total_wanted": "{{count}} gesucht insgesamt",
+      "queued": "{{count}} vorgemerkt",
+      "searched": "{{count}} durchsucht",
+      "count": "{{count}}",
+      "total": "{{count}} insgesamt",
+      "deleted": "{{count}} gelöscht",
+      "revived": "{{count}} reaktiviert",
+      "duration_seconds": "{{count}} s"
+    }
   },
   "providers_page": {
     "title": "Provider",

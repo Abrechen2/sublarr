@@ -8,6 +8,8 @@ import {
   getLibraryStats,
   getTrendsStats,
   getForeignTrackStats,
+  getActionStats,
+  getJobStats,
   type StatRange,
 } from '@/api/client'
 
@@ -33,4 +35,10 @@ export function useStatTrends(range: StatRange) {
 }
 export function useStatForeignTracks() {
   return useQuery({ queryKey: ['stats', 'foreign-tracks'], queryFn: getForeignTrackStats, staleTime: STALE })
+}
+export function useStatActions(range: StatRange) {
+  return useQuery({ queryKey: ['stats', 'activity', range], queryFn: () => getActionStats(range), staleTime: STALE })
+}
+export function useStatJobs(range: StatRange) {
+  return useQuery({ queryKey: ['stats', 'jobs', range], queryFn: () => getJobStats(range), staleTime: STALE })
 }

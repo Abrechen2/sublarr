@@ -145,6 +145,15 @@ def _whisper():
         yield _task("whisper", done=0, total=len(active))
 
 
+def _undos():
+    from services.action_undo import running_jobs
+
+    jobs = running_jobs()
+    if jobs:
+        started = min(j["started_at"] for j in jobs)
+        yield _task("action_undo", done=0, total=len(jobs), started_at=started)
+
+
 @bp.route("/system/running", methods=["GET"])
 def running_tasks():
     """List the active background runs.
@@ -158,7 +167,15 @@ def running_tasks():
           description: '{"tasks": [{"id", "done", "total", "started_at", "dry_run"}]}'
     """
     tasks: dict[str, dict] = {}
-    for source in (_scheduler_jobs, _repair_jobs, _batches, _scanner, _translations, _whisper):
+    for source in (
+        _scheduler_jobs,
+        _repair_jobs,
+        _batches,
+        _scanner,
+        _translations,
+        _whisper,
+        _undos,
+    ):
         try:
             for task in source():
                 tasks.setdefault(task["id"], task)

@@ -63,7 +63,7 @@ def reload_standalone_manager(socketio=None, app=None) -> None:
         logger.warning("reload_standalone_manager: start failed: %s", e)
 
 
-def standalone_scan_tick() -> None:
+def standalone_scan_tick() -> dict | None:
     """APScheduler tick — runs a full standalone folder scan.
 
     Module-level + picklable so SQLAlchemyJobStore can persist it.
@@ -74,10 +74,10 @@ def standalone_scan_tick() -> None:
 
         if not is_standalone_mode():
             logger.debug("standalone_scan_tick: skipped (mode inactive)")
-            return
+            return None
     except Exception:
         logger.debug("standalone_scan_tick: is_standalone_mode unavailable", exc_info=True)
-        return
+        return None
 
     try:
         from standalone.scanner import get_scanner
@@ -85,8 +85,10 @@ def standalone_scan_tick() -> None:
         scanner = get_scanner()
         summary = scanner.scan_all_folders()
         logger.info("standalone_scan_tick: %s", summary)
+        return summary
     except Exception as e:
         logger.error("standalone_scan_tick failed: %s", e, exc_info=True)
+        return None
 
 
 class StandaloneManager:

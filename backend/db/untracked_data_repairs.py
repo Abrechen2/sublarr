@@ -81,6 +81,12 @@ def _sa4(conn) -> int:
     return ensure_title_autoincrement(conn)
 
 
+def _al1(conn) -> int:
+    from db.migrations.versions.al1_action_log import untracked_repair
+
+    return untracked_repair(conn)
+
+
 # (Alembic revision id, repair) — in migration order. Add every future data
 # migration here as well, or untracked installs never receive it.
 REPAIRS: list[tuple[str, Callable]] = [
@@ -93,6 +99,9 @@ REPAIRS: list[tuple[str, Callable]] = [
     # Schema rebuild rather than data, but create_all() cannot change an
     # existing table, so untracked installs only get it from here.
     ("sa4_standalone_autoincrement", _sa4),
+    # Indexes (create_all() never adds them to an existing table) and the
+    # action backfill of activity_log.
+    ("al1_action_log", _al1),
 ]
 
 

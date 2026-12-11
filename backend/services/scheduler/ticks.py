@@ -27,6 +27,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 from flask import Flask
 
 from services.scheduler import cancellation
+from services.scheduler.results import encode_job_result
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +139,7 @@ def _write_job_run(
     triggered_by: str,
     error_type: str | None = None,
     error_msg: str | None = None,
+    result_json: str | None = None,
 ) -> None:
     """Write a scheduler_job_runs row.
 
@@ -164,6 +166,7 @@ def _write_job_run(
         triggered_by=triggered_by,
         error_type=error_type,
         error_msg=error_msg,
+        result_json=result_json,
     )
     try:
         db.session.add(row)
@@ -399,6 +402,8 @@ def _tick_wrapper(
         # filed abandoned at 2700s with not one line of its own in the log).
         started = threading.Event()
         worker_ident: dict[str, int] = {}
+        # What the job returned, kept as its run result ("12 found").
+        returned: dict[str, object] = {}
 
         def _fn_with_ctx() -> None:
             worker_ident["id"] = threading.get_ident()
@@ -407,7 +412,7 @@ def _tick_wrapper(
             token = cancellation.activate(cancel_event)
             try:
                 with app.app_context():
-                    spec.func()
+                    returned["value"] = spec.func()
             finally:
                 cancellation.deactivate(token)
                 # Deregister only once the thread is genuinely leaving, not
@@ -549,6 +554,9 @@ def _tick_wrapper(
                         "triggered_by": triggered_by,
                         "error_type": error_type,
                         "error_msg": error_msg,
+                        "result_json": (
+                            encode_job_result(returned.get("value")) if status == "ok" else None
+                        ),
                     }
         finally:
             # Release the per-job lock so subsequent ticks (scheduled or

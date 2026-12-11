@@ -1622,36 +1622,54 @@
         "name": "Subtitle health sweep",
         "desc": "Scans the library for subtitle content defects (report-only unless auto-fix is enabled)."
       },
+      "activity_log_cleanup": {
+        "name": "Action log cleanup",
+        "desc": "Prunes Activity → History entries older than the retention window."
+      },
       "disk_warning_check": {
+        "name": "Disk space warning",
         "desc": "Checks free disk space and warns when it runs low."
       },
       "dubtitle_scan": {
+        "name": "Dubtitle check",
         "desc": "Checks English tracks for being a transcript of the dub. Changes nothing, only flags."
       },
       "foreign_track_sweep": {
+        "name": "Foreign-track sweep",
         "desc": "Removes subtitle tracks of other languages from video files on a schedule. Runs only when switched on and makes a backup first."
       },
       "mt_reseek": {
+        "name": "Re-seek originals for MT",
         "desc": "Looks for a real subtitle in the target language for machine-translated ones and replaces the translation."
       },
       "provider_degradation_check": {
+        "name": "Provider watch",
         "desc": "Watches the subtitle providers and reports when one keeps failing."
       },
       "repair_resume": {
+        "name": "Resume repair",
         "desc": "Resumes an interrupted repair after a restart."
       },
       "stats_rollup": {
+        "name": "Statistics rollup",
         "desc": "Rolls the numbers for the statistics up once a day."
       },
       "usage_stats_ping": {
+        "name": "Usage statistics ping",
         "desc": "Sends anonymous usage statistics if you allowed it. Nothing happens without your consent."
       },
       "wanted_revive": {
+        "name": "Revive given-up items",
         "desc": "Gives given-up items a second chance, for example when a new provider was added."
       }
     },
     "actions_menu": "More actions",
-    "health_summary": "{{ok}} ok · {{err}} err (7d)"
+    "health_summary": "{{ok}} ok · {{err}} err (7d)",
+    "action_log": {
+      "title": "Action log",
+      "description": "How long Activity → History keeps its entries.",
+      "retention_days": "Keep history (days)"
+    }
   },
   "subtitles": {
     "primary_language": "Primary Language",
@@ -2683,7 +2701,8 @@
       "prefer": "Prefer HI (+30 score)",
       "exclude": "Exclude HI (−999 penalty)",
       "only": "Only HI (non-HI excluded)"
-    }
+    },
+    "activity_log_retention_days": "Entries in Activity → History are deleted after N days. 0 = keep permanently."
   },
   "setup_hints": {
     "title": "Setup hints",

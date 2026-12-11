@@ -23,8 +23,6 @@ from routes.subtitles.helpers import (
     _write_manifest,
     scan_subtitle_sidecars,
 )
-from security_utils import is_safe_path
-from utils.atomic_write import move_no_replace
 
 logger = logging.getLogger(__name__)
 
@@ -260,78 +258,13 @@ def restore_trash_batch(batch_id: str):
     if not batch_id.isalnum():
         return jsonify({"error": "Invalid batch_id"}), 400
 
-    settings = get_settings()
-    media_path = getattr(settings, "media_path", "/media")
-    batch_dir = _get_batch_dir(media_path, batch_id)
+    from services.sidecar_trash import restore_batch
 
-    manifest = _read_manifest(batch_dir)
-    if manifest is None:
+    media_path = getattr(get_settings(), "media_path", "/media")
+    result = restore_batch(media_path, batch_id)
+    if result is None:
         return jsonify({"error": "Batch not found"}), 404
-
-    restored = 0
-    failed = 0
-
-    # The manifest lives inside media_path (potentially a user-writable share)
-    # and could be poisoned to make us shutil.move() arbitrary system files.
-    # Both ends of every move must stay inside the trust boundary.
-    trash_root = _get_trash_root(media_path)
-
-    for f in manifest.get("files", []):
-        trashed = f.get("trashed")
-        original = f.get("original")
-        if not trashed or not original:
-            failed += 1
-            continue
-        if not is_safe_path(trashed, trash_root) or not is_safe_path(original, media_path):
-            logger.warning(
-                "restore: refusing path outside trust boundary (trashed=%s original=%s)",
-                trashed,
-                original,
-            )
-            failed += 1
-            continue
-        if not os.path.exists(trashed):
-            logger.warning("restore: trashed file missing: %s", trashed)
-            failed += 1
-            continue
-        # Restore: create parent dirs if needed
-        try:
-            os.makedirs(os.path.dirname(original), exist_ok=True)
-            # Never over a subtitle saved since (a quarantined file's
-            # replacement, say): shutil.move replaced it silently, and the
-            # batch is deleted once restored. The trashed file stays here.
-            move_no_replace(trashed, original)
-            restored += 1
-        except FileExistsError:
-            logger.warning("restore: %s exists again, not overwriting it", original)
-            failed += 1
-            continue
-        except OSError as exc:
-            logger.warning("restore: failed to move %s -> %s: %s", trashed, original, exc)
-            failed += 1
-            continue
-        # A restored file keeps its old mtime and would otherwise inherit the
-        # newest download record's standing (policy B) — its origin is unknown.
-        from services.subtitle_restore import mark_restored_safely
-
-        mark_restored_safely(original)
-
-        # Restore .quality.json sidecar if it was trashed
-        quality_trashed = trashed + ".quality.json"
-        if os.path.exists(quality_trashed) and is_safe_path(quality_trashed, trash_root):
-            try:
-                move_no_replace(quality_trashed, original + ".quality.json")
-            except OSError:
-                pass
-
-    # Remove batch dir if fully restored
-    if failed == 0:
-        try:
-            shutil.rmtree(batch_dir)
-        except OSError:
-            pass
-
-    return jsonify({"restored": restored, "failed": failed}), 200
+    return jsonify({"restored": result["restored"], "failed": result["failed"]}), 200
 
 
 @bp.route("/library/trash/<batch_id>", methods=["DELETE"])
