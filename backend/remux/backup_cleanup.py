@@ -153,7 +153,21 @@ def cleanup_old_backups(media_paths: list[str], retention_days: int) -> dict:
             logger.warning("Could not process backup %s: %s", bak_path, exc)
             errors.append({"path": bak_path, "error": str(exc)})
 
+    if deleted:
+        _record_pruned("remux_backups_pruned", deleted, retention_days)
     return {"deleted": deleted, "errors": errors, "skipped": skipped}
+
+
+def _record_pruned(summary_key: str, deleted: list[str], retention_days: int) -> None:
+    """One action-log row per purge run; the paths (first 50) go to the details."""
+    from services.action_log import record_action
+
+    record_action(
+        "backups_pruned",
+        summary_key=summary_key,
+        params={"count": len(deleted), "retention_days": retention_days},
+        details={"paths": deleted[:50]},
+    )
 
 
 def list_backups(media_paths: list[str], retention_days: int = 0) -> list[dict]:

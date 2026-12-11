@@ -296,6 +296,21 @@ def cleanup_subtitle_baks(
             errors.append({"path": bak_path, "error": str(exc)})
             logger.warning("Could not process subtitle bak %s: %s", bak_path, exc)
 
+    if deleted and not dry_run:
+        from services.action_log import record_action
+
+        # One row per purge run, never one per backup; the first 50 paths go
+        # to the details.
+        record_action(
+            "backups_pruned",
+            summary_key="subtitle_backups_pruned",
+            params={
+                "count": len(deleted),
+                "orphans": orphans_purged,
+                "older_than_days": older_than_days,
+            },
+            details={"paths": deleted[:50]},
+        )
     return {
         "deleted": deleted,
         "orphans_purged": orphans_purged,

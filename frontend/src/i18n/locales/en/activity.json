@@ -223,6 +223,10 @@
         "common_fixes_n": "{{count}} lines cleaned",
         "subtitle_processed": "Subtitles cleaned ({{count}} changes)",
         "synced_offset": "Timing synced by {{offset_ms}} ms ({{engine}})",
+        "remux_backup_deleted": "Video backup deleted",
+        "remux_backups_pruned": "{{count}} old video backups deleted",
+        "subtitle_backups_pruned": "{{count}} old subtitle backups deleted",
+        "auto_cleanup_trashed": "{{count}} surplus subtitles moved away",
         "other": "Action performed"
       },
       "detail": {

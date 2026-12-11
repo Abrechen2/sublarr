@@ -223,6 +223,10 @@
         "common_fixes_n": "{{count}} Zeilen bereinigt",
         "subtitle_processed": "Untertitel bereinigt ({{count}} Änderungen)",
         "synced_offset": "Timing um {{offset_ms}} ms abgeglichen ({{engine}})",
+        "remux_backup_deleted": "Video-Sicherung gelöscht",
+        "remux_backups_pruned": "{{count}} alte Video-Sicherungen gelöscht",
+        "subtitle_backups_pruned": "{{count}} alte Untertitel-Sicherungen gelöscht",
+        "auto_cleanup_trashed": "{{count}} überzählige Untertitel weggeräumt",
         "other": "Aktion ausgeführt"
       },
       "detail": {
