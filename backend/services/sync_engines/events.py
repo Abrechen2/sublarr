@@ -58,3 +58,34 @@ def write_sync_job_run(
         db.session.commit()
     except Exception as exc:  # pragma: no cover — defensive
         logger.warning("sync_job_runs audit write failed: %s", exc)
+    if status == "ok":
+        _record_synced(engine, offset_ms, subtitle_path, video_path)
+
+
+def _record_synced(engine: str, offset_ms: int | None, subtitle_path: str, video_path: str) -> None:
+    """Action-log row for an accepted sync: the sidecar was rewritten in place.
+
+    Every sync path (orchestrator, legacy ffsubsync/alass calls, auto-sync in
+    the automation drain) ends in exactly one ``ok`` audit row, so this is the
+    one place that records it. Rejected and failed attempts change nothing on
+    disk and stay in ``sync_job_runs`` only.
+    """
+    from services.action_log_undo import record_sidecar_change
+
+    try:
+        from subtitle_filename import find_existing_bak
+
+        bak = find_existing_bak(subtitle_path)
+    except Exception:  # noqa: BLE001 — the row is still worth writing without undo
+        bak = None
+    params = {"engine": engine}
+    if offset_ms is not None:
+        params["offset_ms"] = offset_ms
+    record_sidecar_change(
+        "synced",
+        subtitle_path,
+        bak,
+        summary_key="synced_offset" if offset_ms is not None else "synced",
+        params=params,
+        details={"video_path": video_path},
+    )
