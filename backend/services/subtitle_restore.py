@@ -109,6 +109,16 @@ def restore_from_bak(abs_path: str) -> dict:
     return {"status": "restored", "path": abs_path, "swapped": True}
 
 
+def _keep_version(active_path: str, original_bak: str) -> None:
+    """The single slot is taken: keep the current state as a version instead
+    (``services.subtitle_versions``), unless it still equals the original.
+    Never raises — the slot already protects the original."""
+    from services.subtitle_versions import _same_content, snapshot_quietly
+
+    if os.path.isfile(active_path) and not _same_content(original_bak, active_path):
+        snapshot_quietly(active_path)
+
+
 def create_or_get_bak(active_path: str) -> str:
     """Return the single-slot bak for ``active_path``, creating it if absent.
 
@@ -122,10 +132,12 @@ def create_or_get_bak(active_path: str) -> str:
     while corrupting their own undo point.
 
     Creation is atomic (``atomic_copyfile``) and never opens an existing
-    dst for write. Raises ``OSError`` when the bak cannot be created.
+    dst for write. Raises ``OSError`` when the bak cannot be created. When
+    the slot is taken, the current state is kept as a version instead.
     """
     existing = find_existing_bak(active_path)
     if existing is not None:
+        _keep_version(active_path, existing)
         return existing
     bak_path = bak_path_for(active_path)
     os.makedirs(os.path.dirname(bak_path), exist_ok=True)
@@ -143,11 +155,14 @@ def backup_before_replace(active_path: str) -> str | None:
     upgrade path: returns the bak path only when a backup was *created*
     (``None`` when one already existed or the active is gone), and never
     raises — a failed backup must not abort the replacement that triggered it.
+    When the slot is taken, the current state is kept as a version.
     """
     try:
         if not os.path.isfile(active_path):
             return None
-        if find_existing_bak(active_path) is not None:
+        existing = find_existing_bak(active_path)
+        if existing is not None:
+            _keep_version(active_path, existing)
             return None
         return create_or_get_bak(active_path)
     except OSError as e:

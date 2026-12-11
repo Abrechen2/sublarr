@@ -57,6 +57,14 @@ from dataclasses import dataclass
 # ``.sublarr/backups/`` while still skipping the trash subdir.
 BAK_HIDDEN_DIR = ".sublarr"
 BAK_SUBDIR = "backups"
+# Earlier versions of a sidecar (``services.subtitle_versions``) live one level
+# deeper, ``.sublarr/backups/versions/``, so the single-slot ``.bak`` beside them
+# keeps its meaning: the state before Sublarr first changed the file.
+BAK_VERSIONS_SUBDIR = "versions"
+# ``<active stem>.v<YYYYmmddTHHMMSSffffff>.bak<ext>``; the stamp is when the
+# version was taken (retention counts from it, not from the file's mtime).
+_VERSION_RE = re.compile(r"^(?P<stem>.+)\.v(?P<stamp>\d{8}T\d{12})\.bak(?P<ext>\.[^.]+)$")
+VERSION_STAMP_FORMAT = "%Y%m%dT%H%M%S%f"
 
 # Subtitle file extensions recognised by Sublarr. Keep aligned with
 # routes.subtitles.helpers._SUBTITLE_EXTS and dedup_engine.SUBTITLE_EXTENSIONS.
@@ -301,7 +309,11 @@ def active_path_for_bak(bak_path: str) -> str | None:
       * legacy — ``<dir>/<base>.<lang>.bak.<ext>`` (sibling)
 
     Returns ``None`` when the basename is not a valid backup sidecar.
+    A version (``.sublarr/backups/versions/…``) maps to its sidecar too.
     """
+    version_active = active_path_for_version(bak_path)
+    if version_active is not None:
+        return version_active
     parsed = parse_subtitle_filename(bak_path)
     if parsed is None or not parsed.is_backup:
         return None
@@ -321,3 +333,57 @@ def active_path_for_bak(bak_path: str) -> str | None:
         # Legacy: bak is a sibling of the active sub.
         media_dir = parent
     return os.path.join(media_dir, new_name)
+
+
+# ---------------------------------------------------------------------------
+# Versioned backups (a small ring of earlier states per sidecar)
+# ---------------------------------------------------------------------------
+
+
+def version_dir_for(active_path: str) -> str:
+    """Return ``<dir>/.sublarr/backups/versions`` for ``active_path``."""
+    return os.path.join(bak_dir_for(active_path), BAK_VERSIONS_SUBDIR)
+
+
+def version_path_for(active_path: str, stamp: str) -> str:
+    """Return the version path of ``active_path`` taken at ``stamp``.
+
+    Example::
+
+        version_path_for("/m/Show/S01E01.en.srt", "20261211T101500000000")
+        -> "/m/Show/.sublarr/backups/versions/S01E01.en.v20261211T101500000000.bak.srt"
+    """
+    stem, ext = os.path.splitext(os.path.basename(active_path))
+    return os.path.join(version_dir_for(active_path), f"{stem}.v{stamp}.bak{ext}")
+
+
+def parse_version_name(path: str) -> tuple[str, str] | None:
+    """``(active basename, stamp)`` of a version path, or None when it is none.
+
+    Only a file directly inside ``.sublarr/backups/versions/`` counts.
+    """
+    parent = os.path.dirname(path)
+    backups = os.path.dirname(parent)
+    if (
+        os.path.basename(parent) != BAK_VERSIONS_SUBDIR
+        or os.path.basename(backups) != BAK_SUBDIR
+        or os.path.basename(os.path.dirname(backups)) != BAK_HIDDEN_DIR
+    ):
+        return None
+    match = _VERSION_RE.match(os.path.basename(path))
+    if match is None:
+        return None
+    return match.group("stem") + match.group("ext"), match.group("stamp")
+
+
+def is_version_backup(path: str) -> bool:
+    return parse_version_name(path) is not None
+
+
+def active_path_for_version(path: str) -> str | None:
+    """Where a version restores to, or None when ``path`` is no version."""
+    parsed = parse_version_name(path)
+    if parsed is None:
+        return None
+    media_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(path))))
+    return os.path.join(media_dir, parsed[0])

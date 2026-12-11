@@ -14,8 +14,6 @@ working unchanged.
 """
 
 import logging
-import os
-import shutil
 from datetime import UTC, datetime
 
 from health_checks import (
@@ -170,10 +168,12 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
         Dict with fixes_applied, counts, new_score.
     """
 
-    # Create backup using same .bak pattern as tools.py
-    base, ext = os.path.splitext(file_path)
-    bak_path = f"{base}.bak{ext}"
-    shutil.copy2(file_path, bak_path)
+    # Same backup as the tools: the original stays in the single slot, later
+    # states become versions. This used to copy2 onto a sibling .bak on every
+    # run, overwriting the original with the previous run's result.
+    from services.subtitle_versions import backup_before_change
+
+    backup_before_change(file_path)
 
     subs = load_subtitle_file(file_path)
 

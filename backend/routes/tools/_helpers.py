@@ -1,7 +1,6 @@
 """Shared helpers for the tools Blueprint package."""
 
 import os
-import shutil
 
 from security_utils import is_safe_path
 
@@ -41,18 +40,24 @@ def _validate_file_path(file_path: str) -> tuple:
 
 
 def _create_backup(file_path: str) -> str:
-    """Create a .bak backup of a file before modifying it.
+    """Back up a file before a tool modifies it; return the backup's path.
 
-    Idempotent: if a backup already exists for this file we keep it instead
-    of overwriting. Otherwise the second tool run on the same file would
-    rotate the .bak to "result of the first op", and the user could no
-    longer recover the original via GET /tools/backup.
+    The first change keeps the original in the single-slot ``.bak`` under
+    ``.sublarr/backups/`` (never rewritten, so GET /tools/backup still shows
+    the original); every later change keeps the state right before it as a
+    version (``services.subtitle_versions``). The returned path holds the
+    state before THIS change: the ``sub_bak`` reference for the action log.
 
-    Returns:
-        Path to the backup file.
+    Until 2026-12 this wrote ``<base>.bak.<ext>`` next to the file, which
+    Plex/Emby/Jellyfin read as a Bashkir track. Existing sibling baks are
+    still found and keep their meaning.
+
+    Raises ``OSError`` when no backup could be written; the tool must then
+    leave the file alone.
     """
-    base, ext = os.path.splitext(file_path)
-    bak_path = f"{base}.bak{ext}"
-    if not os.path.exists(bak_path):
-        shutil.copy2(file_path, bak_path)
+    from services.subtitle_versions import backup_before_change
+
+    bak_path = backup_before_change(file_path)
+    if bak_path is None:
+        raise OSError(f"Cannot back up missing file: {file_path}")
     return bak_path

@@ -50,9 +50,19 @@ def _make_ass(path: str, content: str | None = None) -> str:
     return abs_path
 
 
+def _bak(path: str) -> str:
+    """The single-slot backup the tools keep (hidden ``.sublarr/backups``)."""
+    from subtitle_filename import bak_path_for
+
+    return bak_path_for(path)
+
+
 def _cleanup(path: str) -> None:
-    """Remove a file and its .bak sibling if they exist."""
-    for p in (path, path.replace(".srt", ".bak.srt"), path.replace(".ass", ".bak.ass")):
+    """Remove a file, its backup and its versions if they exist."""
+    from services.subtitle_versions import list_versions
+
+    legacy = (path.replace(".srt", ".bak.srt"), path.replace(".ass", ".bak.ass"))
+    for p in (path, _bak(path), *legacy, *list_versions(path)):
         try:
             if os.path.exists(p):
                 os.unlink(p)
@@ -128,7 +138,7 @@ class TestRemoveHI:
 
     def test_remove_hi_creates_backup(self, client):
         srt = _make_srt("test_remove_hi_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak(srt)
         try:
             with patch("hi_remover.remove_hi_from_srt", return_value="cleaned"):
                 rv = client.post("/api/v1/tools/remove-hi", json={"file_path": srt})
@@ -243,7 +253,7 @@ class TestRemoveCredits:
 
     def test_remove_credits_creates_backup(self, client):
         srt = _make_srt("test_credits_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak(srt)
         try:
             with patch("credit_remover.remove_credits_from_srt", return_value=("cleaned", 0)):
                 rv = client.post("/api/v1/tools/remove-credits", json={"file_path": srt})
@@ -486,7 +496,7 @@ class TestAdjustTiming:
 
     def test_adjust_creates_backup(self, client):
         srt = _make_srt("test_adjust_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak(srt)
         try:
             rv = client.post(
                 "/api/v1/tools/adjust-timing",
@@ -705,7 +715,7 @@ class TestCommonFixes:
 
     def test_common_fixes_creates_backup(self, client):
         srt = _make_srt("test_fixes_backup.srt")
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak(srt)
         try:
             rv = client.post(
                 "/api/v1/tools/common-fixes",
@@ -830,7 +840,7 @@ class TestBackupIdempotence:
             "test_backup_idempotence.srt",
             content="1\n00:00:01,000 --> 00:00:03,000\n[music] Hello\n",
         )
-        bak = srt.replace(".srt", ".bak.srt")
+        bak = _bak(srt)
         try:
             with patch("hi_remover.remove_hi_from_srt", return_value="FIRST_RUN_OUTPUT"):
                 rv1 = client.post("/api/v1/tools/remove-hi", json={"file_path": srt})
@@ -849,6 +859,35 @@ class TestBackupIdempotence:
             # Backup must STILL be the pre-first-run content, not "FIRST_RUN_OUTPUT".
             assert bak_after_second == bak_after_first
             assert "FIRST_RUN_OUTPUT" not in bak_after_second
+        finally:
+            _cleanup(srt)
+
+    def test_second_run_keeps_the_first_result_as_a_version(self, client):
+        """The state right before each later run is kept, so an undo steps back
+        one change; no backup lands beside the video (Bashkir track)."""
+        from services.subtitle_versions import list_versions
+
+        srt = _make_srt(
+            "test_backup_versions.srt",
+            content="1\n00:00:01,000 --> 00:00:03,000\n[music] Hello\n",
+        )
+        try:
+            with patch("hi_remover.remove_hi_from_srt", return_value="FIRST_RUN_OUTPUT"):
+                assert (
+                    client.post("/api/v1/tools/remove-hi", json={"file_path": srt}).status_code
+                    == 200
+                )
+            with patch("hi_remover.remove_hi_from_srt", return_value="SECOND_RUN_OUTPUT"):
+                assert (
+                    client.post("/api/v1/tools/remove-hi", json={"file_path": srt}).status_code
+                    == 200
+                )
+
+            versions = list_versions(srt)
+            assert len(versions) == 1
+            with open(versions[0], encoding="utf-8") as f:
+                assert f.read() == "FIRST_RUN_OUTPUT"
+            assert not os.path.exists(srt.replace(".srt", ".bak.srt"))
         finally:
             _cleanup(srt)
 
