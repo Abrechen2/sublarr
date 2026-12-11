@@ -227,6 +227,11 @@
         "remux_backups_pruned": "{{count}} old video backups deleted",
         "subtitle_backups_pruned": "{{count}} old subtitle backups deleted",
         "auto_cleanup_trashed": "{{count}} surplus subtitles moved away",
+        "trashed_n": "{{count}} subtitles moved to the trash",
+        "wanted_sidecars_trashed": "{{count}} unwanted subtitles moved to the trash",
+        "trash_restored_n": "{{count}} files restored from the trash",
+        "trash_purged_n": "{{count}} files deleted from the trash for good",
+        "trash_auto_purged": "{{batches}} old trash batches deleted",
         "other": "Action performed"
       },
       "detail": {

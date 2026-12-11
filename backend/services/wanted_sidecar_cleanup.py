@@ -115,6 +115,19 @@ def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str
 
     if manifest_files:
         write_manifest(batch_dir, batch_id, manifest_files)
+        from services.action_log import record_action
+        from services.action_log_undo import trash_batch_undo
+
+        # One row per run; the trash batch restores all of it at once.
+        record_action(
+            "trashed",
+            status="warning" if errors else "success",
+            file_path=deleted[0],
+            summary_key="wanted_sidecars_trashed",
+            params={"count": len(deleted), "kept": len(kept)},
+            details={"paths": deleted[:50], "errors": errors[:20]},
+            **trash_batch_undo(batch_id),
+        )
 
     logger.info(
         "Wanted sidecar cleanup (dry_run=%s): %d trashed, %d kept, %d errors",

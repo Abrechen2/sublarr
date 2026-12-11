@@ -227,6 +227,11 @@
         "remux_backups_pruned": "{{count}} alte Video-Sicherungen gelöscht",
         "subtitle_backups_pruned": "{{count}} alte Untertitel-Sicherungen gelöscht",
         "auto_cleanup_trashed": "{{count}} überzählige Untertitel weggeräumt",
+        "trashed_n": "{{count}} Untertitel in den Papierkorb verschoben",
+        "wanted_sidecars_trashed": "{{count}} ungewollte Untertitel in den Papierkorb verschoben",
+        "trash_restored_n": "{{count}} Dateien aus dem Papierkorb wiederhergestellt",
+        "trash_purged_n": "{{count}} Dateien endgültig aus dem Papierkorb gelöscht",
+        "trash_auto_purged": "{{batches}} alte Papierkorb-Einträge gelöscht",
         "other": "Aktion ausgeführt"
       },
       "detail": {

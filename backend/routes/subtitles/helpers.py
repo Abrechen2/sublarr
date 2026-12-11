@@ -115,6 +115,15 @@ def _auto_purge_old_trash(media_path: str, retention_days: int) -> int:
                 )
             except OSError as exc:
                 logger.warning("auto-purge: could not remove %s: %s", entry.path, exc)
+    if purged:
+        from services.action_log import record_action
+
+        # One row per purge run, not one per batch or file.
+        record_action(
+            "trash_purged",
+            summary_key="trash_auto_purged",
+            params={"batches": purged, "retention_days": retention_days},
+        )
     return purged
 
 
