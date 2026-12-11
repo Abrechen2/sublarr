@@ -179,6 +179,7 @@ export function SubtitleAutomationPage() {
         icon={<Download size={16} style={{ color: 'var(--accent)' }} />}
       >
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.master.label', 'Extract embedded subtitles automatically')}
           hint={t(
             'subtitle_automation_page.master.help',
@@ -191,6 +192,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.queue.ass_stream_copy', 'Copy ASS tracks unchanged')}
           hint={t(
             'subtitle_automation_page.queue.ass_stream_copy_help',
@@ -216,6 +218,7 @@ export function SubtitleAutomationPage() {
         icon={<ListChecks size={16} style={{ color: 'var(--accent)' }} />}
       >
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.queue.enabled', 'Background worker')}
           hint={t(
             'subtitle_automation_page.queue.enabled_help',
@@ -228,6 +231,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.queue.interval', 'Check every (minutes)')}
           hint={t(
             'subtitle_automation_page.queue.interval_help',
@@ -346,6 +350,7 @@ export function SubtitleAutomationPage() {
         icon={<Ear size={16} style={{ color: 'var(--accent)' }} />}
       >
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.sdh.allow', 'Allow SDH as source')}
           hint={t(
             'subtitle_automation_page.sdh.allow_help',
@@ -358,6 +363,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.sdh.penalty', 'SDH score penalty')}
           hint={t(
             'subtitle_automation_page.sdh.penalty_help',
@@ -392,6 +398,7 @@ export function SubtitleAutomationPage() {
         )}
       >
         <FormGroup
+          labelMaxWidth={620}
           label={t(
             'subtitle_automation_page.cleanup.remove_extracted',
             'Remove extracted streams from container'
@@ -408,6 +415,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.default', 'Strip by default')}
           hint={t(
             'subtitle_automation_page.cleanup.default_help',
@@ -421,6 +429,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.keep_und', 'Keep undetermined (und)')}
           hint={t(
             'subtitle_automation_page.cleanup.keep_und_help',
@@ -446,6 +455,7 @@ export function SubtitleAutomationPage() {
             forced/SDH keep, and what to do when a real sidecar already
             covers a language. */}
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.variant_mode', 'Varianten je Sprache')}
           hint={t(
             'subtitle_automation_page.cleanup.variant_mode_help',
@@ -466,6 +476,7 @@ export function SubtitleAutomationPage() {
           </select>
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.keep_forced', 'Forced behalten')}
           hint={
             oneTrackPerLanguage
@@ -483,6 +494,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.keep_sdh', 'SDH behalten')}
           hint={
             oneTrackPerLanguage
@@ -500,6 +512,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t(
             'subtitle_automation_page.cleanup.sidecar_policy',
             'Wenn ein echter Untertitel daneben liegt'
@@ -540,6 +553,7 @@ export function SubtitleAutomationPage() {
         icon={<Wrench size={16} style={{ color: 'var(--accent)' }} />}
       >
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.sweep_extract', 'Sweep: allow extraction')}
           hint={t(
             'subtitle_automation_page.cleanup.sweep_extract_help',
@@ -552,6 +566,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.sweep_remove', 'Sweep: allow removal')}
           hint={t(
             'subtitle_automation_page.cleanup.sweep_remove_help',
@@ -565,6 +580,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.audio_remove', 'Audio cleanup: allow removal')}
           hint={t(
             'subtitle_automation_page.cleanup.audio_remove_help',
@@ -578,6 +594,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.audio_keep', 'Audio cleanup: keep languages')}
           hint={t(
             'subtitle_automation_page.cleanup.audio_keep_help',

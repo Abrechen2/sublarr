@@ -11,6 +11,8 @@ interface FormGroupProps {
   readonly className?: string
   readonly 'data-testid'?: string
   readonly advanced?: boolean
+  /** Width cap of the label/hint column in px; wide hints read better on full-width cards. */
+  readonly labelMaxWidth?: number
 }
 
 // Inline styles for each pulse phase — no CSS animation needed
@@ -43,6 +45,7 @@ export function FormGroup({
   className,
   'data-testid': testId,
   advanced = false,
+  labelMaxWidth = 320,
 }: FormGroupProps) {
   const { t } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
@@ -109,7 +112,7 @@ export function FormGroup({
       }}
     >
       {/* Label group — left side */}
-      <div className="flex flex-col gap-0.5 flex-1 min-w-0" style={{ maxWidth: '320px' }}>
+      <div className="flex flex-col gap-0.5 flex-1 min-w-0" style={{ maxWidth: `${labelMaxWidth}px` }}>
         <div className="flex items-center gap-1.5 flex-wrap">
           {htmlFor ? (
             <label
