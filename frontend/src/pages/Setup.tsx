@@ -21,12 +21,13 @@ export function SetupPage() {
 
   const { mutate: doSetup, isPending } = useMutation({
     mutationFn: setupAuth,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['auth-status'] })
+    onSuccess: async () => {
+      // Wait for the new status: AuthGuard would otherwise act on the signed-out one.
+      await queryClient.invalidateQueries({ queryKey: ['auth-status'], refetchType: 'all' })
       notifyAuthChanged()
       navigate('/')
     },
-    onError: (err: unknown) => {
+    onError: async (err: unknown) => {
       const data = (err as { response?: { data?: { error?: string; setup_token_required?: boolean } } })?.response?.data
       if (data?.setup_token_required) {
         setNeedsToken(true)
@@ -36,7 +37,7 @@ export function SetupPage() {
       const msg = data?.error ?? 'Setup failed'
       // "Already configured" means auth is already set up (e.g. AUTH_ENABLED=false in env) — just navigate
       if (msg.includes('Already configured')) {
-        queryClient.invalidateQueries({ queryKey: ['auth-status'] })
+        await queryClient.invalidateQueries({ queryKey: ['auth-status'], refetchType: 'all' })
         notifyAuthChanged()
         navigate('/')
         return

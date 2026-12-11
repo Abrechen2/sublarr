@@ -22,8 +22,9 @@ export function LoginPage() {
 
   const { mutate: doLogin, isPending, isError } = useMutation({
     mutationFn: () => login(password),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['auth-status'] })
+    onSuccess: async () => {
+      // Wait for the new status: AuthGuard would otherwise act on the signed-out one.
+      await queryClient.invalidateQueries({ queryKey: ['auth-status'], refetchType: 'all' })
       notifyAuthChanged()
       navigate(from, { replace: true })
     },

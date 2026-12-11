@@ -124,6 +124,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **The password is asked once** — after signing in or setting up the password, the app showed
+  the login or setup screen a second time.
 - **A video replaced during a remux is no longer overwritten** — removing subtitle tracks
   takes minutes, and a Sonarr upgrade landing meanwhile could be replaced by the remux of the
   old release when both had the same track layout. The file's identity is checked right
