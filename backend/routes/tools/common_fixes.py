@@ -8,6 +8,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ def common_fixes():
         lines_after = len(content.splitlines())
 
         # Create backup before modifying
-        _create_backup(abs_path)
+        bak_path = _create_backup(abs_path)
 
         # Write back: UTF-8 if the user explicitly asked to fix the encoding,
         # otherwise preserve the source encoding so a non-encoding fix is a
@@ -175,6 +176,13 @@ def common_fixes():
             applied,
             lines_before,
             lines_after,
+        )
+        record_sidecar_change(
+            "common_fixes_applied",
+            abs_path,
+            bak_path,
+            params={"fixes": applied, "lines_before": lines_before, "lines_after": lines_after},
+            details={"tool": "common-fixes"},
         )
 
         return jsonify(

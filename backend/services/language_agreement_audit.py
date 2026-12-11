@@ -530,7 +530,13 @@ def requeue_findings(
                 continue
             paths[pair] = verdict.culprit.path
     wanted = sorted({pair for pair in chosen if pair in paths})
-    moved = set(trash_batch([paths[pair] for pair in wanted]))
+    moved = set(
+        trash_batch(
+            [paths[pair] for pair in wanted],
+            log_action="requeued",
+            summary_key="language_mismatch_requeued",
+        )
+    )
     pairs = [pair for pair in wanted if paths[pair] in moved]
     if pairs:
         requeue_videos(pairs)

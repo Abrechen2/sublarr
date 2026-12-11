@@ -274,6 +274,15 @@ def clean_sidecar(path: str, positions: set[int], sha256: str) -> str:
         hashlib.sha256(cleaned.encode("utf-8")).hexdigest()[:12],
         backup,
     )
+    from services.action_log_undo import record_sidecar_change
+
+    record_sidecar_change(
+        "signs_cleaned",
+        path,
+        backup,
+        summary_key="sign_cues_removed",
+        params={"count": len(take)},
+    )
     return "cleaned"
 
 

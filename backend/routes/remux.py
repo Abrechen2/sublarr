@@ -35,6 +35,8 @@ from remux import RemuxError, remove_subtitle_stream
 from remux.backup_cleanup import cleanup_old_backups, list_backups
 from routes._instance import SERIES, request_instance
 from security_utils import is_safe_path
+from services.action_log import record_action
+from services.action_log_undo import remux_bak_undo
 
 bp = Blueprint("remux", __name__, url_prefix="/api/v1")
 logger = logging.getLogger(__name__)
@@ -129,7 +131,15 @@ def _trash_paths() -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _run_remux(job_id: str, video_path: str, stream_index: int, subtitle_track_index: int) -> None:
+def _run_remux(
+    job_id: str,
+    video_path: str,
+    stream_index: int,
+    subtitle_track_index: int,
+    *,
+    ep_id: int | None = None,
+    language: str | None = None,
+) -> None:
     settings = get_settings()
     use_reflink = getattr(settings, "remux_use_reflink", True)
     trash_dir = getattr(settings, "remux_trash_dir", ".sublarr")
@@ -145,6 +155,16 @@ def _run_remux(job_id: str, video_path: str, stream_index: int, subtitle_track_i
         )
         _update_job(job_id, "completed", result={"backup_path": bak_path, "video_path": video_path})
         logger.info("Remux job %s completed — backup: %s", job_id, bak_path)
+        # Own executor thread: no request context, so the trigger is explicit.
+        record_action(
+            "track_stripped",
+            trigger="manual",
+            file_path=video_path,
+            episode_id=ep_id,
+            language=language,
+            params={"stream_index": stream_index},
+            **remux_bak_undo(bak_path),
+        )
     except RemuxError as exc:
         _update_job(job_id, "failed", error="Remux failed")
         logger.error("Remux job %s failed: %s", job_id, exc)
@@ -203,7 +223,16 @@ def remove_track_from_container(ep_id: int, index: int):
     with _jobs_lock:
         _jobs[job_id] = {"status": "queued", "result": None, "error": None}
 
-    _executor.submit(_run_remux, job_id, video_path, stream_index, subtitle_track_index)
+    _executor.submit(
+        _run_remux,
+        job_id,
+        video_path,
+        stream_index,
+        subtitle_track_index,
+        # Negative ids are standalone episodes, not Sonarr episode ids.
+        ep_id=ep_id if ep_id > 0 else None,
+        language=(target.get("tags") or {}).get("language"),
+    )
     return jsonify({"job_id": job_id, "status": "queued"}), 202
 
 
@@ -260,6 +289,14 @@ def set_track_default(ep_id: int, index: int):
     if result.returncode != 0:
         logger.error("mkvpropedit set-default rc=%s: %s", result.returncode, result.stderr)
         return jsonify({"error": "mkvpropedit failed"}), 500
+    # A header flag only: reverting it is setting another default, no backup.
+    record_action(
+        "default_track_set",
+        file_path=video_path,
+        episode_id=ep_id if ep_id > 0 else None,
+        language=(target.get("tags") or {}).get("language"),
+        params={"index": index, "codec_type": ctype},
+    )
     return jsonify({"changed": True, "index": index, "codec_type": ctype}), 200
 
 
@@ -380,6 +417,13 @@ def restore_backup():
     sidecars_deleted = 0
     if delete_sidecars:
         sidecars_deleted = _purge_sidecars_for_video(video_path)
+    # The backup is consumed by the restore: nothing left to undo with.
+    record_action(
+        "remux_restored",
+        file_path=video_path,
+        params={"sidecars_deleted": sidecars_deleted},
+        details={"backup_path": backup_path},
+    )
 
     return jsonify(
         {
@@ -418,6 +462,12 @@ def delete_backup():
     except OSError as exc:
         logger.error("Failed to delete MKV backup: %s", exc)
         return internal_error_response("Delete failed")
+    record_action(
+        "deleted",
+        file_path=backup_path,
+        summary_key="remux_backup_deleted",
+        details={"kind": "remux_backup"},
+    )
 
     return jsonify({"deleted": backup_path}), 200
 

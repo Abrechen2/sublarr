@@ -8,6 +8,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 
 logger = logging.getLogger(__name__)
 
@@ -283,6 +284,7 @@ def save_file_content():
             logger.warning("Could not record user-modified marker for %s: %s", abs_path, mark_err)
 
         logger.info("Content saved: %s (backup: %s)", abs_path, bak_path)
+        record_sidecar_change("edited", abs_path, bak_path, details={"tool": "editor"})
 
         return jsonify(
             {

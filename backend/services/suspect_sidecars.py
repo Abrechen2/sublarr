@@ -403,6 +403,8 @@ def _trash(sidecars: list[str], *, notify: bool = True) -> list[str]:
             # Drops the entries of files not moved; a failure here leaves a
             # manifest naming a few files more than the batch holds.
             write_manifest(batch_dir, batch_id, in_trash)
+            if quarantined:
+                _record_quarantine(quarantined, batch_id)
         else:
             shutil.rmtree(batch_dir, ignore_errors=True)
     except Exception as exc:  # noqa: BLE001 — see docstring
@@ -410,6 +412,23 @@ def _trash(sidecars: list[str], *, notify: bool = True) -> list[str]:
     if notify and quarantined:
         _notify(quarantined)
     return quarantined
+
+
+def _record_quarantine(quarantined: list[str], batch_id: str) -> None:
+    """One action-log row per quarantine batch (wrong episode, sparse, stale)."""
+    from services.action_log import record_action
+    from services.action_log_undo import subtitle_language, trash_batch_undo
+
+    single = len(quarantined) == 1
+    record_action(
+        "trashed",
+        file_path=quarantined[0],
+        language=subtitle_language(quarantined[0]) if single else None,
+        summary_key="suspect_quarantined" if single else "suspect_quarantined_n",
+        params=None if single else {"count": len(quarantined)},
+        details={"paths": quarantined[:50], "batch_id": batch_id},
+        **trash_batch_undo(batch_id),
+    )
 
 
 def _notify(sidecars: list[str]) -> None:

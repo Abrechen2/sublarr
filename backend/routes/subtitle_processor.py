@@ -350,7 +350,8 @@ def _batch_process_series(series_id: int, instance: str | None = None) -> None:
                 continue
             result = None
             try:
-                result = apply_mods(sub_path, mods)
+                # Background thread: no request context to infer the trigger from.
+                result = apply_mods(sub_path, mods, trigger="manual")
                 status = "ok"
                 changes_count = len(result.changes)
             except Exception as exc:

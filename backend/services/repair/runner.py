@@ -317,6 +317,16 @@ def repair_one(
         return RepairOutcome(candidate.file_path, "error", f"write failed: {exc}")
     _record_repair(candidate, repaired_hash=content_hash(candidate.file_path) or "", status=status)
     logger.info("repair: restored %s (%s)", candidate.file_path, detail)
+    from services.action_log import record_action
+
+    # The damaged file is overwritten: nothing to undo with today.
+    record_action(
+        "repaired",
+        file_path=candidate.file_path,
+        language=candidate.language,
+        params={"source": source, "kind": candidate.kind},
+        details={"detail": detail, "status": status, "provider": candidate.provider},
+    )
     return RepairOutcome(candidate.file_path, status, detail)
 
 

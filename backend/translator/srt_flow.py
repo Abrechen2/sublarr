@@ -19,6 +19,7 @@ import tempfile
 
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
+from translator.action_record import records_translation
 from translator.errors import NO_TRANSLATABLE_DIALOGUE, SPARSE_SOURCE, TranslationAbortedError
 
 logger = logging.getLogger(__name__)
@@ -68,6 +69,7 @@ def translate_srt_from_stream(
             os.unlink(tmp_path)
 
 
+@records_translation
 def translate_srt_from_file(
     mkv_path,
     srt_path,

@@ -106,6 +106,34 @@ def translate_file(
     target_language_name=None,
     source_language=None,
 ):
+    """Translate subtitles for a single MKV file; see :func:`_translate_file`.
+
+    Records the action-log row for a translation that wrote a file (see
+    ``translator.action_record``); the flows it calls stay silent meanwhile.
+    """
+    from translator.action_record import inside_translate_file, record_translation
+
+    with inside_translate_file():
+        result = _translate_file(
+            mkv_path,
+            force=force,
+            arr_context=arr_context,
+            target_language=target_language,
+            target_language_name=target_language_name,
+            source_language=source_language,
+        )
+    record_translation(mkv_path, result, force=force)
+    return result
+
+
+def _translate_file(
+    mkv_path,
+    force=False,
+    arr_context=None,
+    target_language=None,
+    target_language_name=None,
+    source_language=None,
+):
     """Translate subtitles for a single MKV file.
 
     Four-case priority chain (target language ASS is always the goal):

@@ -746,6 +746,23 @@ def _strip_loop(
                 keep_und,
                 real_sidecar_langs,
             )
+            _record_strip(row.path, backup, row.track_count, freed)
+
+
+def _record_strip(path: str, backup: str, tracks: int, freed: int) -> None:
+    """One action-log row per rewritten video (the slice summary stays in
+    cleanup_history). ``delete_original_after_verify`` may already have removed
+    the backup: then there is nothing left to undo with."""
+    from services.action_log import record_action
+    from services.action_log_undo import remux_bak_undo
+
+    record_action(
+        "foreign_tracks_stripped",
+        file_path=path,
+        summary_key="foreign_tracks_stripped_n",
+        params={"count": tracks, "bytes_freed": freed},
+        **remux_bak_undo(backup if os.path.exists(backup) else None),
+    )
 
 
 def _after_rewrite(

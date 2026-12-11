@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 from pathlib import PurePosixPath
 
@@ -94,6 +97,33 @@ _LEGACY_EVENT_ACTIONS = {
 _SEASON_DIR = re.compile(r"^(season|staffel|saison|series|specials?|s)[\s._-]*\d*$", re.IGNORECASE)
 _TITLE_SUFFIX = re.compile(r"\s*\[[A-Za-z-]{2,8}\]$")
 _WEBHOOK_PATH = re.compile(r"/webhook/")
+
+
+# Trigger for work in a background thread, which has neither a request nor a
+# scheduler run to infer it from. Set it where the thread starts.
+_TRIGGER_SCOPE: ContextVar[str | None] = ContextVar("action_log_trigger", default=None)
+
+
+@contextmanager
+def action_trigger(trigger: str) -> Iterator[None]:
+    """Every ``record_action`` inside this block without its own ``trigger=`` uses ``trigger``.
+
+    Context variables do not cross into new threads: enter it inside the
+    thread's function, e.g. ``with app.app_context(), action_trigger("manual"):``.
+    """
+    token = _TRIGGER_SCOPE.set(trigger)
+    try:
+        yield
+    finally:
+        _TRIGGER_SCOPE.reset(token)
+
+
+def current_trigger() -> str | None:
+    """The trigger a ``record_action`` here would infer; hand it to a background thread."""
+    try:
+        return _TRIGGER_SCOPE.get() or _infer_trigger(_current_job())
+    except Exception:  # noqa: BLE001 — only a label
+        return None
 
 
 def group_of(action: str | None) -> str:
@@ -290,7 +320,7 @@ def record_action(
             "event_type": event_type or event_type_of(action),
             "action": action,
             "status": status,
-            "triggered_by": trigger or _infer_trigger(job_id),
+            "triggered_by": trigger or _TRIGGER_SCOPE.get() or _infer_trigger(job_id),
             "job_id": job_id,
             "job_run_id": job_run_id,
             "file_path": file_path,

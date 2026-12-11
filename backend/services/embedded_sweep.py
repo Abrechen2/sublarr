@@ -702,20 +702,21 @@ def _remove_verified(plan: VideoPlan, result: VideoResult, identity: tuple | Non
         # were verified against the old file, so the new one stays as it is.
         result.status, result.detail = "skipped", "streams_changed"
         return
-    if _remove_streams(plan.video, verified) is None:
+    backup = _remove_streams(plan.video, verified)
+    if backup is None:
         result.detail = "remux_skipped"
         return
     result.removed = len(verified)
-    from db.activity import log_activity
+    from services.action_log import record_action
+    from services.action_log_undo import remux_bak_undo
 
-    try:
-        log_activity(
-            "delete",
-            file_path=plan.video,
-            details={"action": "stream_sweep", "removed_subtitle_tracks": len(verified)},
-        )
-    except Exception as exc:  # noqa: BLE001 — the file is already cleaned; the log is a courtesy
-        logger.warning("stream sweep: activity row for %s not written: %s", plan.video, exc)
+    # Never raises: the file is already cleaned, the row is a record of it.
+    record_action(
+        "stream_swept",
+        file_path=plan.video,
+        params={"removed_subtitle_tracks": len(verified)},
+        **remux_bak_undo(backup),
+    )
 
 
 def apply_plan(

@@ -56,7 +56,18 @@ def _make_bak_path(path: str) -> str:
     return bak_path_for(path)
 
 
-def apply_mods(path: str, mods: list[ModConfig], dry_run: bool = False) -> ProcessingResult:
+def apply_mods(
+    path: str,
+    mods: list[ModConfig],
+    dry_run: bool = False,
+    *,
+    trigger: str | None = None,
+) -> ProcessingResult:
+    """Run ``mods`` over the sidecar at ``path`` and save it (bak first).
+
+    A real run that changed something records one action-log row; pass
+    ``trigger`` from a background thread, which has no request or job context.
+    """
     if not os.path.exists(path):
         raise FileNotFoundError(f"File not found: {path}")
     ext = os.path.splitext(path)[1].lower()
@@ -102,12 +113,59 @@ def apply_mods(path: str, mods: list[ModConfig], dry_run: bool = False) -> Proce
         from utils.atomic_write import atomic_save_subs
 
         atomic_save_subs(subs, path, format_=fmt, encoding="utf-8")
+        _record_processing(path, all_changes, trigger)
 
     return ProcessingResult(
         changes=all_changes,
         backed_up=backed_up,
         output_path=path,
         dry_run=dry_run,
+    )
+
+
+# mod name -> (action, summary key with a count) for the action log.
+_MOD_ACTIONS = {
+    ModName.HI_REMOVAL: ("hi_removed", "hi_removed_n"),
+    ModName.CREDIT_REMOVAL: ("credits_removed", "credits_removed_n"),
+    ModName.COMMON_FIXES: ("common_fixes_applied", "common_fixes_n"),
+}
+
+
+def _record_processing(path: str, changes: list[Change], trigger: str | None) -> None:
+    """One action-log row per processed file (never one per cue).
+
+    The action is the most visible mod that changed something (HI before
+    credits before common fixes); ``params.by_mod`` keeps every count.
+    """
+    from collections import Counter
+
+    from services.action_log_undo import record_sidecar_change
+    from subtitle_filename import find_existing_bak
+
+    by_mod = Counter(str(c.mod_name) for c in changes)
+    primary = next(
+        (
+            m
+            for m in (ModName.HI_REMOVAL, ModName.CREDIT_REMOVAL, ModName.COMMON_FIXES)
+            if by_mod[m]
+        ),
+        ModName.COMMON_FIXES,
+    )
+    action, summary_key = _MOD_ACTIONS[primary]
+    if len(by_mod) > 1:
+        summary_key = "subtitle_processed"
+    try:
+        bak = find_existing_bak(path)
+    except Exception:  # noqa: BLE001 — the row is still worth writing without undo
+        bak = None
+    record_sidecar_change(
+        action,
+        path,
+        bak,
+        trigger=trigger,
+        summary_key=summary_key,
+        params={"count": len(changes), "by_mod": dict(by_mod)},
+        details={"tool": "processor"},
     )
 
 

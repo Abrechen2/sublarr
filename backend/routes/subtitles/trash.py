@@ -11,8 +11,6 @@ from datetime import datetime
 from flask import jsonify, request
 
 from config import get_settings, map_path
-from db.activity import log_activity
-from db.models.activity import EVENT_DELETE
 from routes.subtitles import bp
 from routes.subtitles.helpers import (
     _auto_purge_old_trash,
@@ -23,6 +21,8 @@ from routes.subtitles.helpers import (
     _write_manifest,
     scan_subtitle_sidecars,
 )
+from services.action_log import record_action
+from services.action_log_undo import subtitle_language, trash_batch_undo
 
 logger = logging.getLogger(__name__)
 
@@ -70,24 +70,13 @@ def delete_subtitles():
         trash_path, err = _trash_sidecar(path, media_path, batch_dir)
         if err:
             failed.append({"path": path, "error": err})
-            log_activity(
-                EVENT_DELETE,
-                file_path=path,
-                status="failed",
-                details={"error": err, "batch_id": batch_id},
-            )
         else:
             deleted.append(path)
             manifest_files.append({"original": path, "trashed": trash_path})
-            log_activity(
-                EVENT_DELETE,
-                file_path=path,
-                status="success",
-                details={"trash_path": trash_path, "batch_id": batch_id},
-            )
 
     if manifest_files:
         _write_manifest(batch_dir, batch_id, manifest_files)
+    _record_trashed(deleted, failed, batch_id if manifest_files else None)
 
     return jsonify({"batch_id": batch_id, "deleted": deleted, "failed": failed}), 200
 
@@ -183,8 +172,45 @@ def batch_delete_series_subtitles(series_id: int):
 
     if manifest_files:
         _write_manifest(batch_dir, batch_id, manifest_files)
+        record_action(
+            "trashed",
+            status="warning" if failed_count else "success",
+            series_id=None if ref.is_standalone else series_id,
+            standalone_series_id=ref.id if ref.is_standalone else None,
+            file_path=manifest_files[0]["original"],
+            language=next(iter(delete_languages)) if len(delete_languages or ()) == 1 else None,
+            summary_key="trashed_n",
+            params={"count": deleted_count, "failed": failed_count},
+            details={
+                "languages": sorted(delete_languages) if delete_languages else None,
+                "formats": sorted(delete_formats) if delete_formats else None,
+            },
+            **trash_batch_undo(batch_id),
+        )
 
     return jsonify({"batch_id": batch_id, "deleted": deleted_count, "failed": failed_count}), 200
+
+
+def _record_trashed(deleted: list[str], failed: list[dict], batch_id: str | None) -> None:
+    """One row per delete request: per file when it is one, a count otherwise.
+
+    The whole batch is restored together, so a row per file would offer N
+    undo buttons that all restore the same N files.
+    """
+    if not deleted and not failed:
+        return
+    status = "failed" if not deleted else ("warning" if failed else "success")
+    single = len(deleted) + len(failed) == 1
+    record_action(
+        "trashed",
+        status=status,
+        file_path=(deleted or [f["path"] for f in failed])[0],
+        language=subtitle_language(deleted[0]) if len(deleted) == 1 else None,
+        summary_key=None if single else "trashed_n",
+        params=None if single else {"count": len(deleted), "failed": len(failed)},
+        details={"batch_id": batch_id, "paths": deleted[:50], "failed": failed[:20]},
+        **trash_batch_undo(batch_id),
+    )
 
 
 @bp.route("/library/trash", methods=["GET"])
@@ -264,7 +290,18 @@ def restore_trash_batch(batch_id: str):
     result = restore_batch(media_path, batch_id)
     if result is None:
         return jsonify({"error": "Batch not found"}), 404
-    return jsonify({"restored": result["restored"], "failed": result["failed"]}), 200
+    files = result.get("paths") or []
+    restored, failed = result["restored"], result["failed"]
+    if restored or failed:
+        record_action(
+            "trash_restored",
+            status="failed" if not restored else ("warning" if failed else "success"),
+            file_path=files[0] if files else None,
+            summary_key="trash_restored_n",
+            params={"count": restored, "failed": failed},
+            details={"batch_id": batch_id},
+        )
+    return jsonify({"restored": restored, "failed": failed}), 200
 
 
 @bp.route("/library/trash/<batch_id>", methods=["DELETE"])
@@ -292,4 +329,12 @@ def purge_trash_batch(batch_id: str):
         logger.exception("Failed to purge trash batch: %s", exc)
         return jsonify({"error": "Internal server error"}), 500
 
+    files = (manifest or {}).get("files", [])
+    record_action(
+        "trash_purged",
+        file_path=files[0].get("original") if files else None,
+        summary_key="trash_purged_n",
+        params={"count": file_count},
+        details={"batch_id": batch_id},
+    )
     return jsonify({"purged": file_count}), 200

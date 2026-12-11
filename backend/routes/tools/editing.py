@@ -8,6 +8,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 
 logger = logging.getLogger(__name__)
 
@@ -87,13 +88,21 @@ def remove_hi():
         cleaned_lines = len(cleaned.splitlines())
 
         # Create backup before modifying
-        _create_backup(abs_path)
+        bak_path = _create_backup(abs_path)
 
         with open(abs_path, "w", encoding="utf-8") as f:
             f.write(cleaned)
 
         logger.info(
             "HI removal: %s -- %d lines -> %d lines", abs_path, original_lines, cleaned_lines
+        )
+        record_sidecar_change(
+            "hi_removed",
+            abs_path,
+            bak_path,
+            summary_key="hi_removed_n",
+            params={"count": original_lines - cleaned_lines},
+            details={"tool": "remove-hi"},
         )
 
         return jsonify(
@@ -207,6 +216,14 @@ def remove_credits():
             original_lines,
             cleaned_lines,
             removed,
+        )
+        record_sidecar_change(
+            "credits_removed",
+            abs_path,
+            bak_path,
+            summary_key="credits_removed_n",
+            params={"count": removed},
+            details={"tool": "remove-credits"},
         )
 
         return jsonify(

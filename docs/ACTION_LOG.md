@@ -15,7 +15,7 @@ keeps versioned backups (package E).
 | `action` | Fine-grained name from the list below. |
 | `status` | `success`, `failed`, `warning` (partial), legacy `rollback`. |
 | `triggered_by` | `schedule`, `manual`, `webhook`, `automation`; NULL = unknown (rows from before the migration). |
-| `job_id`, `job_run_id` | Scheduler job (JobSpec id) that ran it; `job_run_id` is reserved for the `scheduler_job_runs` row once runs are written at start. No FK. |
+| `job_id`, `job_run_id` | Scheduler job (JobSpec id) that ran it; `job_run_id` is the `scheduler_job_runs` row, filled in when the run's row is written at its end (`services/scheduler/ticks.py::_link_action_log`). No FK. |
 | `series_id`, `episode_id`, `movie_id` | Sonarr/Radarr ids, as in `wanted_items`. |
 | `standalone_series_id`, `standalone_movie_id` | Standalone ids. |
 | `instance_name` | Arr instance of the ids (ids repeat across instances). |
@@ -80,9 +80,50 @@ record_action(
 - **Trigger.** Inferred when not passed: inside a scheduled run →
   `schedule` (and `job_id` is set); inside a request → `manual`, or
   `webhook` under `/webhook/`. Work handed to a background thread loses that
-  context, so pass `trigger=` there (`automation` for the automation drain).
+  context, so pass `trigger=` there (`automation` for the automation drain),
+  or wrap the thread's work in `with action_trigger("manual"):` (same
+  module) so every row written inside it carries that trigger.
 - `db.activity.log_activity(event_type, ...)` remains as a wrapper for old
   writers; it maps the old event type to an action.
+
+## Writers and volume (package C)
+
+Every library-changing path records at the one place where the effect
+happens. Rules that keep the log small:
+
+- **One row per file only where the file itself changed and has its own
+  undo**: tool and editor saves, the processor (one row per file, never per
+  cue), syncs, translations, downloads, repairs, health fixes, sign-cue
+  cleaning, container rewrites (strip, stream sweep, audio cleanup, foreign
+  tracks, one row per video).
+- **One summary row per run** for everything that works on many files:
+  cleanup runs (`log_cleanup`), backup and trash purges, bulk and Wanted
+  sidecar deletes, audit requeues and quarantines (one per trash batch),
+  the non-target sweep, health-sweep ticks, search and scan runs. Counts go
+  to `params.count`; at most 50 paths go to `details.paths`.
+- No row for a dry run, a rejected/failed attempt that changed nothing, or a
+  run that removed nothing.
+
+| Path | Where it records | Undo today |
+|---|---|---|
+| Editor, tools (`routes/tools/*`) | each route after the write | `sub_bak` (tool `.bak`) |
+| Processor (HI/credits/common fixes) | `subtitle_processor.apply_mods` | `sub_bak` |
+| Sync (all engines) | `services/sync_engines/events.write_sync_job_run` (ok only) | `sub_bak` |
+| Translation / retranslation | `translator/action_record.py` (translate_file + direct flows) | none (new file) |
+| Download, upload, Whisper, combine, upgrade | `db/providers.record_subtitle_download` | `sub_bak` for upgrades |
+| Remux strip / default track / restore / delete backup | `routes/remux.py` | `remux_bak` for strips |
+| Track extraction (single, series batch) | `routes/tracks.py` | `remux_bak` for the strip |
+| Trash: delete, bulk delete, restore, purge, auto-purge | `routes/subtitles/*`, `services/wanted_sidecar_cleanup.py` | `trash_batch` |
+| Audit requeues, webhook upgrade quarantine | `services/sidecar_trash.trash_batch(log_action=…)` | `trash_batch` |
+| Suspect-sidecar quarantine | `services/suspect_sidecars._trash` | `trash_batch` |
+| Cleanup runs | `db/repositories/cleanup.log_cleanup` | none (mixed mechanisms) |
+| Backup purges | `remux/backup_cleanup.py`, `services/subtitle_backups.py` | none |
+| Health fixes / sweep | `services/subtitle_health/store.record_fix`, `sweep.py` | `health_fix` if reversible |
+| Repair, sign cues | `services/repair/runner.py`, `services/srt_sign_audit.py` | none / `sub_bak` |
+| Stream sweep, audio cleanup, foreign tracks | `services/embedded_sweep.py`, `audio_cleanup.py`, `foreign_tracks/sweep.py` | `remux_bak` |
+
+`submit_background` carries the submitter's trigger into the task, so
+manual background work records `manual`.
 
 ## Undo contract
 

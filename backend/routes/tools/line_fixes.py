@@ -7,6 +7,7 @@ from flask import jsonify, request
 from error_utils import internal_error_response
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
+from services.action_log_undo import record_sidecar_change
 from subtitle_encoding import load_subtitle_file
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,14 @@ def overlap_fix():
         return internal_error_response("overlap-fix failed")
 
     logger.info("overlap-fix: %d overlaps fixed in %s", fixed, abs_path)
+    record_sidecar_change(
+        "timing_adjusted",
+        abs_path,
+        bak,
+        summary_key="overlaps_fixed",
+        params={"count": fixed},
+        details={"tool": "overlap-fix"},
+    )
     return jsonify({"fixed": fixed, "backup_path": bak})
 
 
@@ -118,6 +127,14 @@ def timing_normalize():
         return internal_error_response("timing-normalize failed")
 
     logger.info("timing-normalize: extended=%d, too_long=%d in %s", extended, too_long, abs_path)
+    record_sidecar_change(
+        "timing_adjusted",
+        abs_path,
+        bak,
+        summary_key="timing_normalized",
+        params={"count": extended, "too_long": too_long},
+        details={"tool": "timing-normalize"},
+    )
     return jsonify({"extended": extended, "too_long": too_long, "backup_path": bak})
 
 
@@ -177,6 +194,14 @@ def merge_lines():
         return internal_error_response("merge-lines failed")
 
     logger.info("merge-lines: %d merges in %s", merged, abs_path)
+    record_sidecar_change(
+        "edited",
+        abs_path,
+        bak,
+        summary_key="lines_merged",
+        params={"count": merged},
+        details={"tool": "merge-lines"},
+    )
     return jsonify({"merged": merged, "backup_path": bak})
 
 
@@ -241,4 +266,12 @@ def split_lines():
         return internal_error_response("split-lines failed")
 
     logger.info("split-lines: %d splits in %s", split_count, abs_path)
+    record_sidecar_change(
+        "edited",
+        abs_path,
+        bak,
+        summary_key="lines_split",
+        params={"count": split_count},
+        details={"tool": "split-lines"},
+    )
     return jsonify({"split": split_count, "backup_path": bak})

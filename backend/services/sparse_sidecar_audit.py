@@ -169,7 +169,13 @@ def requeue_findings(findings: list[SparseSidecarFinding]) -> int:
     from services.suspect_sidecars import requeue_videos
 
     chosen = [f for f in findings if f.verdict in REQUEUE_VERDICTS]
-    moved = set(trash_batch([path for f in chosen for path in (f.sidecar, *f.other_sidecars)]))
+    moved = set(
+        trash_batch(
+            [path for f in chosen for path in (f.sidecar, *f.other_sidecars)],
+            log_action="requeued",
+            summary_key="sparse_requeued",
+        )
+    )
     # Searched again only when every format is out of the way: one left on disk would
     # still count as the language's subtitle.
     pairs = sorted(

@@ -13,6 +13,8 @@ from events import emit_event
 from remux import RemuxError, remove_subtitle_streams
 from routes._instance import SERIES, request_instance
 from routes.batch_state import series_extract_lock, series_extract_runs
+from services.action_log import record_action
+from services.action_log_undo import remux_bak_undo
 from services.background_tasks import submit_background
 
 bp = Blueprint("tracks", __name__, url_prefix="/api/v1")
@@ -199,6 +201,15 @@ def extract_track(ep_id, index):
         return jsonify({"error": "Extraction failed"}), 500
     except Exception:
         return jsonify({"error": "Internal server error"}), 500
+    # A new sidecar beside an untouched video: nothing to restore.
+    record_action(
+        "extracted",
+        file_path=output_path,
+        episode_id=ep_id if ep_id > 0 else None,
+        language=language,
+        params={"extracted_count": 1},
+        details={"video_path": video_path, "track": index},
+    )
     # Same finish as an automatic extraction or a download (#61 A24).
     from services.processing_pipeline import process_new_sidecar
 
@@ -894,6 +905,7 @@ def batch_extract_series_tracks(series_id):
 
                 # Remove all successfully-extracted subtitle streams from the container
                 if extracted_streams:
+                    bak = None
                     try:
                         bak = remove_subtitle_streams(video_path, extracted_streams)
                         logger.info(
@@ -908,6 +920,18 @@ def batch_extract_series_tracks(series_id):
                             video_path,
                             exc,
                         )
+                    # One row per video: its tracks became sidecars and, when
+                    # the strip worked, the container backup undoes the strip.
+                    record_action(
+                        "extracted",
+                        file_path=video_path,
+                        params={
+                            "extracted_count": len(extracted_streams),
+                            "stripped": bak is not None,
+                        },
+                        details={"series_id": series_id},
+                        **remux_bak_undo(bak),
+                    )
 
                 emit_event(
                     "batch_extract_progress",
@@ -951,6 +975,16 @@ def batch_extract_series_tracks(series_id):
                     # _cleanup_series_sidecars expects {id: {path: ...}} — build from video_paths
                     _pseudo_files = {i: {"path": p} for i, p in enumerate(video_paths)}
                     _cleaned = _cleanup_series_sidecars(_pseudo_files, _keep_langs, _keep_fmt)
+                    if _cleaned:
+                        # The flat trash has no manifest the trash page could
+                        # restore from: recorded without undo.
+                        record_action(
+                            "trashed",
+                            summary_key="auto_cleanup_trashed",
+                            file_path=video_paths[0] if video_paths else None,
+                            params={"count": _cleaned},
+                            details={"series_id": series_id, "keep_languages": sorted(_keep_langs)},
+                        )
                     logger.info(
                         "[batch-extract-tracks] auto-cleanup: removed %d sidecar(s)", _cleaned
                     )

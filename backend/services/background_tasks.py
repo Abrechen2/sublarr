@@ -35,10 +35,15 @@ _executor = ThreadPoolExecutor(
 )
 
 
-def _guard(fn, *args, **kwargs):
+def _guard(fn, *args, _trigger=None, **kwargs):
     """Backstop so a task that raises can never take down a pool worker."""
     try:
-        return fn(*args, **kwargs)
+        if _trigger is None:
+            return fn(*args, **kwargs)
+        from services.action_log import action_trigger
+
+        with action_trigger(_trigger):
+            return fn(*args, **kwargs)
     except Exception:
         logger.exception("Background task %r failed", getattr(fn, "__name__", fn))
         return None
@@ -47,9 +52,13 @@ def _guard(fn, *args, **kwargs):
 def submit_background(fn, *args, **kwargs):
     """Submit a fire-and-forget task to the shared bounded pool.
 
-    Returns the ``concurrent.futures.Future`` (callers usually ignore it).
+    The submitter's action-log trigger (``manual`` from a request, ``webhook``,
+    ``schedule``) travels with the task, so the rows it writes say who started
+    it. Returns the ``concurrent.futures.Future`` (callers usually ignore it).
     """
-    return _executor.submit(_guard, fn, *args, **kwargs)
+    from services.action_log import current_trigger
+
+    return _executor.submit(_guard, fn, *args, _trigger=current_trigger(), **kwargs)
 
 
 def shutdown_background(wait: bool = False) -> None:
