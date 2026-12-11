@@ -2088,8 +2088,8 @@
       "description": "Which of several tracks of one language stays when tracks are removed."
     },
     "sweeps": {
-      "title": "Repair sweeps and audio",
-      "description": "What the repair sweeps and the audio cleanup may do. Everything here is off until you switch it on; the preview always works."
+      "title": "Clean up existing library",
+      "description": "Applies to the runs you start yourself under “Repair” that go through the whole library – not to new videos, which the switches above handle. These switches are permissions: without them the run refuses to write; the preview always works."
     },
     "pipeline": {
       "detect": "Detect",
@@ -2791,5 +2791,37 @@
       }
     },
     "problem": "Error"
+  },
+  "explainers": {
+    "show": "Show an example",
+    "example": "Example",
+    "before": "Before",
+    "after": "After",
+    "video_file": "Video file",
+    "folder": "Same folder",
+    "extract": {
+      "title": "Extract embedded subtitles",
+      "text": "Tracks in the languages you want are saved as their own files next to the video. The video itself stays unchanged; tracks in other languages (FR here) are left alone."
+    },
+    "remove_extracted": {
+      "title": "Remove extracted tracks from the video",
+      "text": "Once the tracks sit next to the video as files, they are taken out of the video file. Sublarr puts a backup of the video into the trash first, so you can restore it until the trash expires."
+    },
+    "foreign_cleanup": {
+      "title": "Remove foreign-language tracks",
+      "text": "Tracks in languages you do not need (FR and ES here) are removed from the video file. The languages you keep stay. A backup goes to the trash first."
+    },
+    "variants": {
+      "title": "One main track per language",
+      "text": "Of several tracks in the same language the best full track stays (ASS before SRT). Forced tracks and SDH stay only if you set so below."
+    },
+    "sdh": {
+      "title": "Allow SDH as a source",
+      "text": "If a language only has an SDH track (with sound cues and speaker labels), it is extracted anyway. If a normal track exists too, the normal one wins because the SDH track loses points."
+    },
+    "audio_cleanup": {
+      "title": "Clean up audio tracks",
+      "text": "Audio tracks in languages that are not on the keep list (RU here) are removed from the video. Tracks without a language, tracks marked original and the last track always stay. A backup goes to the trash first."
+    }
   }
 }

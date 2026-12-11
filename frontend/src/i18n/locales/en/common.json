@@ -1566,7 +1566,8 @@
         "title": "Re-time subtitles after every download?",
         "what": "Each downloaded subtitle is re-timed against the video and rewritten in place."
       }
-    }
+    },
+    "badge": "Risky"
   },
   "running_tasks": {
     "more": "+{{count}} more",

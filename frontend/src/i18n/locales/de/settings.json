@@ -2088,8 +2088,8 @@
       "description": "Welche von mehreren Spuren einer Sprache bleibt, wenn Spuren entfernt werden."
     },
     "sweeps": {
-      "title": "Reparatur-Läufe und Audio",
-      "description": "Was die Reparatur-Läufe und das Audio-Aufräumen tun dürfen. Alles hier ist aus, bis du es einschaltest; die Vorschau funktioniert immer."
+      "title": "Bestand aufräumen",
+      "description": "Gilt für die Läufe, die du unter „Reparatur“ selbst startest und die die ganze Bibliothek durchgehen – nicht für neue Videos, die erledigen die Schalter oben. Die Schalter hier sind Erlaubnisse: Ohne sie verweigert der Lauf das Schreiben, die Vorschau funktioniert immer."
     },
     "pipeline": {
       "detect": "Erkennen",
@@ -2791,5 +2791,37 @@
       }
     },
     "problem": "Fehler"
+  },
+  "explainers": {
+    "show": "Beispiel anzeigen",
+    "example": "Beispiel",
+    "before": "Vorher",
+    "after": "Nachher",
+    "video_file": "Videodatei",
+    "folder": "Ordner daneben",
+    "extract": {
+      "title": "Eingebettete Untertitel extrahieren",
+      "text": "Die Spuren in den gewünschten Sprachen werden als eigene Dateien neben das Video gelegt. Das Video selbst bleibt unverändert; Spuren anderer Sprachen (hier FR) werden nicht angefasst."
+    },
+    "remove_extracted": {
+      "title": "Extrahierte Spuren aus dem Video entfernen",
+      "text": "Nachdem die Spuren als Datei neben dem Video liegen, werden sie aus der Videodatei herausgenommen. Vorher legt Sublarr eine Sicherung des Videos in den Papierkorb. Aus der Sicherung lässt sich das Video wiederherstellen, bis der Papierkorb abläuft."
+    },
+    "foreign_cleanup": {
+      "title": "Fremdsprachige Spuren entfernen",
+      "text": "Spuren in Sprachen, die du nicht brauchst (hier FR und ES), werden aus der Videodatei entfernt. Die Sprachen, die du behalten willst, bleiben. Vorher entsteht eine Sicherung im Papierkorb."
+    },
+    "variants": {
+      "title": "Eine Hauptspur pro Sprache",
+      "text": "Von mehreren Spuren derselben Sprache bleibt die beste volle Spur (ASS vor SRT). Forced-Spuren und SDH bleiben nur, wenn du das unten eingestellt hast."
+    },
+    "sdh": {
+      "title": "SDH als Quelle zulassen",
+      "text": "Gibt es für eine Sprache nur eine SDH-Spur (mit Geräuschen und Sprecherangaben), wird sie trotzdem extrahiert. Gibt es auch eine normale Spur, gewinnt die normale, weil die SDH-Spur Punkte abgezogen bekommt."
+    },
+    "audio_cleanup": {
+      "title": "Audiospuren aufräumen",
+      "text": "Audiospuren in Sprachen, die nicht auf der Behalten-Liste stehen (hier RU), werden aus dem Video entfernt. Spuren ohne Sprache, als Original markierte Spuren und die letzte Spur bleiben immer. Vorher entsteht eine Sicherung im Papierkorb."
+    }
   }
 }

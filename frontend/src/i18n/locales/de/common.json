@@ -1566,7 +1566,8 @@
         "title": "Untertitel nach jedem Download neu takten?",
         "what": "Jeder heruntergeladene Untertitel wird gegen das Video neu getaktet und an Ort und Stelle überschrieben."
       }
-    }
+    },
+    "badge": "Riskant"
   },
   "running_tasks": {
     "more": "+{{count}} weitere",

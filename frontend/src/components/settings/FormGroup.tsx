@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
+import { ExplainerButton } from './ExplainerButton'
+import type { ExplainerTopic } from './explainers'
 
 interface FormGroupProps {
   readonly label: string
@@ -13,6 +15,8 @@ interface FormGroupProps {
   readonly advanced?: boolean
   /** Width cap of the label/hint column in px; wide hints read better on full-width cards. */
   readonly labelMaxWidth?: number
+  /** Shows an info button with a picture of what this setting does. */
+  readonly explainer?: ExplainerTopic
 }
 
 // Inline styles for each pulse phase — no CSS animation needed
@@ -46,6 +50,7 @@ export function FormGroup({
   'data-testid': testId,
   advanced = false,
   labelMaxWidth = 320,
+  explainer,
 }: FormGroupProps) {
   const { t } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
@@ -130,6 +135,8 @@ export function FormGroup({
               {label}
             </span>
           )}
+
+          {explainer && <ExplainerButton topic={explainer} />}
 
           {advanced && (
             <>

@@ -179,6 +179,7 @@ export function SubtitleAutomationPage() {
         icon={<Download size={16} style={{ color: 'var(--accent)' }} />}
       >
         <FormGroup
+          explainer="extract"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.master.label', 'Extract embedded subtitles automatically')}
           hint={t(
@@ -350,6 +351,7 @@ export function SubtitleAutomationPage() {
         icon={<Ear size={16} style={{ color: 'var(--accent)' }} />}
       >
         <FormGroup
+          explainer="sdh"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.sdh.allow', 'Allow SDH as source')}
           hint={t(
@@ -398,6 +400,7 @@ export function SubtitleAutomationPage() {
         )}
       >
         <FormGroup
+          explainer="remove_extracted"
           labelMaxWidth={620}
           label={t(
             'subtitle_automation_page.cleanup.remove_extracted',
@@ -415,6 +418,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="foreign_cleanup"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.default', 'Strip by default')}
           hint={t(
@@ -455,6 +459,7 @@ export function SubtitleAutomationPage() {
             forced/SDH keep, and what to do when a real sidecar already
             covers a language. */}
         <FormGroup
+          explainer="variants"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.variant_mode', 'Varianten je Sprache')}
           hint={t(
@@ -580,6 +585,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="audio_cleanup"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.audio_remove', 'Audio cleanup: allow removal')}
           hint={t(
