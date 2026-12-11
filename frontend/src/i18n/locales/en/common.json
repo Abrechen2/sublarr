@@ -761,6 +761,12 @@
   },
   "whatsnew": {
     "v1240": {
+      "history_title": "Activity: everything in the history, with undo",
+      "history_desc": "The history now lists downloads, translations, extractions, cleanups, deletions, repairs and scans with series, episode, language and who started them. Entries with a backup offer “Restore previous version”. “Now” and “Scheduled” show what runs and what comes next.",
+      "stats_title": "Statistics for every action and every job",
+      "stats_desc": "The statistics page has new sections for all kinds of actions, who started them, and for every scheduled job with runs, failures and result. The existing charts stay.",
+      "examples_title": "Examples and warning badges in settings",
+      "examples_desc": "Behind “Example” a small before/after picture shows what a setting does. Risky switches carry a visible “Risky” badge, and the subtitle automation page uses the full width.",
       "instances_title": "Several Sonarr and Radarr instances",
       "instances_desc": "With two instances that share series ids, language profiles, settings and fansub preferences no longer overlap. The library gets an instance switch and every instance has its own webhook URL. With one instance nothing changes.",
       "upgrade_title": "Old subtitles after a video replacement (optional)",

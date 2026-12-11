@@ -761,6 +761,12 @@
   },
   "whatsnew": {
     "v1240": {
+      "history_title": "Aktivität: alles im Verlauf, mit Rückgängig",
+      "history_desc": "Der Verlauf zeigt jetzt Downloads, Übersetzungen, Extraktionen, Aufräumen, Löschen, Reparaturen und Scans mit Serie, Folge, Sprache und Auslöser. Bei Einträgen mit Sicherung stellt „Vorherige Version wiederherstellen“ den alten Stand wieder her. „Jetzt“ und „Geplant“ zeigen, was läuft und was als Nächstes kommt.",
+      "stats_title": "Statistik für jede Aktion und jeden Job",
+      "stats_desc": "Die Statistikseite hat neue Bereiche für alle Aktionsarten, wer sie ausgelöst hat, und für jeden geplanten Job mit Läufen, Fehlern und Ergebnis. Die bisherigen Diagramme bleiben.",
+      "examples_title": "Beispiele und Warnschilder in den Einstellungen",
+      "examples_desc": "Hinter „Beispiel“ zeigt ein kleines Vorher/Nachher-Bild, was eine Einstellung tut. Riskante Schalter tragen ein sichtbares „Riskant“-Schild, und die Untertitel-Automation nutzt die volle Breite.",
       "instances_title": "Mehrere Sonarr- und Radarr-Instanzen",
       "instances_desc": "Bei zwei Instanzen mit denselben Serien-IDs teilen sich Sprachprofile, Einstellungen und Fansub-Präferenzen nichts mehr. Die Bibliothek bekommt einen Umschalter, jede Instanz hat ihre eigene Webhook-URL. Mit nur einer Instanz ändert sich nichts.",
       "upgrade_title": "Alte Untertitel nach einem Video-Tausch (optional)",
