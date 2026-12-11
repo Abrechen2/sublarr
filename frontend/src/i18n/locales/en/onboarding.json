@@ -10,13 +10,13 @@
     "standalone": "Standalone Folders",
     "pathmapping": "Path Mapping",
     "providers": "Providers",
-    "ollama": "Ollama",
     "mediaservers": "Media Servers (Optional)",
     "scan": "First Scan",
     "library": "Library type",
     "performance": "Performance",
     "language": "Languages",
-    "automation": "Automation"
+    "automation": "Automation",
+    "translation": "Translation"
   },
   "step_info": "Step {{step}} of {{total}}",
   "mode_step": {
@@ -154,16 +154,6 @@
       }
     }
   },
-  "ollama_step": {
-    "description": "Set up the LLM translation backend.",
-    "url": "Ollama URL",
-    "model": "Ollama Model",
-    "languages_hint": "Translation: {{source}} → {{target}} (change in the Language step).",
-    "test_connection": "Test Ollama Connection",
-    "connection_successful": "Ollama connection successful!",
-    "connection_failed": "Ollama not reachable",
-    "test_failed": "Connection test failed"
-  },
   "mediaservers_step": {
     "description": "Configure media servers for automatic library refresh after subtitle downloads.",
     "info": "Add media servers for automatic library refresh after subtitle downloads. You can skip this and configure later in Settings.",
@@ -186,10 +176,10 @@
   "navigation": {
     "back": "Back",
     "next": "Next",
-    "skip_setup": "Skip Setup",
     "skip": "Skip",
     "save_next": "Save & Next",
-    "finish": "Finish Setup"
+    "finish": "Finish Setup",
+    "cancel": "Cancel"
   },
   "errors": {
     "save_failed": "Failed to save settings",
@@ -228,15 +218,52 @@
     "preset_failed": "Could not apply the scoring preset — defaults stay active"
   },
   "performance_step": {
-    "description": "How much load may Sublarr put on this machine?",
+    "description": "How much should Sublarr work through per search run?",
     "light_title": "Light",
-    "light_description": "Gentle scan intervals and low parallelism — for NAS boxes and small servers.",
+    "light_description": "At most 100 wanted items per run, 40 % margin below provider limits – for NAS boxes and small servers.",
     "balanced_title": "Balanced",
-    "balanced_description": "Sensible middle ground for most setups.",
+    "balanced_description": "At most 500 wanted items per run, 20 % margin below provider limits.",
     "aggressive_title": "Aggressive",
-    "aggressive_description": "Frequent scans and high parallelism — for powerful hardware.",
+    "aggressive_description": "At most 2000 wanted items per run, 10 % margin below provider limits – for powerful hardware.",
     "recommended": "Recommended",
     "detected": "Detected: {{cpu}} CPU cores, {{ram}} GB RAM",
     "apply_failed": "Could not apply the performance profile"
+  },
+  "translation_step": {
+    "description": "Machine-translate subtitles – only if you want to.",
+    "question": "Do you want missing subtitles to be translated?",
+    "no": "No, no translation",
+    "yes": "Yes, translate",
+    "local": "Local – stays on your hardware",
+    "cloud": "Cloud – external service",
+    "cloud_warning": "Cloud providers receive the subtitle text and may cost money.",
+    "advanced": "More settings",
+    "stored": "Stored – leave empty to keep it",
+    "languages_hint": "Translation: {{source}} → {{target}} (change it in the Languages step).",
+    "test_connection": "Test connection",
+    "connection_successful": "Connection successful!",
+    "connection_failed": "Backend not reachable",
+    "test_failed": "Connection test failed",
+    "load_failed": "Translation backends could not be loaded.",
+    "retry": "Try again"
+  },
+  "summary": {
+    "edit": "Change",
+    "next_title": "What happens next",
+    "source": "source: {{language}}",
+    "no_keys": "No API keys entered",
+    "off": "Off",
+    "custom": "Custom values",
+    "search_every_one": "Search every hour",
+    "search_every_other": "Search every {{count}} hours",
+    "search_off": "No automatic search",
+    "upgrades_on": "upgrades on",
+    "upgrades_off": "upgrades off",
+    "next_scan": "The first scan finds videos without subtitles and puts them on the Wanted list.",
+    "next_search_one": "After that Sublarr searches the providers every hour on its own.",
+    "next_search_other": "After that Sublarr searches the providers every {{count}} hours on its own.",
+    "next_manual": "Searches only run when you start them.",
+    "next_translation": "Translation uses {{backend}}.",
+    "next_settings": "Everything can be changed later in Settings."
   }
 }

@@ -10,13 +10,13 @@
     "standalone": "Standalone-Ordner",
     "pathmapping": "Pfad-Zuordnung",
     "providers": "Provider",
-    "ollama": "Ollama",
     "mediaservers": "Medienserver (Optional)",
     "scan": "Erster Scan",
     "library": "Bibliothekstyp",
     "performance": "Performance",
     "language": "Sprachen",
-    "automation": "Automatisierung"
+    "automation": "Automatisierung",
+    "translation": "Übersetzung"
   },
   "step_info": "Schritt {{step}} von {{total}}",
   "mode_step": {
@@ -154,16 +154,6 @@
       }
     }
   },
-  "ollama_step": {
-    "description": "Richte das LLM-Übersetzungs-Backend ein.",
-    "url": "Ollama URL",
-    "model": "Ollama Modell",
-    "languages_hint": "Übersetzung: {{source}} → {{target}} (im Sprachen-Schritt änderbar).",
-    "test_connection": "Ollama-Verbindung testen",
-    "connection_successful": "Ollama-Verbindung erfolgreich!",
-    "connection_failed": "Ollama nicht erreichbar",
-    "test_failed": "Verbindungstest fehlgeschlagen"
-  },
   "mediaservers_step": {
     "description": "Konfiguriere Medienserver für automatische Bibliotheksaktualisierung nach Untertitel-Downloads.",
     "info": "Füge Medienserver für automatische Bibliotheksaktualisierung nach Untertitel-Downloads hinzu. Du kannst dies überspringen und später in den Einstellungen konfigurieren.",
@@ -186,10 +176,10 @@
   "navigation": {
     "back": "Zurück",
     "next": "Weiter",
-    "skip_setup": "Einrichtung überspringen",
     "skip": "Überspringen",
     "save_next": "Speichern & Weiter",
-    "finish": "Einrichtung abschließen"
+    "finish": "Einrichtung abschließen",
+    "cancel": "Abbrechen"
   },
   "errors": {
     "save_failed": "Einstellungen konnten nicht gespeichert werden",
@@ -228,15 +218,52 @@
     "preset_failed": "Scoring-Preset konnte nicht angewendet werden — Standardwerte bleiben aktiv"
   },
   "performance_step": {
-    "description": "Wie stark darf Sublarr diese Maschine auslasten?",
+    "description": "Wie viel soll Sublarr pro Suchlauf abarbeiten?",
     "light_title": "Leicht",
-    "light_description": "Sanfte Scan-Intervalle und wenig Parallelität — für NAS und kleine Server.",
+    "light_description": "Höchstens 100 gesuchte Einträge pro Lauf, 40 % Abstand zu den Anbieter-Limits – für NAS und kleine Server.",
     "balanced_title": "Ausgewogen",
-    "balanced_description": "Sinnvoller Mittelweg für die meisten Setups.",
+    "balanced_description": "Höchstens 500 gesuchte Einträge pro Lauf, 20 % Abstand zu den Anbieter-Limits.",
     "aggressive_title": "Aggressiv",
-    "aggressive_description": "Häufige Scans und hohe Parallelität — für starke Hardware.",
+    "aggressive_description": "Höchstens 2000 gesuchte Einträge pro Lauf, 10 % Abstand zu den Anbieter-Limits – für starke Hardware.",
     "recommended": "Empfohlen",
     "detected": "Erkannt: {{cpu}} CPU-Kerne, {{ram}} GB RAM",
     "apply_failed": "Performance-Profil konnte nicht angewendet werden"
+  },
+  "translation_step": {
+    "description": "Untertitel maschinell übersetzen – nur, wenn du das willst.",
+    "question": "Möchtest du fehlende Untertitel übersetzen lassen?",
+    "no": "Nein, keine Übersetzung",
+    "yes": "Ja, übersetzen",
+    "local": "Lokal – bleibt auf deiner Hardware",
+    "cloud": "Cloud – externer Dienst",
+    "cloud_warning": "Cloud-Anbieter erhalten den Untertiteltext und können Geld kosten.",
+    "advanced": "Weitere Einstellungen",
+    "stored": "Gespeichert – leer lassen, um ihn zu behalten",
+    "languages_hint": "Übersetzung: {{source}} → {{target}} (im Sprachen-Schritt änderbar).",
+    "test_connection": "Verbindung testen",
+    "connection_successful": "Verbindung erfolgreich!",
+    "connection_failed": "Backend nicht erreichbar",
+    "test_failed": "Verbindungstest fehlgeschlagen",
+    "load_failed": "Übersetzungs-Backends konnten nicht geladen werden.",
+    "retry": "Erneut versuchen"
+  },
+  "summary": {
+    "edit": "Ändern",
+    "next_title": "Was als Nächstes passiert",
+    "source": "Quelle: {{language}}",
+    "no_keys": "Keine API-Schlüssel eingegeben",
+    "off": "Aus",
+    "custom": "Eigene Werte",
+    "search_every_one": "Suche jede Stunde",
+    "search_every_other": "Suche alle {{count}} Stunden",
+    "search_off": "Keine automatische Suche",
+    "upgrades_on": "Upgrades an",
+    "upgrades_off": "Upgrades aus",
+    "next_scan": "Der erste Scan sucht Videos ohne Untertitel und setzt sie auf die Gesucht-Liste.",
+    "next_search_one": "Danach sucht Sublarr jede Stunde automatisch bei den Anbietern.",
+    "next_search_other": "Danach sucht Sublarr alle {{count}} Stunden automatisch bei den Anbietern.",
+    "next_manual": "Gesucht wird nur, wenn du die Suche selbst startest.",
+    "next_translation": "Übersetzt wird mit {{backend}}.",
+    "next_settings": "Alles lässt sich später in den Einstellungen ändern."
   }
 }

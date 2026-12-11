@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-13
 
 ### Added
+- **The setup wizard asks about translation** — off by default; if you want it, you choose any
+  registered backend (grouped local and cloud, with a note that cloud providers receive the
+  subtitle text and may cost money), enter its fields, test it and it becomes the default.
+- **The setup wizard ends with a summary** — what was configured and what happens next, with a
+  way back to each step.
 - **The setup wizard shows every automation** — the automation step lists what Sublarr can do on
   its own, one line each, and which of it changes or deletes files.
 - **The status bar shows every background run** — repair passes, audits, batches, translations
@@ -126,6 +131,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **The setup wizard cannot be left by accident** — no sidebar, bars or shortcuts on it; on a
+  first run there is no skip and every route leads back until it is finished. Installs with
+  Sonarr/Radarr or a completed setup are not affected; a re-run has a Cancel button.
+- **Performance profile** — the descriptions state what a profile really sets, a new safety
+  margin applies without a restart, a failed save stays on the step, a re-run keeps the saved
+  profile, the scheduler dialog no longer reappears afterwards, and hardware detection honours
+  container limits (an 8 GB machine now gets the aggressive recommendation).
+- **The default translation backend is used without a language profile** — Ollama was used
+  regardless.
 - **The password is asked once** — after signing in or setting up the password, the app showed
   the login or setup screen a second time.
 - **A video replaced during a remux is no longer overwritten** — removing subtitle tracks

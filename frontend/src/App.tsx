@@ -27,7 +27,7 @@ import { AuthGuard } from '@/components/auth/AuthGuard'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import FirstRunWizard, { shouldShowWizard } from '@/components/Setup/FirstRunWizard'
 import { useOnboardingStatus, useSetupStatus } from '@/hooks/useSystemApi'
-import { markOnboardingRedirected, shouldOpenOnboarding } from '@/components/Setup/onboardingRedirect'
+import { clearOnboardingPending, isFirstRun, markOnboardingPending, shouldOpenOnboarding } from '@/components/Setup/onboardingRedirect'
 import { useConfig } from '@/hooks/useApi'
 
 // Route-level code splitting: each page is lazy-loaded as a separate chunk
@@ -180,23 +180,27 @@ function GlobalShortcuts({ onToggleShortcutsModal }: { onToggleShortcutsModal: (
 function FirstRunWizardMount() {
   const location = useLocation()
   const { data: setupStatus } = useSetupStatus()
-  const { data: onboardingStatus } = useOnboardingStatus()
+  const { data: onboardingStatus, isLoading: onboardingLoading } = useOnboardingStatus()
   const [wizardOpen, setWizardOpen] = useState(false)
+  const onWizard = location.pathname === '/onboarding'
+  const firstRun = isFirstRun(onboardingStatus, setupStatus)
   const openOnboarding = shouldOpenOnboarding(onboardingStatus, setupStatus, location.pathname)
 
   useEffect(() => {
-    if (openOnboarding) markOnboardingRedirected()
-  }, [openOnboarding])
+    if (firstRun) markOnboardingPending()
+    else if (onboardingStatus?.completed) clearOnboardingPending()
+  }, [firstRun, onboardingStatus?.completed])
 
   useEffect(() => {
-    if (shouldShowWizard(setupStatus)) {
-      setWizardOpen(true)
-    }
-  }, [setupStatus])
+    // The wizard has its own performance step: close the modal there, so that
+    // it cannot come back afterwards and overwrite the choice.
+    if (onWizard) setWizardOpen(false)
+    else if (!onboardingLoading && !firstRun && shouldShowWizard(setupStatus)) setWizardOpen(true)
+  }, [setupStatus, onWizard, onboardingLoading, firstRun])
 
   // A fresh install gets the full setup wizard, not just the scheduler modal.
   if (openOnboarding) return <Navigate to="/onboarding" replace />
-  if (!wizardOpen || location.pathname === '/onboarding') return null
+  if (!wizardOpen || onWizard) return null
   return <FirstRunWizard onClose={() => setWizardOpen(false)} />
 }
 
@@ -227,6 +231,12 @@ function AppInner({
   // undefined) — showing What's-New in that window makes it flicker for a frame
   // before the first-run wizard takes over. Gate on the status being known.
   const setupLoaded = setupStatus !== undefined
+  // The setup wizard stands alone: no navigation, shortcuts or other modals.
+  const isWizardRoute = location.pathname === '/onboarding'
+
+  useEffect(() => {
+    if (isWizardRoute && searchOpen) setSearchOpen(false)
+  }, [isWizardRoute, searchOpen, setSearchOpen])
 
   return (
     <>
@@ -239,9 +249,16 @@ function AppInner({
       </a>
       {!isAuthRoute && <InterfaceLanguageSync />}
       <GlobalWebSocketListener />
-      <GlobalShortcuts onToggleShortcutsModal={toggleShortcutsModal} />
+      {!isWizardRoute && <GlobalShortcuts onToggleShortcutsModal={toggleShortcutsModal} />}
       {isAuthRoute ? (
         <AnimatedRoutes />
+      ) : isWizardRoute ? (
+        <>
+          <DatabaseGuardBanner />
+          <main id="main-content" className="min-h-screen">
+            <AnimatedRoutes />
+          </main>
+        </>
       ) : (
         <div className="flex flex-col min-h-screen">
           <DatabaseGuardBanner />
@@ -264,14 +281,14 @@ function AppInner({
           </div>
         </div>
       )}
-      {!isAuthRoute && (
+      {!isAuthRoute && !isWizardRoute && (
         <>
           <GlobalSearchModal open={searchOpen} onOpenChange={setSearchOpen} />
           <QuickActionsFAB />
           <KeyboardShortcutsModal open={shortcutsModalOpen} onClose={closeShortcutsModal} />
-          <FirstRunWizardMount />
         </>
       )}
+      {!isAuthRoute && <FirstRunWizardMount />}
       <ToastContainer />
     </>
   )

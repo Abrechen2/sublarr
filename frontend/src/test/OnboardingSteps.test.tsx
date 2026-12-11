@@ -28,10 +28,10 @@ describe('Onboarding step structure', () => {
     expect(ids.indexOf('language')).toBeLessThan(ids.indexOf('providers'))
   })
 
-  it('automation step is between providers and ollama in arr mode', () => {
+  it('automation step is between providers and translation in arr mode', () => {
     const ids = getVisibleSteps('arr').map(s => s.id)
     expect(ids.indexOf('automation')).toBeGreaterThan(ids.indexOf('providers'))
-    expect(ids.indexOf('automation')).toBeLessThan(ids.indexOf('ollama'))
+    expect(ids.indexOf('automation')).toBeLessThan(ids.indexOf('translation'))
   })
 
   it('library step directly follows mode in both modes', () => {

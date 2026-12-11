@@ -133,6 +133,8 @@ export interface SetupBenchmark {
 
 export interface SetupStatus {
   wizard_completed: boolean
+  /** The saved profile; null when none was chosen yet. */
+  scheduler_profile: string | null
   benchmark: SetupBenchmark
 }
 

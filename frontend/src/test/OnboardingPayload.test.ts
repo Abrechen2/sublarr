@@ -13,8 +13,6 @@ const VALUES = {
   opensubtitles_api_key: '',
   jimaku_api_key: '',
   subdl_api_key: '',
-  ollama_url: 'http://localhost:11434',
-  ollama_model: 'qwen2.5:14b-instruct',
   target_language: 'de',
   target_language_name: 'German',
   source_language: 'en',
@@ -27,8 +25,7 @@ const VALUES = {
 }
 
 // Discord install-help 2026-10-31: 1.18.3 refused every wizard step with
-// "Unknown config key: automation_enabled", and the untouched Ollama default
-// as a loopback URL, so nothing from the wizard (path mapping included) was saved.
+// "Unknown config key: automation_enabled", so nothing from the wizard (path mapping included) was saved.
 describe('buildOnboardingPayload', () => {
   it('sends no wizard-only keys', () => {
     const payload = buildOnboardingPayload(VALUES, 'arr')
@@ -42,13 +39,6 @@ describe('buildOnboardingPayload', () => {
     expect(
       buildOnboardingPayload({ ...VALUES, automation_enabled: 'false' }, 'arr').wanted_search_interval_hours,
     ).toBe('0')
-  })
-
-  it('leaves the untouched loopback Ollama default out', () => {
-    expect(buildOnboardingPayload(VALUES, 'arr')).not.toHaveProperty('ollama_url')
-    expect(
-      buildOnboardingPayload({ ...VALUES, ollama_url: 'http://ollama:11434' }, 'arr').ollama_url,
-    ).toBe('http://ollama:11434')
   })
 
   it('keeps the path mapping and drops the other mode and empty values', () => {
@@ -70,7 +60,7 @@ describe('buildOnboardingPayload', () => {
 describe('onboarding payload contract', () => {
   it('matches the file the backend test sends', () => {
     const contract = {
-      arr: buildOnboardingPayload({ ...VALUES, radarr_url: 'http://192.168.10.40:7878', radarr_api_key: 'abc', opensubtitles_api_key: 'k', jimaku_api_key: 'k', subdl_api_key: 'k', ollama_url: 'http://ollama:11434' }, 'arr'),
+      arr: buildOnboardingPayload({ ...VALUES, radarr_url: 'http://192.168.10.40:7878', radarr_api_key: 'abc', opensubtitles_api_key: 'k', jimaku_api_key: 'k', subdl_api_key: 'k' }, 'arr'),
       standalone: buildOnboardingPayload({ ...VALUES, tvdb_api_key: 'k' }, 'standalone'),
       automation_off: buildOnboardingPayload({ ...VALUES, automation_enabled: 'false' }, 'arr'),
     }

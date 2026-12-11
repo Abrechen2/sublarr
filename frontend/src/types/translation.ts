@@ -12,6 +12,7 @@ export interface TranslationBackendInfo {
   display_name: string
   config_fields: BackendConfigField[]
   configured: boolean
+  is_local: boolean
   supports_glossary: boolean
   max_batch_size: number
 }

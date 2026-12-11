@@ -1,14 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { updateConfig, completeOnboarding, testBackend, getMediaServerTypes, saveMediaServerInstances, testMediaServer, saveWatchedFolder, triggerStandaloneScan, getScoringPreset, importScoringPreset, getSetupStatus, completeSetup } from '@/api/client'
-import type { SetupBenchmark, SetupProfile } from '@/api/health'
+import { updateConfig, completeOnboarding, getMediaServerTypes, saveMediaServerInstances, testMediaServer, saveWatchedFolder, triggerStandaloneScan, getScoringPreset, importScoringPreset } from '@/api/client'
+import type { SetupProfile } from '@/api/health'
 import { testSonarrInstance, testRadarrInstance, testApiKey } from '@/api/settings'
 import { toast } from '@/components/shared/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
-import { Loader2, CheckCircle, ArrowRight, ArrowLeft, Server, Globe, Cpu, Search, Play, Monitor, Plus, TestTube, Trash2, Eye, EyeOff, FolderOpen, Languages, Zap, AlertCircle, Clapperboard, Sparkles, Library, Gauge } from 'lucide-react'
+import { Loader2, CheckCircle, ArrowRight, ArrowLeft, Server, Globe, Search, Play, Monitor, Plus, TestTube, Trash2, Eye, EyeOff, FolderOpen, Languages, Zap, AlertCircle, Clapperboard, Sparkles, Library, Gauge } from 'lucide-react'
 import type { MediaServerType, MediaServerInstance, MediaServerTestResult } from '@/lib/types'
 import { AutomationOverview } from '@/components/onboarding/AutomationOverview'
+import { SetupSummary } from '@/components/onboarding/SetupSummary'
+import { TranslationStep } from '@/components/onboarding/TranslationStep'
+import { useTranslationSetup } from '@/components/onboarding/useTranslationSetup'
+import { clearOnboardingPending, isFirstRun } from '@/components/Setup/onboardingRedirect'
+import { useCompleteSetup, useOnboardingStatus, useSetupStatus } from '@/hooks/useSystemApi'
 
 export const ALL_STEPS = [
   { id: 'mode', titleKey: 'steps.mode', icon: Server, descKey: 'mode_step.description' },
@@ -19,7 +25,7 @@ export const ALL_STEPS = [
   { id: 'language', titleKey: 'steps.language', icon: Languages, descKey: 'language_step.description' },
   { id: 'providers', titleKey: 'steps.providers', icon: Search, descKey: 'providers_step.description' },
   { id: 'automation', titleKey: 'steps.automation', icon: Zap, descKey: 'automation_step.description' },
-  { id: 'ollama', titleKey: 'steps.ollama', icon: Cpu, descKey: 'ollama_step.description' },
+  { id: 'translation', titleKey: 'steps.translation', icon: Languages, descKey: 'translation_step.description' },
   { id: 'mediaservers', titleKey: 'steps.mediaservers', icon: Monitor, descKey: 'mediaservers_step.description' },
   { id: 'performance', titleKey: 'steps.performance', icon: Gauge, descKey: 'performance_step.description' },
   { id: 'scan', titleKey: 'steps.scan', icon: Play, descKey: 'scan_step.description' },
@@ -29,12 +35,12 @@ export function getVisibleSteps(setupMode: 'arr' | 'standalone' | null) {
   if (!setupMode) return [ALL_STEPS[0]] // only setup mode step
   if (setupMode === 'arr') {
     return ALL_STEPS.filter(s =>
-      ['mode', 'library', 'arr', 'pathmapping', 'language', 'providers', 'automation', 'ollama', 'mediaservers', 'performance', 'scan'].includes(s.id)
+      ['mode', 'library', 'arr', 'pathmapping', 'language', 'providers', 'automation', 'translation', 'mediaservers', 'performance', 'scan'].includes(s.id)
     )
   }
   // standalone: skip arr and pathmapping
   return ALL_STEPS.filter(s =>
-    ['mode', 'library', 'standalone', 'language', 'providers', 'automation', 'ollama', 'mediaservers', 'performance', 'scan'].includes(s.id)
+    ['mode', 'library', 'standalone', 'language', 'providers', 'automation', 'translation', 'mediaservers', 'performance', 'scan'].includes(s.id)
   )
 }
 
@@ -56,10 +62,6 @@ export type OnboardingValues = Record<string, string>
 const UI_ONLY_KEYS = ['automation_enabled', 'search_interval_hours'] as const
 export const ARR_ONLY_KEYS = ['sonarr_url', 'sonarr_api_key', 'radarr_url', 'radarr_api_key', 'path_mapping'] as const
 export const STANDALONE_ONLY_KEYS = ['tmdb_api_key', 'tvdb_api_key'] as const
-// The backend default; a loopback URL is refused on save, so the untouched
-// default is left out instead of failing the step.
-export const DEFAULT_OLLAMA_URL = 'http://localhost:11434'
-
 /** The config the wizard saves: non-empty values of the chosen setup mode,
  *  with the automation toggle and interval as the wanted-search interval. */
 export function buildOnboardingPayload(
@@ -72,7 +74,6 @@ export function buildOnboardingPayload(
   }
   const otherMode = setupMode === 'arr' ? STANDALONE_ONLY_KEYS : setupMode === 'standalone' ? ARR_ONLY_KEYS : []
   for (const k of [...otherMode, ...UI_ONLY_KEYS]) delete payload[k]
-  if (payload.ollama_url === DEFAULT_OLLAMA_URL) delete payload.ollama_url
   if (values.automation_enabled) {
     payload.wanted_search_interval_hours =
       values.automation_enabled === 'true' ? values.search_interval_hours || '24' : '0'
@@ -135,19 +136,32 @@ export default function Onboarding() {
   const navigate = useNavigate()
   const [step, setStep] = useState(0)
   const [saving, setSaving] = useState(false)
-  // Tracks which connection test is in-flight ('sonarr' | 'radarr' | 'ollama' | null)
+  // Tracks which connection test is in-flight ('sonarr' | 'radarr' | 'tmdb' | 'tvdb' | null)
   // so concurrent click on a different button doesn't show the wrong spinner.
   const [testing, setTesting] = useState<string | null>(null)
   const [scanStarted, setScanStarted] = useState(false)
   const [setupMode, setSetupMode] = useState<'arr' | 'standalone' | null>(null)
   const [libraryType, setLibraryType] = useState<LibraryType | null>(null)
 
-  // Performance profile step (consolidates the former FirstRunWizard modal)
-  const [benchmark, setBenchmark] = useState<SetupBenchmark | null>(null)
-  const [perfProfile, setPerfProfile] = useState<SetupProfile | null>(null)
+  // Performance profile step. Only a card the user picks is written; a re-run
+  // shows the saved profile instead of the hardware recommendation.
+  const { data: setupStatus, isLoading: setupLoading } = useSetupStatus()
+  const { data: onboardingStatus, isLoading: onboardingLoading } = useOnboardingStatus()
+  const { mutateAsync: completeSetup } = useCompleteSetup()
+  const queryClient = useQueryClient()
+  const [pickedProfile, setPickedProfile] = useState<SetupProfile | null>(null)
+  const benchmark = setupStatus?.benchmark
+  const perfProfile = pickedProfile
+    ?? (setupStatus ? setupStatus.scheduler_profile ?? setupStatus.benchmark.recommended_profile : null)
+  // A first run has no way out; a re-run from settings can be cancelled.
+  const firstRun = isFirstRun(onboardingStatus, setupStatus)
+  const statusLoading = setupLoading || onboardingLoading
 
   const visibleSteps = getVisibleSteps(setupMode)
   const currentStepDef = visibleSteps[step] || visibleSteps[0]
+  const translation = useTranslationSetup(currentStepDef.id === 'translation')
+  // Folders already stored, so going back to the step does not add them twice.
+  const savedFolders = useRef(new Set<string>())
 
   // Standalone folder state
   const [standaloneFolders, setStandaloneFolders] = useState<{ path: string; label: string }[]>([])
@@ -162,8 +176,6 @@ export default function Onboarding() {
     opensubtitles_api_key: '',
     jimaku_api_key: '',
     subdl_api_key: '',
-    ollama_url: DEFAULT_OLLAMA_URL,
-    ollama_model: 'qwen2.5:14b-instruct',
     target_language: 'de',
     target_language_name: 'German',
     source_language: 'en',
@@ -202,22 +214,6 @@ export default function Onboarding() {
     }
   }, [currentStepDef.id, msTypes.length, msTypesError])
 
-  // Fetch the hardware benchmark when the performance step becomes visible so
-  // the recommended profile card is pre-selected.
-  useEffect(() => {
-    if (currentStepDef.id === 'performance' && !benchmark) {
-      getSetupStatus()
-        .then((s) => {
-          setBenchmark(s.benchmark)
-          setPerfProfile((prev) => prev ?? s.benchmark.recommended_profile)
-        })
-        .catch(() => {
-          // Benchmark unavailable — fall back to 'balanced' as selectable default.
-          setPerfProfile((prev) => prev ?? 'balanced')
-        })
-    }
-  }, [currentStepDef.id, benchmark])
-
   const set = (key: string, val: string) =>
     setValues((v) => ({ ...v, [key]: val }))
 
@@ -246,15 +242,24 @@ export default function Onboarding() {
         return
       }
 
-      // Performance step: apply the chosen scheduler profile via the same
-      // endpoint the former FirstRunWizard modal used. This also sets
-      // setup_wizard_completed=true so the modal never shows afterwards.
+      // Performance step: apply the chosen scheduler profile. A re-run that
+      // leaves the cards alone keeps the saved values.
       if (currentStepDef.id === 'performance') {
-        try {
-          await completeSetup(perfProfile ?? 'balanced')
-        } catch {
-          toast(t('performance_step.apply_failed'), 'error')
+        const write = pickedProfile !== null || (!!setupStatus && !setupStatus.scheduler_profile)
+        if (write && perfProfile) {
+          try {
+            await completeSetup(perfProfile as SetupProfile)
+          } catch {
+            toast(t('performance_step.apply_failed'), 'error')
+            return
+          }
         }
+        setStep((s) => s + 1)
+        return
+      }
+
+      if (currentStepDef.id === 'translation') {
+        await translation.save()
         setStep((s) => s + 1)
         return
       }
@@ -266,13 +271,13 @@ export default function Onboarding() {
         await updateConfig(toSave)
         // Save folders concurrently so one bad path doesn't block the rest (B11).
         const folderPayloads = standaloneFolders
-          .filter((f) => f.path.trim())
+          .filter((f) => f.path.trim() && !savedFolders.current.has(f.path.trim()))
           .map((folder) => saveWatchedFolder({
             path: folder.path.trim(),
             label: folder.label.trim(),
             media_type: 'auto',
             enabled: true,
-          }))
+          }).then(() => { savedFolders.current.add(folder.path.trim()) }))
         const folderResults = await Promise.allSettled(folderPayloads)
         const rejected = folderResults.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
         if (rejected.length > 0) {
@@ -293,25 +298,6 @@ export default function Onboarding() {
       toast(apiErrorMessage(err, t('errors.save_failed')), 'error')
     } finally {
       setSaving(false)
-    }
-  }
-
-  const testOllama = async () => {
-    setTesting('ollama')
-    try {
-      // Test what the form holds, and trust the server's verdict: the health
-      // text was read as "fine unless it says error", so "Cannot connect" or a
-      // missing model showed green (#61 A10).
-      const result = await testBackend('ollama', { url: values.ollama_url, model: values.ollama_model })
-      if (result.healthy) {
-        toast(t('ollama_step.connection_successful'))
-      } else {
-        toast(`${t('ollama_step.connection_failed')}: ${result.message}`, 'error')
-      }
-    } catch {
-      toast(t('ollama_step.test_failed'), 'error')
-    } finally {
-      setTesting(null)
     }
   }
 
@@ -373,23 +359,16 @@ export default function Onboarding() {
   const finish = async () => {
     try {
       await completeOnboarding()
+      clearOnboardingPending()
+      // The app shell decides from these caches; stale ones would send the user
+      // straight back here or open the scheduler modal on the dashboard.
+      queryClient.setQueryData(['onboarding', 'status'], (old: object | undefined) => old && { ...old, completed: true })
+      queryClient.setQueryData(['system', 'setup', 'status'], (old: object | undefined) => old && { ...old, wizard_completed: true })
       navigate('/')
     } catch {
       // Don't swallow — user needs to know finalisation failed so they can retry (B6).
       toast(t('errors.complete_failed'), 'error')
     }
-  }
-
-  // "Skip Setup" should still mark onboarding complete on the backend; otherwise
-  // the wizard is shown again on the next visit and any partially-saved config
-  // is left in limbo (N2).
-  const skipSetup = async () => {
-    try {
-      await completeOnboarding()
-    } catch {
-      // best-effort: navigation still happens so the user is unblocked.
-    }
-    navigate('/')
   }
 
   // Switching setup mode mid-flow used to leave stale credentials in `values`
@@ -475,6 +454,42 @@ export default function Onboarding() {
     value: values[keyName] ?? '',
     onChange: (v: string) => set(keyName, v),
   })
+
+  const languageName = (code: string) => tc(`language_names.${code}`)
+  const editStep = (id: string) => setStep(visibleSteps.findIndex((s) => s.id === id))
+  const providerKeys = (['opensubtitles', 'jimaku', 'subdl'] as const)
+    .filter((p) => values[`${p}_api_key`])
+    .map((p) => ({ opensubtitles: 'OpenSubtitles', jimaku: 'Jimaku', subdl: 'SubDL' })[p])
+  const searchOn = values.automation_enabled === 'true'
+  const translationName = translation.enabled
+    ? translation.backend?.display_name ?? translation.name
+    : t('summary.off')
+  const summaryItems = [
+    { step: 'mode', label: t('steps.mode'), value: t(setupMode === 'standalone' ? 'mode_step.standalone_title' : 'mode_step.arr_title') },
+    { step: 'language', label: t('steps.language'), value: `${languageName(values.target_language)} (${t('summary.source', { language: languageName(values.source_language) })})` },
+    { step: 'providers', label: t('steps.providers'), value: providerKeys.length > 0 ? providerKeys.join(', ') : t('summary.no_keys') },
+    {
+      step: 'automation',
+      label: t('steps.automation'),
+      value: [
+        searchOn ? t('summary.search_every', { count: Number(values.search_interval_hours) }) : t('summary.search_off'),
+        t(values.upgrade_enabled === 'true' ? 'summary.upgrades_on' : 'summary.upgrades_off'),
+      ].join(', '),
+    },
+    { step: 'translation', label: t('steps.translation'), value: translationName },
+    { step: 'performance', label: t('steps.performance'), value: perfProfile && perfProfile !== 'custom' ? t(`performance_step.${perfProfile}_title`) : t('summary.custom') },
+  ]
+  const nextLines = [
+    t('summary.next_scan'),
+    searchOn ? t('summary.next_search', { count: Number(values.search_interval_hours) }) : t('summary.next_manual'),
+    ...(translation.enabled ? [t('summary.next_translation', { backend: translationName })] : []),
+    t('summary.next_settings'),
+  ]
+
+  const nextBlocked = currentStepDef.id === 'mode'
+    || (currentStepDef.id === 'library' && !libraryType)
+    || (currentStepDef.id === 'translation' && (!['ready', 'error'].includes(translation.loadState) || !translation.complete))
+    || (currentStepDef.id === 'performance' && setupLoading)
 
   return (
     <div className="min-h-screen flex items-center justify-center p-6" style={{ backgroundColor: 'var(--bg-primary)' }}>
@@ -635,7 +650,8 @@ export default function Onboarding() {
                     <button
                       key={profile}
                       data-testid={`perf-profile-${profile}`}
-                      onClick={() => setPerfProfile(profile)}
+                      onClick={() => setPickedProfile(profile)}
+                      aria-pressed={selected}
                       className="rounded-lg p-4 text-left space-y-2 transition-all duration-200"
                       style={{
                         backgroundColor: 'var(--bg-primary)',
@@ -947,27 +963,12 @@ export default function Onboarding() {
             </div>
           )}
 
-          {currentStepDef.id === 'ollama' && (
-            <div className="space-y-4">
-              <Field label={t('ollama_step.url')} placeholder="http://localhost:11434" {...fieldFor('ollama_url')} />
-              <Field label={t('ollama_step.model')} placeholder="qwen2.5:14b-instruct" {...fieldFor('ollama_model')} />
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                {t('ollama_step.languages_hint', { source: values.source_language_name, target: values.target_language_name })}
-              </p>
-              <button
-                onClick={testOllama}
-                disabled={testing === 'ollama'}
-                className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-all duration-150"
-                style={{
-                  border: '1px solid var(--border)',
-                  color: 'var(--text-secondary)',
-                  backgroundColor: 'var(--bg-primary)',
-                }}
-              >
-                {testing === 'ollama' ? <Loader2 size={14} className="animate-spin" /> : <Cpu size={14} />}
-                {t('ollama_step.test_connection')}
-              </button>
-            </div>
+          {currentStepDef.id === 'translation' && (
+            <TranslationStep
+              setup={translation}
+              source={languageName(values.source_language)}
+              target={languageName(values.target_language)}
+            />
           )}
 
           {currentStepDef.id === 'mediaservers' && (
@@ -1128,6 +1129,7 @@ export default function Onboarding() {
 
           {currentStepDef.id === 'scan' && (
             <div className="space-y-4 text-center">
+              <SetupSummary items={summaryItems} next={nextLines} onEdit={editStep} />
               <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
                 {t('scan_step.info')}
               </p>
@@ -1152,21 +1154,34 @@ export default function Onboarding() {
 
         {/* Navigation */}
         <div className="flex items-center justify-between">
-          <button
-            onClick={() => step > 0 ? setStep((s) => s - 1) : skipSetup()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <ArrowLeft size={14} />
-            {step > 0 ? t('navigation.back') : t('navigation.skip_setup')}
-          </button>
+          <div className="flex items-center gap-1">
+            {step > 0 && (
+              <button
+                onClick={() => setStep((s) => s - 1)}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <ArrowLeft size={14} />
+                {t('navigation.back')}
+              </button>
+            )}
+            {!statusLoading && !firstRun && (
+              <button
+                onClick={() => navigate('/settings/general')}
+                className="px-3 py-2 rounded-md text-sm"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {t('navigation.cancel')}
+              </button>
+            )}
+          </div>
 
           {step < visibleSteps.length - 1 ? (
             <button
               onClick={saveAndNext}
-              disabled={saving || currentStepDef.id === 'mode' || (currentStepDef.id === 'library' && !libraryType)}
+              disabled={saving || nextBlocked}
               className="flex items-center gap-1.5 px-4 py-2 rounded-md text-sm font-medium text-white"
-              style={{ backgroundColor: currentStepDef.id === 'mode' || (currentStepDef.id === 'library' && !libraryType) ? 'var(--text-muted)' : 'var(--accent)' }}
+              style={{ backgroundColor: nextBlocked ? 'var(--text-muted)' : 'var(--accent)' }}
             >
               {saving ? <Loader2 size={14} className="animate-spin" /> : null}
               {currentStepDef.id === 'mediaservers' ? (msInstances.length > 0 ? t('navigation.save_next') : t('navigation.skip')) : t('navigation.next')}

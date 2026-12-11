@@ -1,22 +1,33 @@
 /**
- * A fresh install lands in the setup wizard.
+ * A fresh install lands in the setup wizard and stays there until it is done.
  *
- * Nothing routed new users to /onboarding: the wizard was reachable only from
- * Settings → General, so a first visit ended on an empty dashboard. Existing
- * installs must never be pushed into it — most of them predate the
- * onboarding_completed flag and only carry setup_wizard_completed.
+ * Existing installs must never be pushed into it: most of them predate the
+ * onboarding_completed flag and only carry setup_wizard_completed, or have
+ * Sonarr / Radarr connected.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { shouldOpenOnboarding, markOnboardingRedirected } from '../onboardingRedirect'
+import {
+  clearOnboardingPending,
+  isFirstRun,
+  markOnboardingPending,
+  shouldOpenOnboarding,
+} from '../onboardingRedirect'
 
 const FRESH = { completed: false, has_sonarr: false, has_radarr: false }
 const SETUP_OPEN = { wizard_completed: false }
 
 describe('shouldOpenOnboarding', () => {
-  beforeEach(() => sessionStorage.clear())
+  beforeEach(() => localStorage.clear())
 
-  it('opens the wizard for a fresh install on the dashboard', () => {
-    expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, '/')).toBe(true)
+  it('opens the wizard for a fresh install from any route, every time', () => {
+    for (const path of ['/', '/library', '/settings/general']) {
+      expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, path)).toBe(true)
+      expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, path)).toBe(true)
+    }
+  })
+
+  it('does not redirect the wizard onto itself', () => {
+    expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, '/onboarding')).toBe(false)
   })
 
   it('waits until both statuses are known', () => {
@@ -37,13 +48,14 @@ describe('shouldOpenOnboarding', () => {
     expect(shouldOpenOnboarding(FRESH, { wizard_completed: true }, '/')).toBe(false)
   })
 
-  it('only redirects from the dashboard, never from a deep link', () => {
-    expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, '/settings/general')).toBe(false)
-    expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, '/onboarding')).toBe(false)
-  })
+  it('keeps a started first run going after the wizard saved Sonarr and the profile', () => {
+    markOnboardingPending()
+    const midway = { ...FRESH, has_sonarr: true }
 
-  it('redirects once per session, so leaving the wizard is respected', () => {
-    markOnboardingRedirected()
-    expect(shouldOpenOnboarding(FRESH, SETUP_OPEN, '/')).toBe(false)
+    expect(isFirstRun(midway, { wizard_completed: true })).toBe(true)
+    expect(isFirstRun({ ...midway, completed: true }, { wizard_completed: true })).toBe(false)
+
+    clearOnboardingPending()
+    expect(isFirstRun(midway, { wizard_completed: true })).toBe(false)
   })
 })
