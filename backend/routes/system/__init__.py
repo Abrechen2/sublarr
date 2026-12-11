@@ -22,6 +22,7 @@ from routes.system import (  # noqa: E402, F401
     support,
     tasks,
     usage_stats,
+    waiting,
     webhook_secret,
 )
 

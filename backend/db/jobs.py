@@ -35,6 +35,16 @@ def get_jobs(page: int = 1, per_page: int = 50, status: str = None) -> dict:
     return _get_repo().get_jobs(page, per_page, status)
 
 
+def get_queued_jobs(limit: int = 20) -> tuple[int, list]:
+    """Queued jobs, oldest first. Returns (total, first `limit` rows)."""
+    return _get_repo().get_queued_jobs(limit)
+
+
+def get_finished_jobs(limit: int = 20) -> list:
+    """Completed, failed and cancelled translation jobs, newest first."""
+    return _get_repo().get_finished_jobs(limit)
+
+
 def get_pending_job_count() -> int:
     """Get count of queued/running jobs."""
     return _get_repo().get_pending_job_count()

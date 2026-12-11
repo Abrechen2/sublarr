@@ -16,6 +16,9 @@ from db.models.core import DailyStats, Job, WantedItem
 from db.models.providers import SubtitleDownload
 from db.repositories.base import BaseRepository
 
+# Label the series track extraction gave its rows while it still wrote jobs.
+LEGACY_EXTRACT_JOB_PREFIX = "batch-extract: "
+
 logger = logging.getLogger(__name__)
 
 
@@ -113,6 +116,39 @@ class JobRepository(BaseRepository):
     def get_recent_jobs(self, limit: int = 10) -> list:
         """Get recent jobs ordered by created_at DESC."""
         stmt = select(Job).order_by(Job.created_at.desc()).limit(limit)
+        rows = self.session.execute(stmt).scalars().all()
+        return [self._row_to_job(r) for r in rows]
+
+    def get_queued_jobs(self, limit: int = 20) -> tuple[int, list]:
+        """Queued jobs, oldest first (the order they run). Returns (total, rows)."""
+        total = self.session.execute(
+            select(func.count()).select_from(Job).where(Job.status == "queued")
+        ).scalar()
+        stmt = (
+            select(Job)
+            .where(Job.status == "queued")
+            .order_by(Job.created_at.asc())
+            .limit(max(0, limit))
+        )
+        rows = self.session.execute(stmt).scalars().all()
+        return int(total or 0), [self._row_to_job(r) for r in rows]
+
+    def get_finished_jobs(self, limit: int = 20) -> list:
+        """Completed, failed and cancelled translation jobs, newest first.
+
+        Skips the rows the series track extraction wrote before it stopped
+        using this table (``file_path`` "batch-extract: ..."): not translations.
+        """
+        finished_at = func.coalesce(Job.completed_at, Job.created_at)
+        stmt = (
+            select(Job)
+            .where(
+                Job.status.in_(["completed", "failed", "cancelled"]),
+                Job.file_path.notlike(f"{LEGACY_EXTRACT_JOB_PREFIX}%"),
+            )
+            .order_by(finished_at.desc())
+            .limit(max(0, limit))
+        )
         rows = self.session.execute(stmt).scalars().all()
         return [self._row_to_job(r) for r in rows]
 

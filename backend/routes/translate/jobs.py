@@ -126,6 +126,54 @@ def list_jobs():
         return jsonify({"error": "Internal server error", "detail": "list_jobs_failed"}), 500
 
 
+# How many finished jobs the Activity page's "Now" tab remembers.
+RECENT_JOBS_DEFAULT = 20
+RECENT_JOBS_MAX = 100
+
+
+@bp.route("/jobs/recent", methods=["GET"])
+def list_recent_jobs():
+    """The last finished translation jobs, newest first.
+    ---
+    get:
+      tags:
+        - Translate
+      summary: Recently finished translation jobs
+      description: Completed, failed and cancelled jobs for the Activity page, with a
+        readable title and file name instead of the full path.
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+            maximum: 100
+      responses:
+        200:
+          description: '{"jobs": [{"id", "status", "title", "file_name", "error",
+            "created_at", "completed_at"}]}'
+    """
+    from db.jobs import get_finished_jobs
+    from utils.media_title import file_name_of, title_from_path
+
+    limit = min(
+        max(request.args.get("limit", RECENT_JOBS_DEFAULT, type=int) or 0, 1), RECENT_JOBS_MAX
+    )
+    jobs = [
+        {
+            "id": job["id"],
+            "status": job["status"],
+            "title": title_from_path(job.get("file_path", "")),
+            "file_name": file_name_of(job.get("file_path", "")),
+            "error": job.get("error") or None,
+            "created_at": job.get("created_at"),
+            "completed_at": job.get("completed_at"),
+        }
+        for job in get_finished_jobs(limit)
+    ]
+    return jsonify({"jobs": jobs}), 200
+
+
 @bp.route("/jobs/<job_id>", methods=["DELETE"])
 def cancel_or_delete_job(job_id):
     """Cancel a queued job or delete a finished one.
