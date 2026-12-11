@@ -8,6 +8,7 @@ import { toast } from '@/components/shared/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
 import { Loader2, CheckCircle, ArrowRight, ArrowLeft, Server, Globe, Cpu, Search, Play, Monitor, Plus, TestTube, Trash2, Eye, EyeOff, FolderOpen, Languages, Zap, AlertCircle, Clapperboard, Sparkles, Library, Gauge } from 'lucide-react'
 import type { MediaServerType, MediaServerInstance, MediaServerTestResult } from '@/lib/types'
+import { AutomationOverview } from '@/components/onboarding/AutomationOverview'
 
 export const ALL_STEPS = [
   { id: 'mode', titleKey: 'steps.mode', icon: Server, descKey: 'mode_step.description' },
@@ -932,6 +933,8 @@ export default function Onboarding() {
                   </p>
                 </div>
               </div>
+
+              <AutomationOverview />
 
               {/* Info box */}
               <div

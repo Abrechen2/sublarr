@@ -71,7 +71,7 @@ export function RunningTasks() {
 
       {open && (
         <ul
-          className="absolute bottom-full mb-2 right-0 rounded shadow-lg"
+          className="absolute bottom-full mb-2 right-16 rounded shadow-lg"
           style={{
             backgroundColor: 'var(--bg-elevated)',
             border: '1px solid var(--border)',

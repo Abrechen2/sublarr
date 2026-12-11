@@ -75,7 +75,84 @@
     "interval_6h": "6 Stunden",
     "interval_12h": "12 Stunden",
     "interval_24h": "24 Stunden",
-    "description": "Lege fest, wie Sublarr nach fehlenden Untertiteln sucht."
+    "description": "Lege fest, wie Sublarr nach fehlenden Untertiteln sucht.",
+    "overview": {
+      "title": "Das kann Sublarr noch",
+      "intro": "Nur zur Übersicht. Einschalten oder starten kannst du alles später in den Einstellungen.",
+      "group": {
+        "fetch": "Besorgen und aufbereiten",
+        "check": "Prüfen (ändert nichts)",
+        "change": "Ändert oder löscht Dateien – anfangs aus, mit Warnung beim Einschalten"
+      },
+      "wanted_search": {
+        "name": "Suche nach fehlenden Untertiteln",
+        "text": "Sucht regelmäßig bei den Anbietern und lädt den besten Treffer."
+      },
+      "upgrade": {
+        "name": "Bessere Untertitel",
+        "text": "Tauscht vorhandene Untertitel gegen höher bewertete aus."
+      },
+      "standalone_scan": {
+        "name": "Ordner überwachen",
+        "text": "Findet neue Videos auch ohne Sonarr und Radarr."
+      },
+      "extract": {
+        "name": "Extrahieren",
+        "text": "Holt Untertitelspuren aus dem Video als eigene Datei."
+      },
+      "translate": {
+        "name": "Übersetzen",
+        "text": "Übersetzt vorhandene Untertitel per KI in deine Sprache."
+      },
+      "whisper": {
+        "name": "Aus der Tonspur erzeugen",
+        "text": "Whisper schreibt Untertitel mit, wenn es keine gibt."
+      },
+      "sync": {
+        "name": "Zeitabgleich",
+        "text": "Passt neue Untertitel an die Tonspur des Videos an."
+      },
+      "health": {
+        "name": "Qualitätsprüfung",
+        "text": "Findet nachts defekte Untertitel und meldet sie."
+      },
+      "dubtitle": {
+        "name": "Dubtitle-Erkennung",
+        "text": "Markiert englische Spuren, die nur die Synchronfassung abschreiben."
+      },
+      "audits": {
+        "name": "Prüfläufe",
+        "text": "Findet falsche Episoden, falsche Sprache und doppelte Dialoge."
+      },
+      "foreign_tracks": {
+        "name": "Fremdsprachige Spuren entfernen",
+        "text": "Löscht nach Zeitplan fremde Untertitelspuren aus Videos."
+      },
+      "stream_sweep": {
+        "name": "Eingebettete Spuren aufräumen",
+        "text": "Sichert alle Textspuren als Dateien und entfernt unerwünschte aus dem Video."
+      },
+      "audio_cleanup": {
+        "name": "Tonspuren aufräumen",
+        "text": "Entfernt Tonspuren in Sprachen, die du nicht behalten willst."
+      },
+      "sidecar_rules": {
+        "name": "Dateien aufräumen",
+        "text": "Verschiebt Duplikate, verwaiste und fremdsprachige Untertitel in den Papierkorb."
+      },
+      "sign_cues": {
+        "name": "Schild-Zeilen entfernen",
+        "text": "Löscht eingeblendete Schilder und Beschriftungen aus Dialog-Untertiteln."
+      },
+      "processing": {
+        "name": "Nachbearbeitung",
+        "text": "Entfernt Hörgeschädigten-Hinweise und Credits, korrigiert Zeichenfehler."
+      },
+      "repair": {
+        "name": "Automatische Reparatur",
+        "text": "Verschiebt falsch getaktete Untertitel oder ersetzt unbrauchbare."
+      }
+    }
   },
   "ollama_step": {
     "description": "Richte das LLM-Übersetzungs-Backend ein.",

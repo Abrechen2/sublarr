@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-13
 
 ### Added
+- **The setup wizard shows every automation** — the automation step lists what Sublarr can do on
+  its own, one line each, and which of it changes or deletes files.
 - **The status bar shows every background run** — repair passes, audits, batches, translations
   and scheduler jobs, with progress where it is known; clicking lists them all
   (`GET /api/v1/system/running`).

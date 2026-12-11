@@ -75,7 +75,84 @@
     "interval_6h": "6 hours",
     "interval_12h": "12 hours",
     "interval_24h": "24 hours",
-    "description": "Decide how Sublarr searches for missing subtitles."
+    "description": "Decide how Sublarr searches for missing subtitles.",
+    "overview": {
+      "title": "What else Sublarr can do",
+      "intro": "An overview only. Switch on or start any of it later in the settings.",
+      "group": {
+        "fetch": "Fetch and prepare",
+        "check": "Check (changes nothing)",
+        "change": "Changes or deletes files – off at first, warns when switched on"
+      },
+      "wanted_search": {
+        "name": "Search for missing subtitles",
+        "text": "Asks the providers regularly and downloads the best match."
+      },
+      "upgrade": {
+        "name": "Better subtitles",
+        "text": "Swaps existing subtitles for higher-rated ones."
+      },
+      "standalone_scan": {
+        "name": "Watch folders",
+        "text": "Finds new videos without Sonarr or Radarr."
+      },
+      "extract": {
+        "name": "Extraction",
+        "text": "Saves subtitle tracks inside a video as separate files."
+      },
+      "translate": {
+        "name": "Translation",
+        "text": "Translates existing subtitles into your language with AI."
+      },
+      "whisper": {
+        "name": "Create from audio",
+        "text": "Whisper writes subtitles when there are none."
+      },
+      "sync": {
+        "name": "Timing sync",
+        "text": "Aligns new subtitles with the video's audio."
+      },
+      "health": {
+        "name": "Quality check",
+        "text": "Finds broken subtitles overnight and reports them."
+      },
+      "dubtitle": {
+        "name": "Dubtitle detection",
+        "text": "Flags English tracks that merely transcribe the dub."
+      },
+      "audits": {
+        "name": "Audits",
+        "text": "Finds wrong episodes, wrong languages and duplicate dialogue."
+      },
+      "foreign_tracks": {
+        "name": "Remove foreign tracks",
+        "text": "Removes foreign subtitle tracks from videos on a schedule."
+      },
+      "stream_sweep": {
+        "name": "Clean up embedded tracks",
+        "text": "Saves every text track as a file and removes unwanted ones from the video."
+      },
+      "audio_cleanup": {
+        "name": "Clean up audio tracks",
+        "text": "Removes audio tracks in languages you do not keep."
+      },
+      "sidecar_rules": {
+        "name": "Clean up files",
+        "text": "Moves duplicate, orphaned and foreign-language subtitles to the trash."
+      },
+      "sign_cues": {
+        "name": "Remove sign cues",
+        "text": "Deletes on-screen signs and captions from dialogue subtitles."
+      },
+      "processing": {
+        "name": "Post-processing",
+        "text": "Strips hearing-impaired notes and credits, fixes characters."
+      },
+      "repair": {
+        "name": "Automatic repair",
+        "text": "Shifts badly timed subtitles or replaces unusable ones."
+      }
+    }
   },
   "ollama_step": {
     "description": "Set up the LLM translation backend.",
