@@ -244,6 +244,7 @@
         "suspect_quarantined": "Verdächtiger Untertitel in den Papierkorb verschoben",
         "suspect_quarantined_n": "{{count}} verdächtige Untertitel in den Papierkorb verschoben",
         "sign_cues_removed": "{{count}} Schild-Zeilen entfernt",
+        "health_sweep": "Qualitätsprüfung: {{scanned}} Folgen geprüft",
         "other": "Aktion ausgeführt"
       },
       "detail": {

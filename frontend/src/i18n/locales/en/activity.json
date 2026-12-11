@@ -244,6 +244,7 @@
         "suspect_quarantined": "Suspect subtitle moved to the trash",
         "suspect_quarantined_n": "{{count}} suspect subtitles moved to the trash",
         "sign_cues_removed": "{{count}} sign lines removed",
+        "health_sweep": "Quality check: {{scanned}} episodes checked",
         "other": "Action performed"
       },
       "detail": {

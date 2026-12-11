@@ -217,11 +217,28 @@ def record_fix(
         )
         db.session.add(row)
         db.session.commit()
-        return row.id
     except Exception:
         db.session.rollback()
         logger.exception("subtitle_health: record_fix failed")
         return None
+    _record_fix_action(row.id, fixer, action, target_path, reversible)
+    return row.id
+
+
+def _record_fix_action(fix_id: int, fixer, action, target_path, reversible) -> None:
+    """Every fixer (manual episode fix and the sweep's auto-fix) books its fix
+    here, so this is the one place that records it in the action log."""
+    from services.action_log import record_action
+    from services.action_log_undo import health_fix_undo, subtitle_language
+
+    record_action(
+        "health_fixed",
+        file_path=target_path,
+        language=subtitle_language(target_path),
+        params={"fix": action},
+        details={"fixer": fixer, "fix_id": fix_id},
+        **(health_fix_undo(fix_id) if reversible else {}),
+    )
 
 
 def get_fix(fix_id: int) -> dict | None:

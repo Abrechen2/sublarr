@@ -327,6 +327,25 @@ def subtitle_health_sweep_tick() -> None:
     if not _sweep_enabled():
         return
     run = _SweepRun(_auto_fix_enabled(), _clock() + SWEEP_BUDGET_S)
+    try:
+        _sweep(run)
+    finally:
+        if run.scanned:
+            _record_sweep(run)
+
+
+def _record_sweep(run: _SweepRun) -> None:
+    """One action-log row per sweep tick; each auto-fix books its own row."""
+    from services.action_log import record_action
+
+    record_action(
+        "health_scanned",
+        summary_key="health_sweep",
+        params={"scanned": run.scanned, "auto_fix": run.auto},
+    )
+
+
+def _sweep(run: _SweepRun) -> None:
     client = get_sonarr_client()
     series_ids: list[int] = []
     if client is not None:
