@@ -2111,7 +2111,7 @@
       "title": "Bestand aufräumen",
       "description": "Gilt für die Läufe, die du unter „Reparatur“ selbst startest und die die ganze Bibliothek durchgehen – nicht für neue Videos, die erledigen die Schalter oben. Die Schalter hier sind Erlaubnisse: Ohne sie verweigert der Lauf das Schreiben, die Vorschau funktioniert immer.",
       "start_hint": "Diese Läufe startest du selbst unter",
-      "start_link": "Einstellungen → System → Untertitel-Reparatur"
+      "start_link": "Reparatur"
     },
     "pipeline": {
       "detect": "Erkennen",
@@ -2124,6 +2124,12 @@
       "cleanup_text": "Optional: Spuren, die niemand braucht, werden aus dem Video-Container entfernt.",
       "on": "an",
       "off": "aus"
+    },
+    "sign_cues": {
+      "title": "Schilder in SRT-Dateien",
+      "description": "Manche SRT-Dateien enthalten übersetzte Schilder als Zeilen, die über dem Dialog stehen. Vorhandene Dateien prüfst du von Hand unter Reparatur; dieser Schalter kümmert sich um Dateien, die später dazukommen.",
+      "existing_hint": "Für Dateien, die schon in deiner Bibliothek liegen:",
+      "existing_link": "Reparatur"
     }
   },
   "nav": {

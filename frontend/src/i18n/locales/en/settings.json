@@ -2111,7 +2111,7 @@
       "title": "Clean up existing library",
       "description": "Applies to the runs you start yourself under “Repair” that go through the whole library – not to new videos, which the switches above handle. These switches are permissions: without them the run refuses to write; the preview always works.",
       "start_hint": "You start these runs yourself under",
-      "start_link": "Settings → System → Subtitle repair"
+      "start_link": "Repair"
     },
     "pipeline": {
       "detect": "Detect",
@@ -2124,6 +2124,12 @@
       "cleanup_text": "Optional: tracks nobody needs are removed from the video container.",
       "on": "on",
       "off": "off"
+    },
+    "sign_cues": {
+      "title": "Sign cues in SRT files",
+      "description": "Some SRT files hold translated signs as lines that sit over the dialogue. Existing files are checked by hand under Repair; this switch handles the files that appear later.",
+      "existing_hint": "For files already in your library see",
+      "existing_link": "Repair"
     }
   },
   "nav": {

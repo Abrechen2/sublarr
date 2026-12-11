@@ -1291,7 +1291,7 @@
     "audio_cleanup": {
       "title": "Audiospuren aufräumen",
       "intro": "Entfernt Audiospuren in Sprachen, die nicht auf der Behalten-Liste stehen (z. B. die Synchro-Spuren einer Mehrsprachen-Release), per Remux aus dem Container. Spuren ohne Sprache, als Original markierte Spuren und die letzte Audiospur bleiben immer; ein Video, das alle seine Spuren verlieren würde, wird nicht angefasst. Erst die Vorschau, dann ein Probelauf, dann ausführen. Backup im Trash.",
-      "keep_list": "Behalten-Liste:",
+      "keep_list": "Diese Sprachen behalten:",
       "keep_list_empty": "leer – es wird nichts entfernt",
       "scope": "Umfang",
       "scope_all": "Ganze Bibliothek",
@@ -1340,7 +1340,9 @@
       "remaining_other": "{{count}} Videos stehen noch aus – „Ausführen“ oder „Probelauf“ macht dort weiter.",
       "dry_run_plan": "Ergebnis des Probelaufs (nichts wurde geändert)",
       "dry_run_plan_shown_one": "Spuren des zuletzt geprüften Videos:",
-      "dry_run_plan_shown_other": "Spuren der letzten {{count}} geprüften Videos:"
+      "dry_run_plan_shown_other": "Spuren der letzten {{count}} geprüften Videos:",
+      "keep_list_hint": "Ändere die Liste nach Bedarf (Sprachcodes wie de, en, ja, ar, ru). Spuren ohne Sprachangabe, als Original markierte Spuren und die letzte Spur bleiben immer. Dieselbe Liste steht in der Untertitel-Automation.",
+      "keep_save_failed": "Die Liste konnte nicht gespeichert werden"
     }
   },
   "score_breakdown": {

@@ -1291,7 +1291,7 @@
     "audio_cleanup": {
       "title": "Clean up audio tracks",
       "intro": "Remuxes audio tracks in languages that are not on the keep list (for example the dubs of a multi-language release) out of the container. Tracks without a language, tracks marked original and the last audio track always stay; a video that would lose all its tracks is left alone. Preview first, then a dry run, then run. Backup goes to the trash.",
-      "keep_list": "Keep list:",
+      "keep_list": "Keep these languages:",
       "keep_list_empty": "empty – nothing will be removed",
       "scope": "Scope",
       "scope_all": "Whole library",
@@ -1340,7 +1340,9 @@
       "remaining_other": "{{count}} videos are still to do – \"Run\" or \"Dry run\" continues there.",
       "dry_run_plan": "Dry run result (nothing was changed)",
       "dry_run_plan_shown_one": "Tracks of the last video checked:",
-      "dry_run_plan_shown_other": "Tracks of the last {{count}} videos checked:"
+      "dry_run_plan_shown_other": "Tracks of the last {{count}} videos checked:",
+      "keep_list_hint": "Change the list as you need (language codes such as de, en, ja, ar, ru). Tracks without a language, tracks marked original and the last track always stay. The same list is on the subtitle automation page.",
+      "keep_save_failed": "The list could not be saved"
     }
   },
   "score_breakdown": {

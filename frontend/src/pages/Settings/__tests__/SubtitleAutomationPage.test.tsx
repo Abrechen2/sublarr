@@ -186,7 +186,7 @@ describe('SubtitleAutomationPage', () => {
     // + the two stream-sweep switches and the audio-cleanup switch, which sit last)
     // — interval/penalty are numbers, variant_mode/sidecar_policy are selects.
     const toggles = screen.getAllByRole('switch')
-    expect(toggles).toHaveLength(12)
+    expect(toggles).toHaveLength(13)
   })
 
   it('shows queue counts, last_run_at and last_error', () => {

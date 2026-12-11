@@ -16,7 +16,6 @@ import {
   type SignCueFinding,
 } from '@/api/system/repair'
 import { ConfirmModal } from '@/components/shared/ConfirmModal'
-import { SignCueAutomation } from './SignCueAutomation'
 
 const PAGE_SIZE = 20
 const POLL_MS = 2000
@@ -114,7 +113,6 @@ export function SignCuePanel({ language }: { language: string }) {
         </div>
       </div>
 
-      <SignCueAutomation />
 
       <div className="flex flex-wrap items-center gap-2">
         <button

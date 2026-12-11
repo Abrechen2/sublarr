@@ -18,6 +18,9 @@ import {
   type AudioPreview,
   type AudioScope,
 } from '@/api/system/audioCleanup'
+import { LanguageChipInput } from '@/components/settings/LanguageChipInput'
+import { useUpdateConfig } from '@/hooks/useApi'
+import { toast } from '@/components/shared/Toast'
 import { DangerConfirmDialog } from '@/components/common/DangerConfirmDialog'
 import { audioExamples } from '@/components/common/dangerExamples'
 import { AudioCleanupTracks } from './AudioCleanupTracks'
@@ -34,6 +37,7 @@ function errorCode(err: unknown): string {
 export function AudioCleanupPanel() {
   const { t } = useTranslation('common')
   const qc = useQueryClient()
+  const updateConfig = useUpdateConfig()
   const [kind, setKind] = useState<ScopeKind>('all')
   const [seriesId, setSeriesId] = useState('')
   const [instance, setInstance] = useState('')
@@ -98,6 +102,19 @@ export function AudioCleanupPanel() {
     setPreview(null)
     resetPreview()
   }
+  // The keep list is a setting of the whole app (also on the automation page); the plan
+  // made with the old list is void once it changes.
+  const saveKeepLanguages = (codes: string[]) =>
+    updateConfig.mutate(
+      { audio_cleanup_keep_languages: codes },
+      {
+        onSuccess: () => {
+          dropPreview()
+          qc.invalidateQueries({ queryKey: ['audio-cleanup-status'] })
+        },
+        onError: () => toast(t('repair.audio_cleanup.keep_save_failed'), 'error'),
+      },
+    )
   const changeScope = (next: ScopeKind) => {
     setKind(next)
     dropPreview()
@@ -130,12 +147,14 @@ export function AudioCleanupPanel() {
         </div>
       </div>
 
-      <p className="text-xs text-muted">
-        {t('repair.audio_cleanup.keep_list')}{' '}
-        <span className="text-foreground">
-          {keepLanguages.length > 0 ? keepLanguages.join(', ') : t('repair.audio_cleanup.keep_list_empty')}
-        </span>
-      </p>
+      <div className="space-y-1" data-testid="audio-keep-list">
+        <p className="m-0 text-xs text-muted">{t('repair.audio_cleanup.keep_list')}</p>
+        <LanguageChipInput value={keepLanguages} onChange={saveKeepLanguages} />
+        <p className="m-0 text-[11px] text-muted">
+          {keepLanguages.length === 0 ? `${t('repair.audio_cleanup.keep_list_empty')}. ` : ''}
+          {t('repair.audio_cleanup.keep_list_hint')}
+        </p>
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-xs text-muted">{t('repair.audio_cleanup.scope')}</label>

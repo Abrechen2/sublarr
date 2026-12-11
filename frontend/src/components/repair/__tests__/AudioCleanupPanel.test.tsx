@@ -1,17 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AudioCleanupPanel } from '../AudioCleanupPanel'
 
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (k: string, o?: Record<string, unknown>) => {
+    t: (k: string, o?: Record<string, unknown> | string) => {
       if (!o) return k
+      if (typeof o === 'string') return o
       if ('defaultValue' in o) return String(o.defaultValue)
       return `${k}:${JSON.stringify(o)}`
     },
   }),
 }))
+
+const mockSave = vi.fn()
+vi.mock('@/hooks/useApi', () => ({ useUpdateConfig: () => ({ mutate: mockSave }) }))
+vi.mock('@/components/shared/Toast', () => ({ toast: vi.fn() }))
 
 const mockPreview = vi.fn()
 const mockRun = vi.fn()
@@ -58,6 +63,15 @@ describe('AudioCleanupPanel', () => {
     mockPreview.mockReset()
     mockRun.mockReset()
     mockStatus.mockReset().mockResolvedValue(idleStatus)
+  })
+
+  it('lets the user change the keep list and saves it as the app-wide setting', async () => {
+    renderPanel()
+    const list = await screen.findByTestId('audio-keep-list')
+    await within(list).findByText('ja')
+    const box = within(list).getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'ar,' } })
+    expect(mockSave).toHaveBeenCalledWith({ audio_cleanup_keep_languages: ['de', 'ja', 'ar'] }, expect.anything())
   })
 
   it('previews on demand and lists kept and removed tracks', async () => {

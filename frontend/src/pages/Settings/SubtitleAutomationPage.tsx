@@ -7,6 +7,7 @@ import { FormGroup } from '@/components/settings/FormGroup'
 import { Download, ListChecks, Ear, Eraser, Layers, Wrench } from 'lucide-react'
 import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
+import { SignCueKeepTexts } from '@/components/repair/SignCueKeepTexts'
 import { LanguageChipInput } from '@/components/settings/LanguageChipInput'
 import { toast } from '@/components/shared/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
@@ -35,6 +36,7 @@ type AutomationKeys =
   | 'cleanup_keep_forced'
   | 'cleanup_keep_sdh'
   | 'cleanup_sidecar_policy'
+  | 'sign_cue_auto_clean'
 
 function formatDate(iso: string | null): string {
   if (!iso) return '—'
@@ -564,6 +566,44 @@ export function SubtitleAutomationPage() {
       </SettingsSection>
       </section>
 
+      <section id="sign-cues" data-testid="settings.subtitle-automation.section-sign-cues">
+      <SettingsSection
+        title={t('subtitle_automation_page.sign_cues.title', 'Sign cues in SRT files')}
+        icon={<Eraser size={16} style={{ color: 'var(--accent)' }} />}
+        description={t(
+          'subtitle_automation_page.sign_cues.description',
+          'Some SRT files hold translated signs as lines that sit over the dialogue. Existing files are checked by hand under Repair; this switch handles the files that appear later.'
+        )}
+      >
+        <FormGroup
+          explainer="sign_cues"
+          labelMaxWidth={620}
+          label={tc('repair.sign_cues.auto_label')}
+          hint={tc('repair.sign_cues.auto_desc')}
+        >
+          <DangerToggle
+            settingKey="sign_cue_auto_clean"
+            checked={Boolean(cfg.sign_cue_auto_clean)}
+            onChange={(v) => set('sign_cue_auto_clean', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          labelMaxWidth={620}
+          label={tc('repair.sign_cues.keep_label')}
+          hint={tc('repair.sign_cues.keep_desc')}
+        >
+          <SignCueKeepTexts />
+        </FormGroup>
+        <p className="m-0 mt-2 text-[12px] leading-relaxed text-[var(--text-muted)]">
+          {t('subtitle_automation_page.sign_cues.existing_hint', 'For files already in your library see')}{' '}
+          <Link to="/repair" className="text-[var(--accent)] underline">
+            {t('subtitle_automation_page.sign_cues.existing_link', 'Repair')}
+          </Link>
+          .
+        </p>
+      </SettingsSection>
+      </section>
+
       <section id="sweeps" data-testid="settings.subtitle-automation.section-sweeps">
       <SettingsSection
         title={t('subtitle_automation_page.sweeps.title', 'Repair sweeps and audio')}
@@ -572,8 +612,8 @@ export function SubtitleAutomationPage() {
       >
         <p className="m-0 mb-2 text-[12px] leading-relaxed text-[var(--text-muted)]" data-testid="sweeps-start-hint">
           {t('subtitle_automation_page.sweeps.start_hint', 'You start these runs yourself under')}{' '}
-          <Link to="/settings/system" className="text-[var(--accent)] underline">
-            {t('subtitle_automation_page.sweeps.start_link', 'Settings → System → Subtitle repair')}
+          <Link to="/repair" className="text-[var(--accent)] underline">
+            {t('subtitle_automation_page.sweeps.start_link', 'Repair')}
           </Link>
           .
         </p>

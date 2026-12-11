@@ -205,7 +205,7 @@ export function SubtitleRepairPanel() {
       <NewVideosNote topic="duplicate_dialogue" risk="safe" newVideos="manual" />
       <LanguageAgreementPanel language={language} />
       <SignCuePanel language={language} />
-      <NewVideosNote topic="sign_cues" risk="safe" newVideos="in_card" />
+      <NewVideosNote topic="sign_cues" risk="safe" newVideos="automation" />
       <StreamSweepPanel />
       <NewVideosNote topic="sweep_remove" risk="risky" newVideos="automation" />
       <AudioCleanupPanel />

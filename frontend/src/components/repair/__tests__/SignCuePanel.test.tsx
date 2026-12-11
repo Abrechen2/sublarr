@@ -9,7 +9,6 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
-vi.mock('../SignCueAutomation', () => ({ SignCueAutomation: () => null }))
 
 const mockGet = vi.fn()
 const mockRun = vi.fn()
