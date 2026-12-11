@@ -141,7 +141,7 @@ describe('ActionLogView', () => {
     expect(queries.at(-1)?.seriesId).toBe(1)
     fireEvent.change(screen.getByTestId('trigger-filter'), { target: { value: 'automatic' } })
     expect(queries.at(-1)?.triggers).toEqual(['schedule', 'automation', 'webhook'])
-    fireEvent.change(screen.getByTestId('text-filter'), { target: { value: 'hell' } })
+    fireEvent.change(screen.getByTestId('filter-text'), { target: { value: 'hell' } })
     act(() => { vi.advanceTimersByTime(400) })
     vi.useRealTimers()
     expect(queries.at(-1)?.q).toBe('hell')

@@ -1,7 +1,6 @@
 """Subtitle health routes: health-check (scan + persist), health-fix (apply auto-fixes)."""
 
 import logging
-import os
 
 from flask import jsonify, request
 
@@ -298,12 +297,12 @@ def health_fix():
         if fix_result["fixes_applied"]:
             from services.action_log_undo import record_sidecar_change
 
-            # apply_fixes backs the file up as <base>.bak<ext> beside it.
-            base, ext = os.path.splitext(abs_path)
+            # apply_fixes returns the backup it took: the single slot on the
+            # first change, a version afterwards.
             record_sidecar_change(
                 "health_fixed",
                 abs_path,
-                f"{base}.bak{ext}",
+                fix_result.get("backup_path"),
                 params={"fixes": fix_result["fixes_applied"]},
                 details={"tool": "health-fix", "counts": fix_result["counts"]},
             )

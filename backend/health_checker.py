@@ -173,7 +173,7 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
     # run, overwriting the original with the previous run's result.
     from services.subtitle_versions import backup_before_change
 
-    backup_before_change(file_path)
+    backup_path = backup_before_change(file_path)
 
     subs = load_subtitle_file(file_path)
 
@@ -199,5 +199,6 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
     return {
         "fixes_applied": fixes_applied,
         "counts": counts,
+        "backup_path": backup_path,
         "new_score": result["score"],
     }

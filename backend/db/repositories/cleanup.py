@@ -653,7 +653,7 @@ _RECORDED_BY_RUN = frozenset(
 
 
 def _cleanup_action(action_type: str) -> str | None:
-    if action_type in _RECORDED_BY_RUN:
+    if action_type.removeprefix("scheduled_") in _RECORDED_BY_RUN:
         return None
     if any(fragment in action_type for fragment in _SKIP_FRAGMENTS):
         return None

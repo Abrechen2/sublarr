@@ -138,7 +138,7 @@ export function ActionLogView({ onUndo, undoPending }: {
           <option value="manual">{t('history.log.filters.only_manual')}</option>
         </select>
         <input
-          data-testid="text-filter"
+          data-testid="filter-text"
           type="search"
           aria-label={t('history.log.filters.search_label')}
           placeholder={t('history.log.filters.search_placeholder')}

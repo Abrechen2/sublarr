@@ -17,13 +17,8 @@ def _rows():
 @pytest.mark.parametrize(
     ("action_type", "action"),
     [
-        ("dedup_delete", "duplicates_removed"),
         ("scheduled_alias_duplicates", "duplicates_removed"),
-        ("orphaned_delete", "orphans_removed"),
-        ("scheduled_orphan_files", "orphans_removed"),
         ("signs_cleanup", "signs_cleaned"),
-        ("scheduled_language_filter", "cleanup_rule_applied"),
-        ("format_upgrade", "cleanup_rule_applied"),
     ],
 )
 def test_a_cleanup_run_records_one_summary(app_ctx, action_type, action):
@@ -125,3 +120,23 @@ def test_non_target_cleanup_records_one_row(client, tmp_path, monkeypatch):
     finally:
         monkeypatch.delenv("SUBLARR_MEDIA_PATH")
         reload_settings()
+
+
+@pytest.mark.parametrize(
+    "action_type",
+    [
+        "dedup_delete",
+        "orphaned_delete",
+        "language_filter",
+        "scheduled_language_filter",
+        "format_upgrade",
+        "orphan_files",
+        "scheduled_orphan_files",
+    ],
+)
+def test_runs_that_record_their_own_restorable_row_add_no_second_one(app_ctx, action_type):
+    """Package E records these runs with a trash-batch undo; the history row must not repeat them."""
+    from db.repositories.cleanup import CleanupRepository
+
+    CleanupRepository().log_cleanup(action_type=action_type, files_processed=3, files_deleted=3)
+    assert _rows() == []

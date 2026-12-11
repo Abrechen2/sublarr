@@ -108,4 +108,5 @@ def test_repair_records_repaired(app_ctx, candidate, damaged_file):  # noqa: F81
     assert [r.action for r in rows] == ["repaired"]
     assert rows[0].file_path == str(damaged_file)
     assert rows[0].language == "de"
-    assert rows[0].undo_kind is None
+    # package E: a repair keeps the damaged file as a version, so it can be undone
+    assert rows[0].undo_kind == "sub_bak"
