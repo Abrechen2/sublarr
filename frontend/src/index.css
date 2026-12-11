@@ -146,6 +146,15 @@
   --warning: #d48a08;
   --warning-bg: rgba(212, 138, 8, 0.1);
   --info: #2563eb;
+  --cat-download: #2563eb;
+  --cat-translation: #7c3aed;
+  --cat-extraction: #db2777;
+  --cat-cleanup: #c2570c;
+  --cat-delete: #be3a5c;
+  --cat-repair: #0f8f96;
+  --cat-sync: #4f46e5;
+  --cat-scan: #475569;
+  --cat-other: #656d7d;
   --upgrade: #7c3aed;
   --upgrade-bg: rgba(124, 58, 237, 0.10);
 
@@ -224,6 +233,15 @@
   --warning: #f59e0b;
   --warning-bg: rgba(245, 158, 11, 0.10);
   --info: #3b82f6;
+  --cat-download: #5b9cf6;
+  --cat-translation: #b084f5;
+  --cat-extraction: #f06fa6;
+  --cat-cleanup: #e58f5b;
+  --cat-delete: #c9748a;
+  --cat-repair: #4fc3c9;
+  --cat-sync: #7c8cf5;
+  --cat-scan: #8fa3bf;
+  --cat-other: #8d95a9;
   --upgrade: #a78bfa;
   --upgrade-bg: rgba(167, 139, 250, 0.10);
 

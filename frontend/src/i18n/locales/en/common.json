@@ -1608,5 +1608,36 @@
       "translation_events_cleanup": "Pruning translation events",
       "stats_rollup": "Rolling up statistics"
     }
+  },
+  "categories": {
+    "download": "Search & download",
+    "translation": "Translation",
+    "extraction": "Extraction",
+    "cleanup": "Cleanup",
+    "delete": "Delete",
+    "repair": "Repair",
+    "sync": "Timing sync",
+    "scan": "Scan & check",
+    "other": "Other"
+  },
+  "friendly_error": {
+    "no_backend": "No translation service is usable. Check under Settings → Translation that it is set up and reachable.",
+    "backend_unreachable": "The translation service does not answer. Is it running, and is the address right?",
+    "line_count": "The translation model dropped or invented lines. Sublarr retried without success.",
+    "deepl_language": "DeepL rejects the language code. Check the target language in the settings.",
+    "no_dialogue": "The source file has no dialogue lines, probably only signs or music. There was nothing to translate.",
+    "signs_only": "The source holds only signs and captions, not the full dialogue. It was not translated.",
+    "no_source": "There is no subtitle to translate from. A subtitle in the source language has to exist first.",
+    "restarted": "Sublarr restarted and interrupted the job. It will be tried again.",
+    "unreadable_video": "The video file could not be read. It may be damaged, incomplete or not reachable right now.",
+    "stopped": "Stopped on request. Finished parts are saved, the next run continues from there.",
+    "sync_implausible": "The timing sync was cancelled because the required shift would be implausibly large. The file is unchanged.",
+    "permission": "No write permission for this file. Check the rights of the media folder.",
+    "no_stream": "The video has no suitable subtitle track.",
+    "gone": "The entry no longer exists.",
+    "file_missing": "The file was not found. It was moved or deleted.",
+    "timeout": "The time limit was reached.",
+    "unknown": "The job failed.",
+    "details": "Technical details"
   }
 }

@@ -2,7 +2,10 @@ import { useTranslation } from 'react-i18next'
 import { useSchedulerJobs } from '@/hooks/useSchedulerJobs'
 import { useSchedulerMutations } from '@/hooks/useSchedulerMutations'
 import { toast } from '@/components/shared/Toast'
-import { jobNameKey } from '@/pages/Settings/scheduler/jobMeta'
+import { jobDescKey, jobNameKey } from '@/pages/Settings/scheduler/jobMeta'
+import { InfoTooltip } from '@/components/shared/InfoTooltip'
+import { CategoryPill } from '@/components/shared/CategoryPill'
+import { categoryOf } from '@/lib/actionCategories'
 import {
   relativeTime,
   sortByNextRun,
@@ -58,20 +61,31 @@ function ScheduledRow({ job }: { job: SchedulerJob }) {
 
   return (
     <tr data-testid={`scheduled-row-${job.id}`} className="border-t border-[var(--border)] align-top">
-      <td className="py-2.5 pr-4 text-[var(--text-primary)]">
-        {jobName(job.id)}
+      <td className="py-2.5 pr-4">
+        <div className="flex items-center gap-2">
+          <CategoryPill category={categoryOf(job.id)} />
+          <span className="text-[var(--text-primary)]">{jobName(job.id)}</span>
+          <InfoTooltip text={ts(jobDescKey(job.id), { defaultValue: jobName(job.id) })} />
+        </div>
       </td>
       <td className="py-2.5 pr-4">
         {job.paused ? (
-          <span className="rounded-full px-2 py-0.5 text-[11px] font-medium bg-[var(--warning-bg)] text-[var(--warning)]">
-            {ts('scheduler.paused')}
-          </span>
+          <>
+            <span className="rounded-full px-2 py-0.5 text-[11px] font-medium bg-[var(--warning-bg)] text-[var(--warning)]">
+              {ts('scheduler.paused')}
+            </span>
+            <div className="mt-0.5 text-xs text-[var(--text-muted)]">{t('scheduled.paused_note')}</div>
+          </>
         ) : (
           <span className="font-medium text-[var(--text-primary)]">
             {relativeTime(job.next_run_time, ts as TFn)}
           </span>
         )}
-        <div className="text-xs text-[var(--text-muted)]">{triggerLabel(job, ts as TFn)}</div>
+        <div className="text-xs text-[var(--text-muted)]">
+          {t(job.paused ? 'scheduled.interval_paused' : 'scheduled.interval', {
+            every: triggerLabel(job, ts as TFn),
+          })}
+        </div>
       </td>
       <td className="py-2.5 pr-4 text-xs">
         <LastRun job={job} />

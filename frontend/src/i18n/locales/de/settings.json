@@ -1575,15 +1575,15 @@
     "jobs": {
       "wanted_scanner": {
         "name": "Bibliotheks-Scanner",
-        "desc": "Durchsucht die Bibliothek nach Folgen ohne Untertitel."
+        "desc": "Durchsucht die Bibliothek nach Folgen und Filmen ohne Untertitel und setzt sie auf die Gesucht-Liste."
       },
       "wanted_search": {
         "name": "Wanted-Suche",
-        "desc": "Sucht bei den Anbietern nach Untertiteln aus der Wanted-Liste."
+        "desc": "Sucht bei den Anbietern nach Untertiteln für alles auf der Gesucht-Liste und lädt den besten Treffer. Das Intervall stellst du unter Einstellungen → Suche ein."
       },
       "upgrade_scan": {
         "name": "Upgrade-Scan",
-        "desc": "Bewertet bestehende Untertitel neu und stellt bessere Versionen in die Queue."
+        "desc": "Bewertet vorhandene Untertitel neu und tauscht sie gegen bessere aus, wenn ein höher bewerteter gefunden wird."
       },
       "standalone_scan": {
         "name": "Standalone-Scan",
@@ -1591,7 +1591,7 @@
       },
       "subtitle_automation": {
         "name": "Untertitel-Automatik",
-        "desc": "Arbeitet die Auto-Process-Queue ab (Extract, Repair, Sync, Translate)."
+        "desc": "Arbeitet die Warteschlange der Automatisierung ab: Untertitelspuren aus Videos holen, übersetzen, Timing anpassen. Tut nur etwas, wenn die Vollautomation (Einstellungen → Untertitel-Automatik) eingeschaltet ist."
       },
       "anidb_sync": {
         "name": "AniDB-Sync",
@@ -1612,6 +1612,33 @@
       "subtitle_health_sweep": {
         "name": "Untertitel-Gesundheit prüfen",
         "desc": "Durchsucht die Bibliothek nach Untertitel-Defekten (nur Bericht, außer Auto-Korrektur ist aktiviert)."
+      },
+      "disk_warning_check": {
+        "desc": "Prüft den freien Speicherplatz und warnt, wenn er knapp wird."
+      },
+      "dubtitle_scan": {
+        "desc": "Prüft englische Spuren darauf, ob sie nur die Synchronfassung abschreiben. Ändert nichts, markiert nur."
+      },
+      "foreign_track_sweep": {
+        "desc": "Entfernt nach Zeitplan Untertitelspuren fremder Sprachen aus den Videodateien. Läuft nur, wenn eingeschaltet, und legt vorher eine Sicherung an."
+      },
+      "mt_reseek": {
+        "desc": "Sucht für maschinell übersetzte Untertitel nach einem echten Untertitel in der Zielsprache und ersetzt die Übersetzung."
+      },
+      "provider_degradation_check": {
+        "desc": "Beobachtet die Untertitel-Anbieter und meldet, wenn einer dauerhaft Fehler liefert."
+      },
+      "repair_resume": {
+        "desc": "Setzt eine unterbrochene Reparatur nach einem Neustart fort."
+      },
+      "stats_rollup": {
+        "desc": "Fasst die Zahlen für die Statistik täglich zusammen."
+      },
+      "usage_stats_ping": {
+        "desc": "Sendet, falls erlaubt, anonyme Nutzungsstatistik. Ohne deine Zustimmung passiert nichts."
+      },
+      "wanted_revive": {
+        "desc": "Gibt aufgegebenen Einträgen eine zweite Chance, zum Beispiel wenn ein neuer Anbieter dazugekommen ist."
       }
     },
     "actions_menu": "Weitere Aktionen",

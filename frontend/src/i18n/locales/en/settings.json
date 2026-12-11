@@ -1584,15 +1584,15 @@
     "jobs": {
       "wanted_scanner": {
         "name": "Library scanner",
-        "desc": "Walks the media library to find episodes missing subtitles."
+        "desc": "Scans the library for episodes and movies without subtitles and puts them on the wanted list."
       },
       "wanted_search": {
         "name": "Wanted search",
-        "desc": "Searches subtitle providers for items in the wanted list."
+        "desc": "Searches the providers for everything on the wanted list and downloads the best match. Set the interval under Settings → Search."
       },
       "upgrade_scan": {
         "name": "Upgrade scan",
-        "desc": "Re-scores existing subtitles and queues higher-quality replacements."
+        "desc": "Re-rates existing subtitles and swaps them for better ones when a higher rated match is found."
       },
       "standalone_scan": {
         "name": "Standalone scan",
@@ -1600,7 +1600,7 @@
       },
       "subtitle_automation": {
         "name": "Subtitle automation",
-        "desc": "Drains the auto-process queue (extract, repair, sync, translate)."
+        "desc": "Works through the automation queue: pull subtitle tracks out of videos, translate, adjust timing. Does nothing unless full automation (Settings → Subtitle automation) is switched on."
       },
       "anidb_sync": {
         "name": "AniDB sync",
@@ -1621,6 +1621,33 @@
       "subtitle_health_sweep": {
         "name": "Subtitle health sweep",
         "desc": "Scans the library for subtitle content defects (report-only unless auto-fix is enabled)."
+      },
+      "disk_warning_check": {
+        "desc": "Checks free disk space and warns when it runs low."
+      },
+      "dubtitle_scan": {
+        "desc": "Checks English tracks for being a transcript of the dub. Changes nothing, only flags."
+      },
+      "foreign_track_sweep": {
+        "desc": "Removes subtitle tracks of other languages from video files on a schedule. Runs only when switched on and makes a backup first."
+      },
+      "mt_reseek": {
+        "desc": "Looks for a real subtitle in the target language for machine-translated ones and replaces the translation."
+      },
+      "provider_degradation_check": {
+        "desc": "Watches the subtitle providers and reports when one keeps failing."
+      },
+      "repair_resume": {
+        "desc": "Resumes an interrupted repair after a restart."
+      },
+      "stats_rollup": {
+        "desc": "Rolls the numbers for the statistics up once a day."
+      },
+      "usage_stats_ping": {
+        "desc": "Sends anonymous usage statistics if you allowed it. Nothing happens without your consent."
+      },
+      "wanted_revive": {
+        "desc": "Gives given-up items a second chance, for example when a new provider was added."
       }
     },
     "actions_menu": "More actions",

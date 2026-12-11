@@ -1,8 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/api/core'
 
+/** Who a file belongs to: the show (or movie) and, for an episode, its "S01E15" label. */
+export interface Subject {
+  series_title: string
+  season_episode: string
+  kind: 'episode' | 'movie'
+  year: number | null
+}
+
 /** A row of the subtitle automation queue that has not run yet. */
-export interface WaitingAutomationItem {
+export interface WaitingAutomationItem extends Subject {
   id: number
   task_type: 'embedded_extract' | 'sidecar_translate' | 'auto_sync' | 'foreign_track_cleanup' | string
   title: string
@@ -14,9 +22,11 @@ export interface WaitingAutomationItem {
   attempt_count: number
   next_retry_at: string | null
   created_at: string | null
+  /** The reason the last attempt failed, as the job wrote it. */
+  error: string | null
 }
 
-export interface WaitingTranslation {
+export interface WaitingTranslation extends Subject {
   id: string
   title: string
   file_name: string
@@ -35,7 +45,7 @@ export interface WaitingTasks {
   batches: WaitingBatch[]
 }
 
-export interface RecentJob {
+export interface RecentJob extends Subject {
   id: string
   status: 'completed' | 'failed' | 'cancelled' | string
   title: string

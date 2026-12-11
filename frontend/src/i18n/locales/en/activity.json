@@ -348,7 +348,20 @@
       "failed": "failed",
       "cancelled": "cancelled"
     },
-    "count": "{{count}} at once"
+    "count": "{{count}} at once",
+    "col_series": "Series / movie",
+    "col_episode": "Episode",
+    "col_task": "Task",
+    "col_lang": "Language",
+    "col_info": "Info",
+    "col_status": "Status",
+    "col_when": "When",
+    "task_name": {
+      "embedded_extract": "Extract",
+      "sidecar_translate": "Translate",
+      "auto_sync": "Timing sync",
+      "foreign_track_cleanup": "Remove foreign tracks"
+    }
   },
   "scheduled": {
     "col_task": "Task",
@@ -358,6 +371,11 @@
     "loading": "Loading scheduled tasks …",
     "error": "Scheduled tasks could not be loaded.",
     "empty": "No scheduled tasks.",
-    "action_failed": "Action failed"
+    "action_failed": "Action failed",
+    "paused_note": "Paused: does not run on its own",
+    "interval": "Interval: {{every}}",
+    "interval_paused": "Interval: {{every}} (applies again once resumed)",
+    "info": "What is this?",
+    "no_next": "no run scheduled"
   }
 }

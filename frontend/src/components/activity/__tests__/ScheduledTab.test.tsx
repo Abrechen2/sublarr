@@ -79,7 +79,7 @@ describe('ScheduledTab', () => {
     const row = screen.getByTestId('scheduled-row-subtitle_health_sweep')
     expect(within(row).getByText('scheduler.jobs.subtitle_health_sweep.name')).toBeInTheDocument()
     expect(within(row).getByText('scheduler.in_minutes|23')).toBeInTheDocument()
-    expect(within(row).getByText('scheduler.every_hours|24')).toBeInTheDocument()
+    expect(within(row).getByText('scheduled.interval')).toBeInTheDocument()
     expect(within(row).getByText('scheduler.status.timeout_abandoned')).toBeInTheDocument()
     expect(within(row).getByText(/gave up after 60 min/)).toBeInTheDocument()
   })

@@ -94,6 +94,11 @@ describe('NowTab', () => {
             id: 1,
             task_type: 'sidecar_translate',
             title: "Hell's Paradise",
+            series_title: "Hell's Paradise",
+            season_episode: 'S01E05',
+            kind: 'episode',
+            year: 2023,
+            error: null,
             file_name: 'S01E05.en.ass',
             target_language: 'de',
             source_language: 'en',
@@ -110,9 +115,10 @@ describe('NowTab', () => {
 
     const section = screen.getByTestId('now-waiting')
     expect(within(section).getByText('now.waiting|{"count":41}')).toBeInTheDocument()
-    expect(
-      within(section).getByText(`Hell's Paradise · S01E05.en.ass · now.task_type.sidecar_translate|{"lang":"de"}`),
-    ).toBeInTheDocument()
+    const row = within(section).getByText("Hell's Paradise (2023)").closest('tr') as HTMLElement
+    expect(within(row).getByText('S01E05')).toBeInTheDocument()
+    expect(within(row).getByText('now.task_name.sidecar_translate')).toBeInTheDocument()
+    expect(within(row).getByText('de')).toBeInTheDocument()
     expect(within(section).getByText('now.and_more|{"count":40}')).toBeInTheDocument()
     expect(within(section).getByText(/now\.batch_left\|\{"remaining":7,"total":10\}/)).toBeInTheDocument()
   })
@@ -135,8 +141,12 @@ describe('NowTab', () => {
         id: 'j1',
         status: 'failed',
         title: 'Cowboy Bebop',
+        series_title: 'Cowboy Bebop',
+        season_episode: 'S01E02',
+        kind: 'episode',
+        year: null,
         file_name: 'S01E02.en.ass',
-        error: 'Line count mismatch',
+        error: 'No source subtitle found to translate from',
         created_at: null,
         completed_at: new Date().toISOString(),
       },
@@ -144,6 +154,10 @@ describe('NowTab', () => {
         id: 'j2',
         status: 'completed',
         title: '',
+        series_title: 'Heat',
+        season_episode: '',
+        kind: 'movie',
+        year: 1995,
         file_name: 'movie.en.srt',
         error: null,
         created_at: null,
@@ -154,8 +168,11 @@ describe('NowTab', () => {
 
     const failed = screen.getByTestId('now-recent-j1')
     expect(within(failed).getByText('now.status.failed')).toBeInTheDocument()
-    expect(within(failed).getByText(/Line count mismatch/)).toBeInTheDocument()
-    expect(within(failed).getByText(/Cowboy Bebop · S01E02\.en\.ass/)).toBeInTheDocument()
+    expect(within(failed).getByText('friendly_error.no_source')).toBeInTheDocument()
+    expect(within(failed).getByText(/No source subtitle found to translate from/)).toBeInTheDocument()
+    expect(within(failed).getByText('Cowboy Bebop')).toBeInTheDocument()
+    expect(within(failed).getByText('S01E02')).toBeInTheDocument()
+    expect(within(screen.getByTestId('now-recent-j2')).getByText('Heat (1995)')).toBeInTheDocument()
     expect(within(screen.getByTestId('now-recent-j2')).getByText('now.status.completed')).toBeInTheDocument()
   })
 })

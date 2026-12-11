@@ -12,6 +12,9 @@ import { useCancelJob } from '@/hooks/useApi'
 import { ProgressBar } from '@/components/shared/ProgressBar'
 import { toast } from '@/components/shared/Toast'
 import { relativeTime } from '@/pages/Settings/scheduler/format'
+import { CategoryPill } from '@/components/shared/CategoryPill'
+import { categoryOf } from '@/lib/actionCategories'
+import { EpisodeCell, ErrorInfo, LanguagePill, SeriesCell } from './SubjectCells'
 
 type TFn = (k: string, o?: Record<string, unknown>) => string
 
@@ -61,7 +64,10 @@ function RunningCard({ task }: { task: RunningTask }) {
     <div data-testid={`now-running-${task.id}`} className={cardClass}>
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="text-sm font-medium text-[var(--text-primary)]">{name}</div>
+          <div className="flex items-center gap-2">
+            <CategoryPill category={categoryOf(task.id)} />
+            <span className="text-sm font-medium text-[var(--text-primary)]">{name}</span>
+          </div>
           {details.length > 0 && (
             <div className="mt-0.5 text-xs text-[var(--text-muted)]">{details.join(' · ')}</div>
           )}
@@ -81,15 +87,6 @@ function RunningCard({ task }: { task: RunningTask }) {
       )}
     </div>
   )
-}
-
-function automationLine(item: WaitingAutomationItem, t: TFn): string {
-  const label = t(`now.task_type.${item.task_type}`, {
-    lang: item.target_language,
-    defaultValue: item.task_type,
-  })
-  const subject = item.title ? `${item.title} · ${item.file_name}` : item.file_name
-  return `${subject} · ${label}`
 }
 
 function WaitingSection() {
@@ -126,19 +123,38 @@ function WaitingSection() {
           {automation.total > 0 && (
             <div className={cardClass}>
               <div className="mb-1.5 text-xs text-[var(--text-muted)]">{t('now.automation_queue')}</div>
-              <ul className="space-y-1 text-sm text-[var(--text-primary)]">
-                {automation.items.map((item) => (
-                  <li key={item.id} className="truncate" title={item.file_name}>
-                    {automationLine(item, t as TFn)}
-                    {item.state === 'failed' && item.next_retry_at && (
-                      <span className="text-xs text-[var(--text-muted)]">
-                        {' · '}
-                        {t('now.retry_at', { when: relativeTime(item.next_retry_at, ts as TFn) })}
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-[var(--text-muted)]">
+                    <th className="py-1 pr-3 font-medium">{t('now.col_series')}</th>
+                    <th className="py-1 pr-3 font-medium">{t('now.col_episode')}</th>
+                    <th className="py-1 pr-3 font-medium">{t('now.col_task')}</th>
+                    <th className="py-1 pr-3 font-medium">{t('now.col_lang')}</th>
+                    <th className="py-1 font-medium">{t('now.col_info')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {automation.items.map((item) => (
+                    <tr key={item.id} className="border-t border-[var(--border)] align-top" title={item.file_name}>
+                      <td className="py-1.5 pr-3"><SeriesCell subject={item} /></td>
+                      <td className="py-1.5 pr-3"><EpisodeCell subject={item} /></td>
+                      <td className="py-1.5 pr-3">
+                        <CategoryPill
+                          category={categoryOf(item.task_type)}
+                          label={t(`now.task_name.${item.task_type}`, { defaultValue: item.task_type })}
+                        />
+                      </td>
+                      <td className="py-1.5 pr-3"><LanguagePill code={item.target_language} /></td>
+                      <td className="py-1.5 text-xs text-[var(--text-muted)]">
+                        {item.state === 'failed' && item.next_retry_at
+                          ? t('now.retry_at', { when: relativeTime(item.next_retry_at, ts as TFn) })
+                          : null}
+                        <ErrorInfo error={item.error} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
               {automation.total > automation.items.length && (
                 <div className="mt-1.5 text-xs text-[var(--text-muted)]">
                   {t('now.and_more', { count: automation.total - automation.items.length })}
@@ -152,8 +168,10 @@ function WaitingSection() {
               <ul className="space-y-1 text-sm text-[var(--text-primary)]">
                 {translations.items.map((job) => (
                   <li key={job.id} className="flex items-center gap-2">
-                    <span className="min-w-0 flex-1 truncate" title={job.file_name}>
-                      {job.title ? `${job.title} · ${job.file_name}` : job.file_name}
+                    <span className="flex min-w-0 flex-1 items-center gap-3" title={job.file_name}>
+                      <SeriesCell subject={job} />
+                      <EpisodeCell subject={job} />
+                      <CategoryPill category="translation" />
                     </span>
                     <button
                       type="button"
@@ -190,24 +208,41 @@ function WaitingSection() {
   )
 }
 
-function RecentRow({ job }: { job: RecentJob }) {
+function RecentTable({ jobs }: { jobs: RecentJob[] }) {
   const { t } = useTranslation('activity')
   const { t: ts } = useTranslation('settings')
-  const tone = job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : 'muted'
-  const subject = job.title ? `${job.title} · ${job.file_name}` : job.file_name
-  const when = job.completed_at ?? job.created_at
   return (
-    <div data-testid={`now-recent-${job.id}`} className={`${cardClass} py-2.5`}>
-      <div className="flex items-center gap-3">
-        <Pill tone={tone}>{t(`now.status.${job.status}`, { defaultValue: job.status })}</Pill>
-        <div className="min-w-0 flex-1 truncate text-sm text-[var(--text-primary)]" title={job.error ?? job.file_name}>
-          {t('now.translation_of', { subject })}
-          {job.error && <span className="text-[var(--text-muted)]">{` · ${job.error}`}</span>}
-        </div>
-        {when && (
-          <span className="shrink-0 text-xs text-[var(--text-muted)]">{relativeTime(when, ts as TFn)}</span>
-        )}
-      </div>
+    <div className={`${cardClass} overflow-x-auto`}>
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="text-left text-xs text-[var(--text-muted)]">
+            <th className="py-1 pr-3 font-medium">{t('now.col_status')}</th>
+            <th className="py-1 pr-3 font-medium">{t('now.col_series')}</th>
+            <th className="py-1 pr-3 font-medium">{t('now.col_episode')}</th>
+            <th className="py-1 pr-3 font-medium">{t('now.col_task')}</th>
+            <th className="py-1 pr-3 font-medium">{t('now.col_info')}</th>
+            <th className="py-1 text-right font-medium">{t('now.col_when')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {jobs.map((job) => {
+            const tone = job.status === 'completed' ? 'success' : job.status === 'failed' ? 'error' : 'muted'
+            const when = job.completed_at ?? job.created_at
+            return (
+              <tr key={job.id} data-testid={`now-recent-${job.id}`} className="border-t border-[var(--border)] align-top" title={job.file_name}>
+                <td className="py-1.5 pr-3"><Pill tone={tone}>{t(`now.status.${job.status}`, { defaultValue: job.status })}</Pill></td>
+                <td className="py-1.5 pr-3"><SeriesCell subject={job} /></td>
+                <td className="py-1.5 pr-3"><EpisodeCell subject={job} /></td>
+                <td className="py-1.5 pr-3"><CategoryPill category="translation" /></td>
+                <td className="py-1.5 pr-3"><ErrorInfo error={job.error} /></td>
+                <td className="py-1.5 text-right text-xs text-[var(--text-muted)]">
+                  {when ? relativeTime(when, ts as TFn) : null}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
 }
@@ -238,7 +273,7 @@ export function NowTab() {
         {jobs.length === 0 ? (
           <p className="text-sm text-[var(--text-muted)]">{t('now.nothing_recent')}</p>
         ) : (
-          jobs.map((job) => <RecentRow key={job.id} job={job} />)
+          <RecentTable jobs={jobs} />
         )}
       </section>
     </div>

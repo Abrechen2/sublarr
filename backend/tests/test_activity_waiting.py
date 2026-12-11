@@ -173,3 +173,80 @@ class TestRecentJobsEndpoint:
 
         assert len(client.get("/api/v1/jobs/recent").get_json()["jobs"]) == 20
         assert len(client.get("/api/v1/jobs/recent?limit=500").get_json()["jobs"]) == 25
+
+
+def _wanted(file_path, title, season_episode, item_type="episode"):
+    from datetime import UTC, datetime
+
+    from db.models.core import WantedItem
+    from extensions import db
+
+    now = datetime.now(UTC)
+    db.session.add(
+        WantedItem(
+            item_type=item_type,
+            title=title,
+            season_episode=season_episode,
+            file_path=file_path,
+            added_at=now,
+            updated_at=now,
+        )
+    )
+    db.session.commit()
+
+
+class TestSubjects:
+    """Lists name the series and the episode, not the file."""
+
+    def test_waiting_items_name_series_and_episode(self, client):
+        path = "/media/Serien/Gachiakuta (2025)/Season 1/Gachiakuta - S01E15 - Clash.mkv"
+        _wanted(path, "Gachiakuta", "S01E15")
+        _enqueue(path, task_type="auto_sync")
+
+        item = client.get("/api/v1/system/waiting").get_json()["automation"]["items"][0]
+
+        assert item["series_title"] == "Gachiakuta"
+        assert item["season_episode"] == "S01E15"
+        assert item["kind"] == "episode"
+
+    def test_unknown_files_fall_back_to_the_path(self, client):
+        path = "/media/Serien/Hell's Paradise (2023)/Season 1/Hell's Paradise - S01E03 - Name.mkv"
+        _enqueue(path)
+
+        item = client.get("/api/v1/system/waiting").get_json()["automation"]["items"][0]
+
+        assert item["series_title"] == "Hell's Paradise (2023)"
+        assert item["season_episode"] == "S01E03"
+
+    def test_a_movie_has_no_episode(self, client):
+        path = "/media/Filme/Heat (1995)/Heat (1995).mkv"
+        _wanted(path, "Heat", "", item_type="movie")
+        _enqueue(path)
+
+        item = client.get("/api/v1/system/waiting").get_json()["automation"]["items"][0]
+
+        assert (item["series_title"], item["season_episode"], item["kind"]) == ("Heat", "", "movie")
+
+    def test_recent_jobs_name_series_and_episode(self, client):
+        path = "/media/Serien/Gachiakuta (2025)/Season 1/Gachiakuta - S01E15 - Clash.mkv"
+        _wanted(path, "Gachiakuta", "S01E15")
+        _job(path, "failed", error="No source subtitle found to translate from")
+
+        job = client.get("/api/v1/jobs/recent").get_json()["jobs"][0]
+
+        assert (job["series_title"], job["season_episode"]) == ("Gachiakuta", "S01E15")
+
+    def test_waiting_items_carry_the_last_error(self, client):
+        path = "/media/Serien/X (2020)/Season 1/X - S01E01.mkv"
+        entry = _enqueue(path, task_type="auto_sync")
+        entry_id = entry["id"] if isinstance(entry, dict) else entry
+        _set_queue_state(
+            entry_id,
+            "failed",
+            last_error="ffsubsync shift 9000ms exceeds sanity threshold 5000ms",
+            next_retry_at=datetime.now(UTC) + timedelta(hours=1),
+        )
+
+        item = client.get("/api/v1/system/waiting").get_json()["automation"]["items"][0]
+
+        assert "ffsubsync" in item["error"]

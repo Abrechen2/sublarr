@@ -348,7 +348,20 @@
       "failed": "Fehler",
       "cancelled": "abgebrochen"
     },
-    "count": "{{count}} gleichzeitig"
+    "count": "{{count}} gleichzeitig",
+    "col_series": "Serie / Film",
+    "col_episode": "Folge",
+    "col_task": "Aufgabe",
+    "col_lang": "Sprache",
+    "col_info": "Info",
+    "col_status": "Status",
+    "col_when": "Wann",
+    "task_name": {
+      "embedded_extract": "Extrahieren",
+      "sidecar_translate": "Übersetzen",
+      "auto_sync": "Zeitabgleich",
+      "foreign_track_cleanup": "Fremdspuren aufräumen"
+    }
   },
   "scheduled": {
     "col_task": "Aufgabe",
@@ -358,6 +371,11 @@
     "loading": "Lade geplante Aufgaben …",
     "error": "Geplante Aufgaben konnten nicht geladen werden.",
     "empty": "Keine geplanten Aufgaben.",
-    "action_failed": "Aktion fehlgeschlagen"
+    "action_failed": "Aktion fehlgeschlagen",
+    "paused_note": "Pausiert: läuft nicht von selbst",
+    "interval": "Intervall: {{every}}",
+    "interval_paused": "Intervall: {{every}} (gilt wieder nach Fortsetzen)",
+    "info": "Was ist das?",
+    "no_next": "kein Lauf geplant"
   }
 }

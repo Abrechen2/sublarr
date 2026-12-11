@@ -154,22 +154,26 @@ def list_recent_jobs():
             "created_at", "completed_at"}]}'
     """
     from db.jobs import get_finished_jobs
+    from services.activity_subject import subjects_for
     from utils.media_title import file_name_of, title_from_path
 
     limit = min(
         max(request.args.get("limit", RECENT_JOBS_DEFAULT, type=int) or 0, 1), RECENT_JOBS_MAX
     )
+    finished = get_finished_jobs(limit)
+    subjects = subjects_for(job.get("file_path", "") for job in finished)
     jobs = [
         {
             "id": job["id"],
             "status": job["status"],
             "title": title_from_path(job.get("file_path", "")),
             "file_name": file_name_of(job.get("file_path", "")),
+            **subjects[job.get("file_path", "")],
             "error": job.get("error") or None,
             "created_at": job.get("created_at"),
             "completed_at": job.get("completed_at"),
         }
-        for job in get_finished_jobs(limit)
+        for job in finished
     ]
     return jsonify({"jobs": jobs}), 200
 

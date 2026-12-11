@@ -19,15 +19,19 @@ WAITING_MAX_LIMIT = 100
 
 def _automation(limit: int) -> dict:
     from db.repositories.subtitle_automation_queue import SubtitleAutomationQueueRepository
+    from services.activity_subject import subjects_for
     from utils.media_title import file_name_of, title_from_path
 
     total, rows = SubtitleAutomationQueueRepository().list_waiting(limit)
+    subjects = subjects_for(row["file_path"] for row in rows)
     items = [
         {
             "id": row["id"],
             "task_type": row["task_type"],
             "title": title_from_path(row["file_path"]),
             "file_name": file_name_of(row["file_path"]),
+            **subjects[row["file_path"]],
+            "error": row.get("last_error"),
             "target_language": row["target_language"],
             "source_language": row.get("source_language"),
             "state": row["state"],
@@ -42,14 +46,17 @@ def _automation(limit: int) -> dict:
 
 def _translations(limit: int) -> dict:
     from db.jobs import get_queued_jobs
+    from services.activity_subject import subjects_for
     from utils.media_title import file_name_of, title_from_path
 
     total, jobs = get_queued_jobs(limit)
+    subjects = subjects_for(job.get("file_path", "") for job in jobs)
     items = [
         {
             "id": job["id"],
             "title": title_from_path(job.get("file_path", "")),
             "file_name": file_name_of(job.get("file_path", "")),
+            **subjects[job.get("file_path", "")],
             "created_at": job.get("created_at"),
         }
         for job in jobs
