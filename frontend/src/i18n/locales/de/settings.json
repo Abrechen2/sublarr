@@ -2841,7 +2841,7 @@
     },
     "sweep_remove": {
       "title": "Sweep: Entfernen erlauben",
-      "text": "Entfernt werden nur Spuren unerwünschter Sprachen, die schon als geprüfte Datei neben dem Video liegen (hier FR). Gewünschte Sprachen bleiben. Vorher entsteht eine Sicherung im Papierkorb."
+      "text": "Die Spur einer unerwünschten Sprache (hier FR) wird aus der Videodatei genommen, aber nur, wenn sie schon als geprüfte Untertiteldatei daneben liegt. Diese Datei bleibt erhalten, der Untertitel geht also nicht verloren, er zieht nur aus dem Video in den Ordner. Gewünschte Sprachen bleiben im Video. Vorher entsteht eine Sicherung des Videos im Papierkorb."
     },
     "sidecar_policy": {
       "title": "Wenn ein echter Untertitel daneben liegt",

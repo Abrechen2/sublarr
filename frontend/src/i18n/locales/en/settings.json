@@ -2841,7 +2841,7 @@
     },
     "sweep_remove": {
       "title": "Sweep: allow removal",
-      "text": "Only tracks of unwanted languages that already exist as a verified file next to the video are removed (FR here). Wanted languages stay. A backup goes to the trash first."
+      "text": "The track of an unwanted language (FR here) is taken out of the video file, but only if it already exists as a verified subtitle file next to it. That file stays, so the subtitle is not lost; it just moves from the video into the folder. Wanted languages stay in the video. A backup of the video goes to the trash first."
     },
     "sidecar_policy": {
       "title": "When a real subtitle sits next to it",
