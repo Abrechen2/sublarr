@@ -263,6 +263,7 @@ def _sweep_strip(tmp_path, monkeypatch, config, verified, batch=None):
     class _Row:
         path = str(video)
         track_count = 2
+        track_verdicts = "[]"
 
     rows = [_Row()]
 
@@ -368,6 +369,7 @@ def test_the_sweep_refreshes_the_media_servers_once_per_slice(tmp_path, monkeypa
         def __init__(self, path):
             self.path = path
             self.track_count = 1
+            self.track_verdicts = "[]"
 
     rows = [_Row(p) for p in reversed(paths)]
     per_file, batches = [], []
