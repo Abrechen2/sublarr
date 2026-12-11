@@ -216,6 +216,20 @@ def cleanup_non_target_subs():
                 trashed_count += 1
             except OSError as exc:
                 logger.warning("non-target-subs: could not trash %s: %s", candidate, exc)
+        if trashed_count:
+            from services.action_log import record_action
+
+            # One row per run. The flat trash has no manifest the trash page
+            # could restore from, so there is no undo reference.
+            record_action(
+                "trashed",
+                summary_key="non_target_trashed",
+                params={"count": trashed_count, "scanned": scanned},
+                details={
+                    "keep_languages": sorted(keep_langs),
+                    "paths": [p for p, _lang in to_trash[:50]],
+                },
+            )
 
     sample = [{"path": p, "language": lang} for p, lang in to_trash[:20]]
     return jsonify(

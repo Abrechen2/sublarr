@@ -494,7 +494,10 @@ class CleanupRepository(BaseRepository):
         )
         self.session.add(entry)
         self._commit()
-        return self._to_dict(entry)
+        result = self._to_dict(entry)
+        if not self._batch_mode:
+            _record_cleanup_action(action_type, files_deleted, bytes_freed, details_json, rule_id)
+        return result
 
     def get_history(self, page: int = 1, per_page: int = 50) -> dict:
         """Get paginated cleanup history.
@@ -630,3 +633,58 @@ class CleanupRepository(BaseRepository):
             "potential_savings_bytes": potential_savings,
             "recent_cleanups": recent_cleanups,
         }
+
+
+# cleanup_history action_type -> action-log action. Every cleanup run (rules,
+# scheduled cleanup, dedup, orphans) writes its history row through
+# log_cleanup, so this is the one place that turns a run into ONE action-log
+# summary row. Types not listed here are recorded by the code that did the
+# work: backup and trash purges (backups_pruned / trash_purged at the purge
+# function) and the foreign-track sweep (one row per rewritten video).
+_SKIP_FRAGMENTS = ("backup", "bak", "trash_purge", "foreign")
+
+
+def _cleanup_action(action_type: str) -> str | None:
+    if any(fragment in action_type for fragment in _SKIP_FRAGMENTS):
+        return None
+    if "dedup" in action_type or "duplicates" in action_type:
+        return "duplicates_removed"
+    if "orphan" in action_type:
+        return "orphans_removed"
+    if "signs" in action_type:
+        return "signs_cleaned"
+    return "cleanup_rule_applied"
+
+
+def _record_cleanup_action(
+    action_type: str, files_deleted: int, bytes_freed: int, details_json: str, rule_id
+) -> None:
+    """One action-log summary row per cleanup run that removed something. Never raises."""
+    try:
+        action = _cleanup_action(action_type or "")
+        if action is None or not files_deleted:
+            return
+        import json
+
+        from services.action_log import record_action
+
+        try:
+            details = json.loads(details_json or "{}")
+        except ValueError:
+            details = {}
+        if not isinstance(details, dict):
+            details = {"value": details}
+        # Mixed mechanisms per run (flat trash, trash batch, remux, permanent):
+        # no single undo reference exists before package E.
+        record_action(
+            action,
+            summary_key=f"{action}_n",
+            params={
+                "count": files_deleted,
+                "bytes_freed": bytes_freed,
+                "rule": action_type,
+            },
+            details={**details, "rule_id": rule_id, "cleanup_type": action_type},
+        )
+    except Exception as exc:  # noqa: BLE001 — history bookkeeping only
+        logger.warning("cleanup: action-log row for %s not written: %s", action_type, exc)

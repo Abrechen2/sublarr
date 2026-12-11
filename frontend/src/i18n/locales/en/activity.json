@@ -232,6 +232,11 @@
         "trash_restored_n": "{{count}} files restored from the trash",
         "trash_purged_n": "{{count}} files deleted from the trash for good",
         "trash_auto_purged": "{{batches}} old trash batches deleted",
+        "duplicates_removed_n": "{{count}} duplicate subtitles removed",
+        "orphans_removed_n": "{{count}} orphaned subtitles removed",
+        "signs_cleaned_n": "{{count}} sign subtitles cleaned up",
+        "cleanup_rule_applied_n": "Cleanup rule: {{count}} files removed",
+        "non_target_trashed": "{{count}} subtitles in unwanted languages moved away",
         "other": "Action performed"
       },
       "detail": {
