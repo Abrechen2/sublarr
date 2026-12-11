@@ -36,6 +36,7 @@ function ProcessingPipelineContent() {
   return (
     <div data-testid="processing-pipeline-content">
       <FormGroup
+        explainer="auto_translate"
         label={t('settings.automation.pipeline.autoTranslate', 'Auto-Translate')}
         hint={t(
           'settings.automation.pipeline.autoTranslateHint',
@@ -52,6 +53,7 @@ function ProcessingPipelineContent() {
       </FormGroup>
 
       <FormGroup
+        explainer="any_source"
         label={t(
           'settings.automation.pipeline.anySource',
           'Translate From Any Source Language',
@@ -90,6 +92,7 @@ function ProcessingPipelineContent() {
       </FormGroup>
 
       <FormGroup
+        explainer="auto_sync"
         label={t('settings.automation.pipeline.autoSync', 'Auto-Sync')}
         hint={t(
           'settings.automation.pipeline.autoSyncHint',
@@ -107,6 +110,7 @@ function ProcessingPipelineContent() {
       </FormGroup>
 
       <FormGroup
+        explainer="auto_cleanup"
         label={t('settings.automation.pipeline.autoCleanup', 'Auto-Cleanup')}
         hint={t(
           'settings.automation.pipeline.autoCleanupHint',
@@ -124,6 +128,7 @@ function ProcessingPipelineContent() {
       </FormGroup>
 
       <FormGroup
+        explainer="common_fixes"
         label={tS('automation_page.auto_common_fixes')}
         hint={tS('automation_page.auto_common_fixes_hint')}
         data-testid="form-group-auto-process-common-fixes"
@@ -137,6 +142,7 @@ function ProcessingPipelineContent() {
       </FormGroup>
 
       <FormGroup
+        explainer="hi_removal"
         label={tS('automation_page.auto_hi_removal')}
         hint={tS('automation_page.auto_hi_removal_hint')}
         data-testid="form-group-auto-process-hi-removal"
@@ -150,6 +156,7 @@ function ProcessingPipelineContent() {
       </FormGroup>
 
       <FormGroup
+        explainer="credit_removal"
         label={tS('automation_page.auto_credit_removal')}
         hint={tS('automation_page.auto_credit_removal_hint')}
         data-testid="form-group-auto-process-credit-removal"

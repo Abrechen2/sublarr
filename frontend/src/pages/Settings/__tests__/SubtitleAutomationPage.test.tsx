@@ -20,6 +20,12 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
+vi.mock('react-router-dom', () => ({
+  Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => (
+    <a href={to} {...rest}>{children}</a>
+  ),
+}))
+
 // ─── Hooks the page depends on ────────────────────────────────────────────────
 const updateMutate = vi.fn()
 const runNowMutate = vi.fn()

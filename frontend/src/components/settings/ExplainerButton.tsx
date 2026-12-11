@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Info } from 'lucide-react'
 import { TrackDiagram } from './TrackDiagram'
+import { LinesDiagram } from './LinesDiagram'
 import { EXPLAINERS, type ExplainerTopic } from './explainers'
 
 /** Info button that opens a small before/after picture of what a setting does. */
@@ -55,7 +56,11 @@ export function ExplainerButton({ topic }: { readonly topic: ExplainerTopic }) {
           <p className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">
             {t(`explainers.${topic}.title`)}
           </p>
-          <TrackDiagram before={def.before} after={def.after} />
+          {def.kind === 'tracks' ? (
+            <TrackDiagram before={def.before} after={def.after} />
+          ) : (
+            <LinesDiagram before={def.before} after={def.after} />
+          )}
           <p className="m-0 text-[12px] leading-relaxed text-[var(--text-secondary)]">
             {t(`explainers.${topic}.text`)}
           </p>

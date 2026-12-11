@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router-dom'
 
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout'
 import { SettingsSection } from '@/components/settings/SettingsSection'
@@ -193,6 +194,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="ass_copy"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.queue.ass_stream_copy', 'Copy ASS tracks unchanged')}
           hint={t(
@@ -399,6 +401,13 @@ export function SubtitleAutomationPage() {
           'After extraction succeeds, remove non-target-language subtitle tracks from the container. Backups go to the trash folder — nothing is permanently deleted.'
         )}
       >
+        <p className="m-0 mb-2 text-[12px] leading-relaxed text-[var(--text-muted)]" data-testid="cleanup-existing-hint">
+          {t('subtitle_automation_page.cleanup.existing_hint', 'These switches apply to new videos. For videos already in your library see')}{' '}
+          <a href="#sweeps" className="text-[var(--accent)] underline">
+            {t('subtitle_automation_page.cleanup.existing_link', 'Clean up existing library')}
+          </a>
+          .
+        </p>
         <FormGroup
           explainer="remove_extracted"
           labelMaxWidth={620}
@@ -433,6 +442,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="keep_und"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.keep_und', 'Keep undetermined (und)')}
           hint={t(
@@ -481,6 +491,7 @@ export function SubtitleAutomationPage() {
           </select>
         </FormGroup>
         <FormGroup
+          explainer="variants"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.keep_forced', 'Forced behalten')}
           hint={
@@ -499,6 +510,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="variants"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.keep_sdh', 'SDH behalten')}
           hint={
@@ -517,6 +529,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="sidecar_policy"
           labelMaxWidth={620}
           label={t(
             'subtitle_automation_page.cleanup.sidecar_policy',
@@ -557,7 +570,15 @@ export function SubtitleAutomationPage() {
         description={t('subtitle_automation_page.sweeps.description', 'What the repair sweeps and the audio cleanup may do. Everything here is off until you switch it on; the preview always works.')}
         icon={<Wrench size={16} style={{ color: 'var(--accent)' }} />}
       >
+        <p className="m-0 mb-2 text-[12px] leading-relaxed text-[var(--text-muted)]" data-testid="sweeps-start-hint">
+          {t('subtitle_automation_page.sweeps.start_hint', 'You start these runs yourself under')}{' '}
+          <Link to="/settings/system" className="text-[var(--accent)] underline">
+            {t('subtitle_automation_page.sweeps.start_link', 'Settings → System → Subtitle repair')}
+          </Link>
+          .
+        </p>
         <FormGroup
+          explainer="sweep_extract"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.sweep_extract', 'Sweep: allow extraction')}
           hint={t(
@@ -571,6 +592,7 @@ export function SubtitleAutomationPage() {
           />
         </FormGroup>
         <FormGroup
+          explainer="sweep_remove"
           labelMaxWidth={620}
           label={t('subtitle_automation_page.cleanup.sweep_remove', 'Sweep: allow removal')}
           hint={t(

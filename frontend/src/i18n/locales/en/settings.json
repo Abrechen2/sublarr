@@ -2068,7 +2068,9 @@
       "audio_keep": "Audio cleanup: keep languages",
       "audio_keep_help": "Audio tracks in these languages stay (ISO codes such as de, en, ja). Tracks without a language, tracks marked original and the last track always stay.",
       "audio_keep_placeholder": "Type a language code, comma or Enter",
-      "audio_keep_remove": "Remove: {{code}}"
+      "audio_keep_remove": "Remove: {{code}}",
+      "existing_hint": "These switches apply to new videos. For videos already in your library see",
+      "existing_link": "Clean up existing library"
     },
     "status": {
       "title": "Live Status",
@@ -2089,7 +2091,9 @@
     },
     "sweeps": {
       "title": "Clean up existing library",
-      "description": "Applies to the runs you start yourself under “Repair” that go through the whole library – not to new videos, which the switches above handle. These switches are permissions: without them the run refuses to write; the preview always works."
+      "description": "Applies to the runs you start yourself under “Repair” that go through the whole library – not to new videos, which the switches above handle. These switches are permissions: without them the run refuses to write; the preview always works.",
+      "start_hint": "You start these runs yourself under",
+      "start_link": "Settings → System → Subtitle repair"
     },
     "pipeline": {
       "detect": "Detect",
@@ -2822,6 +2826,68 @@
     "audio_cleanup": {
       "title": "Clean up audio tracks",
       "text": "Audio tracks in languages that are not on the keep list (RU here) are removed from the video. Tracks without a language, tracks marked original and the last track always stay. A backup goes to the trash first."
+    },
+    "keep_und": {
+      "title": "Keep tracks without a language",
+      "text": "Tracks without a language tag (“und”) stay in the video; other unwanted languages (FR here) are removed. A backup goes to the trash first."
+    },
+    "ass_copy": {
+      "title": "Copy ASS tracks unchanged",
+      "text": "ASS tracks are copied 1:1 with all styles, fonts and positions instead of being converted. Only if copying fails is the track re-encoded."
+    },
+    "sweep_extract": {
+      "title": "Sweep: allow extraction",
+      "text": "The sweep you start under Settings → System writes every text track of a video as a file, including languages you do not want (FR here). Without this permission it only shows a preview."
+    },
+    "sweep_remove": {
+      "title": "Sweep: allow removal",
+      "text": "Only tracks of unwanted languages that already exist as a verified file next to the video are removed (FR here). Wanted languages stay. A backup goes to the trash first."
+    },
+    "sidecar_policy": {
+      "title": "When a real subtitle sits next to it",
+      "text": "If a real subtitle file already covers the language, the embedded main track can be removed. Machine translations never count as a real subtitle. A backup goes to the trash first."
+    },
+    "hi_removal": {
+      "title": "Remove hearing-impaired cues",
+      "text": "Sound cues in brackets and speaker labels are removed from the lines; the spoken text stays."
+    },
+    "credit_removal": {
+      "title": "Remove credit and group lines",
+      "text": "Lines that name the translator or the release group are removed. The dialogue stays."
+    },
+    "common_fixes": {
+      "title": "Fix common formatting slips",
+      "text": "Typical typing slips are fixed after the download: double spaces, wrong ellipses and odd quotation marks."
+    },
+    "auto_sync": {
+      "title": "Auto-sync",
+      "text": "After the download the timing is shifted so the lines match the video. Wrong or implausible shifts are refused and the file stays as it was."
+    },
+    "auto_translate": {
+      "title": "Auto-translate",
+      "text": "If the target language is missing, Sublarr translates an existing subtitle and saves the result as a new file next to the video."
+    },
+    "any_source": {
+      "title": "Translate from any source language",
+      "text": "If the preferred source language is missing, any subtitle that exists (FR here) is used as the source for the translation."
+    },
+    "auto_cleanup": {
+      "title": "Clean up automatically",
+      "text": "Duplicate and redundant subtitle files next to the video are removed after an extraction; the file that counts stays."
+    },
+    "lines": {
+      "hi_door": "[Door slams]",
+      "hi_where": "Where were you?",
+      "hi_speaker": "MARIA: I am here.",
+      "hi_speaker_clean": "I am here.",
+      "credit_translator": "Translated by Alex",
+      "credit_group": "Sync: GroupX",
+      "fix_spaces": "Come  here.",
+      "fix_spaces_ok": "Come here.",
+      "fix_dots": "Wait.. what?",
+      "fix_dots_ok": "Wait… what?",
+      "fix_quotes": "He said ,,go\"",
+      "fix_quotes_ok": "He said “go”"
     }
   }
 }

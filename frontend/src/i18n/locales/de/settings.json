@@ -2068,7 +2068,9 @@
       "audio_keep": "Audio-Aufräumen: Sprachen behalten",
       "audio_keep_help": "Audiospuren in diesen Sprachen bleiben (ISO-Codes wie de, en, ja). Spuren ohne Sprache, als Original markierte Spuren und die letzte Spur bleiben immer.",
       "audio_keep_placeholder": "Sprachcode eingeben, Komma oder Enter",
-      "audio_keep_remove": "Entfernen: {{code}}"
+      "audio_keep_remove": "Entfernen: {{code}}",
+      "existing_hint": "Diese Schalter gelten für neue Videos. Für Videos, die schon in deiner Bibliothek liegen, siehe",
+      "existing_link": "Bestand aufräumen"
     },
     "status": {
       "title": "Live-Status",
@@ -2089,7 +2091,9 @@
     },
     "sweeps": {
       "title": "Bestand aufräumen",
-      "description": "Gilt für die Läufe, die du unter „Reparatur“ selbst startest und die die ganze Bibliothek durchgehen – nicht für neue Videos, die erledigen die Schalter oben. Die Schalter hier sind Erlaubnisse: Ohne sie verweigert der Lauf das Schreiben, die Vorschau funktioniert immer."
+      "description": "Gilt für die Läufe, die du unter „Reparatur“ selbst startest und die die ganze Bibliothek durchgehen – nicht für neue Videos, die erledigen die Schalter oben. Die Schalter hier sind Erlaubnisse: Ohne sie verweigert der Lauf das Schreiben, die Vorschau funktioniert immer.",
+      "start_hint": "Diese Läufe startest du selbst unter",
+      "start_link": "Einstellungen → System → Untertitel-Reparatur"
     },
     "pipeline": {
       "detect": "Erkennen",
@@ -2822,6 +2826,68 @@
     "audio_cleanup": {
       "title": "Audiospuren aufräumen",
       "text": "Audiospuren in Sprachen, die nicht auf der Behalten-Liste stehen (hier RU), werden aus dem Video entfernt. Spuren ohne Sprache, als Original markierte Spuren und die letzte Spur bleiben immer. Vorher entsteht eine Sicherung im Papierkorb."
+    },
+    "keep_und": {
+      "title": "Spuren ohne Sprache behalten",
+      "text": "Spuren ohne Sprach-Tag („und“) bleiben im Video; andere unerwünschte Sprachen (hier FR) werden entfernt. Vorher entsteht eine Sicherung im Papierkorb."
+    },
+    "ass_copy": {
+      "title": "ASS-Spuren unverändert kopieren",
+      "text": "ASS-Spuren werden 1:1 mit allen Stilen, Schriften und Positionen kopiert statt umgewandelt. Nur wenn das Kopieren scheitert, wird neu encodiert."
+    },
+    "sweep_extract": {
+      "title": "Sweep: Extrahieren erlauben",
+      "text": "Der Sweep, den du unter Einstellungen → System startest, schreibt jede Textspur eines Videos als Datei, auch Sprachen, die du nicht willst (hier FR). Ohne diese Erlaubnis zeigt er nur eine Vorschau."
+    },
+    "sweep_remove": {
+      "title": "Sweep: Entfernen erlauben",
+      "text": "Entfernt werden nur Spuren unerwünschter Sprachen, die schon als geprüfte Datei neben dem Video liegen (hier FR). Gewünschte Sprachen bleiben. Vorher entsteht eine Sicherung im Papierkorb."
+    },
+    "sidecar_policy": {
+      "title": "Wenn ein echter Untertitel daneben liegt",
+      "text": "Liegt schon eine echte Untertiteldatei für die Sprache daneben, kann die eingebettete Hauptspur entfernt werden. Maschinelle Übersetzungen zählen nie als echt. Vorher entsteht eine Sicherung im Papierkorb."
+    },
+    "hi_removal": {
+      "title": "Hörgeschädigten-Hinweise entfernen",
+      "text": "Geräuschhinweise in Klammern und Sprecherangaben werden aus den Zeilen entfernt; der gesprochene Text bleibt."
+    },
+    "credit_removal": {
+      "title": "Abspann- und Gruppenzeilen entfernen",
+      "text": "Zeilen, die Übersetzer oder Release-Gruppe nennen, werden entfernt. Die Dialoge bleiben."
+    },
+    "common_fixes": {
+      "title": "Häufige Formatfehler korrigieren",
+      "text": "Typische Tippfehler werden nach dem Download korrigiert: doppelte Leerzeichen, falsche Auslassungspunkte und seltsame Anführungszeichen."
+    },
+    "auto_sync": {
+      "title": "Auto-Sync",
+      "text": "Nach dem Download wird das Timing verschoben, damit die Zeilen zum Video passen. Falsche oder unplausible Verschiebungen werden abgelehnt, die Datei bleibt dann wie sie war."
+    },
+    "auto_translate": {
+      "title": "Auto-Übersetzen",
+      "text": "Fehlt die Zielsprache, übersetzt Sublarr einen vorhandenen Untertitel und speichert das Ergebnis als neue Datei neben dem Video."
+    },
+    "any_source": {
+      "title": "Aus beliebiger Quellsprache übersetzen",
+      "text": "Fehlt die bevorzugte Quellsprache, wird irgendein vorhandener Untertitel (hier FR) als Quelle für die Übersetzung benutzt."
+    },
+    "auto_cleanup": {
+      "title": "Automatisch bereinigen",
+      "text": "Doppelte und überflüssige Untertiteldateien neben dem Video werden nach einer Extraktion entfernt; die Datei, die zählt, bleibt."
+    },
+    "lines": {
+      "hi_door": "[Tür knallt zu]",
+      "hi_where": "Wo warst du?",
+      "hi_speaker": "MARIA: Ich bin hier.",
+      "hi_speaker_clean": "Ich bin hier.",
+      "credit_translator": "Übersetzt von Alex",
+      "credit_group": "Sync: GruppeX",
+      "fix_spaces": "Komm  her.",
+      "fix_spaces_ok": "Komm her.",
+      "fix_dots": "Warte.. was?",
+      "fix_dots_ok": "Warte… was?",
+      "fix_quotes": "Er sagte ,,geh\"",
+      "fix_quotes_ok": "Er sagte „geh“"
     }
   }
 }
