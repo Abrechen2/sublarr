@@ -111,12 +111,13 @@ class ProviderBudgetManager(
         redis: Optional Redis client (duck-typed — needs ``incr``, ``expire``, ``get``).
         safety_margin_pct: Reserve this percentage below the declared limit to
             cushion against clock drift and under-counting. Applied to the raw
-            limit: effective = raw * (100 - margin) / 100.
+            limit: effective = raw * (100 - margin) / 100. ``None`` follows the
+            ``provider_budget_safety_margin_pct`` setting, also after it changes.
     """
 
-    def __init__(self, redis: Any = None, safety_margin_pct: int = 20) -> None:
+    def __init__(self, redis: Any = None, safety_margin_pct: int | None = 20) -> None:
         self._redis = redis
-        self._safety = max(0, min(100, safety_margin_pct))
+        self._fixed_safety = safety_margin_pct
         self._lock = Lock()
         self._in_memory_counts: dict[tuple[str, str, datetime], int] = defaultdict(int)
         # Per-key counters: (provider, key_id, window_value, window_start) -> count.
@@ -130,6 +131,13 @@ class ProviderBudgetManager(
         # record_429()/tick_recovery() call. Default is 1.0 for any missing entry.
         self._factors: dict[tuple[str, str], float] = {}
         self._factors_loaded = False
+
+    @property
+    def _safety(self) -> int:
+        margin = self._fixed_safety
+        if margin is None:
+            margin = _try_get_safety_margin()
+        return max(0, min(100, margin))
 
     # ── Public API ────────────────────────────────────────────────────────
 
@@ -326,7 +334,7 @@ def get_budget_manager() -> ProviderBudgetManager:
     """Return the process-wide :class:`ProviderBudgetManager` singleton.
 
     Lazy-constructs on first call. Wires Redis if available (via
-    ``extensions.get_redis_client``) and reads the safety margin from settings.
+    ``extensions.get_redis_client``) and follows the safety margin setting.
     Falls back to in-memory mode when either resource is missing — neither is
     a hard requirement.
     """
@@ -337,12 +345,11 @@ def get_budget_manager() -> ProviderBudgetManager:
         if _singleton is not None:
             return _singleton
         redis_client = _try_get_redis()
-        safety = _try_get_safety_margin()
-        _singleton = ProviderBudgetManager(redis=redis_client, safety_margin_pct=safety)
+        _singleton = ProviderBudgetManager(redis=redis_client, safety_margin_pct=None)
         logger.info(
             "ProviderBudgetManager initialised (redis=%s, safety=%d%%)",
             "yes" if redis_client else "no",
-            safety,
+            _singleton._safety,
         )
     return _singleton
 

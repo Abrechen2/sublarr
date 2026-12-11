@@ -98,6 +98,7 @@ class TranslationManager:
                     "name": cls.name,
                     "display_name": cls.display_name,
                     "config_fields": cls.config_fields,
+                    "is_local": cls.is_local,
                     "configured": has_config,
                     "supports_glossary": cls.supports_glossary,
                     "supports_batch": cls.supports_batch,

@@ -72,6 +72,8 @@ class OllamaBackend(LLMBackend):
     cost_per_1m_tokens_out = Decimal("0")
     timeout_s = 120
 
+    is_local = True
+
     config_fields = [
         {
             "key": "url",

@@ -171,8 +171,9 @@ class ProfileRepository(BaseRepository):
                 "target_languages": [s.target_language],
                 "target_language_names": [s.target_language_name],
                 "is_default": True,
-                "translation_backend": "ollama",
-                "fallback_chain": ["ollama"],
+                # Empty means: use translation_default_backend.
+                "translation_backend": "",
+                "fallback_chain": [],
             }
         return self._row_to_profile(row)
 

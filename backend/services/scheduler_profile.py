@@ -9,6 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
+# Machines sold as 8 GB report a little less (firmware and GPU reserve).
+AGGRESSIVE_MIN_RAM_GB = 7.5
+
 PROFILES: dict[str, dict[str, Any]] = {
     "light": {
         "wanted_search_max_items_per_run": 100,
@@ -45,13 +48,13 @@ def recommend_profile(cpu_count: int, ram_gb: int | float) -> str:
 
     Rule table (evaluated top-down):
     - cpu_count <= 2 or ram_gb <= 2 -> 'light'
-    - cpu_count >= 8 and ram_gb >= 8 -> 'aggressive'
+    - cpu_count >= 8 and ram_gb >= 7.5 -> 'aggressive'
     - otherwise -> 'balanced'
 
     'custom' is never auto-recommended — the user has to opt in.
     """
     if cpu_count <= 2 or ram_gb <= 2:
         return "light"
-    if cpu_count >= 8 and ram_gb >= 8:
+    if cpu_count >= 8 and ram_gb >= AGGRESSIVE_MIN_RAM_GB:
         return "aggressive"
     return "balanced"

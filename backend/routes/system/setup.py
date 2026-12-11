@@ -11,7 +11,9 @@ launch. Three endpoints:
 from __future__ import annotations
 
 import logging
+import math
 import os
+from pathlib import Path
 
 from flask import jsonify, request
 
@@ -21,6 +23,9 @@ from services.scheduler_profile import apply_profile, recommend_profile
 
 logger = logging.getLogger(__name__)
 
+# cgroup v2 mount point; a container's own limits live in its root.
+CGROUP_ROOT = Path("/sys/fs/cgroup")
+
 try:
     import psutil
 
@@ -29,17 +34,37 @@ except ImportError:  # pragma: no cover — psutil is a standard dependency
     _HAS_PSUTIL = False
 
 
+def _read_cgroup(name: str) -> list[str]:
+    """Fields of a cgroup v2 limit file; empty when there is none."""
+    try:
+        return (CGROUP_ROOT / name).read_text(encoding="ascii").split()
+    except (OSError, UnicodeDecodeError):
+        return []
+
+
 def _detect_cpu_count() -> int:
-    """Return the logical CPU count, falling back to 2 when undetectable."""
-    return os.cpu_count() or 2
+    """CPUs this process may use: affinity mask and cgroup quota, else the host's."""
+    if hasattr(os, "sched_getaffinity"):
+        cpus = len(os.sched_getaffinity(0)) or 2
+    else:  # not available on Windows and macOS
+        cpus = os.cpu_count() or 2
+
+    fields = _read_cgroup("cpu.max")  # "<quota> <period>", quota may be "max"
+    if len(fields) == 2 and all(f.isdigit() for f in fields) and int(fields[1]) > 0:
+        cpus = min(cpus, max(1, math.ceil(int(fields[0]) / int(fields[1]))))
+    return cpus
 
 
 def _detect_ram_gb() -> float:
-    """Return total RAM in GB (rounded to 1 decimal). Falls back to 2.0."""
+    """RAM in GB (1 decimal): the cgroup limit if below the host's. Falls back to 2.0."""
     if not _HAS_PSUTIL:
         return 2.0
     try:
-        return round(psutil.virtual_memory().total / (1024**3), 1)
+        total = psutil.virtual_memory().total
+        limit = _read_cgroup("memory.max")  # bytes or "max"
+        if limit and limit[0].isdigit():
+            total = min(total, int(limit[0]))
+        return round(total / (1024**3), 1)
     except Exception as e:  # noqa: BLE001
         logger.debug("RAM detection failed: %s", e)
         return 2.0
@@ -78,6 +103,7 @@ def get_setup_status():
     return jsonify(
         {
             "wizard_completed": _wizard_completed(),
+            "scheduler_profile": get_config_entry("scheduler_profile") or None,
             "benchmark": {
                 "cpu_count": cpu,
                 "ram_gb": ram,

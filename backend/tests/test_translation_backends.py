@@ -486,10 +486,10 @@ from db.profiles import (
 
 
 def test_resolve_default_profile_backend():
-    """Default profile returns translation_backend and fallback_chain."""
+    """Without a stored profile the backend is inherited from the global default."""
     profile = get_default_profile()
-    assert profile["translation_backend"] == "ollama"
-    assert "ollama" in profile["fallback_chain"]
+    assert profile["translation_backend"] == ""
+    assert profile["fallback_chain"] == []
 
 
 def test_resolve_series_profile_backend():

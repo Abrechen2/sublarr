@@ -27,6 +27,8 @@ class LibreTranslateBackend(TranslationBackend):
     supports_batch = False
     max_batch_size = 1  # Translate one line at a time
 
+    is_local = True
+
     config_fields = [
         {
             "key": "url",

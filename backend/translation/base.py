@@ -55,6 +55,8 @@ class TranslationBackend(ABC):
     name: str = "unknown"
     display_name: str = "Unknown"
     config_fields: list[dict] = []
+    # True when subtitle text stays on the user's own hardware.
+    is_local: bool = False
     supports_glossary: bool = False
     supports_batch: bool = True
     max_batch_size: int = 0  # 0 = no limit
