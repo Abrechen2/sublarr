@@ -2697,7 +2697,52 @@
       "auto_sync": {
         "title": "Automatische Timing-Synchronisierung",
         "body": "Heruntergeladene Untertitel automatisch an das Video anpassen."
+      },
+      "login": {
+        "title": "Anmeldung ist aus",
+        "body": "Ohne Passwort kann jeder im Netzwerk Sublarr bedienen."
+      },
+      "extract": {
+        "title": "Eingebettete Untertitel automatisch extrahieren",
+        "body": "Beim Scan die Untertitelspuren aus den Videos als eigene Dateien speichern."
+      },
+      "auto_repair": {
+        "title": "Automatische Reparatur",
+        "body": "Falsch getaktete Untertitel verschieben und unbrauchbare ersetzen."
+      },
+      "dubtitle": {
+        "title": "Dubtitle-Erkennung",
+        "body": "Englische Spuren erkennen, die nur die Synchronfassung abschreiben."
+      },
+      "backup": {
+        "title": "Automatische Sicherung ist aus",
+        "body": "Ohne Sicherung sind Einstellungen und Verlauf bei einem Defekt verloren."
+      },
+      "notifications": {
+        "title": "Keine Benachrichtigungen",
+        "body": "Lass dich über Downloads und Fehler informieren."
+      },
+      "database": {
+        "title": "Die Datenbank braucht Aufmerksamkeit",
+        "body": "Die Prüfung beim Start ist fehlgeschlagen, oder das Datenverzeichnis ist nicht dauerhaft eingebunden. Lege zuerst eine Sicherung an."
+      },
+      "folder_missing": {
+        "title": "Überwachter Ordner fehlt",
+        "body": "Nicht gefunden: {{name}}"
+      },
+      "provider_problem": {
+        "title": "Anbieter funktionieren nicht",
+        "body": "{{name}}: nicht eingerichtet oder nach Fehlern abgeschaltet. Prüfe die Zugangsdaten."
+      },
+      "job_failed": {
+        "title": "Eine Aufgabe ist fehlgeschlagen",
+        "body": "Der letzte Lauf von „{{name}}“ endete mit einem Fehler oder Zeitlimit."
+      },
+      "media_server_unreachable": {
+        "title": "Medienserver nicht erreichbar",
+        "body": "Mindestens ein Medienserver antwortet nicht. Prüfe Adresse und Schlüssel."
       }
-    }
+    },
+    "problem": "Fehler"
   }
 }

@@ -24,7 +24,7 @@ def get_setup_hints():
 
 
 def _set_dismissed(hint_id: str, dismissed: bool):
-    if hint_id not in setup_hints.RECOMMENDATIONS:
+    if hint_id not in setup_hints.DISMISSIBLE:
         required = {
             h["id"] for h in setup_hints.collect()["hints"] if h["severity"] == setup_hints.REQUIRED
         }

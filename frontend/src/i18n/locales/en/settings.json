@@ -2697,7 +2697,52 @@
       "auto_sync": {
         "title": "Automatic timing sync",
         "body": "Align downloaded subtitles with the video automatically."
+      },
+      "login": {
+        "title": "Login is off",
+        "body": "Without a password anyone on the network can operate Sublarr."
+      },
+      "extract": {
+        "title": "Extract embedded subtitles automatically",
+        "body": "Save the subtitle tracks of your videos as files of their own during the scan."
+      },
+      "auto_repair": {
+        "title": "Automatic repair",
+        "body": "Shift subtitles with wrong timing and replace unusable ones."
+      },
+      "dubtitle": {
+        "title": "Dubtitle detection",
+        "body": "Find English tracks that only transcribe the dub."
+      },
+      "backup": {
+        "title": "Automatic backup is off",
+        "body": "Without a backup, settings and history are lost if something breaks."
+      },
+      "notifications": {
+        "title": "No notifications",
+        "body": "Get told about downloads and errors."
+      },
+      "database": {
+        "title": "The database needs attention",
+        "body": "The start-up check failed, or the data directory is not mounted persistently. Create a backup first."
+      },
+      "folder_missing": {
+        "title": "Watched folder is missing",
+        "body": "Not found: {{name}}"
+      },
+      "provider_problem": {
+        "title": "Providers are not working",
+        "body": "{{name}}: not set up, or switched off after errors. Check the credentials."
+      },
+      "job_failed": {
+        "title": "A task failed",
+        "body": "The last run of \"{{name}}\" ended with an error or a time limit."
+      },
+      "media_server_unreachable": {
+        "title": "Media server unreachable",
+        "body": "At least one media server does not answer. Check address and key."
       }
-    }
+    },
+    "problem": "Error"
   }
 }

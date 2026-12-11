@@ -71,6 +71,14 @@ describe('SetupHintsSection', () => {
     expect(setDismissed).toHaveBeenCalledWith({ id: 'auto_sync', dismissed: true })
   })
 
+  it('marks a failing job as a problem under one shared text, without hide', () => {
+    state.hints = [hint({ id: 'job_failed_dubtitle_scan', severity: 'problem', params: { name: 'dubtitle_scan' } })]
+    renderSection()
+    expect(screen.getByText('setup_hints.problem')).toBeInTheDocument()
+    expect(screen.getByText('setup_hints.items.job_failed.title')).toBeInTheDocument()
+    expect(screen.queryByTestId('setup-hint-hide-job_failed_dubtitle_scan')).toBeNull()
+  })
+
   it('shows the risk warning of the confirmation dialog and no switch', () => {
     renderSection()
     const card = screen.getByTestId('setup-hint-auto_sync')

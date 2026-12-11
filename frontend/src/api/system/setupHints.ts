@@ -2,7 +2,7 @@ import { api } from '@/api/core'
 
 export interface SetupHint {
   id: string
-  severity: 'required' | 'recommended'
+  severity: 'required' | 'problem' | 'recommended'
   /** Settings page where the hint is dealt with. */
   path: string
   /** Setting key to highlight on that page, if it supports that. */

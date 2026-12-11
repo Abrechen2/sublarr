@@ -12,6 +12,15 @@ import { SettingsSection } from '@/components/settings/SettingsSection'
 import { useSetupHints } from '@/hooks/useSetupHints'
 import type { SetupHint } from '@/api/system/setupHints'
 
+/** Hint ids that carry a name (one per failing job) share one text. */
+const textKey = (id: string) => (id.startsWith('job_failed_') ? 'job_failed' : id)
+
+const LABEL = {
+  required: { key: 'setup_hints.required', text: 'text-warning', border: 'border-warning' },
+  problem: { key: 'setup_hints.problem', text: 'text-error', border: 'border-error' },
+  recommended: { key: 'setup_hints.recommended', text: 'text-info', border: 'border-border' },
+} as const
+
 const BUTTON =
   'inline-flex items-center gap-2 rounded-md border border-border bg-surface px-3 py-1.5 text-sm hover:bg-surface-hover'
 
@@ -41,20 +50,18 @@ interface CardProps {
 
 function HintCard({ hint, onHide }: CardProps) {
   const { t } = useTranslation('settings')
-  const required = hint.severity === 'required'
+  const label = LABEL[hint.severity]
   return (
     <li
       data-testid={`setup-hint-${hint.id}`}
-      className={`rounded-lg border bg-surface p-3 ${required ? 'border-warning' : 'border-border'}`}
+      className={`rounded-lg border bg-surface p-3 ${label.border}`}
     >
-      <p className={`text-xs font-semibold ${required ? 'text-warning' : 'text-info'}`}>
-        {t(required ? 'setup_hints.required' : 'setup_hints.recommended')}
-      </p>
+      <p className={`text-xs font-semibold ${label.text}`}>{t(label.key)}</p>
       <p className="mt-0.5 text-sm font-medium">
-        {t(`setup_hints.items.${hint.id}.title`, hint.params)}
+        {t(`setup_hints.items.${textKey(hint.id)}.title`, hint.params)}
       </p>
       <p className="mt-0.5 text-sm text-muted">
-        {t(`setup_hints.items.${hint.id}.body`, hint.params)}
+        {t(`setup_hints.items.${textKey(hint.id)}.body`, hint.params)}
       </p>
       <RiskWarning riskKeys={hint.risk_keys} />
       <div className="mt-2 flex flex-wrap gap-2">
@@ -69,7 +76,7 @@ function HintCard({ hint, onHide }: CardProps) {
           {t('setup_hints.configure')}
           <ArrowRight size={14} />
         </Link>
-        {!required && (
+        {hint.severity === 'recommended' && (
           <button
             type="button"
             data-testid={`setup-hint-hide-${hint.id}`}
@@ -125,7 +132,7 @@ export function SetupHintsSection() {
             <ul className="mt-2 space-y-1">
               {hidden.map((hint) => (
                 <li key={hint.id} className="flex flex-wrap items-center gap-2 text-sm">
-                  <span>{t(`setup_hints.items.${hint.id}.title`, hint.params)}</span>
+                  <span>{t(`setup_hints.items.${textKey(hint.id)}.title`, hint.params)}</span>
                   <button
                     type="button"
                     data-testid={`setup-hint-restore-${hint.id}`}

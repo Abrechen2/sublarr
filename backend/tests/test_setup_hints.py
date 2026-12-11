@@ -52,9 +52,20 @@ def test_fresh_install_lists_recommended_features(hints_env):
     client, configure, _ = hints_env
     configure(**SONARR)
     hints, count = _hints(client)
-    assert set(hints) == {"stream_sweep", "audio_cleanup", "translation", "auto_sync"}
+    assert set(hints) == {
+        "stream_sweep",
+        "audio_cleanup",
+        "translation",
+        "auto_sync",
+        "login",
+        "extract",
+        "auto_repair",
+        "dubtitle",
+        "backup",
+        "notifications",
+    }
     assert all(h["severity"] == "recommended" for h in hints.values())
-    assert count == 4
+    assert count == 10
 
 
 def test_destructive_hints_carry_the_risk_gate_warning(hints_env):
@@ -84,7 +95,14 @@ def test_enabled_features_drop_out(hints_env):
         auto_sync_after_download=True,
     )
     hints, _ = _hints(client)
-    assert set(hints) == {"translation"}
+    assert set(hints) - {"translation"} == {
+        "login",
+        "extract",
+        "auto_repair",
+        "dubtitle",
+        "backup",
+        "notifications",
+    }
 
 
 def test_no_media_source_is_required(hints_env):
@@ -191,11 +209,11 @@ def test_dismiss_and_restore_are_persisted(hints_env):
         assert "audio_cleanup" in get_config_entry("setup_hints_dismissed")
     hints, count = _hints(client)
     assert hints["audio_cleanup"]["dismissed"] is True
-    assert count == 3
+    assert count == 9
     assert client.delete(f"{URL}/audio_cleanup/dismiss").status_code == 200
     hints, count = _hints(client)
     assert hints["audio_cleanup"]["dismissed"] is False
-    assert count == 4
+    assert count == 10
 
 
 def test_required_and_unknown_hints_cannot_be_dismissed(hints_env):
@@ -203,3 +221,78 @@ def test_required_and_unknown_hints_cannot_be_dismissed(hints_env):
     configure()
     assert client.post(f"{URL}/media_source/dismiss").status_code == 400
     assert client.post(f"{URL}/nope/dismiss").status_code == 404
+
+
+def _run(job_id, status, minutes_ago):
+    from datetime import UTC, datetime, timedelta
+
+    from db.models.scheduler import JobRun
+    from extensions import db
+
+    db.session.add(
+        JobRun(
+            job_id=job_id,
+            started_at=datetime.now(UTC) - timedelta(minutes=minutes_ago),
+            status=status,
+        )
+    )
+    db.session.commit()
+
+
+def test_a_job_whose_last_run_failed_is_a_problem(hints_env):
+    client, configure, _ = hints_env
+    configure(**SONARR)
+    with client.application.app_context():
+        _run("dubtitle_scan", "ok", 60)
+        _run("dubtitle_scan", "timeout", 5)
+        _run("wanted_search", "error", 60)
+        _run("wanted_search", "ok", 5)
+    hints, _count = _hints(client)
+    assert hints["job_failed_dubtitle_scan"]["severity"] == "problem"
+    assert hints["job_failed_dubtitle_scan"]["params"] == {"name": "dubtitle_scan"}
+    assert "job_failed_wanted_search" not in hints
+
+
+def test_a_broken_provider_is_named_while_others_still_work(hints_env):
+    client, configure, state = hints_env
+    configure(**SONARR)
+    state["providers"] = [
+        _provider(name="good"),
+        _provider(name="nokey", initialized=False),
+        _provider(name="failing", stats={"auto_disabled": True}),
+        _provider(name="off", enabled=False, initialized=False),
+    ]
+    hints, _count = _hints(client)
+    assert hints["provider_problem"]["params"] == {"name": "nokey, failing"}
+    assert "provider" not in hints
+
+
+def test_unreachable_media_server_is_a_problem(hints_env):
+    from db.config import save_config_entry
+
+    client, configure, state = hints_env
+    configure(**SONARR)
+    with client.application.app_context():
+        save_config_entry("media_servers_json", '[{"type": "emby", "url": "http://e.test"}]')
+    state["probe"] = {"media_server": False}
+    hints, _count = _hints(client)
+    assert hints["media_server_unreachable"]["severity"] == "problem"
+
+
+def test_missing_watched_folder_and_database_trouble(hints_env, monkeypatch, tmp_path):
+    client, configure, _ = hints_env
+    configure(**SONARR, standalone_enabled=True)
+    monkeypatch.setattr(setup_hints, "_watched_folders", lambda: [{"path": str(tmp_path / "gone")}])
+    monkeypatch.setattr(setup_hints, "_database_needs_attention", lambda: True)
+    hints, _count = _hints(client)
+    assert hints["folder_missing"]["params"] == {"name": str(tmp_path / "gone")}
+    assert hints["database"]["severity"] == "problem"
+
+
+def test_problems_cannot_be_dismissed(hints_env, monkeypatch):
+    client, configure, _ = hints_env
+    configure(**SONARR)
+    monkeypatch.setattr(setup_hints, "_database_needs_attention", lambda: True)
+    client.post(f"{URL}/database/dismiss")
+    hints, _count = _hints(client)
+    assert hints["database"]["dismissed"] is False

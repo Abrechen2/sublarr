@@ -1,7 +1,8 @@
-"""Setup hints: required setup that is missing or broken, and features worth switching on.
+"""Setup hints: missing setup, things that are failing, and features worth switching on.
 
 Behind the badge on the Settings entry and the list on top of Settings > General.
-Required hints cannot be hidden; recommended ones can, and the choice is persisted.
+Required and problem hints cannot be hidden; recommended ones can, and the choice is
+persisted.
 Nothing here switches anything on: a hint only names the page where it is configured,
 and for settings that change files the risk confirmation there stays the only way in.
 
@@ -14,10 +15,12 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 from services.risk_gate import DESTRUCTIVE_SETTINGS
 
@@ -26,6 +29,10 @@ logger = logging.getLogger(__name__)
 DISMISSED_KEY = "setup_hints_dismissed"
 REQUIRED = "required"
 RECOMMENDED = "recommended"
+PROBLEM = "problem"
+# An older failure says nothing about today.
+FAILED_RUN_WINDOW = timedelta(days=7)
+_FAILED_STATUSES = frozenset({"error", "timeout", "timeout_abandoned", "timeout_not_started"})
 PROBE_TTL_S = 300
 PROVIDER_TTL_S = 60
 
@@ -53,7 +60,17 @@ RECOMMENDATIONS: dict[str, Recommendation] = {
         "/settings/automation/post-processing",
         "auto_sync_after_download",
     ),
+    "extract": Recommendation(("subtitle_automation_enabled",), _AUTOMATION),
+    "auto_repair": Recommendation(
+        ("auto_repair_enabled",), "/settings/automation", "auto_repair_enabled"
+    ),
+    "dubtitle": Recommendation(("dubtitle_detection",), "/settings/subtitles/scoring"),
+    "backup": Recommendation(("backup_auto_enabled",), "/settings/system"),
+    "notifications": Recommendation(("notification_urls_json",), "/settings/notifications"),
 }
+# Not a setting of its own: the login lives with the auth routes.
+LOGIN_HINT = "login"
+DISMISSIBLE = frozenset(RECOMMENDATIONS) | {LOGIN_HINT}
 
 
 @dataclass(frozen=True)
@@ -105,6 +122,102 @@ def _submit(fn: Callable[[], None]) -> None:
 
 def _probe_target(target: Target) -> bool:
     return target.run()
+
+
+def _watched_folders() -> list[dict]:
+    from db.standalone import get_watched_folders
+
+    return get_watched_folders()
+
+
+def _database_needs_attention() -> bool:
+    from database_guardrails import get_database_block
+
+    return bool(get_database_block()["needs_attention"])
+
+
+def _login_enabled() -> bool:
+    from ui_auth import is_ui_auth_enabled
+
+    return is_ui_auth_enabled()
+
+
+# --- problems ------------------------------------------------------------------------
+
+
+def _failed_jobs() -> list[str]:
+    """Jobs whose most recent run in the window ended in a failure."""
+    from sqlalchemy import func, select
+
+    from db.models.scheduler import JobRun
+    from extensions import db
+
+    since = datetime.now(UTC) - FAILED_RUN_WINDOW
+    latest = (
+        select(JobRun.job_id, func.max(JobRun.started_at).label("started_at"))
+        .where(JobRun.started_at >= since)
+        .group_by(JobRun.job_id)
+        .subquery()
+    )
+    rows = db.session.execute(
+        select(JobRun.job_id)
+        .join(
+            latest,
+            (JobRun.job_id == latest.c.job_id) & (JobRun.started_at == latest.c.started_at),
+        )
+        .where(JobRun.status.in_(_FAILED_STATUSES))
+        .order_by(JobRun.job_id)
+    )
+    return list(rows.scalars())
+
+
+def _broken_providers() -> list[str]:
+    try:
+        return [
+            str(p.get("name"))
+            for p in _provider_status()
+            if p.get("enabled")
+            and (not p.get("initialized") or (p.get("stats") or {}).get("auto_disabled"))
+        ]
+    except Exception:
+        logger.warning("Setup hints could not read the provider list", exc_info=True)
+        return []
+
+
+def _media_server_target() -> Target | None:
+    from db.config import get_config_entry
+
+    configured = (get_config_entry("media_servers_json") or "").strip()
+    if configured in ("", "[]"):
+        return None
+
+    def run() -> bool:
+        from mediaserver import get_media_server_manager
+
+        results = get_media_server_manager().health_check_all()
+        return all(r["healthy"] for r in results if r.get("enabled", True))
+
+    return Target("media_server", f"media_server|{configured}", run)
+
+
+def _problem_hints(settings, provider_usable: bool) -> list[dict]:
+    hints = []
+    if _database_needs_attention():
+        hints.append(_hint("database", "/settings/system", PROBLEM))
+    if settings.standalone_enabled:
+        missing = [f["path"] for f in _watched_folders() if not os.path.isdir(f["path"])]
+        if missing:
+            params = {"name": ", ".join(missing)}
+            hints.append(_hint("folder_missing", _CONNECTIONS, PROBLEM, params=params))
+    broken = _broken_providers() if provider_usable else []
+    if broken:
+        params = {"name": ", ".join(broken)}
+        hints.append(_hint("provider_problem", "/settings/providers", PROBLEM, params=params))
+    hints += [
+        _hint(f"job_failed_{job}", "/settings/system/scheduler", PROBLEM, params={"name": job})
+        for job in _failed_jobs()
+    ]
+    return hints
 
 
 # --- reachability --------------------------------------------------------------------
@@ -268,7 +381,7 @@ def dismissed_ids() -> set[str]:
         stored = json.loads(get_config_entry(DISMISSED_KEY) or "[]")
     except (json.JSONDecodeError, TypeError):
         return set()
-    return {i for i in stored if i in RECOMMENDATIONS} if isinstance(stored, list) else set()
+    return {i for i in stored if i in DISMISSIBLE} if isinstance(stored, list) else set()
 
 
 def set_dismissed(hint_id: str, dismissed: bool) -> None:
@@ -282,6 +395,10 @@ def set_dismissed(hint_id: str, dismissed: bool) -> None:
 def _recommended(settings) -> list[dict]:
     hidden = dismissed_ids()
     hints = []
+    if not _login_enabled():
+        hints.append(
+            _hint(LOGIN_HINT, "/settings/system", RECOMMENDED, dismissed=LOGIN_HINT in hidden)
+        )
     for hint_id, rec in RECOMMENDATIONS.items():
         if all(getattr(settings, key, False) for key in rec.settings):
             continue
@@ -313,7 +430,8 @@ def collect() -> dict:
         hints.append(_hint("media_source", _CONNECTIONS))
     if not any(str(lang).strip() for lang in profile.get("target_languages") or []):
         hints.append(_hint("target_language", "/settings/subtitles/languages"))
-    if not _has_usable_provider(settings):
+    provider_usable = _has_usable_provider(settings)
+    if not provider_usable:
         hints.append(_hint("provider", "/settings/providers"))
     if settings.translation_enabled:
         hint, target = _translation(profile)
@@ -322,13 +440,19 @@ def collect() -> dict:
         if target:
             targets.append(target)
 
+    hints += _problem_hints(settings, provider_usable)
+    media_server = _media_server_target()
+    if media_server:
+        targets.append(media_server)
+
     down, checking = _reachability(targets)
     for target in down:
         hint_id = f"{target.name}_unreachable"
         if any(h["id"] == hint_id for h in hints):
             continue
         path = "/settings/translation" if target.name == "translation" else _CONNECTIONS
-        hints.append(_hint(hint_id, path, params={"name": target.label}))
+        severity = PROBLEM if target.name == "media_server" else REQUIRED
+        hints.append(_hint(hint_id, path, severity, params={"name": target.label}))
 
     hints += _recommended(settings)
     return {
