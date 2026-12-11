@@ -70,8 +70,9 @@ vi.mock('@/pages/Queue', () => ({
   QueuePage: () => <div data-testid="queue-page-content">Queue Content</div>,
 }))
 
-vi.mock('@/components/activity/ActivityLogTab', () => ({
-  ActivityLogTab: () => <div data-testid="activity-log-tab">Activity Log Content</div>,
+// The History tab is the action log; its own behaviour is in ActionLogView.test.
+vi.mock('@/components/activity/ActionLogView', () => ({
+  ActionLogView: () => <div data-testid="history-page-content">History Content</div>,
 }))
 
 vi.mock('@/pages/Blacklist', () => ({

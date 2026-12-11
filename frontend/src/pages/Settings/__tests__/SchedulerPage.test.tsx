@@ -44,6 +44,9 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
+// Covered by ActionLogRetention.test; it needs the config hooks and settings context.
+vi.mock('../scheduler/ActionLogRetention', () => ({ ActionLogRetention: () => null }))
+
 const { SchedulerPage } = await import('../SchedulerPage')
 
 function renderPage() {

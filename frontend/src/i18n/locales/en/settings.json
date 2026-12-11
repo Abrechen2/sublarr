@@ -1621,10 +1621,19 @@
       "subtitle_health_sweep": {
         "name": "Subtitle health sweep",
         "desc": "Scans the library for subtitle content defects (report-only unless auto-fix is enabled)."
+      },
+      "activity_log_cleanup": {
+        "name": "Action log cleanup",
+        "desc": "Prunes Activity → History entries older than the retention window."
       }
     },
     "actions_menu": "More actions",
-    "health_summary": "{{ok}} ok · {{err}} err (7d)"
+    "health_summary": "{{ok}} ok · {{err}} err (7d)",
+    "action_log": {
+      "title": "Action log",
+      "description": "How long Activity → History keeps its entries.",
+      "retention_days": "Keep history (days)"
+    }
   },
   "subtitles": {
     "primary_language": "Primary Language",
@@ -2632,7 +2641,8 @@
       "prefer": "Prefer HI (+30 score)",
       "exclude": "Exclude HI (−999 penalty)",
       "only": "Only HI (non-HI excluded)"
-    }
+    },
+    "activity_log_retention_days": "Entries in Activity → History are deleted after N days. 0 = keep permanently."
   },
   "setup_hints": {
     "title": "Setup hints",

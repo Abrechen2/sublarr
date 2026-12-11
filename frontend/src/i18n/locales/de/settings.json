@@ -1612,10 +1612,19 @@
       "subtitle_health_sweep": {
         "name": "Untertitel-Gesundheit prüfen",
         "desc": "Durchsucht die Bibliothek nach Untertitel-Defekten (nur Bericht, außer Auto-Korrektur ist aktiviert)."
+      },
+      "activity_log_cleanup": {
+        "name": "Aktionsprotokoll aufräumen",
+        "desc": "Löscht Einträge aus Aktivität → Verlauf, die älter als die Aufbewahrungsfrist sind."
       }
     },
     "actions_menu": "Weitere Aktionen",
-    "health_summary": "{{ok}} ok · {{err}} err (7T)"
+    "health_summary": "{{ok}} ok · {{err}} err (7T)",
+    "action_log": {
+      "title": "Aktionsprotokoll",
+      "description": "Wie lange Aktivität → Verlauf seine Einträge aufbewahrt.",
+      "retention_days": "Verlauf aufbewahren (Tage)"
+    }
   },
   "post_processing": {
     "enabled_hint": "Post-Processing-Pipeline aktivieren. Wenn deaktiviert, werden nach dem Download keine automatischen Korrekturen angewendet.",
@@ -2632,7 +2641,8 @@
       "prefer": "HI bevorzugen (+30 Score)",
       "exclude": "HI ausschließen (−999 Abzug)",
       "only": "Nur HI (Nicht-HI ausgeschlossen)"
-    }
+    },
+    "activity_log_retention_days": "Einträge in Aktivität → Verlauf werden nach N Tagen gelöscht. 0 = dauerhaft behalten."
   },
   "setup_hints": {
     "title": "Hinweise zur Einrichtung",

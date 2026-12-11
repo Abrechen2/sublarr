@@ -9,6 +9,7 @@ import type { SchedulerJob } from '@/lib/types'
 
 import { JobRow } from './scheduler/JobRow'
 import { JobHistoryDrawer } from './scheduler/JobHistoryDrawer'
+import { ActionLogRetention } from './scheduler/ActionLogRetention'
 import {
   JOB_CATEGORIES,
   categorize,
@@ -101,6 +102,8 @@ export function SchedulerPage() {
             </SettingsSection>
           )
         })}
+
+      <ActionLogRetention />
 
       {historyJob && (
         <JobHistoryDrawer

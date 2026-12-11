@@ -1605,7 +1605,8 @@
       "disk_warning_check": "Checking disk space",
       "usage_stats_ping": "Sending usage statistics",
       "translation_events_cleanup": "Pruning translation events",
-      "stats_rollup": "Rolling up statistics"
+      "stats_rollup": "Rolling up statistics",
+      "activity_log_cleanup": "Pruning the action log"
     }
   }
 }

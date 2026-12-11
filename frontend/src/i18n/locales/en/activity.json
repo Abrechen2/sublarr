@@ -136,6 +136,145 @@
       "green": "AI quality check: no issues found",
       "yellow": "AI quality check: minor issues found",
       "red": "AI quality check: serious issues found"
+    },
+    "log": {
+      "groups": {
+        "all": "All",
+        "download": "Downloads",
+        "translation": "Translated",
+        "extraction": "Extracted",
+        "cleanup": "Cleaned",
+        "delete": "Deleted",
+        "scan": "Scans & search",
+        "sync": "Timing sync",
+        "repair": "Repaired",
+        "other": "Other"
+      },
+      "filters": {
+        "all_series": "All series",
+        "all_triggers": "Automatic and manual",
+        "only_automatic": "Automatic only",
+        "only_manual": "Manual only",
+        "only_webhook": "Webhook only",
+        "search_placeholder": "Search …",
+        "series_label": "Series",
+        "trigger_label": "Trigger",
+        "search_label": "Search"
+      },
+      "triggers": {
+        "schedule": "Automatic",
+        "automation": "Automatic",
+        "webhook": "Webhook",
+        "manual": "Manual"
+      },
+      "status": {
+        "failed": "Error",
+        "warning": "partial",
+        "rollback": "rolled back"
+      },
+      "summary": {
+        "downloaded": "Subtitles downloaded",
+        "upgraded": "Subtitles upgraded",
+        "uploaded": "Subtitles uploaded",
+        "combined": "Bilingual subtitles created",
+        "transcribed": "Subtitles transcribed with Whisper",
+        "mt_approved": "Machine translation replaced",
+        "rolled_back": "Previous version restored",
+        "translated": "Subtitles translated",
+        "retranslated": "Subtitles retranslated",
+        "extracted": "Subtitles extracted",
+        "hi_removed": "Hearing-impaired cues removed",
+        "credits_removed": "Credits removed",
+        "common_fixes_applied": "Subtitles cleaned",
+        "signs_cleaned": "Sign lines removed",
+        "stream_swept": "Embedded subtitle tracks removed",
+        "audio_cleaned": "Audio track removed",
+        "track_stripped": "Track removed",
+        "foreign_tracks_stripped": "Foreign-language tracks removed",
+        "duplicates_removed": "Duplicate file deleted",
+        "orphans_removed": "Orphaned subtitles removed",
+        "cleanup_rule_applied": "Cleanup rule applied",
+        "trashed": "Moved to the trash",
+        "deleted": "Deleted permanently",
+        "trash_purged": "Trash emptied",
+        "backups_pruned": "Old backups deleted",
+        "scanned": "Library scanned",
+        "searched": "Search finished",
+        "health_scanned": "Quality check finished",
+        "synced": "Timing synced",
+        "repaired": "Subtitles repaired",
+        "health_fixed": "Quality issue fixed",
+        "requeued": "Queued for another search",
+        "edited": "Subtitles edited",
+        "timing_adjusted": "Timing adjusted",
+        "converted": "Subtitles converted",
+        "default_track_set": "Default track set",
+        "trash_restored": "Restored from the trash",
+        "remux_restored": "Video restored from backup",
+        "nfo_exported": "NFO exported",
+        "undone": "Action undone",
+        "other": "Action performed"
+      },
+      "detail": {
+        "search": "{{processed}} checked · {{found}} found · {{failed}} failed",
+        "scan": "{{added}} new · {{removed}} removed",
+        "provider": "from {{provider}}",
+        "score": "score {{score}}",
+        "tracks_removed": "{{count}} tracks removed",
+        "untranslated": "{{count}} lines not translated",
+        "extracted_count": "{{count}} tracks"
+      },
+      "undo": {
+        "button": "↶ Undo · until {{date}}",
+        "button_no_date": "↶ Undo",
+        "button_trash": "↶ From trash · until {{date}}",
+        "expired": "Undo period expired ({{date}})",
+        "nothing": "nothing to undo",
+        "done": "undone",
+        "cancel": "Cancel",
+        "confirm": {
+          "sub_bak": {
+            "title": "Restore the previous version?",
+            "body": "The file {{file}} is replaced by its state from before this action.",
+            "go": "Restore"
+          },
+          "remux_bak": {
+            "title": "Restore the video from its backup?",
+            "body": "The video {{file}} is rewritten from the backup. This can take a few minutes.",
+            "go": "Restore"
+          },
+          "trash_batch": {
+            "title": "Bring the file back?",
+            "body": "The file {{file}} is moved from the trash back to its place.",
+            "go": "Bring back"
+          },
+          "health_fix": {
+            "title": "Revert the fix?",
+            "body": "The quality-check change to {{file}} is reverted.",
+            "go": "Revert"
+          },
+          "db": {
+            "title": "Revert the change?",
+            "body": "The previous state is restored in the database.",
+            "go": "Revert"
+          }
+        }
+      },
+      "expand": {
+        "file": "File",
+        "job": "Run",
+        "trigger": "Trigger",
+        "status": "Status",
+        "language": "Language",
+        "none": "No further details"
+      },
+      "empty": "No actions recorded yet.",
+      "empty_filtered": "No actions match these filters.",
+      "loading": "Loading …",
+      "error": "The history could not be loaded.",
+      "events": "entries",
+      "downloads_link": "Download history (provider, score, rollback)",
+      "back_to_log": "← Back to history"
     }
   },
   "blacklist": {

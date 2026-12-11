@@ -2,8 +2,9 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/shared/Toast'
 import {
   getFfprobeStats, triggerFfprobeCleanup, triggerDbVacuum,
-  getActivity,
+  getActionLog, getActionLogFacets,
 } from '@/api/client'
+import type { ActionLogQuery } from '@/api/system/activity'
 
 // ─── ffprobe Cache ────────────────────────────────────────────────────────────
 
@@ -33,12 +34,20 @@ export function useDbVacuum() {
   })
 }
 
-// ─── Activity Log ─────────────────────────────────────────────────────────────
+// ─── Action log (History) ─────────────────────────────────────────────────────
 
-export function useActivity(page = 1, perPage = 50, eventType?: string) {
+export function useActionLog(query: ActionLogQuery) {
   return useQuery({
-    queryKey: ['activity', page, perPage, eventType],
-    queryFn: () => getActivity(page, perPage, eventType),
-    staleTime: 30_000,
+    queryKey: ['activity', 'actions', query],
+    queryFn: () => getActionLog(query),
+    staleTime: 15_000,
+  })
+}
+
+export function useActionLogFacets() {
+  return useQuery({
+    queryKey: ['activity', 'facets'],
+    queryFn: getActionLogFacets,
+    staleTime: 60_000,
   })
 }
