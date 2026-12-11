@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   subtitle text and may cost money), enter its fields, test it and it becomes the default.
 - **The setup wizard ends with a summary** — what was configured and what happens next, with a
   way back to each step.
+- **Setup hints** — a blue number on the Settings entry and a list on top of Settings → General
+  show required setup that is missing or unreachable and recommended features that are off.
+  Recommended hints can be hidden and shown again; none of them switches anything on.
 - **The setup wizard shows every automation** — the automation step lists what Sublarr can do on
   its own, one line each, and which of it changes or deletes files.
 - **The status bar shows every background run** — repair passes, audits, batches, translations

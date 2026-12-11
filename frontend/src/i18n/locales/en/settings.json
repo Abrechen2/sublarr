@@ -2633,5 +2633,71 @@
       "exclude": "Exclude HI (−999 penalty)",
       "only": "Only HI (non-HI excluded)"
     }
+  },
+  "setup_hints": {
+    "title": "Setup hints",
+    "description": "What is still missing or not working, and which features are worth switching on.",
+    "required": "Required",
+    "recommended": "Recommended",
+    "configure": "Set up",
+    "hide": "Hide",
+    "restore": "Show again",
+    "hidden": "Hidden hints ({{count}})",
+    "all_done": "Everything is set up, no open hints.",
+    "load_failed": "The hints could not be loaded.",
+    "items": {
+      "media_source": {
+        "title": "No media source set up",
+        "body": "Connect Sonarr or Radarr, or add watched folders in standalone mode."
+      },
+      "sonarr_incomplete": {
+        "title": "Sonarr setup is incomplete",
+        "body": "Sonarr needs both an address and an API key."
+      },
+      "radarr_incomplete": {
+        "title": "Radarr setup is incomplete",
+        "body": "Radarr needs both an address and an API key."
+      },
+      "sonarr_unreachable": {
+        "title": "Sonarr is unreachable",
+        "body": "Instance {{name}} does not answer. Check the address and the API key."
+      },
+      "radarr_unreachable": {
+        "title": "Radarr is unreachable",
+        "body": "Instance {{name}} does not answer. Check the address and the API key."
+      },
+      "target_language": {
+        "title": "No target language",
+        "body": "Without a target language Sublarr searches no subtitles. Set it in the language profile."
+      },
+      "provider": {
+        "title": "No provider usable",
+        "body": "No enabled subtitle provider is set up and available."
+      },
+      "translation_incomplete": {
+        "title": "Translation setup is incomplete",
+        "body": "The backend {{name}} is missing required settings."
+      },
+      "translation_unreachable": {
+        "title": "Translation backend unreachable",
+        "body": "{{name}} does not answer or rejects the login."
+      },
+      "stream_sweep": {
+        "title": "Extract and clean up embedded subtitles",
+        "body": "Save text tracks as files of their own and remove tracks of unwanted languages from the video. The run is started under Repair."
+      },
+      "audio_cleanup": {
+        "title": "Reduce audio tracks to wanted languages",
+        "body": "Remove audio tracks of other languages from videos. The run is started under Repair."
+      },
+      "translation": {
+        "title": "Set up translation",
+        "body": "Have missing subtitles translated from another language."
+      },
+      "auto_sync": {
+        "title": "Automatic timing sync",
+        "body": "Align downloaded subtitles with the video automatically."
+      }
+    }
   }
 }

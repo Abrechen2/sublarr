@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils'
 import { formatVersion } from '@/lib/version'
 import { useHealth, useUpdateInfo } from '@/hooks/useApi'
 import { useWantedSummary } from '@/hooks/useWantedApi'
+import { SetupHintBadge } from '@/components/settings/SetupHintBadge'
 import { ThemeToggle } from '@/components/shared/ThemeToggle'
 import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher'
 
@@ -121,6 +122,7 @@ export function IconSidebar() {
             label={t(item.labelKey)}
             badgeCount={0}
             showUpdateDot={item.to === '/settings' && hasUpdate}
+            showSetupHints={item.to === '/settings'}
           />
         ))}
         <div className="flex items-center justify-center gap-1 py-1">
@@ -137,9 +139,16 @@ interface SidebarNavItemProps {
   readonly label: string
   readonly badgeCount: number
   readonly showUpdateDot?: boolean
+  readonly showSetupHints?: boolean
 }
 
-function SidebarNavItem({ item, label, badgeCount, showUpdateDot = false }: SidebarNavItemProps) {
+function SidebarNavItem({
+  item,
+  label,
+  badgeCount,
+  showUpdateDot = false,
+  showSetupHints = false,
+}: SidebarNavItemProps) {
   const { to, icon: Icon, testId } = item
 
   return (
@@ -170,6 +179,9 @@ function SidebarNavItem({ item, label, badgeCount, showUpdateDot = false }: Side
           )}
           <div className="relative shrink-0">
               <Icon size={20} strokeWidth={isActive ? 2.2 : 1.8} />
+              {showSetupHints && (
+                <SetupHintBadge testId="settings-hint-badge" className="absolute -bottom-1.5 -right-2" />
+              )}
               {showUpdateDot && (
                 <>
                   <span

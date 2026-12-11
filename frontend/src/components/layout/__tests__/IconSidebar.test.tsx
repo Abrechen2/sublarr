@@ -21,6 +21,10 @@ vi.mock('@/hooks/useWantedApi', () => ({
   useScannerStatus: () => ({ data: { is_scanning: false, is_searching: false } }),
 }))
 
+vi.mock('@/hooks/useSetupHints', () => ({
+  useSetupHints: () => ({ hints: [], count: 3 }),
+}))
+
 vi.mock('@/components/shared/ThemeToggle', () => ({
   ThemeToggle: () => <button data-testid="theme-toggle">Theme</button>,
 }))
@@ -54,6 +58,14 @@ describe('IconSidebar', () => {
   it('renders settings nav item', () => {
     renderWithRouter(<IconSidebar />)
     expect(screen.getByTestId('nav-link-settings')).toBeInTheDocument()
+  })
+
+  it('shows the setup hint count on the settings entry', () => {
+    renderWithRouter(<IconSidebar />)
+    expect(screen.getByTestId('settings-hint-badge')).toHaveTextContent('3')
+    expect(screen.getByTestId('nav-link-settings')).toContainElement(
+      screen.getByTestId('settings-hint-badge'),
+    )
   })
 
   it('renders theme toggle', () => {

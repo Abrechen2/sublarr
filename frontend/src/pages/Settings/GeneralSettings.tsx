@@ -5,6 +5,7 @@ import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import { FormGroup } from '@/components/settings/FormGroup'
 import { FormLayout } from '@/components/settings/layouts'
+import { SetupHintsSection } from '@/components/settings/SetupHintsSection'
 import type { FormSectionDef } from '@/components/settings/layouts'
 import { useConfig, useDebouncedConfigSave } from '@/hooks/useApi'
 import { strVal } from '@/lib/configUtils'
@@ -28,6 +29,7 @@ const LIBRARY_VIEWS = ['grid', 'list'] as const
 // useTranslation('settings'). Locking these as a single constant keeps the
 // TOC metadata + SettingsSection headers in sync (same keys everywhere).
 const SECTIONS: readonly FormSectionDef[] = [
+  { id: 'setup-hints',           titleKey: 'setup_hints.title' },
   { id: 'interface-preferences', titleKey: 'general_page.interface_prefs_section' },
   { id: 'paths',                 titleKey: 'general_page.paths_section' },
   { id: 'logging',               titleKey: 'general_page.logging_section' },
@@ -71,6 +73,10 @@ export function GeneralSettings() {
     >
       <div data-testid="general-settings">
         <FormLayout sections={SECTIONS}>
+
+          <section id="setup-hints" data-testid="settings.general.section-setup-hints">
+            <SetupHintsSection />
+          </section>
 
           {/* ── Interface Preferences ─────────────────────────────────── */}
           <section

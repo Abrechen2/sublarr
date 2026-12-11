@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LayoutDashboard, BookOpen, Bell, Settings, Search } from 'lucide-react'
 import { useWantedSummary } from '@/hooks/useWantedApi'
+import { SetupHintBadge } from '@/components/settings/SetupHintBadge'
 
 interface BottomNavItem {
   readonly to: string
@@ -57,6 +58,12 @@ export function BottomNav() {
               )}
               <div className="relative">
                 <Icon size={22} strokeWidth={isActive ? 2.2 : 1.8} />
+                {to === '/settings' && (
+                  <SetupHintBadge
+                    testId="bottom-nav-settings-hint-badge"
+                    className="pointer-events-none absolute -top-1.5 left-full -translate-x-2/3"
+                  />
+                )}
                 {showBadge && wantedCount > 0 && (
                   <span
                     data-testid="bottom-nav-wanted-badge"
