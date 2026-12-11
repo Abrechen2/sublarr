@@ -37,6 +37,7 @@ from ass_utils import (
 )
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
+from translator.action_record import records_translation
 from translator.errors import (
     ASS_REVIEW_REQUIRED,
     NO_TRANSLATABLE_DIALOGUE,
@@ -468,6 +469,7 @@ def translate_ass(
             os.unlink(tmp_path)
 
 
+@records_translation
 def _translate_external_ass(
     mkv_path,
     ass_path,

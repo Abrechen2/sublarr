@@ -124,3 +124,31 @@ def test_background_work_keeps_the_trigger_of_the_request(app_ctx):
         submit_background(_run).result(timeout=10)
     submit_background(_run).result(timeout=10)
     assert [r.triggered_by for r in _rows()] == ["manual", "webhook", None]
+
+
+def test_a_flow_called_directly_records_and_inside_translate_file_does_not(app_ctx, monkeypatch):
+    """The wanted search calls the file flows directly; translate_file calls them too.
+    Either way exactly one row per translation."""
+    import translator.core as core
+    from translator.action_record import records_translation
+
+    out = "/media/tv/X/X - S01E01.de.srt"
+
+    @records_translation
+    def flow(mkv_path):
+        return _ok(out)
+
+    flow("/media/tv/X/X - S01E01.mkv")
+    assert len(_rows()) == 1
+
+    monkeypatch.setattr(core, "_translate_file", lambda mkv_path, **_kw: flow(mkv_path))
+    core.translate_file("/media/tv/X/X - S01E01.mkv")
+    assert len(_rows()) == 2
+
+
+def test_the_public_flows_are_decorated():
+    import translator.ass_flow as ass_flow
+    import translator.srt_flow as srt_flow
+
+    for fn in (ass_flow._translate_external_ass, srt_flow.translate_srt_from_file):
+        assert fn.__module__.startswith("translator.") and hasattr(fn, "__wrapped__")

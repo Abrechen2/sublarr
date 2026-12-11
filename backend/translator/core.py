@@ -108,56 +108,22 @@ def translate_file(
 ):
     """Translate subtitles for a single MKV file; see :func:`_translate_file`.
 
-    Every caller (translate jobs, batch, retranslate, the automation drain,
-    extraction, combine) ends here, so this records the action-log row for a
-    translation that wrote a file.
+    Records the action-log row for a translation that wrote a file (see
+    ``translator.action_record``); the flows it calls stay silent meanwhile.
     """
-    result = _translate_file(
-        mkv_path,
-        force=force,
-        arr_context=arr_context,
-        target_language=target_language,
-        target_language_name=target_language_name,
-        source_language=source_language,
-    )
-    _record_translation(mkv_path, force, result)
-    return result
+    from translator.action_record import inside_translate_file, record_translation
 
-
-def _record_translation(mkv_path, force, result) -> None:
-    """One ``translated``/``retranslated`` row per written translation. Never raises.
-
-    ``force`` means "translate even though a target exists": every retranslate
-    path calls it that way, after deleting the old target. Skips, failures and
-    a Whisper hand-off wrote no translation and record nothing here. The output
-    is a new file: there is no undo reference before versioned backups exist.
-    """
-    try:
-        stats = (result or {}).get("stats") or {}
-        output_path = (result or {}).get("output_path")
-        if not (result and result.get("success") and output_path and "translated" in stats):
-            return
-        from services.action_log import record_action
-        from services.action_log_undo import subtitle_language
-
-        untranslated = int(stats.get("untranslated") or 0)
-        params = {"backend": stats.get("backend_name"), "lines": stats.get("translated")}
-        details = {"video_path": mkv_path, "source": stats.get("source")}
-        if untranslated:
-            params["untranslated"] = untranslated
-            events = stats.get("untranslated_events") or []
-            details["reason"] = events[0].get("reason") if events else None
-            details["events"] = events[:20]
-        record_action(
-            "retranslated" if force else "translated",
-            status="warning" if untranslated else "success",
-            file_path=output_path,
-            language=subtitle_language(output_path),
-            params=params,
-            details=details,
+    with inside_translate_file():
+        result = _translate_file(
+            mkv_path,
+            force=force,
+            arr_context=arr_context,
+            target_language=target_language,
+            target_language_name=target_language_name,
+            source_language=source_language,
         )
-    except Exception:  # noqa: BLE001 — logging must never fail a translation
-        logger.warning("could not record the translation of %s", mkv_path, exc_info=True)
+    record_translation(mkv_path, result, force=force)
+    return result
 
 
 def _translate_file(

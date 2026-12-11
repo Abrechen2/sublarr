@@ -3,8 +3,6 @@
 import logging
 from datetime import datetime
 
-from db.activity import log_activity
-from db.models.activity import EVENT_DOWNLOAD, EVENT_TRANSLATE
 from db.repositories.providers import ProviderRepository
 
 logger = logging.getLogger(__name__)
@@ -128,15 +126,8 @@ def record_subtitle_download(
         decision_log_json=_decision_json,
         subtitle_type=subtitle_type,
     )
-    # Machine-translation rows get their own History category instead of
-    # being lumped under Downloads (bug found 2026-07-08) -- every other
-    # source (provider, manual, whisper, combined) still reads as a download.
-    event_type = EVENT_TRANSLATE if source == "machine_translation" else EVENT_DOWNLOAD
-    log_activity(
-        event_type,
-        file_path=file_path,
-        status="success",
-        details={"provider": provider_name, "language": language, "format": fmt, "score": score},
+    _record_download_action(
+        provider_name, language, fmt, file_path, score, source, upgraded_from_id, subtitle_type
     )
     # Also record in daily_stats so the Statistics page shows provider downloads
     if record_stats:
@@ -155,6 +146,45 @@ def record_subtitle_download(
     except Exception:
         logger.debug("Could not queue AI quality analysis", exc_info=True)
     return result
+
+
+# download source -> action-log action. Machine translations are recorded by
+# translator.translate_file when the file is written; their provisional
+# download row here would log the same translation twice.
+_SOURCE_ACTIONS = {"manual": "uploaded", "whisper": "transcribed", "combined": "combined"}
+
+
+def _record_download_action(
+    provider_name, language, fmt, file_path, score, source, upgraded_from_id, subtitle_type
+) -> None:
+    """One action-log row per saved subtitle (every download path ends here)."""
+    if source == "machine_translation":
+        return
+    from services.action_log import record_action
+
+    action = _SOURCE_ACTIONS.get(source) or ("upgraded" if upgraded_from_id else "downloaded")
+    undo = {}
+    if action == "upgraded":
+        # The replaced sidecar went to the single-slot bak (only on the first
+        # replacement; later ones keep the oldest state).
+        from services.action_log_undo import sub_bak_undo
+        from subtitle_filename import find_existing_bak
+
+        try:
+            undo = sub_bak_undo(find_existing_bak(file_path))
+        except Exception:  # noqa: BLE001 — the row is still worth writing without undo
+            undo = {}
+    params = {"provider": provider_name, "score": score}
+    if subtitle_type and subtitle_type != "full":
+        params["subtitle_type"] = subtitle_type
+    record_action(
+        action,
+        file_path=file_path,
+        language=language,
+        params=params,
+        details={"format": fmt, "source": source, "upgraded_from_id": upgraded_from_id},
+        **undo,
+    )
 
 
 def list_machine_translations() -> list[tuple[str, str, str]]:

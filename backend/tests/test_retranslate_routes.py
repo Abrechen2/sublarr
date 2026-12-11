@@ -182,12 +182,14 @@ class TestRetranslateBatch:
                 "db.jobs.get_outdated_jobs",
                 return_value=[{"file_path": str(media)}],
             ),
+            # The flow, not translate_file: translate_file itself writes the
+            # History row (translator/action_record.py).
             patch(
-                "translator.translate_file",
+                "translator.core._translate_file",
                 return_value={
                     "success": True,
                     "output_path": out_path,
-                    "stats": {"format": "ass"},
+                    "stats": {"format": "ass", "translated": 10},
                 },
             ),
         ):
@@ -205,10 +207,10 @@ class TestRetranslateBatch:
 
             activity_row = (
                 db.session.query(ActivityLog)
-                .filter_by(event_type=EVENT_TRANSLATE, file_path=str(media))
-                .first()
+                .filter_by(event_type=EVENT_TRANSLATE, file_path=out_path)
+                .one()
             )
-            assert activity_row is not None
+            assert activity_row.action == "retranslated"
 
     def test_skip_result_records_no_mt_row(self, client, tmp_path, monkeypatch):
         _run_sync(monkeypatch)

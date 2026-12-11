@@ -209,13 +209,13 @@ def test_scan_event_logs_without_file_path(app_ctx):
 # ---------------------------------------------------------------------------
 
 
-def test_record_subtitle_download_logs_translate_event_for_mt_source(app_ctx):
-    """A machine_translation subtitle_downloads row must log EVENT_TRANSLATE,
-    not EVENT_DOWNLOAD -- so History can give translations their own category
-    instead of lumping them under Downloads (bug found 2026-07-08)."""
+def test_record_subtitle_download_leaves_mt_rows_to_the_translation(app_ctx):
+    """A machine_translation subtitle_downloads row is the provisional twin of a
+    translation the translator already recorded as 'translated'
+    (translator/action_record.py) -- it must not log it a second time."""
     from unittest.mock import patch
 
-    from db.models.activity import EVENT_TRANSLATE, ActivityLog
+    from db.models.activity import ActivityLog
     from extensions import db
 
     with patch("db.providers._get_repo") as mock_get_repo:
@@ -234,12 +234,7 @@ def test_record_subtitle_download_logs_translate_event_for_mt_source(app_ctx):
             record_stats=False,
         )
 
-    row = (
-        db.session.query(ActivityLog)
-        .filter_by(event_type=EVENT_TRANSLATE, file_path="/media/ep8.mkv")
-        .first()
-    )
-    assert row is not None
+    assert db.session.query(ActivityLog).filter_by(file_path="/media/ep8.mkv").count() == 0
 
 
 def test_record_subtitle_download_still_logs_download_event_for_provider_source(app_ctx):
