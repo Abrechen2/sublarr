@@ -220,6 +220,8 @@
         "timing_normalized": "{{count}} zu kurze Zeilen verlängert",
         "lines_merged": "{{count}} Zeilen zusammengeführt",
         "lines_split": "{{count}} Zeilen aufgeteilt",
+        "common_fixes_n": "{{count}} Zeilen bereinigt",
+        "subtitle_processed": "Untertitel bereinigt ({{count}} Änderungen)",
         "other": "Aktion ausgeführt"
       },
       "detail": {

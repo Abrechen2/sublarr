@@ -220,6 +220,8 @@
         "timing_normalized": "{{count}} too-short lines extended",
         "lines_merged": "{{count}} lines merged",
         "lines_split": "{{count}} lines split",
+        "common_fixes_n": "{{count}} lines cleaned",
+        "subtitle_processed": "Subtitles cleaned ({{count}} changes)",
         "other": "Action performed"
       },
       "detail": {
