@@ -715,6 +715,13 @@ def _remove_verified(plan: VideoPlan, result: VideoResult, identity: tuple | Non
         "stream_swept",
         file_path=plan.video,
         params={"removed_subtitle_tracks": len(verified)},
+        details={
+            "removed": [
+                {"index": t.stream_index, "language": t.language, "kind": t.kind}
+                for t in plan.tracks
+                if (t.stream_index, t.sub_index) in verified
+            ]
+        },
         **remux_bak_undo(backup),
     )
 

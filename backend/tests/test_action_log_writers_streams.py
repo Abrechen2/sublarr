@@ -3,7 +3,9 @@ video with the container backup as undo (package C)."""
 
 from __future__ import annotations
 
+import json
 import time
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
@@ -31,6 +33,8 @@ def test_stream_sweep_records_stream_swept_with_the_backup(video, settings_on, s
     assert action == "stream_swept"
     assert kw["file_path"] == video
     assert kw["params"] == {"removed_subtitle_tracks": 1}
+    assert [t["index"] for t in kw["details"]["removed"]] == [2]
+    assert kw["details"]["removed"][0]["language"]  # says which subtitle went, not just how many
     assert kw["undo_kind"] == "remux_bak" and kw["undo_ref"] == "/bak"
 
 
@@ -54,9 +58,26 @@ def test_foreign_strip_row_keeps_undo_only_while_the_backup_exists(app_ctx, tmp_
 
     bak = tmp_path / f"ep.mkv.{int(time.time())}.bak"
     bak.write_bytes(b"x")
-    _record_strip("/media/Show/ep.mkv", str(bak), 3, 1000)
+    verdicts = json.dumps(
+        [
+            {"index": 2, "language": "ja", "kind": "full", "keep": False},
+            {"index": 3, "language": "ru", "kind": "full", "keep": False},
+            {"index": 4, "language": "de", "kind": "full", "keep": True},
+        ]
+    )
+    _record_strip(
+        "/media/Show/ep.mkv",
+        str(bak),
+        SimpleNamespace(track_count=2, track_verdicts=verdicts),
+        1000,
+    )
     bak.unlink()
-    _record_strip("/media/Show/ep2.mkv", str(bak), 1, 10)
+    _record_strip(
+        "/media/Show/ep2.mkv",
+        str(bak),
+        SimpleNamespace(track_count=1, track_verdicts="not json"),
+        10,
+    )
 
     rows = db.session.query(ActivityLog).order_by(ActivityLog.id).all()
     assert [(r.action, r.summary_key) for r in rows] == [
@@ -64,3 +85,9 @@ def test_foreign_strip_row_keeps_undo_only_while_the_backup_exists(app_ctx, tmp_
     ] * 2
     assert rows[0].undo_kind == "remux_bak" and rows[0].undo_ref == str(bak)
     assert rows[1].undo_kind is None
+    # The row says which subtitles went, not only how many; a broken column leaves the list empty.
+    assert [(t["index"], t["language"]) for t in json.loads(rows[0].details_json)["removed"]] == [
+        (2, "ja"),
+        (3, "ru"),
+    ]
+    assert json.loads(rows[1].details_json)["removed"] == []

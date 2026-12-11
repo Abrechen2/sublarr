@@ -335,7 +335,8 @@
         "trigger": "Auslöser",
         "status": "Status",
         "language": "Sprache",
-        "none": "Keine weiteren Angaben"
+        "none": "Keine weiteren Angaben",
+        "removed": "Entfernte Spuren"
       },
       "empty": "Noch keine Aktionen aufgezeichnet.",
       "empty_filtered": "Keine Aktionen für diese Filter.",

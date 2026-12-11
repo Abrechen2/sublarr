@@ -5,6 +5,7 @@ committed as it happens, so an abrupt kill — the gunicorn SIGKILL that
 discarded 11 minutes of work on 2026-08-04 — costs at most the file in flight.
 """
 
+import json
 import logging
 import os
 import threading
@@ -746,10 +747,26 @@ def _strip_loop(
                 keep_und,
                 real_sidecar_langs,
             )
-            _record_strip(row.path, backup, row.track_count, freed)
+            _record_strip(row.path, backup, row, freed)
 
 
-def _record_strip(path: str, backup: str, tracks: int, freed: int) -> None:
+def _removed_tracks(row) -> list[dict]:
+    """The tracks the probe phase marked for removal: index, language, kind.
+
+    Read from the stored verdicts, so the log row says *which* subtitles went
+    without another probe; an unreadable column leaves the list empty."""
+    try:
+        verdicts = json.loads(row.track_verdicts or "[]")
+    except (TypeError, ValueError):
+        return []
+    return [
+        {"index": v.get("index"), "language": v.get("language"), "kind": v.get("kind")}
+        for v in verdicts
+        if isinstance(v, dict) and not v.get("keep")
+    ]
+
+
+def _record_strip(path: str, backup: str, row, freed: int) -> None:
     """One action-log row per rewritten video (the slice summary stays in
     cleanup_history). ``delete_original_after_verify`` may already have removed
     the backup: then there is nothing left to undo with."""
@@ -760,7 +777,8 @@ def _record_strip(path: str, backup: str, tracks: int, freed: int) -> None:
         "foreign_tracks_stripped",
         file_path=path,
         summary_key="foreign_tracks_stripped_n",
-        params={"count": tracks, "bytes_freed": freed},
+        params={"count": row.track_count, "bytes_freed": freed},
+        details={"removed": _removed_tracks(row)},
         **remux_bak_undo(backup if os.path.exists(backup) else None),
     )
 

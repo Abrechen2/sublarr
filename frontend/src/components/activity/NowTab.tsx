@@ -6,7 +6,6 @@ import {
   useRecentJobs,
   useWaitingTasks,
   type RecentJob,
-  type WaitingAutomationItem,
 } from '@/hooks/useActivityNow'
 import { useCancelJob } from '@/hooks/useApi'
 import { ProgressBar } from '@/components/shared/ProgressBar'

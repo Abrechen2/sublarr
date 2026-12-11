@@ -335,7 +335,8 @@
         "trigger": "Trigger",
         "status": "Status",
         "language": "Language",
-        "none": "No further details"
+        "none": "No further details",
+        "removed": "Removed tracks"
       },
       "empty": "No actions recorded yet.",
       "empty_filtered": "No actions match these filters.",

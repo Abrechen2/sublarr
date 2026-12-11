@@ -125,14 +125,31 @@ function UndoConfirm({ entry, onUndo, onClose }: {
   )
 }
 
+/** "Japanese (ja), Russian (ru)" for the removed-tracks list a container rewrite records; null for any other shape. */
+function removedTracksText(value: unknown, locale: string): string | null {
+  if (!Array.isArray(value) || value.length === 0) return null
+  const names = value.map((track) => {
+    const code = typeof track?.language === 'string' ? track.language : null
+    if (!code) return '?'
+    const name = languageName(code, locale)
+    return name && name.toLowerCase() !== code.toLowerCase() ? `${name} (${code})` : code
+  })
+  return names.join(', ')
+}
+
 function Details({ entry }: { entry: ActionLogEntry }) {
-  const { t } = useTranslation('activity')
+  const { t, i18n } = useTranslation('activity')
   const rows: [string, string][] = []
   if (entry.file_path) rows.push([t('history.log.expand.file'), entry.file_path])
   if (entry.job_id) rows.push([t('history.log.expand.job'), entry.job_id])
   rows.push([t('history.log.expand.status'), entry.status])
   for (const [key, value] of Object.entries({ ...(entry.params ?? {}), ...(entry.details ?? {}) })) {
     if (key.startsWith('_')) continue // internal, e.g. the undo fingerprint
+    const removed = key === 'removed' ? removedTracksText(value, i18n.language) : null
+    if (removed) {
+      rows.push([t('history.log.expand.removed'), removed])
+      continue
+    }
     rows.push([key, typeof value === 'string' ? value : JSON.stringify(value)])
   }
   return (

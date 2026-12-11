@@ -163,6 +163,7 @@ def _run_remux(
             episode_id=ep_id,
             language=language,
             params={"stream_index": stream_index},
+            details={"removed": [{"index": stream_index, "language": language}]},
             **remux_bak_undo(bak_path),
         )
     except RemuxError as exc:
