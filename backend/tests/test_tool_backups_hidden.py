@@ -60,10 +60,15 @@ class TestToolBackupLocation:
         legacy = tmp_path / "Show.S01E01.en.bak.srt"
         legacy.write_text("PRISTINE", encoding="utf-8")
 
+        before = path.read_text(encoding="utf-8")
         bak = _create_backup(str(path))
 
-        assert bak == str(legacy)
+        # The legacy original is never rewritten (package E); the state before
+        # THIS change becomes a version in the hidden folder and is what the
+        # action log references.
         assert legacy.read_text(encoding="utf-8") == "PRISTINE"
+        assert "/.sublarr/backups/versions/" in bak.replace(os.sep, "/")
+        assert open(bak, encoding="utf-8").read() == before
         assert not (tmp_path / ".sublarr" / "backups" / "Show.S01E01.en.bak.srt").exists()
 
     def test_editor_save_and_backup_read_use_hidden_folder(self, client, tmp_path):
