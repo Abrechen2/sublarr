@@ -31,6 +31,7 @@ def test_repair_job_reports_progress(client, monkeypatch):
         "total": 10,
         "started_at": "t0",
         "dry_run": False,
+        "trigger": None,
     }
 
 
@@ -86,3 +87,19 @@ def test_scheduler_run_is_listed_until_its_worker_ends(client):
             break
         threading.Event().wait(0.05)
     assert "subtitle_automation" not in _tasks(client)
+
+
+def test_runs_say_whether_a_person_or_the_schedule_started_them(client, monkeypatch):
+    """The Activity page shows "Manual" or "Automatic" on each running card."""
+    from datetime import UTC, datetime
+
+    from routes.batch_state import wanted_batch_state
+    from services.scheduler import ticks
+
+    monkeypatch.setitem(wanted_batch_state, "running", True)
+    monkeypatch.setattr(ticks, "active_runs", lambda: {"wanted_search": datetime.now(UTC)})
+
+    tasks = _tasks(client)
+
+    assert tasks["batch_search"]["trigger"] == "manual"
+    assert tasks["wanted_search"]["trigger"] == "auto"
