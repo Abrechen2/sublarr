@@ -279,7 +279,7 @@
     "next_hi_removal": "Hearing-impaired notes are deleted from new subtitles.",
     "next_credit_removal": "Credits are deleted from new subtitles.",
     "next_common_fixes": "Character errors in new subtitles are fixed.",
-    "next_sign_cues": "After every scan sign lines are deleted from dialogue subtitles.",
+    "next_sign_cues": "After every scan only lines the fansub's own ASS typesets as signs are deleted; the original stays as a backup.",
     "next_upgrade": "Later, subtitles are swapped for better rated ones.",
     "next_dubtitle": "English tracks are checked for being a transcript of the dub.",
     "next_foreign_tracks": "On a schedule, subtitle tracks in other languages are removed from the video files."

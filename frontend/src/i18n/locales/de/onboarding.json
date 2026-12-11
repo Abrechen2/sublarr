@@ -279,7 +279,7 @@
     "next_hi_removal": "Hörgeschädigten-Hinweise werden aus neuen Untertiteln gelöscht.",
     "next_credit_removal": "Credits werden aus neuen Untertiteln gelöscht.",
     "next_common_fixes": "Zeichenfehler in neuen Untertiteln werden korrigiert.",
-    "next_sign_cues": "Nach jedem Scan werden Schild-Zeilen aus den Dialog-Untertiteln gelöscht.",
+    "next_sign_cues": "Nach jedem Scan werden nur Zeilen gelöscht, die das ASS des Fansubs selbst als Schild setzt; das Original bleibt als Backup.",
     "next_upgrade": "Später werden Untertitel gegen höher bewertete ausgetauscht.",
     "next_dubtitle": "Englische Spuren werden darauf geprüft, ob sie nur die Synchronfassung abschreiben.",
     "next_foreign_tracks": "Nach Zeitplan werden fremdsprachige Untertitelspuren aus den Videodateien entfernt."
