@@ -2,14 +2,17 @@ interface ToggleProps {
   checked: boolean
   onChange: (val: boolean) => void
   disabled?: boolean
+  /** Accessible name, for switches without a surrounding label. */
+  label?: string
 }
 
-export function Toggle({ checked, onChange, disabled = false }: ToggleProps) {
+export function Toggle({ checked, onChange, disabled = false, label }: ToggleProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
+      aria-label={label}
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
       className="relative inline-flex shrink-0 items-center rounded-full transition-all duration-200 focus:outline-none"

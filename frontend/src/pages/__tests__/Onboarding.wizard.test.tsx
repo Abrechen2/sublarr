@@ -8,7 +8,6 @@ import * as api from '@/api/client'
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: 'en' } }),
 }))
-vi.mock('@/components/onboarding/AutomationOverview', () => ({ AutomationOverview: () => null }))
 vi.mock('@/components/shared/Toast', () => ({ toast: vi.fn() }))
 // The setup-status hooks import from the domain modules, not the barrel.
 vi.mock('@/api/health', async () => {
@@ -303,5 +302,70 @@ describe('default profile with its own translation backend', () => {
     vi.mocked(api.getLanguageProfiles).mockResolvedValue([profile('')] as never)
     await chooseDeepl()
     expect(screen.queryByText('summary.profile_backend')).toBeNull()
+  })
+})
+
+const switchFor = (item: string) => screen.getByRole('switch', { name: `automation_step.overview.${item}.name` })
+const nextSteps = () => screen.getAllByTestId('next-step').map((li) => li.textContent)
+
+async function toSummary() {
+  await walkOn('scan')
+}
+
+describe('switching automations on in the wizard', () => {
+  it('saves a harmless switch directly and a risky one only after the warning', async () => {
+    mount()
+    await walkTo('automation')
+    fireEvent.click(switchFor('extract'))
+    fireEvent.click(switchFor('repair'))
+    expect(switchFor('repair')).toHaveAttribute('aria-checked', 'false')
+
+    fireEvent.click(await screen.findByRole('checkbox', { name: /danger\./ }))
+    fireEvent.click(screen.getByRole('button', { name: 'danger.enable' }))
+    expect(switchFor('repair')).toHaveAttribute('aria-checked', 'true')
+
+    fireEvent.click(next())
+    await waitFor(() => expect(api.updateConfig).toHaveBeenCalledWith(
+      expect.objectContaining({ subtitle_automation_enabled: 'true', auto_repair_enabled: 'true' }),
+    ))
+  })
+
+  it('shows what is already on in a re-run', async () => {
+    vi.mocked(api.getConfig).mockResolvedValue({ translation_enabled: false, dubtitle_detection: true } as never)
+    mount({ fresh: false })
+    await walkTo('automation')
+    await waitFor(() => expect(switchFor('dubtitle')).toHaveAttribute('aria-checked', 'true'))
+    expect(switchFor('extract')).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('tells what happens next from what was switched on, in the order it runs', async () => {
+    vi.mocked(api.getConfig).mockResolvedValue({
+      translation_enabled: false,
+      subtitle_automation_enabled: true,
+      auto_sync_after_download: true,
+      foreign_track_sweep_enabled: true,
+    } as never)
+    mount({ fresh: false })
+    await walkTo('automation')
+    await toSummary()
+    expect(nextSteps()).toEqual([
+      'summary.next_scan',
+      'summary.next_extract',
+      'summary.next_search',
+      'summary.next_sync',
+      'summary.next_upgrade',
+      'summary.next_foreign_tracks',
+      'summary.next_settings',
+    ])
+  })
+})
+
+describe('source language', () => {
+  it('offers every language the target offers', async () => {
+    mount()
+    await walkTo('language')
+    const [target, source] = screen.getAllByRole('combobox') as HTMLSelectElement[]
+    const codes = (select: HTMLSelectElement) => Array.from(select.options, (o) => o.value).sort()
+    expect(codes(source)).toEqual(codes(target))
   })
 })

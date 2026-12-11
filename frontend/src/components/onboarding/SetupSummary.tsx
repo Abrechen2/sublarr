@@ -40,7 +40,7 @@ export function SetupSummary({ items, next, onEdit }: Props) {
           {t('summary.next_title')}
         </div>
         <ul className="list-disc pl-5 text-xs space-y-1" style={{ color: 'var(--text-secondary)' }}>
-          {next.map((line) => <li key={line}>{line}</li>)}
+          {next.map((line) => <li key={line} data-testid="next-step">{line}</li>)}
         </ul>
       </div>
     </div>

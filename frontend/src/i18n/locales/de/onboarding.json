@@ -78,7 +78,7 @@
     "description": "Lege fest, wie Sublarr nach fehlenden Untertiteln sucht.",
     "overview": {
       "title": "Das kann Sublarr noch",
-      "intro": "Nur zur Übersicht. Einschalten oder starten kannst du alles später in den Einstellungen.",
+      "intro": "Was einen Schalter hat, kannst du gleich hier einschalten. Den Rest findest du später in den Einstellungen.",
       "group": {
         "fetch": "Besorgen und aufbereiten",
         "check": "Prüfen (ändert nichts)",
@@ -146,7 +146,10 @@
       },
       "processing": {
         "name": "Nachbearbeitung",
-        "text": "Entfernt Hörgeschädigten-Hinweise und Credits, korrigiert Zeichenfehler."
+        "text": "Entfernt Hörgeschädigten-Hinweise und Credits, korrigiert Zeichenfehler.",
+        "hi_removal": "Hörgeschädigten-Hinweise entfernen",
+        "credit_removal": "Credits entfernen",
+        "common_fixes": "Zeichenfehler korrigieren"
       },
       "repair": {
         "name": "Automatische Reparatur",
@@ -269,6 +272,16 @@
     "next_settings": "Alles lässt sich später in den Einstellungen ändern.",
     "profile_backend": "Das Sprachprofil „{{profile}}“ übersetzt weiterhin mit {{current}}, nicht mit {{chosen}}.",
     "use_backend": "{{chosen}} auch für dieses Profil verwenden",
-    "profile_check_failed": "Sprachprofile konnten nicht geprüft werden."
+    "profile_check_failed": "Sprachprofile konnten nicht geprüft werden.",
+    "next_extract": "Dabei holt Sublarr eingebettete Untertitelspuren als eigene Dateien aus den Videos.",
+    "next_repair": "Falsch getaktete Downloads werden verschoben oder abgelehnt, unbrauchbare Untertitel ersetzt.",
+    "next_sync": "Jeder Download wird an die Tonspur angepasst.",
+    "next_hi_removal": "Hörgeschädigten-Hinweise werden aus neuen Untertiteln gelöscht.",
+    "next_credit_removal": "Credits werden aus neuen Untertiteln gelöscht.",
+    "next_common_fixes": "Zeichenfehler in neuen Untertiteln werden korrigiert.",
+    "next_sign_cues": "Nach jedem Scan werden Schild-Zeilen aus den Dialog-Untertiteln gelöscht.",
+    "next_upgrade": "Später werden Untertitel gegen höher bewertete ausgetauscht.",
+    "next_dubtitle": "Englische Spuren werden darauf geprüft, ob sie nur die Synchronfassung abschreiben.",
+    "next_foreign_tracks": "Nach Zeitplan werden fremdsprachige Untertitelspuren aus den Videodateien entfernt."
   }
 }

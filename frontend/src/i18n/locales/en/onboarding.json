@@ -78,7 +78,7 @@
     "description": "Decide how Sublarr searches for missing subtitles.",
     "overview": {
       "title": "What else Sublarr can do",
-      "intro": "An overview only. Switch on or start any of it later in the settings.",
+      "intro": "Anything with a switch can be turned on right here. You will find the rest later in the settings.",
       "group": {
         "fetch": "Fetch and prepare",
         "check": "Check (changes nothing)",
@@ -146,7 +146,10 @@
       },
       "processing": {
         "name": "Post-processing",
-        "text": "Strips hearing-impaired notes and credits, fixes characters."
+        "text": "Strips hearing-impaired notes and credits, fixes characters.",
+        "hi_removal": "Remove hearing-impaired notes",
+        "credit_removal": "Remove credits",
+        "common_fixes": "Fix character errors"
       },
       "repair": {
         "name": "Automatic repair",
@@ -269,6 +272,16 @@
     "next_settings": "Everything can be changed later in Settings.",
     "profile_backend": "The language profile \"{{profile}}\" still translates with {{current}}, not {{chosen}}.",
     "use_backend": "Use {{chosen}} for this profile too",
-    "profile_check_failed": "Language profiles could not be checked."
+    "profile_check_failed": "Language profiles could not be checked.",
+    "next_extract": "While doing so Sublarr writes embedded subtitle tracks out of the videos as files of their own.",
+    "next_repair": "Downloads with wrong timing are shifted or refused, unusable subtitles are replaced.",
+    "next_sync": "Every download is re-timed against the audio.",
+    "next_hi_removal": "Hearing-impaired notes are deleted from new subtitles.",
+    "next_credit_removal": "Credits are deleted from new subtitles.",
+    "next_common_fixes": "Character errors in new subtitles are fixed.",
+    "next_sign_cues": "After every scan sign lines are deleted from dialogue subtitles.",
+    "next_upgrade": "Later, subtitles are swapped for better rated ones.",
+    "next_dubtitle": "English tracks are checked for being a transcript of the dub.",
+    "next_foreign_tracks": "On a schedule, subtitle tracks in other languages are removed from the video files."
   }
 }

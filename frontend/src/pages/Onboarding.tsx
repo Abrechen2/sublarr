@@ -13,6 +13,7 @@ import { AutomationOverview } from '@/components/onboarding/AutomationOverview'
 import { SetupSummary } from '@/components/onboarding/SetupSummary'
 import { ProfileBackendNotice } from '@/components/onboarding/ProfileBackendNotice'
 import { fromConfig, touchedValues } from '@/components/onboarding/savedValues'
+import { nextSteps } from '@/components/onboarding/nextSteps'
 import { TranslationStep } from '@/components/onboarding/TranslationStep'
 import { useTranslationSetup } from '@/components/onboarding/useTranslationSetup'
 import { clearOnboardingPending, isFirstRun } from '@/components/Setup/onboardingRedirect'
@@ -94,7 +95,8 @@ const inputStyle = {
 // Single source of truth for the onboarding language dropdowns (N4).
 // Order matters — the first entry is the default offered to new users.
 const TARGET_LANG_CODES = ['de','en','fr','es','it','pt','nl','pl','zh','ja','ko','hr','sr','cs','hu','ro','tr','ru','ar','he','el'] as const
-const SOURCE_LANG_CODES = ['en','ja','ko','zh','de','fr','es'] as const
+// Any target works as a source too; the usual ones come first.
+const SOURCE_LANG_CODES: readonly string[] = [...new Set(['en','ja','ko','zh','de','fr','es', ...TARGET_LANG_CODES])]
 
 const withSaved = (codes: readonly string[], saved: string) =>
   codes.includes(saved) ? codes : [...codes, saved]
@@ -521,12 +523,8 @@ export default function Onboarding() {
     { step: 'translation', label: t('steps.translation'), value: translationName },
     { step: 'performance', label: t('steps.performance'), value: perfProfile && perfProfile !== 'custom' ? t(`performance_step.${perfProfile}_title`) : t('summary.custom') },
   ]
-  const nextLines = [
-    t('summary.next_scan'),
-    searchOn ? t('summary.next_search', { count: Number(values.search_interval_hours) }) : t('summary.next_manual'),
-    ...(translation.enabled ? [t('summary.next_translation', { backend: translationName })] : []),
-    t('summary.next_settings'),
-  ]
+  const nextLines = nextSteps(values, translation.enabled ? translationName : null)
+    .map(({ key, params }) => t(key, params ?? {}))
 
   const nextBlocked = currentStepDef.id === 'mode'
     || configLoading
@@ -991,7 +989,7 @@ export default function Onboarding() {
                 </div>
               </div>
 
-              <AutomationOverview />
+              <AutomationOverview values={values} onChange={set} />
 
               {/* Info box */}
               <div

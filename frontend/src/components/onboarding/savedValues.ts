@@ -1,3 +1,5 @@
+import { AUTOMATION_SWITCH_KEYS } from './automationSwitches'
+
 /** What the install is already configured with, as the wizard's form values.
  *  The wizard shows these and writes only what the user changes, so a re-run
  *  never replaces a saved value with one of its own defaults. */
@@ -33,7 +35,9 @@ export function fromConfig(config: Record<string, unknown>): {
     values.automation_enabled = hours > 0 ? 'true' : 'false'
     if (hours > 0) values.search_interval_hours = String(hours)
   }
-  if (config.upgrade_enabled !== undefined) values.upgrade_enabled = String(config.upgrade_enabled)
+  for (const key of ['upgrade_enabled', ...AUTOMATION_SWITCH_KEYS]) {
+    if (config[key] !== undefined) values[key] = String(config[key])
+  }
   return { values, stored }
 }
 
