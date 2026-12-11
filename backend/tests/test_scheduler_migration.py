@@ -108,6 +108,8 @@ def test_upgrade_creates_both_tables(migrated_db_engine):
         "triggered_by",
         "error_type",
         "error_msg",
+        # sj1_job_run_result: the counts a run reported.
+        "result_json",
     }
     aps_cols = {c["name"] for c in insp.get_columns("apscheduler_jobs")}
     assert aps_cols == {"id", "next_run_time", "job_state"}

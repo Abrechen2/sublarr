@@ -32,6 +32,9 @@ class JobRun(db.Model):
     )
     error_type: Mapped[str | None] = mapped_column(String(128), nullable=True)
     error_msg: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # The counts the job returned ({"found": 12}); see services/scheduler/results.py.
+    # NULL for jobs that report nothing and for runs from before migration sj1.
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     __table_args__ = (
         Index("ix_scheduler_job_runs_job_id_started_at", "job_id", "started_at"),

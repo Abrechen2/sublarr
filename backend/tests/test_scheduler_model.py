@@ -47,6 +47,7 @@ def test_jobrun_tablename_and_columns():
         "triggered_by",
         "error_type",
         "error_msg",
+        "result_json",
     }
 
 

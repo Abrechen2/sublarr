@@ -120,7 +120,7 @@ def stop_upgrade_scheduler():
 # ---------------------------------------------------------------------------
 
 
-def upgrade_tick() -> None:
+def upgrade_tick() -> dict:
     """Module-level tick function invoked by APScheduler."""
     result = _execute_scan()
     logger.info(
@@ -128,6 +128,7 @@ def upgrade_tick() -> None:
         result.get("queued", 0),
         result.get("skipped", 0),
     )
+    return result
 
 
 def _get_interval_hours() -> int:

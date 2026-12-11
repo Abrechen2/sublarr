@@ -74,3 +74,52 @@ def test_invalid_range_falls_back(client):
     resp = client.get("/api/v1/statistics/subtitles?range=bogus")
     assert resp.status_code == 200
     assert resp.get_json()["range"] == "30d"
+
+
+def test_activity_endpoint(client):
+    from db.models.activity import ActivityLog
+    from extensions import db
+
+    with client.application.app_context():
+        db.session.add(
+            ActivityLog(
+                event_type="download",
+                action="downloaded",
+                status="success",
+                triggered_by="schedule",
+                created_at=datetime.now(UTC) - timedelta(hours=1),
+            )
+        )
+        db.session.commit()
+    resp = client.get("/api/v1/statistics/activity?range=24h")
+    data = resp.get_json()
+    assert resp.status_code == 200
+    assert data["range"] == "24h"
+    assert data["by_group"].get("download", 0) >= 1
+    assert {"by_action", "by_trigger", "by_job", "daily"} <= set(data)
+
+
+def test_jobs_endpoint(client):
+    from db.models.scheduler import JobRun
+    from extensions import db
+
+    with client.application.app_context():
+        now = datetime.now(UTC)
+        db.session.add(
+            JobRun(
+                job_id="wanted_search",
+                started_at=now,
+                finished_at=now,
+                duration_ms=5,
+                status="ok",
+                triggered_by="schedule",
+                result_json='{"found": 12}',
+            )
+        )
+        db.session.commit()
+    resp = client.get("/api/v1/statistics/jobs?range=7d")
+    data = resp.get_json()
+    assert resp.status_code == 200
+    job = next(j for j in data["jobs"] if j["job_id"] == "wanted_search")
+    assert job["last_result"] == {"found": 12}
+    assert job["result_totals"] == {"found": 12}

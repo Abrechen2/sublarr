@@ -275,7 +275,7 @@ def _apply_intervals_to_apscheduler(
 # ---------------------------------------------------------------------------
 
 
-def wanted_scanner_tick() -> None:
+def wanted_scanner_tick() -> dict:
     """Periodic scan tick — delegates to WantedScanner.scan_all().
 
     Picklable (module-level function, no closures). Resolves the scanner
@@ -285,12 +285,14 @@ def wanted_scanner_tick() -> None:
     from services.wanted_scanner import get_scanner
 
     scanner = get_scanner()
-    scanner.scan_all()
+    # Returned so the run history keeps the counts (added/updated/removed).
+    return scanner.scan_all()
 
 
-def wanted_search_tick() -> None:
+def wanted_search_tick() -> dict:
     """Periodic search tick — delegates to WantedScanner.search_all()."""
     from services.wanted_scanner import get_scanner
 
     scanner = get_scanner()
-    scanner.search_all(getattr(scanner, "_socketio", None))
+    # Returned so the run history keeps the counts (processed/found/failed).
+    return scanner.search_all(getattr(scanner, "_socketio", None))

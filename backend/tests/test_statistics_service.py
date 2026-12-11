@@ -110,3 +110,59 @@ def test_library_stats_shape(app_ctx):
     lib = stats.get_library_stats()
     assert lib["subtitle_files"] >= 2
     assert set(lib["languages"]) >= {"de", "en"}
+
+
+def _sync_run(status: str, days_ago: int = 1):
+    from db.models.core import SyncJobRun
+
+    db.session.add(
+        SyncJobRun(
+            engine="ffsubsync",
+            status=status,
+            duration_ms=100,
+            created_at=datetime.now(UTC) - timedelta(days=days_ago),
+        )
+    )
+
+
+def test_sync_failed_excludes_skipped_runs(app_ctx):
+    # Skipped runs did not try to sync; counting them as failures misled.
+    for status in ("ok", "ok", "ok", "error", "insanity_reject", "skipped", "skipped"):
+        _sync_run(status)
+    db.session.commit()
+
+    s = stats.get_subtitles_stats("7d")
+    assert s["sync_runs"] == 7
+    assert s["sync_ok"] == 3
+    assert s["sync_failed"] == 2
+    assert s["sync_skipped"] == 2
+    assert s["sync_rate"] == round(3 / 5, 3)
+
+
+def test_translation_stats_count_successful_calls(app_ctx):
+    _translation(1, status="ok")
+    _translation(1, status="error")
+    db.session.commit()
+    t = stats.get_translation_stats("7d")
+    assert t["succeeded"] == 1
+    assert t["total"] == 2
+
+
+def test_library_counts_only_open_wanted_items(app_ctx):
+    from db.models.core import WantedItem
+
+    now = datetime.now(UTC)
+    for i, status in enumerate(("wanted", "wanted", "found", "ignored", "provisional")):
+        db.session.add(
+            WantedItem(
+                item_type="episode",
+                file_path=f"/m/{i}.mkv",
+                status=status,
+                added_at=now,
+                updated_at=now,
+            )
+        )
+    db.session.commit()
+    lib = stats.get_library_stats()
+    assert lib["wanted_items"] == 5
+    assert lib["wanted_open"] == 2
