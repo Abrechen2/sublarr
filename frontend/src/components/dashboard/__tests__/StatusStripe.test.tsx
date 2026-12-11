@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 
 const mockMutate = vi.fn()
 
@@ -110,17 +110,10 @@ describe('StatusStripe', () => {
     expect(screen.getByTestId('status-missing')).toHaveTextContent('3')
   })
 
-  it('renders Run Now button', async () => {
+  it('has no start button: the sidebar owns "run automation now"', async () => {
     const { StatusStripe } = await import('../StatusStripe')
     render(<StatusStripe />)
-    expect(screen.getByTestId('btn-run-now')).toBeInTheDocument()
-  })
-
-  it('calls refreshWanted when Run Now is clicked', async () => {
-    const { StatusStripe } = await import('../StatusStripe')
-    render(<StatusStripe />)
-    fireEvent.click(screen.getByTestId('btn-run-now'))
-    expect(mockMutate).toHaveBeenCalledTimes(1)
+    expect(screen.queryByTestId('btn-run-now')).toBeNull()
   })
 
   it('shows active label when scanning', async () => {

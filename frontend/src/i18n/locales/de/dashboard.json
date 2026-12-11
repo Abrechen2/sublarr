@@ -30,8 +30,7 @@
     "successRate": "Erfolgsrate",
     "today": "Heute",
     "needsAttention": "Braucht Aufmerksamkeit",
-    "pause": "Pausieren",
-    "runNow": "Jetzt starten"
+    "pause": "Pausieren"
   },
   "system": {
     "title": "System",
@@ -85,8 +84,7 @@
     "successRate": "Übersetzungs-Erfolg (30 T.)",
     "successRateTooltip": "Erfolgsrate der Übersetzungs-Jobs der letzten 30 Tage — nicht der Untertitel-Downloads",
     "today": "heute",
-    "missing": "fehlend",
-    "runNow": "Jetzt starten"
+    "missing": "fehlend"
   },
   "metrics": {
     "total": "Untertitel gesamt",
@@ -134,7 +132,6 @@
     "searching": "Suche...",
     "wantedList": "Wanted-Liste",
     "viewLogs": "Logs ansehen",
-    "runNow": "▶ Automation jetzt ausführen",
     "systemHealth": "Systemzustand",
     "healthDatabase": "Datenbank",
     "healthDiskConfig": "Speicher (Config)",

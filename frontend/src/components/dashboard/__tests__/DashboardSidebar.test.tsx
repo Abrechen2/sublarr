@@ -133,9 +133,10 @@ describe('DashboardSidebar', () => {
     expect(screen.getByTestId('link-wanted')).toHaveAttribute('href', '/wanted')
   })
 
-  it('renders run now button in sidebar', () => {
+  it('has no separate "run automation" button: scanning is the scan button', () => {
     wrap(<DashboardSidebar />)
-    expect(screen.getByTestId('btn-run-now-sidebar')).toBeInTheDocument()
+    expect(screen.queryByTestId('btn-run-now-sidebar')).toBeNull()
+    expect(screen.getByTestId('btn-scan-library')).toBeInTheDocument()
   })
 
   it('renders logs link to /activity', () => {

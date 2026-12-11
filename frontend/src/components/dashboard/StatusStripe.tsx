@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next'
-import { useWantedSummary, useRefreshWanted } from '@/hooks/useWantedApi'
+import { useWantedSummary } from '@/hooks/useWantedApi'
 import { useStats } from '@/hooks/useSystemApi'
 import { useAutomationState } from '@/hooks/useAutomationState'
 import { formatNumber, formatRelativeTime } from '@/lib/utils'
@@ -9,7 +9,6 @@ export function StatusStripe() {
   const { state, pausedJobIds, scannerStatus } = useAutomationState()
   const { data: stats } = useStats()
   const { data: wantedSummary } = useWantedSummary()
-  const refreshWanted = useRefreshWanted()
 
   const stateColor =
     state === 'active'
@@ -121,27 +120,6 @@ export function StatusStripe() {
         </strong>{' '}
         {t('statusStripe.missing')}
       </span>
-
-      <div style={{ marginLeft: 'auto' }}>
-        <button
-          data-testid="btn-run-now"
-          onClick={() => refreshWanted.mutate(undefined)}
-          disabled={refreshWanted.isPending}
-          style={{
-            padding: '4px 12px',
-            fontSize: '11px',
-            fontWeight: 600,
-            borderRadius: '6px',
-            border: '1px solid var(--accent)',
-            background: 'var(--accent)',
-            color: 'var(--bg-primary)',
-            cursor: refreshWanted.isPending ? 'not-allowed' : 'pointer',
-            opacity: refreshWanted.isPending ? 0.6 : 1,
-          }}
-        >
-          {t('statusStripe.runNow')}
-        </button>
-      </div>
     </div>
   )
 }

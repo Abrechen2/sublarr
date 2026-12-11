@@ -635,30 +635,10 @@ function QuickActionsPanel() {
           ...btnStyle(false),
           display: 'block',
           textDecoration: 'none',
-          marginBottom: '8px',
         }}
       >
         {t('sidebar.viewLogs')}
       </Link>
-      <button
-        data-testid="btn-run-now-sidebar"
-        disabled={isScanning}
-        onClick={() => refreshWanted.mutate(undefined)}
-        style={{
-          width: '100%',
-          padding: '7px 10px',
-          fontSize: '11px',
-          fontWeight: 600,
-          borderRadius: '6px',
-          border: '1px solid var(--accent)',
-          background: 'var(--accent)',
-          color: 'var(--bg-primary)',
-          cursor: isScanning ? 'not-allowed' : 'pointer',
-          opacity: isScanning ? 0.6 : 1,
-        }}
-      >
-        {t('sidebar.runNow')}
-      </button>
     </Panel>
   )
 }

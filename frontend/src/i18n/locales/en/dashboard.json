@@ -30,8 +30,7 @@
     "successRate": "Success Rate",
     "today": "Today",
     "needsAttention": "Need Attention",
-    "pause": "Pause",
-    "runNow": "Run Now"
+    "pause": "Pause"
   },
   "system": {
     "title": "System",
@@ -85,8 +84,7 @@
     "successRate": "translation success (30d)",
     "successRateTooltip": "Success rate of translation jobs over the last 30 days — not subtitle downloads",
     "today": "today",
-    "missing": "missing",
-    "runNow": "Run Now"
+    "missing": "missing"
   },
   "metrics": {
     "total": "Subtitles Total",
@@ -134,7 +132,6 @@
     "searching": "Searching...",
     "wantedList": "Wanted List",
     "viewLogs": "View Logs",
-    "runNow": "▶ Run Automation Now",
     "systemHealth": "System Health",
     "healthDatabase": "Database",
     "healthDiskConfig": "Disk (config)",
