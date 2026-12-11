@@ -52,6 +52,14 @@ _batch_extract_state = {
 }
 _batch_extract_lock = threading.Lock()
 
+# --- Series track-extract runs ---------------------------------------------
+# One entry per series whose embedded tracks are being extracted, keyed by
+# series id: {"total", "processed", "current_item"}. Not a translation, so it
+# must not live in the ``jobs`` table.
+
+series_extract_runs: dict[int, dict] = {}
+series_extract_lock = threading.Lock()
+
 # --- Wanted batch-probe state -----------------------------------------------
 
 _batch_probe_state = {

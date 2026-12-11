@@ -16,8 +16,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Setup hints** — a blue number on the Settings entry and a list on top of Settings → General
   show required setup that is missing or unreachable and recommended features that are off.
   Recommended hints can be hidden and shown again; none of them switches anything on.
-- **The setup wizard shows every automation** — the automation step lists what Sublarr can do on
-  its own, one line each, and which of it changes or deletes files.
+- **The setup wizard shows every automation and switches them on** — the automation step lists
+  what Sublarr can do on its own, one line each. Whatever is a single setting has a switch right
+  there; anything that deletes or rewrites files asks with its warning first. The last step lists
+  what happens next from what you switched on, in the order it runs. The source language offers
+  the same list as the target language.
+- **Setup hints report problems** — failed scheduled jobs, providers that are not set up or were
+  switched off, unreachable media servers, missing watched folders and a database that needs
+  attention show up as errors that cannot be hidden. New recommendations: login, extraction,
+  automatic repair, dubtitle detection, automatic backup and notifications.
+- **Activity shows what runs now and what is scheduled** — the empty Queue and Translations tabs
+  are replaced by "Now" (running work with progress, what is waiting, the last finished and
+  failed jobs) and "Scheduled" (next and last run of every task).
 - **The status bar shows every background run** — repair passes, audits, batches, translations
   and scheduler jobs, with progress where it is known; clicking lists them all
   (`GET /api/v1/system/running`).
@@ -134,6 +144,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists routes that read a path from the request without `is_safe_path`.
 
 ### Fixed
+- **Editor and tool backups no longer look like subtitle tracks** — they were written next to the
+  video as `<name>.<lang>.bak.<ext>`, which Plex, Emby and Jellyfin read as a subtitle track in
+  another language. They now go to `.sublarr/backups`; old backups are still found for restore.
+- **"Extract tracks" no longer shows up as a translation** in the job lists.
 - **Running the setup wizard again keeps your settings** — it shows the saved values and writes
   only what you change; media servers are kept, and a language profile with its own translation
   backend is named in the summary so you can switch it over (it is never changed on its own).

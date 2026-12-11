@@ -87,6 +87,33 @@ class SubtitleAutomationQueueRepository(BaseRepository):
                 counts[state] = n
         return counts
 
+    def list_waiting(self, limit: int = 20) -> tuple[int, list[dict]]:
+        """Rows the drain will still pick up, in the order it claims them.
+
+        Waiting means ``pending`` or ``failed`` with a retry scheduled
+        (``next_retry_at`` set). Returns ``(total, first `limit` rows)``.
+        """
+        waiting = or_(
+            SubtitleAutomationQueueEntry.state == "pending",
+            (SubtitleAutomationQueueEntry.state == "failed")
+            & SubtitleAutomationQueueEntry.next_retry_at.isnot(None),
+        )
+        total = self.session.execute(
+            select(func.count()).select_from(SubtitleAutomationQueueEntry).where(waiting)
+        ).scalar()
+        stmt = (
+            select(SubtitleAutomationQueueEntry)
+            .where(waiting)
+            .order_by(
+                _TASK_PRIORITY,
+                SubtitleAutomationQueueEntry.next_retry_at.asc().nullsfirst(),
+                SubtitleAutomationQueueEntry.created_at.asc(),
+            )
+            .limit(max(0, limit))
+        )
+        rows = self.session.execute(stmt).scalars().all()
+        return int(total or 0), [self._to_dict(r) for r in rows]
+
     # ----- writes ---------------------------------------------------------
     def enqueue(
         self,

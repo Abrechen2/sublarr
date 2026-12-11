@@ -12,6 +12,7 @@ from config import map_path
 from events import emit_event
 from remux import RemuxError, remove_subtitle_streams
 from routes._instance import SERIES, request_instance
+from routes.batch_state import series_extract_lock, series_extract_runs
 from services.background_tasks import submit_background
 
 bp = Blueprint("tracks", __name__, url_prefix="/api/v1")
@@ -709,6 +710,13 @@ def batch_extract_series_tracks(series_id):
     instance = request_instance(SERIES)
 
     def _run(app):
+        try:
+            _extract(app)
+        finally:
+            with series_extract_lock:
+                series_extract_runs.pop(series_id, None)
+
+    def _extract(app):
         from services.media_ids import resolve_series_ref
         from sonarr_client import get_sonarr_client
 
@@ -770,34 +778,18 @@ def batch_extract_series_tracks(series_id):
 
             total_files = len(video_paths)
 
-            # Create an activity job so the extraction is visible on the Activity page
-            _job_id = None
-            try:
-                from db.jobs import create_job, update_job as _update_job  # noqa: I001
-
-                _series_title = f"Serie {series_id}"
-                try:
-                    if client is not None:
-                        _series_info = client.get_series_by_id(series_id)
-                        if isinstance(_series_info, dict) and _series_info.get("title"):
-                            _series_title = _series_info["title"]
-                except Exception as exc:
-                    logger.debug(
-                        "Could not fetch series title for job display (series %s): %s",
-                        series_id,
-                        exc,
-                    )
-
-                _job = create_job(
-                    f"batch-extract: {_series_title} ({total_files} Dateien)",
-                )
-                _job_id = _job["id"]
-                _update_job(_job_id, "running")
-            except Exception:
-                logger.debug("[batch-extract-tracks] could not create activity job")
+            # Progress for the status bar and the Activity page (GET /system/running).
+            with series_extract_lock:
+                series_extract_runs[series_id] = {
+                    "total": total_files,
+                    "processed": 0,
+                    "current_item": None,
+                }
 
             for file_idx, video_path in enumerate(video_paths):
                 fname = os.path.basename(video_path)
+                with series_extract_lock:
+                    series_extract_runs[series_id].update(processed=file_idx, current_item=fname)
                 if not os.path.exists(video_path):
                     logger.debug("[batch-extract-tracks] file not found: %s", video_path)
                     skipped += 1
@@ -946,25 +938,6 @@ def batch_extract_series_tracks(series_id):
                     "skipped": skipped,
                 },
             )
-
-            # Finalize the activity job
-            if _job_id:
-                try:
-                    _final_status = "failed" if succeeded == 0 and failed > 0 else "completed"
-                    _update_job(
-                        _job_id,
-                        _final_status,
-                        result={
-                            "stats": {
-                                "succeeded": succeeded,
-                                "failed": failed,
-                                "skipped": skipped,
-                                "total": total_files,
-                            }
-                        },
-                    )
-                except Exception:
-                    logger.debug("[batch-extract-tracks] could not finalize activity job")
 
             # Auto-cleanup: remove extra-language sidecars if configured
             from config import get_settings as _get_settings

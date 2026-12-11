@@ -86,7 +86,7 @@ function AnimatedRoutes() {
           <Route path="/wanted" element={<Suspense fallback={<PageSkeleton />}><WantedPage /></Suspense>} />
           <Route path="/trash" element={<Suspense fallback={<PageSkeleton />}><TrashPage /></Suspense>} />
           {/* Redirect old routes to unified Activity page tabs */}
-          <Route path="/queue" element={<Navigate to="/activity?tab=queue" replace />} />
+          <Route path="/queue" element={<Navigate to="/activity?tab=now" replace />} />
           <Route path="/history" element={<Navigate to="/activity?tab=history" replace />} />
           <Route path="/blacklist" element={<Navigate to="/activity?tab=blacklist" replace />} />
           <Route path="/settings/*" element={<ErrorBoundary><Suspense fallback={<FormSkeleton />}><SettingsPage /></Suspense></ErrorBoundary>} />

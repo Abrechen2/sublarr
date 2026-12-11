@@ -170,10 +170,14 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
         Dict with fixes_applied, counts, new_score.
     """
 
-    # Create backup using same .bak pattern as tools.py
-    base, ext = os.path.splitext(file_path)
-    bak_path = f"{base}.bak{ext}"
-    shutil.copy2(file_path, bak_path)
+    # Same single-slot backup as the tool routes: hidden .sublarr/backups/,
+    # never beside the video, never overwriting an existing one.
+    from subtitle_filename import bak_path_for, find_existing_bak
+
+    if find_existing_bak(file_path) is None:
+        bak_path = bak_path_for(file_path)
+        os.makedirs(os.path.dirname(bak_path), exist_ok=True)
+        shutil.copy2(file_path, bak_path)
 
     subs = load_subtitle_file(file_path)
 

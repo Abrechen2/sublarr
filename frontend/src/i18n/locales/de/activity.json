@@ -5,7 +5,9 @@
     "queue": "Warteschlange",
     "translations": "Übersetzungen",
     "history": "Verlauf",
-    "blacklist": "Sperrliste"
+    "blacklist": "Sperrliste",
+    "now": "Jetzt",
+    "scheduled": "Geplant"
   },
   "translations": {
     "no_active": "Keine aktiven Übersetzungsjobs",
@@ -479,5 +481,65 @@
     "partial_translation": "{{count}} Zeile nicht übersetzt",
     "partial_translation_plural": "{{count}} Zeilen nicht übersetzt",
     "partial_translation_hint": "Diese Zeilen stehen im Untertitel zusammen mit einer Grafik. Sie bleiben in der Ausgangssprache, weil sich Text und Grafik danach nicht verlässlich wieder zusammensetzen lassen."
+  },
+  "now": {
+    "running": "Läuft gerade",
+    "nothing_running": "Gerade läuft nichts.",
+    "progress": "{{done}} von {{total}}",
+    "started": "gestartet {{when}}",
+    "trigger": {
+      "manual": "Manuell",
+      "auto": "Automatik"
+    },
+    "waiting": "Wartet ({{count}})",
+    "nothing_waiting": "Nichts wartet.",
+    "automation_queue": "Warteschlange der Automatisierung",
+    "translation_queue": "Übersetzungsaufträge",
+    "and_more": "… und {{count}} weitere",
+    "batch_left": "noch {{remaining}} von {{total}}",
+    "retry_at": "neuer Versuch {{when}}",
+    "task_type": {
+      "embedded_extract": "Spuren extrahieren",
+      "sidecar_translate": "Übersetzen ({{lang}})",
+      "auto_sync": "Zeitabgleich ({{lang}})",
+      "foreign_track_cleanup": "Fremdspuren aufräumen"
+    },
+    "recent": "Zuletzt fertig",
+    "nothing_recent": "Noch nichts fertig.",
+    "translation_of": "Übersetzung: {{subject}}",
+    "status": {
+      "completed": "fertig",
+      "failed": "Fehler",
+      "cancelled": "abgebrochen"
+    },
+    "count": "{{count}} gleichzeitig",
+    "col_series": "Serie / Film",
+    "col_episode": "Folge",
+    "col_task": "Aufgabe",
+    "col_lang": "Sprache",
+    "col_info": "Info",
+    "col_status": "Status",
+    "col_when": "Wann",
+    "task_name": {
+      "embedded_extract": "Extrahieren",
+      "sidecar_translate": "Übersetzen",
+      "auto_sync": "Zeitabgleich",
+      "foreign_track_cleanup": "Fremdspuren aufräumen"
+    }
+  },
+  "scheduled": {
+    "col_task": "Aufgabe",
+    "col_next": "Nächster Lauf",
+    "col_last": "Letzter Lauf",
+    "col_actions": "Aktionen",
+    "loading": "Lade geplante Aufgaben …",
+    "error": "Geplante Aufgaben konnten nicht geladen werden.",
+    "empty": "Keine geplanten Aufgaben.",
+    "action_failed": "Aktion fehlgeschlagen",
+    "paused_note": "Pausiert: läuft nicht von selbst",
+    "interval": "Intervall: {{every}}",
+    "interval_paused": "Intervall: {{every}} (gilt wieder nach Fortsetzen)",
+    "info": "Was ist das?",
+    "no_next": "kein Lauf geplant"
   }
 }

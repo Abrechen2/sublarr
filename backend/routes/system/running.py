@@ -14,7 +14,15 @@ from routes.system import bp
 logger = logging.getLogger(__name__)
 
 
-def _task(task_id: str, *, done=None, total=None, started_at=None, dry_run=False) -> dict:
+# Who started a run: a person ("manual"), the scheduler ("auto"), or None
+# where the source does not record it.
+TRIGGER_MANUAL = "manual"
+TRIGGER_AUTO = "auto"
+
+
+def _task(
+    task_id: str, *, done=None, total=None, started_at=None, dry_run=False, trigger=None
+) -> dict:
     """``total`` is None while the size of the run is not known."""
     return {
         "id": task_id,
@@ -22,6 +30,7 @@ def _task(task_id: str, *, done=None, total=None, started_at=None, dry_run=False
         "total": total or None,
         "started_at": started_at,
         "dry_run": bool(dry_run),
+        "trigger": trigger,
     }
 
 
@@ -74,14 +83,35 @@ def _batches():
         ("orphan_scan", _orphan_state, "progress"),
     ):
         if state.get("running"):
-            yield _task(task_id, done=state.get(done_key), total=state.get("total"))
+            yield _task(
+                task_id,
+                done=state.get(done_key),
+                total=state.get("total"),
+                trigger=TRIGGER_MANUAL,
+            )
+    yield from _series_extracts()
+
+
+def _series_extracts():
+    """Series whose embedded tracks are being extracted, summed into one run."""
+    from routes.batch_state import series_extract_lock, series_extract_runs
+
+    with series_extract_lock:
+        runs = [dict(r) for r in series_extract_runs.values()]
+    if runs:
+        yield _task(
+            "series_extract",
+            done=sum(r["processed"] for r in runs),
+            total=sum(r["total"] for r in runs),
+            trigger=TRIGGER_MANUAL,
+        )
 
 
 def _scheduler_jobs():
     from services.scheduler.ticks import active_runs
 
     for job_id, started_at in active_runs().items():
-        yield _task(job_id, started_at=started_at.isoformat())
+        yield _task(job_id, started_at=started_at.isoformat(), trigger=TRIGGER_AUTO)
 
 
 def _scanner():

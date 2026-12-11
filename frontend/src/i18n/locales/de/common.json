@@ -1580,6 +1580,7 @@
       "sign_cues": "Prüfung: Schild-Zeilen",
       "batch_search": "Batch-Suche",
       "batch_extract": "Batch-Extraktion",
+      "series_extract": "Spuren aus Serie extrahieren",
       "batch_probe": "Dateien analysieren",
       "batch_translate": "Batch-Übersetzung",
       "mt_approval": "Maschinenübersetzungen übernehmen",
@@ -1609,5 +1610,36 @@
       "activity_log_cleanup": "Aktionsprotokoll aufräumen",
       "action_undo": "Aktion rückgängig machen"
     }
+  },
+  "categories": {
+    "download": "Suche & Download",
+    "translation": "Übersetzung",
+    "extraction": "Extraktion",
+    "cleanup": "Aufräumen",
+    "delete": "Löschen",
+    "repair": "Reparatur",
+    "sync": "Zeitabgleich",
+    "scan": "Scan & Prüfung",
+    "other": "Sonstiges"
+  },
+  "friendly_error": {
+    "no_backend": "Kein Übersetzungsdienst nutzbar. Prüfe unter Einstellungen → Übersetzung, ob er eingerichtet und erreichbar ist.",
+    "backend_unreachable": "Der Übersetzungsdienst antwortet nicht. Läuft er, und stimmt die Adresse?",
+    "line_count": "Das Übersetzungsmodell hat Zeilen ausgelassen oder dazugedichtet. Sublarr hat es erneut versucht, ohne Erfolg.",
+    "deepl_language": "DeepL lehnt die Sprachangabe ab. Prüfe die Zielsprache in den Einstellungen.",
+    "no_dialogue": "In der Quelldatei stehen keine Dialogzeilen, vermutlich nur Schilder oder Musik. Es gab nichts zu übersetzen.",
+    "signs_only": "Die Quelle enthält nur Schilder und Einblendungen, nicht den vollen Dialog. Sie wurde nicht übersetzt.",
+    "no_source": "Es gibt keinen Untertitel, aus dem übersetzt werden könnte. Zuerst muss ein Untertitel in der Quellsprache vorhanden sein.",
+    "restarted": "Sublarr wurde neu gestartet und hat den Auftrag unterbrochen. Er wird erneut versucht.",
+    "unreadable_video": "Die Videodatei ließ sich nicht lesen. Sie ist vielleicht beschädigt, unvollständig oder gerade nicht erreichbar.",
+    "stopped": "Auf Wunsch gestoppt. Fertige Teile sind gespeichert, der nächste Lauf macht dort weiter.",
+    "sync_implausible": "Der Zeitabgleich wurde abgebrochen, weil die nötige Verschiebung unplausibel groß wäre. Die Datei bleibt unverändert.",
+    "permission": "Keine Schreibrechte auf diese Datei. Prüfe die Rechte des Medienordners.",
+    "no_stream": "Im Video gibt es keine passende Untertitelspur.",
+    "gone": "Der Eintrag existiert nicht mehr.",
+    "file_missing": "Die Datei wurde nicht gefunden. Sie wurde verschoben oder gelöscht.",
+    "timeout": "Das Zeitlimit wurde erreicht.",
+    "unknown": "Der Auftrag ist fehlgeschlagen.",
+    "details": "Technische Details"
   }
 }

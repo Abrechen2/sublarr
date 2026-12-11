@@ -89,10 +89,10 @@ vi.mock('@/components/settings/SettingsSection', () => ({
   ),
 }))
 
-vi.mock('@/components/shared/SettingRow', () => ({
-  SettingRow: ({
+vi.mock('@/components/settings/FormGroup', () => ({
+  FormGroup: ({
     label,
-    description,
+    hint: description,
     children,
   }: {
     label: string
@@ -159,10 +159,10 @@ describe('SubtitleAutomationPage', () => {
     render(<SubtitleAutomationPage />)
 
     // Master section
-    expect(screen.getByText('Enable full automation')).toBeInTheDocument()
+    expect(screen.getByText('Extract embedded subtitles automatically')).toBeInTheDocument()
     // Queue section
-    expect(screen.getByText('Drain worker')).toBeInTheDocument()
-    expect(screen.getByText('Drain interval (minutes)')).toBeInTheDocument()
+    expect(screen.getByText('Background worker')).toBeInTheDocument()
+    expect(screen.getByText('Check every (minutes)')).toBeInTheDocument()
     // SDH section
     expect(screen.getByText('Allow SDH as source')).toBeInTheDocument()
     expect(screen.getByText('SDH score penalty')).toBeInTheDocument()

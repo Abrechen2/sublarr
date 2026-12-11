@@ -30,7 +30,9 @@ def _make_srt(name: str) -> str:
 
 
 def _cleanup(path: str) -> None:
-    for p in (path, path.replace(".srt", ".bak.srt")):
+    from subtitle_filename import bak_path_for, legacy_bak_path_for
+
+    for p in (path, bak_path_for(path), legacy_bak_path_for(path)):
         try:
             if os.path.exists(p):
                 os.unlink(p)

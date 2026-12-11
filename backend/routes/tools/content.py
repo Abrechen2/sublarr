@@ -350,11 +350,12 @@ def get_backup_content():
     abs_path = result
 
     try:
-        # Compute backup path (same logic as _create_backup)
-        base, ext = os.path.splitext(abs_path)
-        bak_path = f"{base}.bak{ext}"
+        # Same lookup as _create_backup: hidden folder first, legacy sibling second.
+        from subtitle_filename import find_existing_bak
 
-        if not os.path.exists(bak_path):
+        bak_path = find_existing_bak(abs_path)
+
+        if not bak_path:
             return jsonify({"error": f"No backup found for {file_path}"}), 404
 
         from subtitle_encoding import read_subtitle_text

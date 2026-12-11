@@ -66,25 +66,25 @@ vi.mock('react-i18next', () => ({
 }))
 
 // Mock the sub-pages to avoid pulling in their full dependency trees
-vi.mock('@/pages/Queue', () => ({
-  QueuePage: () => <div data-testid="queue-page-content">Queue Content</div>,
+vi.mock('@/components/activity/NowTab', () => ({
+  NowTab: () => <div data-testid="now-tab-content">Now Content</div>,
 }))
 
-// The History tab is the action log; its own behaviour is in ActionLogView.test.
-vi.mock('@/components/activity/ActionLogView', () => ({
-  ActionLogView: () => <div data-testid="history-page-content">History Content</div>,
+vi.mock('@/components/activity/ScheduledTab', () => ({
+  ScheduledTab: () => <div data-testid="scheduled-tab-content">Scheduled Content</div>,
+}))
+
+vi.mock('@/components/activity/UnifiedHistoryTab', () => ({
+  UnifiedHistoryTab: () => <div data-testid="history-page-content">History Content</div>,
 }))
 
 vi.mock('@/pages/Blacklist', () => ({
   BlacklistPage: () => <div data-testid="blacklist-page-content">Blacklist Content</div>,
 }))
 
-vi.mock('@/pages/History', () => ({
-  HistoryPage: () => <div data-testid="history-page-content">History Content</div>,
-}))
-
-vi.mock('@/components/activity/TranslationsTab', () => ({
-  TranslationsTab: () => <div data-testid="translations-page-content">Translations Content</div>,
+let mockRunning: Array<{ id: string }> = []
+vi.mock('@/hooks/useRunningTasks', () => ({
+  useRunningTasks: () => ({ data: { tasks: mockRunning } }),
 }))
 
 vi.mock('@/components/layout/PageHeader', () => ({
@@ -130,7 +130,7 @@ function createQueryClient() {
   })
 }
 
-function renderWithProviders(initialEntry = '/activity?tab=queue') {
+function renderWithProviders(initialEntry = '/activity') {
   const queryClient = createQueryClient()
   return render(
     <QueryClientProvider client={queryClient}>
@@ -157,6 +157,7 @@ describe('ActivityPage', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockTranslationEnabled = false
+    mockRunning = []
   })
 
   it('renders the page with header and tabs', () => {
@@ -167,46 +168,46 @@ describe('ActivityPage', () => {
     expect(screen.getByTestId('pill-tabs')).toBeInTheDocument()
   })
 
-  it('renders 3 tabs when translation disabled', () => {
+  it('shows Now, Scheduled, History and Blacklist, in that order', () => {
     renderWithProviders()
 
-    expect(screen.getByTestId('tab-queue')).toBeInTheDocument()
-    expect(screen.queryByTestId('tab-translations')).not.toBeInTheDocument()
-    expect(screen.getByTestId('tab-history')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-blacklist')).toBeInTheDocument()
+    const ids = screen.getAllByRole('button').map((b) => b.getAttribute('data-testid'))
+    expect(ids).toEqual(['tab-now', 'tab-scheduled', 'tab-history', 'tab-blacklist'])
   })
 
-  it('renders 4 tabs when translation enabled', () => {
+  it('has no Queue or Translations tab, also with translation enabled', () => {
     mockTranslationEnabled = true
     renderWithProviders()
 
-    expect(screen.getByTestId('tab-queue')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-translations')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-history')).toBeInTheDocument()
-    expect(screen.getByTestId('tab-blacklist')).toBeInTheDocument()
+    expect(screen.queryByTestId('tab-queue')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('tab-translations')).not.toBeInTheDocument()
   })
 
-  it('defaults to queue tab', () => {
+  it('defaults to the Now tab', () => {
     renderWithProviders('/activity')
 
-    // With no tab param, defaults to 'queue'
-    expect(screen.getByTestId('tab-queue')).toHaveAttribute('data-active', 'true')
-    expect(screen.getByTestId('tab-content-queue')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-now')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByTestId('now-tab-content')).toBeInTheDocument()
   })
 
-  it('renders translations tab content when tab=translations and translation enabled', () => {
-    mockTranslationEnabled = true
-    renderWithProviders('/activity?tab=translations')
+  it.each(['queue', 'translations'])('old link ?tab=%s opens the Now tab', (old) => {
+    renderWithProviders(`/activity?tab=${old}`)
 
-    expect(screen.getByTestId('translations-page-content')).toBeInTheDocument()
-    expect(screen.queryByTestId('history-page-content')).not.toBeInTheDocument()
+    expect(screen.getByTestId('tab-now')).toHaveAttribute('data-active', 'true')
+    expect(screen.getByTestId('now-tab-content')).toBeInTheDocument()
+  })
+
+  it('renders the Scheduled tab', () => {
+    renderWithProviders('/activity?tab=scheduled')
+
+    expect(screen.getByTestId('scheduled-tab-content')).toBeInTheDocument()
+    expect(screen.queryByTestId('now-tab-content')).not.toBeInTheDocument()
   })
 
   it('renders history tab content when tab=history', () => {
     renderWithProviders('/activity?tab=history')
 
     expect(screen.getByTestId('history-page-content')).toBeInTheDocument()
-    expect(screen.queryByTestId('queue-page-content')).not.toBeInTheDocument()
   })
 
   it('renders blacklist tab content when tab=blacklist', () => {
@@ -215,38 +216,25 @@ describe('ActivityPage', () => {
     expect(screen.getByTestId('blacklist-page-content')).toBeInTheDocument()
   })
 
-  it('renders queue tab content when tab=queue', () => {
-    renderWithProviders('/activity?tab=queue')
-
-    expect(screen.getByTestId('tab-content-queue')).toBeInTheDocument()
-  })
-
   it('switches tabs when clicking a tab button', () => {
-    renderWithProviders('/activity?tab=queue')
+    renderWithProviders('/activity?tab=now')
 
-    expect(screen.getByTestId('tab-content-queue')).toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('tab-scheduled'))
 
-    fireEvent.click(screen.getByTestId('tab-history'))
-
-    expect(screen.getByTestId('history-page-content')).toBeInTheDocument()
-    expect(screen.queryByTestId('tab-content-queue')).not.toBeInTheDocument()
+    expect(screen.getByTestId('scheduled-tab-content')).toBeInTheDocument()
+    expect(screen.queryByTestId('now-tab-content')).not.toBeInTheDocument()
   })
 
-  it('shows translations count badge when there are active/queued jobs', () => {
+  it('counts running tasks on the Now tab', () => {
+    mockRunning = [{ id: 'stream_sweep' }, { id: 'wanted_search' }]
     renderWithProviders()
 
-    // The Translations tab should have a count badge for active + queued jobs
-    const badge = screen.queryByTestId('tab-count-translations')
-    // May or may not be present depending on mock job data
-    if (badge) {
-      expect(badge).toBeInTheDocument()
-    }
+    expect(screen.getByTestId('tab-count-now')).toHaveTextContent('2')
   })
 
-  it('falls back to queue tab for invalid tab param', () => {
+  it('falls back to the Now tab for an invalid tab param', () => {
     renderWithProviders('/activity?tab=invalid')
 
-    expect(screen.getByTestId('tab-queue')).toHaveAttribute('data-active', 'true')
-    expect(screen.getByTestId('tab-content-queue')).toBeInTheDocument()
+    expect(screen.getByTestId('tab-now')).toHaveAttribute('data-active', 'true')
   })
 })

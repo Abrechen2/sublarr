@@ -2,9 +2,8 @@ import { useTranslation } from 'react-i18next'
 
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout'
 import { SettingsSection } from '@/components/settings/SettingsSection'
-import { FormLayout } from '@/components/settings/layouts'
-import type { FormSectionDef } from '@/components/settings/layouts'
-import { SettingRow } from '@/components/shared/SettingRow'
+import { FormGroup } from '@/components/settings/FormGroup'
+import { Download, ListChecks, Ear, Eraser, Layers, Wrench } from 'lucide-react'
 import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
 import { LanguageChipInput } from '@/components/settings/LanguageChipInput'
@@ -13,20 +12,9 @@ import { apiErrorMessage } from '@/lib/apiError'
 import { useConfig, useUpdateConfig } from '@/hooks/useSystemApi'
 import { useAutomationStatus, useRunAutomationNow } from '@/hooks/useWantedApi'
 
-// Settings Template B (FormLayout). Five sections, under the 6-cap.
-// titleKeys reuse existing subtitle_automation_page.<group>.title strings
-// so TOC + section headings stay in sync (single source of truth).
-const SECTIONS: readonly FormSectionDef[] = [
-  { id: 'master',  titleKey: 'subtitle_automation_page.master.title' },
-  { id: 'queue',   titleKey: 'subtitle_automation_page.queue.title' },
-  { id: 'sdh',     titleKey: 'subtitle_automation_page.sdh.title' },
-  { id: 'cleanup', titleKey: 'subtitle_automation_page.cleanup.title' },
-  { id: 'status',  titleKey: 'subtitle_automation_page.status.title' },
-]
-
-// 0.71.0 — one settings page, one master toggle, three granular sub-toggles,
-// plus a live status card. Uses the existing grouped ScanningSettings view so
-// reads/writes go through /api/v1/config without per-key plumbing.
+// One settings page for the embedded-subtitle pipeline: extract, pick the
+// source (SDH / variants), clean up the container. Stacked cards at the same
+// width as the other automation pages; reads/writes go through /api/v1/config.
 
 type AutomationKeys =
   | 'subtitle_automation_enabled'
@@ -54,6 +42,96 @@ function formatDate(iso: string | null): string {
   } catch {
     return iso
   }
+}
+
+interface PipelineStep {
+  readonly id: string
+  readonly title: string
+  readonly text: string
+  /** undefined = purely informational step, no on/off badge. */
+  readonly on?: boolean
+}
+
+function PipelineOverview({ cfg }: { readonly cfg: Partial<Record<AutomationKeys, unknown>> }) {
+  const { t } = useTranslation('settings')
+  const steps: readonly PipelineStep[] = [
+    {
+      id: 'detect',
+      title: t('subtitle_automation_page.pipeline.detect', 'Detect'),
+      text: t(
+        'subtitle_automation_page.pipeline.detect_text',
+        'The scan finds videos that carry subtitle tracks inside the file.'
+      ),
+    },
+    {
+      id: 'extract',
+      title: t('subtitle_automation_page.pipeline.extract', 'Extract'),
+      text: t(
+        'subtitle_automation_page.pipeline.extract_text',
+        'Matching tracks are saved as subtitle files next to the video.'
+      ),
+      on: Boolean(cfg.subtitle_automation_enabled),
+    },
+    {
+      id: 'choose',
+      title: t('subtitle_automation_page.pipeline.choose', 'Choose'),
+      text: t(
+        'subtitle_automation_page.pipeline.choose_text',
+        'SDH handling and track variants decide which track counts as the source.'
+      ),
+    },
+    {
+      id: 'cleanup',
+      title: t('subtitle_automation_page.pipeline.cleanup', 'Clean up'),
+      text: t(
+        'subtitle_automation_page.pipeline.cleanup_text',
+        'Optional: tracks nobody needs are removed from the video container.'
+      ),
+      on: Boolean(
+        cfg.cleanup_foreign_tracks_default || cfg.embedded_extract_remove_from_container
+      ),
+    },
+  ]
+  return (
+    <ol
+      data-testid="settings.subtitle-automation.pipeline"
+      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 m-0 p-0 list-none"
+    >
+      {steps.map((step, i) => (
+        <li
+          key={step.id}
+          className="flex flex-col gap-1.5 p-3.5 border border-[var(--border)] bg-[var(--bg-surface)]"
+          style={{ borderRadius: 'var(--radius-lg)' }}
+        >
+          <div className="flex items-center gap-2">
+            <span
+              className="flex items-center justify-center w-5 h-5 rounded-full text-[11px] font-bold"
+              style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent)' }}
+            >
+              {i + 1}
+            </span>
+            <span className="text-[13px] font-semibold text-[var(--text-primary)]">{step.title}</span>
+            {step.on !== undefined && (
+              <span
+                className="ml-auto text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                style={{
+                  color: step.on ? 'var(--success)' : 'var(--text-muted)',
+                  backgroundColor: step.on
+                    ? 'color-mix(in srgb, var(--success) 14%, transparent)'
+                    : 'var(--bg-elevated)',
+                }}
+              >
+                {step.on
+                  ? t('subtitle_automation_page.pipeline.on', 'on')
+                  : t('subtitle_automation_page.pipeline.off', 'off')}
+              </span>
+            )}
+          </div>
+          <p className="text-[12px] leading-relaxed text-[var(--text-muted)] m-0">{step.text}</p>
+        </li>
+      ))}
+    </ol>
+  )
 }
 
 export function SubtitleAutomationPage() {
@@ -84,59 +162,74 @@ export function SubtitleAutomationPage() {
       title={t('subtitle_automation_page.title', 'Subtitle Automation')}
       subtitle={t(
         'subtitle_automation_page.subtitle',
-        'One-click pipeline for embedded extract, SDH handling, and foreign-track cleanup'
+        'Pulls subtitle tracks out of your videos and tidies the containers. Searching, translating and post-processing have their own pages.'
       )}
     >
-      <FormLayout sections={SECTIONS}>
+      <div className="flex flex-col gap-4">
+      <PipelineOverview cfg={cfg} />
 
       {/* Master toggle */}
       <section id="master" data-testid="settings.subtitle-automation.section-master">
       <SettingsSection
-        title={t('subtitle_automation_page.master.title', 'Automation')}
+        title={t('subtitle_automation_page.master.title', 'Extraction')}
         description={t(
           'subtitle_automation_page.master.description',
-          'Master switch for the entire pipeline. When off, the sub-toggles below are honored individually.'
+          'Pulls embedded subtitle tracks out of your videos and saves them as files next to the video.'
         )}
+        icon={<Download size={16} style={{ color: 'var(--accent)' }} />}
       >
-        <SettingRow
-          label={t('subtitle_automation_page.master.label', 'Enable full automation')}
-          description={t(
+        <FormGroup
+          label={t('subtitle_automation_page.master.label', 'Extract embedded subtitles automatically')}
+          hint={t(
             'subtitle_automation_page.master.help',
-            'On: embedded subs auto-extract, SDH is a valid fallback, and foreign-language tracks can be cleaned from containers.'
+            'The scan and the search pull matching embedded tracks out of the video on their own. Searching providers, translating and post-processing have their own pages and run independently of this switch.'
           )}
         >
           <Toggle
             checked={Boolean(cfg.subtitle_automation_enabled)}
             onChange={(v) => set('subtitle_automation_enabled', v)}
           />
-        </SettingRow>
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.queue.ass_stream_copy', 'Copy ASS tracks unchanged')}
+          hint={t(
+            'subtitle_automation_page.queue.ass_stream_copy_help',
+            'Extracts embedded ASS/SSA tracks by stream copy instead of re-encoding them; re-encodes only when the copy fails. Faster, and avoids stalls on complex tracks.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.embedded_extract_ass_stream_copy)}
+            onChange={(v) => set('embedded_extract_ass_stream_copy', v)}
+          />
+        </FormGroup>
       </SettingsSection>
       </section>
 
       {/* Queue drain */}
       <section id="queue" data-testid="settings.subtitle-automation.section-queue">
       <SettingsSection
-        title={t('subtitle_automation_page.queue.title', 'Auto-Extract Queue')}
+        title={t('subtitle_automation_page.queue.title', 'Background processing')}
         description={t(
           'subtitle_automation_page.queue.description',
-          'Drain worker that runs until every pending embedded extract has landed on disk.'
+          'A worker steps through the list of waiting extractions. Its progress shows here.'
         )}
+        icon={<ListChecks size={16} style={{ color: 'var(--accent)' }} />}
       >
-        <SettingRow
-          label={t('subtitle_automation_page.queue.enabled', 'Drain worker')}
-          description={t(
+        <FormGroup
+          label={t('subtitle_automation_page.queue.enabled', 'Background worker')}
+          hint={t(
             'subtitle_automation_page.queue.enabled_help',
-            'Processes new library items automatically. Falls back to the legacy "Auto-Extract on scan" behavior when off.'
+            'Works through newly found videos on its own. Off: extraction happens only directly during the scan.'
           )}
         >
           <Toggle
             checked={Boolean(cfg.subtitle_automation_queue_enabled ?? true)}
             onChange={(v) => set('subtitle_automation_queue_enabled', v)}
           />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.queue.interval', 'Drain interval (minutes)')}
-          description={t(
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.queue.interval', 'Check every (minutes)')}
+          hint={t(
             'subtitle_automation_page.queue.interval_help',
             'Scheduler cadence. Lower = more responsive, higher = lower CPU.'
           )}
@@ -154,268 +247,8 @@ export function SubtitleAutomationPage() {
             }
             className="w-20 px-2 py-1 rounded text-sm bg-page border border-border text-foreground"
           />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.queue.ass_stream_copy', 'Copy ASS tracks unchanged')}
-          description={t(
-            'subtitle_automation_page.queue.ass_stream_copy_help',
-            'Extracts embedded ASS/SSA tracks by stream copy instead of re-encoding them; re-encodes only when the copy fails. Faster, and avoids stalls on complex tracks.'
-          )}
-        >
-          <Toggle
-            checked={Boolean(cfg.embedded_extract_ass_stream_copy)}
-            onChange={(v) => set('embedded_extract_ass_stream_copy', v)}
-          />
-        </SettingRow>
-      </SettingsSection>
-      </section>
-
-      {/* SDH */}
-      <section id="sdh" data-testid="settings.subtitle-automation.section-sdh">
-      <SettingsSection
-        title={t('subtitle_automation_page.sdh.title', 'SDH Tolerance')}
-        description={t(
-          'subtitle_automation_page.sdh.description',
-          'Whether SDH/CC tracks (Subtitles for Deaf / Hard-of-Hearing) are acceptable sources.'
-        )}
-      >
-        <SettingRow
-          label={t('subtitle_automation_page.sdh.allow', 'Allow SDH as source')}
-          description={t(
-            'subtitle_automation_page.sdh.allow_help',
-            'Many Disney/Marvel rips only ship English as SDH. Keep this on unless you truly never want SDH extracted.'
-          )}
-        >
-          <Toggle
-            checked={Boolean(cfg.embedded_allow_sdh ?? true)}
-            onChange={(v) => set('embedded_allow_sdh', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.sdh.penalty', 'SDH score penalty')}
-          description={t(
-            'subtitle_automation_page.sdh.penalty_help',
-            'Points subtracted from SDH tracks so a non-SDH track wins a tie.'
-          )}
-        >
-          <input
-            type="number"
-            min={0}
-            max={50}
-            value={(cfg.embedded_sdh_penalty as number) ?? 5}
-            onChange={(e) =>
-              set(
-                'embedded_sdh_penalty',
-                Math.max(0, Math.min(50, Number(e.target.value) || 0))
-              )
-            }
-            className="w-20 px-2 py-1 rounded text-sm bg-page border border-border text-foreground"
-          />
-        </SettingRow>
-      </SettingsSection>
-      </section>
-
-      {/* Foreign track cleanup */}
-      <section id="cleanup" data-testid="settings.subtitle-automation.section-cleanup">
-      <SettingsSection
-        title={t('subtitle_automation_page.cleanup.title', 'Foreign-Track Cleanup')}
-        description={t(
-          'subtitle_automation_page.cleanup.description',
-          'After extraction succeeds, remove non-target-language subtitle tracks from the container. Backups go to the trash folder — nothing is permanently deleted.'
-        )}
-      >
-        <SettingRow
-          label={t(
-            'subtitle_automation_page.cleanup.remove_extracted',
-            'Remove extracted streams from container'
-          )}
-          description={t(
-            'subtitle_automation_page.cleanup.remove_extracted_help',
-            'After extracting a stream to a sidecar, remux it out of the video file (backup goes to the trash folder). Off by default — keep-language streams are never removed, and hardlinked files follow the remux hardlink policy.'
-          )}
-        >
-          <DangerToggle
-            settingKey="embedded_extract_remove_from_container"
-            checked={Boolean(cfg.embedded_extract_remove_from_container)}
-            onChange={(v) => set('embedded_extract_remove_from_container', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.default', 'Strip by default')}
-          description={t(
-            'subtitle_automation_page.cleanup.default_help',
-            'Global default; per-series overrides live on the series settings panel.'
-          )}
-        >
-          <DangerToggle
-            settingKey="cleanup_foreign_tracks_default"
-            checked={Boolean(cfg.cleanup_foreign_tracks_default)}
-            onChange={(v) => set('cleanup_foreign_tracks_default', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.keep_und', 'Keep undetermined (und)')}
-          description={t(
-            'subtitle_automation_page.cleanup.keep_und_help',
-            'Preserve tracks where the language tag is "und". Leave off unless your library has unlabelled subs you want to keep.'
-          )}
-        >
-          <Toggle
-            checked={Boolean(cfg.cleanup_foreign_tracks_keep_und)}
-            onChange={(v) => set('cleanup_foreign_tracks_keep_und', v)}
-          />
-        </SettingRow>
-
-        {/* 1.15.0 — track variant policy: one main track per language,
-            forced/SDH keep, and what to do when a real sidecar already
-            covers a language. */}
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.variant_mode', 'Varianten je Sprache')}
-          description={t(
-            'subtitle_automation_page.cleanup.variant_mode_help',
-            'Eine Hauptspur behält pro Sprache die beste volle Spur (ASS vor SRT vor Bild).'
-          )}
-        >
-          <select
-            className="bg-surface text-foreground border border-border rounded-md px-2 py-1 text-sm"
-            value={String(cfg.cleanup_track_variant_mode ?? 'all')}
-            onChange={(e) => set('cleanup_track_variant_mode', e.target.value)}
-          >
-            <option value="all">
-              {t('subtitle_automation_page.cleanup.variant_all', 'Alle Varianten behalten')}
-            </option>
-            <option value="one_per_language">
-              {t('subtitle_automation_page.cleanup.variant_one', 'Eine Hauptspur pro Sprache')}
-            </option>
-          </select>
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.keep_forced', 'Forced behalten')}
-          description={
-            oneTrackPerLanguage
-              ? undefined
-              : t(
-                  'subtitle_automation_page.cleanup.variant_only_hint',
-                  'Wirkt nur bei "Eine Hauptspur pro Sprache".'
-                )
-          }
-        >
-          <Toggle
-            checked={cfg.cleanup_keep_forced !== false}
-            disabled={!oneTrackPerLanguage}
-            onChange={(v) => set('cleanup_keep_forced', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.keep_sdh', 'SDH behalten')}
-          description={
-            oneTrackPerLanguage
-              ? undefined
-              : t(
-                  'subtitle_automation_page.cleanup.variant_only_hint',
-                  'Wirkt nur bei "Eine Hauptspur pro Sprache".'
-                )
-          }
-        >
-          <Toggle
-            checked={Boolean(cfg.cleanup_keep_sdh)}
-            disabled={!oneTrackPerLanguage}
-            onChange={(v) => set('cleanup_keep_sdh', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t(
-            'subtitle_automation_page.cleanup.sidecar_policy',
-            'Wenn ein echter Untertitel daneben liegt'
-          )}
-          description={
-            oneTrackPerLanguage
-              ? t(
-                  'subtitle_automation_page.cleanup.sidecar_policy_help',
-                  'Maschinelle Übersetzungen zählen nie. Der Remux lässt sich nicht rückgängig machen.'
-                )
-              : t(
-                  'subtitle_automation_page.cleanup.variant_only_hint',
-                  'Wirkt nur bei "Eine Hauptspur pro Sprache".'
-                )
-          }
-        >
-          <select
-            className="bg-surface text-foreground border border-border rounded-md px-2 py-1 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-            value={String(cfg.cleanup_sidecar_policy ?? 'keep_embedded')}
-            disabled={!oneTrackPerLanguage}
-            onChange={(e) => set('cleanup_sidecar_policy', e.target.value)}
-          >
-            <option value="keep_embedded">
-              {t('subtitle_automation_page.cleanup.sidecar_keep', 'Eingebettete Spur behalten')}
-            </option>
-            <option value="drop_if_real_sidecar">
-              {t('subtitle_automation_page.cleanup.sidecar_drop', 'Eingebettete Hauptspur entfernen')}
-            </option>
-          </select>
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.sweep_extract', 'Sweep: allow extraction')}
-          description={t(
-            'subtitle_automation_page.cleanup.sweep_extract_help',
-            'Lets the cleanup sweep (Repair) write every embedded text track of a video as a sidecar. Off by default; the preview always works.'
-          )}
-        >
-          <Toggle
-            checked={Boolean(cfg.embedded_sweep_allow_extract)}
-            onChange={(v) => set('embedded_sweep_allow_extract', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.sweep_remove', 'Sweep: allow removal')}
-          description={t(
-            'subtitle_automation_page.cleanup.sweep_remove_help',
-            'Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Off by default.'
-          )}
-        >
-          <DangerToggle
-            settingKey="embedded_sweep_allow_remove"
-            checked={Boolean(cfg.embedded_sweep_allow_remove)}
-            onChange={(v) => set('embedded_sweep_allow_remove', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.audio_remove', 'Audio cleanup: allow removal')}
-          description={t(
-            'subtitle_automation_page.cleanup.audio_remove_help',
-            'Lets the audio cleanup (Repair) remux audio tracks of languages that are not on the keep list out of the container (backup goes to the trash). Off by default; the preview and the dry run always work.'
-          )}
-        >
-          <DangerToggle
-            settingKey="audio_cleanup_allow_remove"
-            checked={Boolean(cfg.audio_cleanup_allow_remove)}
-            onChange={(v) => set('audio_cleanup_allow_remove', v)}
-          />
-        </SettingRow>
-        <SettingRow
-          label={t('subtitle_automation_page.cleanup.audio_keep', 'Audio cleanup: keep languages')}
-          description={t(
-            'subtitle_automation_page.cleanup.audio_keep_help',
-            'Audio tracks in these languages stay (ISO codes such as de, en, ja). Tracks without a language, tracks marked original and the last track always stay.'
-          )}
-        >
-          <LanguageChipInput
-            value={Array.isArray(cfg.audio_cleanup_keep_languages) ? (cfg.audio_cleanup_keep_languages as string[]) : []}
-            onChange={(v) => set('audio_cleanup_keep_languages', v)}
-          />
-        </SettingRow>
-      </SettingsSection>
-      </section>
-
-      {/* Live status card */}
-      <section id="status" data-testid="settings.subtitle-automation.section-status">
-      <SettingsSection
-        title={t('subtitle_automation_page.status.title', 'Live Status')}
-        description={t(
-          'subtitle_automation_page.status.description',
-          'Queue counts refresh every 5 seconds.'
-        )}
-      >
+        </FormGroup>
+        <div className="mt-4 pt-4 border-t border-[var(--border)]">
         {status.isLoading ? (
           <div className="text-sm text-muted">{tc('ui.loading', 'Loading…')}</div>
         ) : status.data ? (
@@ -498,10 +331,269 @@ export function SubtitleAutomationPage() {
             </div>
           </div>
         ) : null}
+        </div>
       </SettingsSection>
       </section>
 
-      </FormLayout>
+      {/* SDH */}
+      <section id="sdh" data-testid="settings.subtitle-automation.section-sdh">
+      <SettingsSection
+        title={t('subtitle_automation_page.sdh.title', 'SDH Tolerance')}
+        description={t(
+          'subtitle_automation_page.sdh.description',
+          'Whether SDH/CC tracks (Subtitles for Deaf / Hard-of-Hearing) are acceptable sources.'
+        )}
+        icon={<Ear size={16} style={{ color: 'var(--accent)' }} />}
+      >
+        <FormGroup
+          label={t('subtitle_automation_page.sdh.allow', 'Allow SDH as source')}
+          hint={t(
+            'subtitle_automation_page.sdh.allow_help',
+            'Many Disney/Marvel rips only ship English as SDH. Keep this on unless you truly never want SDH extracted.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.embedded_allow_sdh ?? true)}
+            onChange={(v) => set('embedded_allow_sdh', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.sdh.penalty', 'SDH score penalty')}
+          hint={t(
+            'subtitle_automation_page.sdh.penalty_help',
+            'Points subtracted from SDH tracks so a non-SDH track wins a tie.'
+          )}
+        >
+          <input
+            type="number"
+            min={0}
+            max={50}
+            value={(cfg.embedded_sdh_penalty as number) ?? 5}
+            onChange={(e) =>
+              set(
+                'embedded_sdh_penalty',
+                Math.max(0, Math.min(50, Number(e.target.value) || 0))
+              )
+            }
+            className="w-20 px-2 py-1 rounded text-sm bg-page border border-border text-foreground"
+          />
+        </FormGroup>
+      </SettingsSection>
+      </section>
+
+      {/* Foreign track cleanup */}
+      <section id="cleanup" data-testid="settings.subtitle-automation.section-cleanup">
+      <SettingsSection
+        title={t('subtitle_automation_page.cleanup.title', 'Foreign-Track Cleanup')}
+        icon={<Eraser size={16} style={{ color: 'var(--accent)' }} />}
+        description={t(
+          'subtitle_automation_page.cleanup.description',
+          'After extraction succeeds, remove non-target-language subtitle tracks from the container. Backups go to the trash folder — nothing is permanently deleted.'
+        )}
+      >
+        <FormGroup
+          label={t(
+            'subtitle_automation_page.cleanup.remove_extracted',
+            'Remove extracted streams from container'
+          )}
+          hint={t(
+            'subtitle_automation_page.cleanup.remove_extracted_help',
+            'After extracting a stream to a sidecar, remux it out of the video file (backup goes to the trash folder). Off by default — keep-language streams are never removed, and hardlinked files follow the remux hardlink policy.'
+          )}
+        >
+          <DangerToggle
+            settingKey="embedded_extract_remove_from_container"
+            checked={Boolean(cfg.embedded_extract_remove_from_container)}
+            onChange={(v) => set('embedded_extract_remove_from_container', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.default', 'Strip by default')}
+          hint={t(
+            'subtitle_automation_page.cleanup.default_help',
+            'Global default; per-series overrides live on the series settings panel.'
+          )}
+        >
+          <DangerToggle
+            settingKey="cleanup_foreign_tracks_default"
+            checked={Boolean(cfg.cleanup_foreign_tracks_default)}
+            onChange={(v) => set('cleanup_foreign_tracks_default', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.keep_und', 'Keep undetermined (und)')}
+          hint={t(
+            'subtitle_automation_page.cleanup.keep_und_help',
+            'Preserve tracks where the language tag is "und". Leave off unless your library has unlabelled subs you want to keep.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.cleanup_foreign_tracks_keep_und)}
+            onChange={(v) => set('cleanup_foreign_tracks_keep_und', v)}
+          />
+        </FormGroup>
+
+      </SettingsSection>
+      </section>
+
+      <section id="variants" data-testid="settings.subtitle-automation.section-variants">
+      <SettingsSection
+        title={t('subtitle_automation_page.variants.title', 'Track variants')}
+        description={t('subtitle_automation_page.variants.description', 'Which of several tracks of one language stays when tracks are removed.')}
+        icon={<Layers size={16} style={{ color: 'var(--accent)' }} />}
+      >
+        {/* 1.15.0 — track variant policy: one main track per language,
+            forced/SDH keep, and what to do when a real sidecar already
+            covers a language. */}
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.variant_mode', 'Varianten je Sprache')}
+          hint={t(
+            'subtitle_automation_page.cleanup.variant_mode_help',
+            'Eine Hauptspur behält pro Sprache die beste volle Spur (ASS vor SRT vor Bild).'
+          )}
+        >
+          <select
+            className="bg-surface text-foreground border border-border rounded-md px-2 py-1 text-sm"
+            value={String(cfg.cleanup_track_variant_mode ?? 'all')}
+            onChange={(e) => set('cleanup_track_variant_mode', e.target.value)}
+          >
+            <option value="all">
+              {t('subtitle_automation_page.cleanup.variant_all', 'Alle Varianten behalten')}
+            </option>
+            <option value="one_per_language">
+              {t('subtitle_automation_page.cleanup.variant_one', 'Eine Hauptspur pro Sprache')}
+            </option>
+          </select>
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.keep_forced', 'Forced behalten')}
+          hint={
+            oneTrackPerLanguage
+              ? undefined
+              : t(
+                  'subtitle_automation_page.cleanup.variant_only_hint',
+                  'Wirkt nur bei "Eine Hauptspur pro Sprache".'
+                )
+          }
+        >
+          <Toggle
+            checked={cfg.cleanup_keep_forced !== false}
+            disabled={!oneTrackPerLanguage}
+            onChange={(v) => set('cleanup_keep_forced', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.keep_sdh', 'SDH behalten')}
+          hint={
+            oneTrackPerLanguage
+              ? undefined
+              : t(
+                  'subtitle_automation_page.cleanup.variant_only_hint',
+                  'Wirkt nur bei "Eine Hauptspur pro Sprache".'
+                )
+          }
+        >
+          <Toggle
+            checked={Boolean(cfg.cleanup_keep_sdh)}
+            disabled={!oneTrackPerLanguage}
+            onChange={(v) => set('cleanup_keep_sdh', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t(
+            'subtitle_automation_page.cleanup.sidecar_policy',
+            'Wenn ein echter Untertitel daneben liegt'
+          )}
+          hint={
+            oneTrackPerLanguage
+              ? t(
+                  'subtitle_automation_page.cleanup.sidecar_policy_help',
+                  'Maschinelle Übersetzungen zählen nie. Der Remux lässt sich nicht rückgängig machen.'
+                )
+              : t(
+                  'subtitle_automation_page.cleanup.variant_only_hint',
+                  'Wirkt nur bei "Eine Hauptspur pro Sprache".'
+                )
+          }
+        >
+          <select
+            className="bg-surface text-foreground border border-border rounded-md px-2 py-1 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            value={String(cfg.cleanup_sidecar_policy ?? 'keep_embedded')}
+            disabled={!oneTrackPerLanguage}
+            onChange={(e) => set('cleanup_sidecar_policy', e.target.value)}
+          >
+            <option value="keep_embedded">
+              {t('subtitle_automation_page.cleanup.sidecar_keep', 'Eingebettete Spur behalten')}
+            </option>
+            <option value="drop_if_real_sidecar">
+              {t('subtitle_automation_page.cleanup.sidecar_drop', 'Eingebettete Hauptspur entfernen')}
+            </option>
+          </select>
+        </FormGroup>
+      </SettingsSection>
+      </section>
+
+      <section id="sweeps" data-testid="settings.subtitle-automation.section-sweeps">
+      <SettingsSection
+        title={t('subtitle_automation_page.sweeps.title', 'Repair sweeps and audio')}
+        description={t('subtitle_automation_page.sweeps.description', 'What the repair sweeps and the audio cleanup may do. Everything here is off until you switch it on; the preview always works.')}
+        icon={<Wrench size={16} style={{ color: 'var(--accent)' }} />}
+      >
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.sweep_extract', 'Sweep: allow extraction')}
+          hint={t(
+            'subtitle_automation_page.cleanup.sweep_extract_help',
+            'Lets the cleanup sweep (Repair) write every embedded text track of a video as a sidecar. Off by default; the preview always works.'
+          )}
+        >
+          <Toggle
+            checked={Boolean(cfg.embedded_sweep_allow_extract)}
+            onChange={(v) => set('embedded_sweep_allow_extract', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.sweep_remove', 'Sweep: allow removal')}
+          hint={t(
+            'subtitle_automation_page.cleanup.sweep_remove_help',
+            'Lets the cleanup sweep remux tracks of unwanted languages out of the container (backup goes to the trash). Off by default.'
+          )}
+        >
+          <DangerToggle
+            settingKey="embedded_sweep_allow_remove"
+            checked={Boolean(cfg.embedded_sweep_allow_remove)}
+            onChange={(v) => set('embedded_sweep_allow_remove', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.audio_remove', 'Audio cleanup: allow removal')}
+          hint={t(
+            'subtitle_automation_page.cleanup.audio_remove_help',
+            'Lets the audio cleanup (Repair) remux audio tracks of languages that are not on the keep list out of the container (backup goes to the trash). Off by default; the preview and the dry run always work.'
+          )}
+        >
+          <DangerToggle
+            settingKey="audio_cleanup_allow_remove"
+            checked={Boolean(cfg.audio_cleanup_allow_remove)}
+            onChange={(v) => set('audio_cleanup_allow_remove', v)}
+          />
+        </FormGroup>
+        <FormGroup
+          label={t('subtitle_automation_page.cleanup.audio_keep', 'Audio cleanup: keep languages')}
+          hint={t(
+            'subtitle_automation_page.cleanup.audio_keep_help',
+            'Audio tracks in these languages stay (ISO codes such as de, en, ja). Tracks without a language, tracks marked original and the last track always stay.'
+          )}
+        >
+          <LanguageChipInput
+            value={Array.isArray(cfg.audio_cleanup_keep_languages) ? (cfg.audio_cleanup_keep_languages as string[]) : []}
+            onChange={(v) => set('audio_cleanup_keep_languages', v)}
+          />
+        </FormGroup>
+      </SettingsSection>
+      </section>
+
+
+      </div>
     </SettingsDetailLayout>
   )
 }
