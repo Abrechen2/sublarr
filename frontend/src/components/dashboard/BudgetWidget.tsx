@@ -187,6 +187,8 @@ function BudgetRow({ provider }: BudgetRowProps) {
   )
 }
 
+const COMPACT_ROWS = 5
+
 // ─── Widget container ──────────────────────────────────────────────────────
 
 function CardShell({
@@ -229,7 +231,8 @@ function CardShell({
   )
 }
 
-export function BudgetWidget() {
+/** `compact` (the one-screen dashboard) lists only the providers that were used today. */
+export function BudgetWidget({ compact = false }: { readonly compact?: boolean }) {
   const { t } = useTranslation('dashboard')
   const { data, isLoading, error } = useBudgetState()
   const queryClient = useQueryClient()
@@ -281,6 +284,13 @@ export function BudgetWidget() {
   if (providers.length === 0) return null
 
   const nextReset = Math.min(...providers.map((p) => p.reset_seconds.day))
+  const shown = compact
+    ? providers
+        .filter((p) => p.usage.day > 0)
+        .sort((a, b) => b.usage.day / (b.limits.day || 1) - a.usage.day / (a.limits.day || 1))
+        .slice(0, COMPACT_ROWS)
+    : providers
+  const hidden = providers.length - shown.length
 
   return (
     <CardShell testId="budget-widget" title={t('budget.title')}>
@@ -293,10 +303,19 @@ export function BudgetWidget() {
           gap: '2px',
         }}
       >
-        {providers.map((p) => (
+        {shown.map((p) => (
           <BudgetRow key={p.name} provider={p} />
         ))}
       </ul>
+      {compact && (
+        <div data-testid="budget-compact-note" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+          {shown.length === 0
+            ? t('budget.compact_idle', { count: providers.length })
+            : hidden > 0
+              ? t('budget.compact_more', { count: hidden })
+              : null}
+        </div>
+      )}
       <div
         data-testid="budget-reset"
         style={{

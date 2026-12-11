@@ -115,7 +115,9 @@
     "disabled": "API budget monitoring is disabled",
     "loading": "Loading budget state…",
     "learning_active": "Learning — limits adjusted by {{factor}}%",
-    "per_key_breakdown": "Per-key breakdown"
+    "per_key_breakdown": "Per-key breakdown",
+    "compact_idle": "Nothing used today – watching {{count}} providers",
+    "compact_more": "+{{count}} providers unused today"
   },
   "sidebar": {
     "providers": "Provider Health",
@@ -141,6 +143,10 @@
     "healthConnected": "Connected",
     "healthDegraded": "Some subsystems are degraded",
     "healthUnhealthy": "Sublarr is not operational: the database migration is incomplete",
-    "healthMigrations": "Database migration"
+    "healthMigrations": "Database migration",
+    "repair": "Repair (30 days)",
+    "repairDone": "repaired",
+    "repairFailed": "failed",
+    "repairOpen": "Open repair"
   }
 }

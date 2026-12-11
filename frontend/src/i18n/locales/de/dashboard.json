@@ -115,7 +115,9 @@
     "disabled": "API-Budget-Überwachung ist deaktiviert",
     "loading": "Lade Budget-Status…",
     "learning_active": "Lernt — Limits angepasst um {{factor}}%",
-    "per_key_breakdown": "Schlüssel-Aufschlüsselung"
+    "per_key_breakdown": "Schlüssel-Aufschlüsselung",
+    "compact_idle": "Heute noch nichts verbraucht – {{count}} Provider im Blick",
+    "compact_more": "+{{count}} Provider ohne Verbrauch heute"
   },
   "sidebar": {
     "providers": "Provider-Status",
@@ -141,6 +143,10 @@
     "healthConnected": "Verbunden",
     "healthDegraded": "Einige Subsysteme sind beeinträchtigt",
     "healthUnhealthy": "Sublarr ist nicht betriebsbereit: Die Datenbank-Migration ist unvollständig",
-    "healthMigrations": "Datenbank-Migration"
+    "healthMigrations": "Datenbank-Migration",
+    "repair": "Reparatur (30 Tage)",
+    "repairDone": "repariert",
+    "repairFailed": "fehlgeschlagen",
+    "repairOpen": "Reparatur öffnen"
   }
 }

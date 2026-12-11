@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import React from 'react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DashboardSidebar } from '../DashboardSidebar'
 
 const healthyDetailed = {
@@ -18,10 +19,17 @@ const healthyDetailed = {
 }
 const detailedHealth = vi.hoisted(() => ({ data: undefined as unknown }))
 
+const appConfig = vi.hoisted(() => ({ data: {} as Record<string, unknown> }))
+const actionRows = vi.hoisted(() => ({ rows: [] as unknown[] }))
+
 const mockRefresh = vi.fn()
 const mockBatch = vi.fn()
 
+vi.mock('@/api/system/statistics', () => ({
+  getActionStats: () => Promise.resolve({ by_action: actionRows.rows }),
+}))
 vi.mock('@/hooks/useApi', () => ({
+  useConfig: () => ({ data: appConfig.data }),
   useProviders: () => ({
     data: {
       providers: [
@@ -55,7 +63,12 @@ vi.mock('@/lib/diskUtils', () => ({
 }))
 
 function wrap(ui: React.ReactElement) {
-  return render(<BrowserRouter>{ui}</BrowserRouter>)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <BrowserRouter>{ui}</BrowserRouter>
+    </QueryClientProvider>,
+  )
 }
 
 beforeEach(() => {
@@ -164,5 +177,31 @@ describe('DashboardSidebar', () => {
     wrap(<DashboardSidebar />)
     expect(screen.getByTestId('system-health-degraded')).toBeInTheDocument()
     expect(screen.queryByTestId('system-health-unhealthy')).not.toBeInTheDocument()
+  })
+
+  describe('repair panel', () => {
+    beforeEach(() => {
+      appConfig.data = {}
+      actionRows.rows = []
+    })
+
+    it('is hidden while no repair is switched on and nothing was repaired', () => {
+      wrap(<DashboardSidebar />)
+      expect(screen.queryByTestId('panel-repair')).toBeNull()
+    })
+
+    it('shows when a repair switch is on', () => {
+      appConfig.data = { sign_cue_auto_clean: true }
+      wrap(<DashboardSidebar />)
+      expect(screen.getByTestId('panel-repair')).toBeTruthy()
+    })
+
+    it('shows when repairs happened, counting repaired and failed', async () => {
+      actionRows.rows = [{ action: 'hi_removed', group: 'cleanup', legacy: false, count: 5, failed: 2, triggers: {} }]
+      wrap(<DashboardSidebar />)
+      const panel = await screen.findByTestId('panel-repair')
+      expect(panel).toHaveTextContent('3')
+      expect(panel).toHaveTextContent('2')
+    })
   })
 })

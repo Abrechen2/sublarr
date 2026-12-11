@@ -12,6 +12,9 @@ import {
   useWantedSummary,
 } from '@/hooks/useApi'
 import type { DetailedSubsystem } from '@/api/health'
+import { useQuery } from '@tanstack/react-query'
+import { getActionStats } from '@/api/system/statistics'
+import { useConfig } from '@/hooks/useApi'
 import { formatBytes } from '@/lib/diskUtils'
 import { formatProviderName, formatNumber } from '@/lib/utils'
 
@@ -27,6 +30,7 @@ function Panel({ testId, title, children }: PanelProps) {
   return (
     <div
       data-testid={testId}
+      className="break-inside-avoid"
       style={{
         padding: '10px 14px',
         borderBottom: '1px solid var(--border)',
@@ -594,13 +598,61 @@ function QuickActionsPanel() {
   )
 }
 
+// ─── Repair Panel (only when repairs are switched on or have happened) ────────
+
+/** Settings whose switch means "Sublarr repairs or cleans up on its own". */
+const REPAIR_SWITCHES = [
+  'subtitle_automation_enabled',
+  'embedded_extract_remove_from_container',
+  'cleanup_foreign_tracks_default',
+  'embedded_sweep_allow_extract',
+  'embedded_sweep_allow_remove',
+  'audio_cleanup_allow_remove',
+  'sign_cue_auto_clean',
+] as const
+const REPAIR_GROUPS = new Set(['repair', 'cleanup'])
+
+function RepairPanel() {
+  const { t } = useTranslation('dashboard')
+  const { data: config } = useConfig()
+  const { data: stats } = useQuery({
+    queryKey: ['statistics', 'activity', '30d'],
+    queryFn: () => getActionStats('30d'),
+    staleTime: 60_000,
+  })
+  const rows = (stats?.by_action ?? []).filter((r) => !r.legacy && REPAIR_GROUPS.has(r.group))
+  const done = rows.reduce((sum, r) => sum + r.count - r.failed, 0)
+  const failed = rows.reduce((sum, r) => sum + r.failed, 0)
+  const switchedOn = REPAIR_SWITCHES.some((key) => (config as Record<string, unknown> | undefined)?.[key] === true)
+  // A library that never switched anything on and has nothing repaired does not need the panel.
+  if (!switchedOn && done + failed === 0) return null
+
+  return (
+    <Panel testId="panel-repair" title={t('sidebar.repair')}>
+      <div style={{ display: 'flex', gap: '14px', fontSize: '12px', marginBottom: '6px' }}>
+        <span>
+          <strong style={{ color: 'var(--text-primary)' }}>{formatNumber(done)}</strong>{' '}
+          <span style={{ color: 'var(--text-muted)' }}>{t('sidebar.repairDone')}</span>
+        </span>
+        <span>
+          <strong style={{ color: failed > 0 ? 'var(--error)' : 'var(--text-primary)' }}>{formatNumber(failed)}</strong>{' '}
+          <span style={{ color: 'var(--text-muted)' }}>{t('sidebar.repairFailed')}</span>
+        </span>
+      </div>
+      <Link to="/repair" style={{ fontSize: '11px', color: 'var(--accent)', textDecoration: 'none' }}>
+        {t('sidebar.repairOpen')} →
+      </Link>
+    </Panel>
+  )
+}
+
 // ─── DashboardSidebar ─────────────────────────────────────────────────────────
 
 export function DashboardSidebar() {
   return (
     <div
       data-testid="dashboard-sidebar"
-      className="w-full md:w-[260px] shrink-0 flex flex-col overflow-hidden"
+      className="w-full md:w-[260px] lg:w-[560px] shrink-0 flex flex-col lg:block lg:columns-2 lg:gap-0 overflow-hidden lg:overflow-y-auto"
       style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--border)',
@@ -611,6 +663,7 @@ export function DashboardSidebar() {
       <ServiceStatusPanel />
       <SystemHealthPanel />
       <DiskSpacePanel />
+      <RepairPanel />
       <QuickActionsPanel />
     </div>
   )
