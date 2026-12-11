@@ -176,9 +176,8 @@ def test_batch_states_the_expected_line_count():
 def test_constraints_precede_the_subtitle_input():
     """Instructions must come BEFORE the lines, never after.
 
-    The fine-tuned model echoes a trailing instruction back as an extra
-    output line (measured 4/10 on anime-translator-en-de-v15), which is
-    itself the line-count mismatch we are trying to prevent.
+        Some models echo a trailing instruction back as an extra output line,
+    which is itself the line-count mismatch we are trying to prevent.
     """
     result = build_prompt_with_glossary(_REAL_TEMPLATE, None, ["Hello"], strict=True)
     assert result.index("exactly 1 line") < result.index("Hello")

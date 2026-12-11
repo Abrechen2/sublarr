@@ -68,11 +68,11 @@ def test_the_strict_retry_of_a_single_line_numbers_it_instead():
 
                                     un-numbered   numbered
       gemma3:12b (prod)                 18/24        24/24
-      anime-translator-en-de-v15        16/16        14/16
+      smaller local model               16/16        14/16
 
     All six gemma3 failures were one production line, "or else it's
     pointless!" -- 0/6 un-numbered, 6/6 numbered. The two models want
-    opposite shapes, so the first attempt serves the fine-tune and the retry
+    opposite shapes, so the first attempt serves the smaller model and the retry
     serves the general model, instead of one fixed choice losing one of them.
     """
     template = get_settings().get_prompt_template()

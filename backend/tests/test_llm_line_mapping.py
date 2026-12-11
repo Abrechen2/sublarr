@@ -267,7 +267,7 @@ def test_a_numbered_request_settles_a_lone_number_the_output_cannot():
 
     Read on its own the two are indistinguishable, so the number used to reach
     the finished file. The strict retry of a one-line batch numbers the input,
-    and anime-translator-en-de-v15 answered one such retry with "2: Sonst ist
+    and a local model answered one such retry with "2: Sonst ist
     es sinnlos!" on 2026-09-11.
     """
     assert repair_line_mapping(["2: Sonst ist es sinnlos!"], numbered_request=True) == [

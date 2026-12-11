@@ -543,7 +543,7 @@ def build_prompt_with_glossary(
     # them:
     #                                   un-numbered   numbered
     #   gemma3:12b (prod)                   18/24        24/24
-    #   anime-translator-en-de-v15          16/16        14/16
+    #   smaller local model                 16/16        14/16
     #
     # Every one of gemma3's six failures was the same production line, "or
     # else it's pointless!": 0/6 un-numbered, 6/6 numbered. Un-numbered, the
