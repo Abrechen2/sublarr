@@ -142,6 +142,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no field in Sublarr and are not part of the preset.
 - **Path-route lint (report only)** — `tools/lint_path_routes_use_is_safe_path.py`
   lists routes that read a path from the request without `is_safe_path`.
+- **Activity history for everything Sublarr does** — the History tab lists downloads,
+  translations, extractions, cleanups, deletions, repairs, syncs and scans, each with the series,
+  episode, language, who started it (schedule, automation, webhook, you) and a short summary.
+  Filters, search and paging; kept for 365 days by default (Settings → Scheduler).
+- **Undo from the history** — "Restore previous version" on rows that have a backup: subtitle
+  edits and tool runs, container rewrites, deletes that went to the trash, and repairs. The
+  confirm panel names what will be restored and refuses when the file changed since.
+- **Versioned subtitle backups** — the original stays untouched in `.sublarr/backups`; each later
+  change keeps the state right before it (newest three). Duplicate deletes, cleanup rules, orphan
+  deletes and the old target of a retranslation now go to the trash instead of being deleted.
+- **Statistics: every action and every scheduled job** — new sections with a tile per action
+  category, actions per day, who started them, and per job the runs, failures, duration and the
+  last result ("12 found"). The existing charts stay.
+- **Activity → Now and Scheduled** — what runs right now and what is waiting, as tables with
+  series, episode, task and language; colour pills per kind of action; errors explained in plain
+  words with the raw text one click away. Scheduled tasks have an info text each and say what
+  "paused" and the interval mean.
+- **Settings explain themselves** — an "Example" button next to 18 settings shows a small
+  before/after picture; risky switches carry a visible "Risky" badge; the subtitle automation page
+  uses the full width, shows the four pipeline steps and calls its master switch what it does
+  ("Extract embedded subtitles automatically").
 
 ### Fixed
 - **Editor and tool backups no longer look like subtitle tracks** — they were written next to the
