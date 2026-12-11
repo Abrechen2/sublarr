@@ -1600,7 +1600,7 @@
       },
       "subtitle_automation": {
         "name": "Subtitle automation",
-        "desc": "Works through the automation queue: pull subtitle tracks out of videos, translate, adjust timing. Does nothing unless full automation (Settings → Subtitle automation) is switched on."
+        "desc": "Works through the automation queue: pull subtitle tracks out of videos, translate, adjust timing. Does nothing unless “Extract embedded subtitles automatically” (Settings → Subtitle automation) is switched on."
       },
       "anidb_sync": {
         "name": "AniDB sync",
@@ -2014,19 +2014,19 @@
   },
   "subtitle_automation_page": {
     "title": "Subtitle Automation",
-    "subtitle": "One-click pipeline for embedded extract, SDH handling, and foreign-track cleanup",
+    "subtitle": "Pulls subtitle tracks out of your videos and tidies the containers. Searching, translating and post-processing have their own pages.",
     "master": {
-      "title": "Automation",
-      "description": "Master switch for the entire pipeline. When off, the sub-toggles below are honored individually.",
-      "label": "Enable full automation",
-      "help": "On: embedded subs auto-extract, SDH is a valid fallback, and foreign-language tracks can be cleaned from containers."
+      "title": "Extraction",
+      "description": "Pulls embedded subtitle tracks out of your videos and saves them as files next to the video.",
+      "label": "Extract embedded subtitles automatically",
+      "help": "The scan and the search pull matching embedded tracks out of the video on their own. Searching providers, translating and post-processing have their own pages and run independently of this switch."
     },
     "queue": {
-      "title": "Auto-Extract Queue",
-      "description": "Drain worker that runs until every pending embedded extract has landed on disk.",
-      "enabled": "Drain worker",
-      "enabled_help": "Processes new library items automatically. Falls back to the legacy \"Auto-Extract on scan\" behavior when off.",
-      "interval": "Drain interval (minutes)",
+      "title": "Background processing",
+      "description": "A worker steps through the list of waiting extractions. Its progress shows here.",
+      "enabled": "Background worker",
+      "enabled_help": "Works through newly found videos on its own. Off: extraction happens only directly during the scan.",
+      "interval": "Check every (minutes)",
       "interval_help": "Scheduler cadence. Lower = more responsive, higher = lower CPU.",
       "ass_stream_copy": "Copy ASS tracks unchanged",
       "ass_stream_copy_help": "Extracts embedded ASS/SSA tracks by stream copy instead of re-encoding them; re-encodes only when the copy fails. Faster, and avoids stalls on complex tracks."
@@ -2040,7 +2040,7 @@
       "penalty_help": "Points subtracted from SDH tracks so a non-SDH track wins a tie."
     },
     "cleanup": {
-      "title": "Foreign-Track Cleanup",
+      "title": "Remove foreign tracks",
       "description": "After extraction succeeds, remove non-target-language subtitle tracks from the container. Backups go to the trash folder — nothing is permanently deleted.",
       "remove_extracted": "Remove extracted streams from container",
       "remove_extracted_help": "After extracting a stream to a sidecar, remux it out of the video file (backup goes to the trash folder). Off by default — keep-language streams are never removed, and hardlinked files follow the remux hardlink policy.",
@@ -2082,6 +2082,26 @@
       "run_now": "Run now",
       "run_started": "Drain triggered ({{n}} processed).",
       "run_failed": "The drain failed."
+    },
+    "variants": {
+      "title": "Track variants",
+      "description": "Which of several tracks of one language stays when tracks are removed."
+    },
+    "sweeps": {
+      "title": "Repair sweeps and audio",
+      "description": "What the repair sweeps and the audio cleanup may do. Everything here is off until you switch it on; the preview always works."
+    },
+    "pipeline": {
+      "detect": "Detect",
+      "detect_text": "The scan finds videos that carry subtitle tracks inside the file.",
+      "extract": "Extract",
+      "extract_text": "Matching tracks are saved as subtitle files next to the video.",
+      "choose": "Choose",
+      "choose_text": "SDH handling and track variants decide which track counts as the source.",
+      "cleanup": "Clean up",
+      "cleanup_text": "Optional: tracks nobody needs are removed from the video container.",
+      "on": "on",
+      "off": "off"
     }
   },
   "nav": {

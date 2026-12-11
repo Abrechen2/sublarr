@@ -1591,7 +1591,7 @@
       },
       "subtitle_automation": {
         "name": "Untertitel-Automatik",
-        "desc": "Arbeitet die Warteschlange der Automatisierung ab: Untertitelspuren aus Videos holen, übersetzen, Timing anpassen. Tut nur etwas, wenn die Vollautomation (Einstellungen → Untertitel-Automatik) eingeschaltet ist."
+        "desc": "Arbeitet die Warteschlange der Automatisierung ab: Untertitelspuren aus Videos holen, übersetzen, Timing anpassen. Tut nur etwas, wenn „Eingebettete Untertitel automatisch extrahieren“ (Einstellungen → Untertitel-Automatik) eingeschaltet ist."
       },
       "anidb_sync": {
         "name": "AniDB-Sync",
@@ -2014,19 +2014,19 @@
   },
   "subtitle_automation_page": {
     "title": "Untertitel-Automation",
-    "subtitle": "Ein-Klick-Pipeline für Embedded-Extraktion, SDH-Umgang und Fremdspur-Cleanup",
+    "subtitle": "Holt Untertitelspuren aus deinen Videos und räumt die Container auf. Suchen, Übersetzen und Nachbearbeiten haben eigene Seiten.",
     "master": {
-      "title": "Automatisierung",
-      "description": "Hauptschalter für die gesamte Pipeline. Ist er aus, bleiben die Unter-Schalter unten einzeln wirksam.",
-      "label": "Vollautomation aktivieren",
-      "help": "An: Embedded-Untertitel werden automatisch extrahiert, SDH gilt als gültige Quelle, und nicht benötigte Sprachspuren können aus den Containern entfernt werden."
+      "title": "Extraktion",
+      "description": "Holt eingebettete Untertitelspuren aus den Videos und speichert sie als Datei neben dem Video.",
+      "label": "Eingebettete Untertitel automatisch extrahieren",
+      "help": "Scan und Suche ziehen passende eingebettete Spuren selbstständig aus dem Video. Suche bei Anbietern, Übersetzung und Nachbearbeitung haben eigene Seiten und laufen unabhängig von diesem Schalter."
     },
     "queue": {
-      "title": "Auto-Extraktions-Warteschlange",
-      "description": "Drain-Worker, der arbeitet bis jeder ausstehende Embedded-Extract auf der Platte liegt.",
-      "enabled": "Drain-Worker",
-      "enabled_help": "Verarbeitet neu hinzugefügte Library-Einträge automatisch. Bei \"aus\" greift das Legacy-Verhalten \"Auto-Extract im Scan\".",
-      "interval": "Drain-Intervall (Minuten)",
+      "title": "Abarbeitung im Hintergrund",
+      "description": "Ein Worker arbeitet die Liste der wartenden Extraktionen ab. Den Stand siehst du hier.",
+      "enabled": "Hintergrund-Worker",
+      "enabled_help": "Arbeitet neu gefundene Videos selbstständig ab. Aus: Extrahiert wird nur direkt beim Scan.",
+      "interval": "Prüfen alle (Minuten)",
       "interval_help": "Scheduler-Takt. Niedriger = reaktiver, höher = weniger CPU-Last.",
       "ass_stream_copy": "ASS-Spuren unverändert kopieren",
       "ass_stream_copy_help": "Extrahiert eingebettete ASS/SSA-Spuren per Stream-Copy statt sie neu zu encodieren; neu encodiert wird nur, wenn das Kopieren scheitert. Schneller und ohne Hänger bei komplexen Spuren."
@@ -2040,7 +2040,7 @@
       "penalty_help": "Punkte, die SDH-Spuren abgezogen werden, damit eine Nicht-SDH-Spur bei Gleichstand gewinnt."
     },
     "cleanup": {
-      "title": "Fremdspur-Cleanup",
+      "title": "Fremdspuren entfernen",
       "description": "Nach erfolgreicher Extraktion die nicht benötigten Untertitel-Sprachspuren aus dem Container entfernen. Backups landen im Trash — nichts wird endgültig gelöscht.",
       "remove_extracted": "Extrahierte Spuren aus dem Container entfernen",
       "remove_extracted_help": "Nach der Extraktion in ein Sidecar die Spur per Remux aus der Videodatei entfernen (Backup landet im Trash). Standardmäßig aus — Keep-Sprachen werden nie entfernt, und hardlinked Dateien folgen der Remux-Hardlink-Policy.",
@@ -2082,6 +2082,26 @@
       "run_now": "Jetzt ausführen",
       "run_started": "Drain ausgelöst ({{n}} verarbeitet).",
       "run_failed": "Die Abarbeitung ist fehlgeschlagen."
+    },
+    "variants": {
+      "title": "Spurvarianten",
+      "description": "Welche von mehreren Spuren einer Sprache bleibt, wenn Spuren entfernt werden."
+    },
+    "sweeps": {
+      "title": "Reparatur-Läufe und Audio",
+      "description": "Was die Reparatur-Läufe und das Audio-Aufräumen tun dürfen. Alles hier ist aus, bis du es einschaltest; die Vorschau funktioniert immer."
+    },
+    "pipeline": {
+      "detect": "Erkennen",
+      "detect_text": "Der Scan findet Videos, die Untertitelspuren in der Datei tragen.",
+      "extract": "Extrahieren",
+      "extract_text": "Passende Spuren werden als Untertiteldatei neben das Video gespeichert.",
+      "choose": "Auswählen",
+      "choose_text": "SDH-Umgang und Spurvarianten entscheiden, welche Spur als Quelle zählt.",
+      "cleanup": "Aufräumen",
+      "cleanup_text": "Optional: Spuren, die niemand braucht, werden aus dem Video-Container entfernt.",
+      "on": "an",
+      "off": "aus"
     }
   },
   "nav": {
