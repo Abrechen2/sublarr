@@ -101,7 +101,7 @@ describe('ActionLogView', () => {
     render(<ActionLogView />)
     const row = screen.getByTestId('action-row-1')
     expect(row).toHaveTextContent("Hell's Paradise · S01E03: Schild-Zeilen entfernt")
-    expect(within(row).getByTestId('trigger-pill')).toHaveTextContent('Automatik')
+    expect(within(row).getByTestId('trigger-pill')).toHaveTextContent('Zeitplan')
     expect(screen.getByTestId('action-row-2')).toHaveTextContent('Manuell')
   })
 

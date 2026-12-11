@@ -164,7 +164,7 @@
         "search_label": "Search"
       },
       "triggers": {
-        "schedule": "Automatic",
+        "schedule": "Scheduled",
         "automation": "Automatic",
         "webhook": "Webhook",
         "manual": "Manual"
@@ -254,7 +254,8 @@
         "suspect_quarantined_n": "{{count}} suspect subtitles moved to the trash",
         "sign_cues_removed": "{{count}} sign lines removed",
         "health_sweep": "Quality check: {{scanned}} episodes checked",
-        "foreign_tracks_stripped_n": "{{count}} foreign-language tracks removed",
+        "foreign_tracks_stripped_n_one": "{{count}} foreign-language track removed",
+        "foreign_tracks_stripped_n_other": "{{count}} foreign-language tracks removed",
         "other": "Action performed"
       },
       "detail": {
@@ -262,7 +263,8 @@
         "scan": "{{added}} new · {{removed}} removed",
         "provider": "from {{provider}}",
         "score": "score {{score}}",
-        "tracks_removed": "{{count}} tracks removed",
+        "tracks_removed_one": "{{count}} track removed",
+        "tracks_removed_other": "{{count}} tracks removed",
         "untranslated": "{{count}} lines not translated",
         "extracted_count": "{{count}} tracks"
       },

@@ -164,7 +164,7 @@
         "search_label": "Suche"
       },
       "triggers": {
-        "schedule": "Automatik",
+        "schedule": "Zeitplan",
         "automation": "Automatik",
         "webhook": "Webhook",
         "manual": "Manuell"
@@ -254,7 +254,8 @@
         "suspect_quarantined_n": "{{count}} verdächtige Untertitel in den Papierkorb verschoben",
         "sign_cues_removed": "{{count}} Schild-Zeilen entfernt",
         "health_sweep": "Qualitätsprüfung: {{scanned}} Folgen geprüft",
-        "foreign_tracks_stripped_n": "{{count}} fremdsprachige Spuren entfernt",
+        "foreign_tracks_stripped_n_one": "{{count}} fremdsprachige Spur entfernt",
+        "foreign_tracks_stripped_n_other": "{{count}} fremdsprachige Spuren entfernt",
         "other": "Aktion ausgeführt"
       },
       "detail": {
@@ -262,7 +263,8 @@
         "scan": "{{added}} neu · {{removed}} entfernt",
         "provider": "von {{provider}}",
         "score": "Score {{score}}",
-        "tracks_removed": "{{count}} Spuren entfernt",
+        "tracks_removed_one": "{{count}} Spur entfernt",
+        "tracks_removed_other": "{{count}} Spuren entfernt",
         "untranslated": "{{count}} Zeilen nicht übersetzt",
         "extracted_count": "{{count}} Spuren"
       },
