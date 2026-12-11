@@ -84,8 +84,12 @@ def start(
             started_at=datetime.now(UTC).isoformat(),
         )
 
+    from services.action_log import action_trigger, current_trigger
+
+    trigger = current_trigger() or "manual"  # the thread has no request to infer it from
+
     def _run():
-        with app.app_context():
+        with app.app_context(), action_trigger(trigger):
             try:
                 _execute(language=language, dry_run=dry_run, limit=limit, local_only=local_only)
             except Exception as exc:  # noqa: BLE001 — a crash must not leave it "running"

@@ -237,6 +237,13 @@
         "signs_cleaned_n": "{{count}} Schild-Untertitel aufgeräumt",
         "cleanup_rule_applied_n": "Aufräumregel: {{count}} Dateien entfernt",
         "non_target_trashed": "{{count}} Untertitel in nicht gewünschten Sprachen weggeräumt",
+        "sparse_requeued": "{{count}} unvollständige Untertitel weggeräumt, neue Suche",
+        "language_mismatch_requeued": "{{count}} Untertitel in falscher Sprache weggeräumt, neue Suche",
+        "duplicate_dialogue_requeued": "{{count}} doppelte Dialog-Untertitel weggeräumt, neue Suche",
+        "upgrade_quarantined": "Video ersetzt: {{count}} alte Untertitel beiseitegelegt",
+        "suspect_quarantined": "Verdächtiger Untertitel in den Papierkorb verschoben",
+        "suspect_quarantined_n": "{{count}} verdächtige Untertitel in den Papierkorb verschoben",
+        "sign_cues_removed": "{{count}} Schild-Zeilen entfernt",
         "other": "Aktion ausgeführt"
       },
       "detail": {

@@ -134,7 +134,11 @@ def quarantine_for_upgrade(video_path: str) -> int:
             for sidecar in scan_subtitle_sidecars(video_path)
             if sidecar.get("language") and _is_sublarrs(sidecar, downloads, origins)
         ]
-        moved = trash_batch([sidecar["path"] for sidecar in stale])
+        moved = trash_batch(
+            [sidecar["path"] for sidecar in stale],
+            log_action="trashed",
+            summary_key="upgrade_quarantined",
+        )
         if moved:
             moved_set = set(moved)
             languages = {canonical_language(s["language"]) for s in stale if s["path"] in moved_set}

@@ -144,11 +144,19 @@ def write_manifest(
     atomic_write_bytes(manifest_path, json.dumps(manifest, indent=2).encode("utf-8"))
 
 
-def trash_batch(paths: list[str]) -> list[str]:
+def trash_batch(
+    paths: list[str],
+    *,
+    log_action: str | None = None,
+    summary_key: str | None = None,
+) -> list[str]:
     """Move ``paths`` into one restorable trash batch; returns those moved.
 
     The manifest names a file before it is moved (a batch without one never shows
     on the trash page). A file the trash refuses stays where it is.
+
+    With ``log_action`` the batch is recorded as ONE action-log row (the count in
+    ``params.count``, the batch as ``trash_batch`` undo reference).
     """
     from config import get_settings
 
@@ -172,4 +180,24 @@ def trash_batch(paths: list[str]) -> list[str]:
         moved.append(path)
     if entries:
         write_manifest(batch_dir, batch_id, entries)
+        if log_action:
+            _record_batch(log_action, summary_key, batch_id, moved, len(paths))
     return moved
+
+
+def _record_batch(
+    action: str, summary_key: str | None, batch_id: str, moved: list[str], asked: int
+) -> None:
+    from services.action_log import record_action
+    from services.action_log_undo import subtitle_language, trash_batch_undo
+
+    record_action(
+        action,
+        status="warning" if len(moved) < asked else "success",
+        file_path=moved[0],
+        language=subtitle_language(moved[0]) if len(moved) == 1 else None,
+        summary_key=summary_key,
+        params={"count": len(moved)},
+        details={"paths": moved[:50], "batch_id": batch_id},
+        **trash_batch_undo(batch_id),
+    )

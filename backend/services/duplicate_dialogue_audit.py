@@ -808,7 +808,13 @@ def _requeue(chosen: list[DuplicateMember], language_of: dict[str, str]) -> int:
     from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
 
-    moved = set(trash_batch([m.sidecar for m in chosen]))
+    moved = set(
+        trash_batch(
+            [m.sidecar for m in chosen],
+            log_action="requeued",
+            summary_key="duplicate_dialogue_requeued",
+        )
+    )
     pairs = sorted({(m.video, language_of[m.sidecar]) for m in chosen if m.sidecar in moved})
     if pairs:
         requeue_videos(pairs)

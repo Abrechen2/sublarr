@@ -237,6 +237,13 @@
         "signs_cleaned_n": "{{count}} sign subtitles cleaned up",
         "cleanup_rule_applied_n": "Cleanup rule: {{count}} files removed",
         "non_target_trashed": "{{count}} subtitles in unwanted languages moved away",
+        "sparse_requeued": "{{count}} incomplete subtitles moved away, searching again",
+        "language_mismatch_requeued": "{{count}} subtitles in the wrong language moved away, searching again",
+        "duplicate_dialogue_requeued": "{{count}} duplicate-dialogue subtitles moved away, searching again",
+        "upgrade_quarantined": "Video replaced: {{count}} old subtitles put aside",
+        "suspect_quarantined": "Suspect subtitle moved to the trash",
+        "suspect_quarantined_n": "{{count}} suspect subtitles moved to the trash",
+        "sign_cues_removed": "{{count}} sign lines removed",
         "other": "Action performed"
       },
       "detail": {
