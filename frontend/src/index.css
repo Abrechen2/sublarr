@@ -57,6 +57,7 @@
   --color-error-bg: var(--error-bg);
   --color-warning: var(--warning);
   --color-warning-bg: var(--warning-bg);
+  --color-info: var(--info);
   --color-upgrade: var(--upgrade);
   --color-upgrade-bg: var(--upgrade-bg);
 
@@ -144,6 +145,7 @@
   --error-bg: rgba(229, 51, 75, 0.1);
   --warning: #d48a08;
   --warning-bg: rgba(212, 138, 8, 0.1);
+  --info: #2563eb;
   --upgrade: #7c3aed;
   --upgrade-bg: rgba(124, 58, 237, 0.10);
 
@@ -221,6 +223,7 @@
   --error-bg: rgba(244, 63, 94, 0.10);
   --warning: #f59e0b;
   --warning-bg: rgba(245, 158, 11, 0.10);
+  --info: #3b82f6;
   --upgrade: #a78bfa;
   --upgrade-bg: rgba(167, 139, 250, 0.10);
 

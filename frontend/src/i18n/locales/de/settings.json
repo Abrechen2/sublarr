@@ -2633,5 +2633,71 @@
       "exclude": "HI ausschließen (−999 Abzug)",
       "only": "Nur HI (Nicht-HI ausgeschlossen)"
     }
+  },
+  "setup_hints": {
+    "title": "Hinweise zur Einrichtung",
+    "description": "Was noch fehlt oder nicht funktioniert, und welche Funktionen sich lohnen.",
+    "required": "Erforderlich",
+    "recommended": "Empfohlen",
+    "configure": "Einrichten",
+    "hide": "Ausblenden",
+    "restore": "Wieder anzeigen",
+    "hidden": "Ausgeblendete Hinweise ({{count}})",
+    "all_done": "Alles eingerichtet, keine offenen Hinweise.",
+    "load_failed": "Die Hinweise konnten nicht geladen werden.",
+    "items": {
+      "media_source": {
+        "title": "Keine Medienquelle eingerichtet",
+        "body": "Verbinde Sonarr oder Radarr, oder lege im Standalone-Modus überwachte Ordner an."
+      },
+      "sonarr_incomplete": {
+        "title": "Sonarr ist unvollständig eingerichtet",
+        "body": "Für Sonarr braucht es Adresse und API-Schlüssel."
+      },
+      "radarr_incomplete": {
+        "title": "Radarr ist unvollständig eingerichtet",
+        "body": "Für Radarr braucht es Adresse und API-Schlüssel."
+      },
+      "sonarr_unreachable": {
+        "title": "Sonarr ist nicht erreichbar",
+        "body": "Die Instanz {{name}} antwortet nicht. Prüfe Adresse und API-Schlüssel."
+      },
+      "radarr_unreachable": {
+        "title": "Radarr ist nicht erreichbar",
+        "body": "Die Instanz {{name}} antwortet nicht. Prüfe Adresse und API-Schlüssel."
+      },
+      "target_language": {
+        "title": "Keine Zielsprache",
+        "body": "Ohne Zielsprache sucht Sublarr keine Untertitel. Lege sie im Sprachprofil fest."
+      },
+      "provider": {
+        "title": "Kein Anbieter nutzbar",
+        "body": "Kein aktivierter Untertitel-Anbieter ist eingerichtet und verfügbar."
+      },
+      "translation_incomplete": {
+        "title": "Übersetzung ist unvollständig eingerichtet",
+        "body": "Dem Backend {{name}} fehlen Pflichtangaben."
+      },
+      "translation_unreachable": {
+        "title": "Übersetzungs-Backend nicht erreichbar",
+        "body": "{{name}} antwortet nicht oder lehnt die Anmeldung ab."
+      },
+      "stream_sweep": {
+        "title": "Eingebettete Untertitel auslesen und aufräumen",
+        "body": "Textspuren als eigene Dateien speichern und Spuren unerwünschter Sprachen aus dem Video entfernen. Gestartet wird der Lauf unter Reparatur."
+      },
+      "audio_cleanup": {
+        "title": "Tonspuren auf Wunschsprachen reduzieren",
+        "body": "Tonspuren anderer Sprachen aus den Videos entfernen. Gestartet wird der Lauf unter Reparatur."
+      },
+      "translation": {
+        "title": "Übersetzung einrichten",
+        "body": "Fehlende Untertitel aus einer anderen Sprache übersetzen lassen."
+      },
+      "auto_sync": {
+        "title": "Automatische Timing-Synchronisierung",
+        "body": "Heruntergeladene Untertitel automatisch an das Video anpassen."
+      }
+    }
   }
 }

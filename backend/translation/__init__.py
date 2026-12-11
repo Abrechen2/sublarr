@@ -333,6 +333,10 @@ class TranslationManager:
         self._backends.pop(name, None)
         logger.info("Invalidated backend instance: %s", name)
 
+    def backend_config(self, name: str) -> dict:
+        """The effective configuration of a backend, as it would be instantiated."""
+        return self._load_backend_config(name)
+
     def _load_backend_config(self, name: str) -> dict:
         """Load backend config from config_entries DB table.
 
