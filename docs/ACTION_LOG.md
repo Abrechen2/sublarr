@@ -107,7 +107,7 @@ a warning, the row is still written.
 
 `GET /api/v1/activity` — newest first. Query: `page`, `per_page` (≤ 200),
 `group` and `action` (comma lists), `series_id`, `movie_id`,
-`standalone_series_id`, `instance_name`, `trigger`, `status`, `since`,
+`standalone_series_id`, `instance_name`, `trigger` (comma list), `status`, `since`,
 `until` (ISO 8601), `q` (text in title or path), legacy `type`. Invalid
 values answer 400. Response: `{data, page, per_page, total, total_pages}`;
 each item carries the columns above plus `group`, `episode_label`, parsed

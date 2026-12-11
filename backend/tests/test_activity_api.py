@@ -81,6 +81,7 @@ def test_filters(client):
     assert _get(client, "?group=cleanup,delete")["total"] == 2
     assert _get(client, "?series_id=2")["total"] == 2
     assert _get(client, "?trigger=schedule")["total"] == 2
+    assert _get(client, "?trigger=schedule,webhook")["total"] == 3
     assert _get(client, "?action=downloaded")["total"] == 2
     assert _get(client, "?q=hell")["total"] == 2
     assert _get(client, "?q=100%25")["total"] == 0  # LIKE wildcards are literal

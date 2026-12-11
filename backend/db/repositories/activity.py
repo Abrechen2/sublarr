@@ -32,7 +32,7 @@ class ActivityFilter:
     movie_id: int | None = None
     standalone_series_id: int | None = None
     instance_name: str | None = None
-    triggered_by: str | None = None
+    triggers: tuple[str, ...] = ()
     status: str | None = None
     since: datetime | None = None
     until: datetime | None = None
@@ -87,8 +87,8 @@ class ActivityLogRepository:
             query = query.filter(ActivityLog.standalone_series_id == f.standalone_series_id)
         if f.instance_name is not None:
             query = query.filter(sa.func.coalesce(ActivityLog.instance_name, "") == f.instance_name)
-        if f.triggered_by:
-            query = query.filter(ActivityLog.triggered_by == f.triggered_by)
+        if f.triggers:
+            query = query.filter(ActivityLog.triggered_by.in_(f.triggers))
         if f.status:
             query = query.filter(ActivityLog.status == f.status)
         if f.since is not None:

@@ -70,8 +70,8 @@ def _filter_from_args() -> ActivityFilter:
         raise _BadFilterError("action")
     selected = tuple(actions) + tuple(a for g in groups for a in ACTION_GROUPS[g])
 
-    trigger = request.args.get("trigger") or None
-    if trigger and trigger not in TRIGGERS:
+    triggers = tuple(t for t in (request.args.get("trigger") or "").split(",") if t)
+    if any(t not in TRIGGERS for t in triggers):
         raise _BadFilterError("trigger")
     text = (request.args.get("q") or "").strip()[:_MAX_TEXT] or None
 
@@ -83,7 +83,7 @@ def _filter_from_args() -> ActivityFilter:
         movie_id=_int_arg("movie_id"),
         standalone_series_id=_int_arg("standalone_series_id"),
         instance_name=request.args.get("instance_name"),
-        triggered_by=trigger,
+        triggers=triggers,
         status=request.args.get("status") or None,
         since=_date_arg("since"),
         until=_date_arg("until"),
@@ -97,7 +97,7 @@ def list_activity():
 
     Query: page, per_page, type (legacy event_type), group (comma list),
     action (comma list), series_id, movie_id, standalone_series_id,
-    instance_name, trigger, status, since, until (ISO 8601), q (title/path text).
+    instance_name, trigger (comma list), status, since, until (ISO 8601), q (title/path text).
     """
     try:
         page = min(max(1, int(request.args.get("page", 1))), MAX_PAGE)
