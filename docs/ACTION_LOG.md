@@ -80,7 +80,9 @@ record_action(
 - **Trigger.** Inferred when not passed: inside a scheduled run →
   `schedule` (and `job_id` is set); inside a request → `manual`, or
   `webhook` under `/webhook/`. Work handed to a background thread loses that
-  context, so pass `trigger=` there (`automation` for the automation drain).
+  context, so pass `trigger=` there (`automation` for the automation drain),
+  or wrap the thread's work in `with action_trigger("manual"):` (same
+  module) so every row written inside it carries that trigger.
 - `db.activity.log_activity(event_type, ...)` remains as a wrapper for old
   writers; it maps the old event type to an action.
 
