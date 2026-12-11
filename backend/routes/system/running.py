@@ -75,6 +75,21 @@ def _batches():
     ):
         if state.get("running"):
             yield _task(task_id, done=state.get(done_key), total=state.get("total"))
+    yield from _series_extracts()
+
+
+def _series_extracts():
+    """Series whose embedded tracks are being extracted, summed into one run."""
+    from routes.batch_state import series_extract_lock, series_extract_runs
+
+    with series_extract_lock:
+        runs = [dict(r) for r in series_extract_runs.values()]
+    if runs:
+        yield _task(
+            "series_extract",
+            done=sum(r["processed"] for r in runs),
+            total=sum(r["total"] for r in runs),
+        )
 
 
 def _scheduler_jobs():

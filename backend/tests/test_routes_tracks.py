@@ -1188,8 +1188,7 @@ class TestBatchExtractSeriesTracks:
             patch("routes.tracks.os.path.getsize", return_value=5),  # <10 bytes
             patch("routes.tracks.os.unlink"),
             patch("routes.tracks.emit_event") as mock_emit,
-            patch("db.jobs.create_job", return_value={"id": "j1"}),
-            patch("db.jobs.update_job") as mock_update_job,
+            patch("db.jobs.create_job") as mock_create_job,
             patch("routes.tracks.submit_background") as mock_submit,
         ):
             client.post("/api/v1/library/series/1/batch-extract-tracks")
@@ -1205,10 +1204,8 @@ class TestBatchExtractSeriesTracks:
         assert completed_calls[0][0][1]["failed"] == 1
         assert completed_calls[0][0][1]["succeeded"] == 0
 
-        # Job should be finalized as "failed" (0 succeeded, >0 failed)
-        update_calls = mock_update_job.call_args_list
-        final_call = update_calls[-1]
-        assert final_call[0][1] == "failed"
+        # Extraction is not a translation: no row in the translation jobs table.
+        mock_create_job.assert_not_called()
 
     def test_background_extract_exception_counted_as_failed(self, client):
         """When extract_subtitle_stream raises, the track is counted as failed."""

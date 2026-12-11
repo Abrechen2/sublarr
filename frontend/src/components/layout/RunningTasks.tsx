@@ -14,6 +14,7 @@ const TASK_PATHS: Record<string, string> = {
   batch_search: '/wanted',
   batch_extract: '/wanted',
   batch_probe: '/wanted',
+  series_extract: '/library',
   mt_approval: '/wanted',
   batch_translate: '/settings/translation/queue',
   translation: '/settings/translation/queue',

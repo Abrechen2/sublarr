@@ -1580,6 +1580,7 @@
       "sign_cues": "Prüfung: Schild-Zeilen",
       "batch_search": "Batch-Suche",
       "batch_extract": "Batch-Extraktion",
+      "series_extract": "Spuren aus Serie extrahieren",
       "batch_probe": "Dateien analysieren",
       "batch_translate": "Batch-Übersetzung",
       "mt_approval": "Maschinenübersetzungen übernehmen",

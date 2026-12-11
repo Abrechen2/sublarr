@@ -1580,6 +1580,7 @@
       "sign_cues": "Audit: sign cues",
       "batch_search": "Batch search",
       "batch_extract": "Batch extraction",
+      "series_extract": "Extracting tracks from a series",
       "batch_probe": "Analyzing files",
       "batch_translate": "Batch translation",
       "mt_approval": "Applying machine translations",
