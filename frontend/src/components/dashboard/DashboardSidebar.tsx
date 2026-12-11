@@ -15,6 +15,8 @@ import type { DetailedSubsystem } from '@/api/health'
 import { useQuery } from '@tanstack/react-query'
 import { getActionStats } from '@/api/system/statistics'
 import { useConfig } from '@/hooks/useApi'
+import { useRunningTasks } from '@/hooks/useRunningTasks'
+import { SCHEDULER_PATH, TASK_PATHS } from '@/components/layout/RunningTasks'
 import { formatBytes } from '@/lib/diskUtils'
 import { formatProviderName, formatNumber } from '@/lib/utils'
 
@@ -50,6 +52,69 @@ function Panel({ testId, title, children }: PanelProps) {
       </div>
       {children}
     </div>
+  )
+}
+
+// ─── Running now ──────────────────────────────────────────────────────────────
+
+const RUNNING_ROWS = 5
+
+/** What Sublarr is doing this second: translating, repairing, searching … with progress. */
+function RunningNowPanel() {
+  const { t } = useTranslation('dashboard')
+  const { t: tc } = useTranslation('common')
+  const { data } = useRunningTasks()
+  const tasks = data?.tasks ?? []
+  const shown = tasks.slice(0, RUNNING_ROWS)
+
+  return (
+    <Panel testId="panel-running" title={t('sidebar.running')}>
+      {tasks.length === 0 ? (
+        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('sidebar.runningIdle')}</span>
+      ) : (
+        shown.map((task) => {
+          const pct = task.total ? Math.min(100, Math.round(((task.done ?? 0) / task.total) * 100)) : null
+          return (
+            <Link
+              key={task.id}
+              data-testid={`running-${task.id}`}
+              to={TASK_PATHS[task.id] ?? SCHEDULER_PATH}
+              style={{ display: 'block', textDecoration: 'none', marginBottom: '6px' }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px' }}>
+                <span
+                  style={{
+                    width: 6,
+                    height: 6,
+                    borderRadius: '50%',
+                    background: 'var(--accent)',
+                    animation: 'dotGlow 1.5s ease-in-out infinite',
+                    flexShrink: 0,
+                  }}
+                />
+                <span style={{ flex: 1, color: 'var(--text-secondary)' }}>
+                  {tc(`running_tasks.task.${task.id}`, { defaultValue: task.id })}
+                  {task.dry_run && ` (${tc('running_tasks.dry_run')})`}
+                </span>
+                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+                  {task.total ? `${task.done ?? 0}/${task.total}` : ''}
+                </span>
+              </div>
+              {pct !== null && (
+                <div style={{ height: 3, background: 'var(--bg-elevated)', borderRadius: 2, marginTop: 3 }}>
+                  <div style={{ width: `${pct}%`, height: '100%', background: 'var(--accent)', borderRadius: 2 }} />
+                </div>
+              )}
+            </Link>
+          )
+        })
+      )}
+      {tasks.length > RUNNING_ROWS && (
+        <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
+          {tc('running_tasks.more', { count: tasks.length - RUNNING_ROWS })}
+        </span>
+      )}
+    </Panel>
   )
 }
 
@@ -659,6 +724,7 @@ export function DashboardSidebar() {
         borderRadius: 'var(--radius-lg)',
       }}
     >
+      <RunningNowPanel />
       <ProviderHealthPanel />
       <ServiceStatusPanel />
       <SystemHealthPanel />

@@ -50,7 +50,7 @@ describe('RunningTasks', () => {
     fireEvent.click(screen.getByRole('button'))
     const links = screen.getAllByRole('link')
     expect(links.map((l) => l.getAttribute('href'))).toEqual([
-      '/settings/system',
+      '/repair',
       '/settings/system/scheduler',
     ])
     expect(links[0]).toHaveTextContent('dry_run')

@@ -147,6 +147,8 @@
     "repair": "Reparatur (30 Tage)",
     "repairDone": "repariert",
     "repairFailed": "fehlgeschlagen",
-    "repairOpen": "Reparatur öffnen"
+    "repairOpen": "Reparatur öffnen",
+    "running": "Läuft gerade",
+    "runningIdle": "Gerade läuft nichts"
   }
 }

@@ -22,9 +22,14 @@ const detailedHealth = vi.hoisted(() => ({ data: undefined as unknown }))
 const appConfig = vi.hoisted(() => ({ data: {} as Record<string, unknown> }))
 const actionRows = vi.hoisted(() => ({ rows: [] as unknown[] }))
 
+const runningTasks = vi.hoisted(() => ({ tasks: [] as unknown[] }))
+
 const mockRefresh = vi.fn()
 const mockBatch = vi.fn()
 
+vi.mock('@/hooks/useRunningTasks', () => ({
+  useRunningTasks: () => ({ data: { tasks: runningTasks.tasks } }),
+}))
 vi.mock('@/api/system/statistics', () => ({
   getActionStats: () => Promise.resolve({ by_action: actionRows.rows }),
 }))
@@ -202,6 +207,27 @@ describe('DashboardSidebar', () => {
       const panel = await screen.findByTestId('panel-repair')
       expect(panel).toHaveTextContent('3')
       expect(panel).toHaveTextContent('2')
+    })
+  })
+
+  describe('running panel', () => {
+    beforeEach(() => {
+      runningTasks.tasks = []
+    })
+
+    it('says so when nothing runs', () => {
+      wrap(<DashboardSidebar />)
+      expect(screen.getByTestId('panel-running')).toHaveTextContent('sidebar.runningIdle')
+    })
+
+    it('lists each running task with its progress and links repairs to the Repair page', () => {
+      runningTasks.tasks = [
+        { id: 'batch_translate', done: 3, total: 10, started_at: null, dry_run: false },
+        { id: 'stream_sweep', done: null, total: null, started_at: null, dry_run: true },
+      ]
+      wrap(<DashboardSidebar />)
+      expect(screen.getByTestId('running-batch_translate')).toHaveTextContent('3/10')
+      expect(screen.getByTestId('running-stream_sweep')).toHaveAttribute('href', '/repair')
     })
   })
 })

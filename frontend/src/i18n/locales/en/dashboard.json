@@ -147,6 +147,8 @@
     "repair": "Repair (30 days)",
     "repairDone": "repaired",
     "repairFailed": "failed",
-    "repairOpen": "Open repair"
+    "repairOpen": "Open repair",
+    "running": "Running now",
+    "runningIdle": "Nothing is running"
   }
 }

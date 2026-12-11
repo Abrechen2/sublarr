@@ -4,13 +4,13 @@ import { Link } from 'react-router-dom'
 import { useRunningTasks, type RunningTask } from '@/hooks/useRunningTasks'
 
 /** Where a run is managed; anything not listed is a scheduler job. */
-const TASK_PATHS: Record<string, string> = {
-  stream_sweep: '/settings/system',
-  audio_cleanup: '/settings/system',
-  subtitle_repair: '/settings/system',
-  duplicate_dialogue: '/settings/system',
-  language_agreement: '/settings/system',
-  sign_cues: '/settings/system',
+export const TASK_PATHS: Record<string, string> = {
+  stream_sweep: '/repair',
+  audio_cleanup: '/repair',
+  subtitle_repair: '/repair',
+  duplicate_dialogue: '/repair',
+  language_agreement: '/repair',
+  sign_cues: '/repair',
   batch_search: '/wanted',
   batch_extract: '/wanted',
   batch_probe: '/wanted',
@@ -23,7 +23,7 @@ const TASK_PATHS: Record<string, string> = {
   orphan_scan: '/settings/cleanup',
   action_undo: '/activity?tab=history',
 }
-const SCHEDULER_PATH = '/settings/system/scheduler'
+export const SCHEDULER_PATH = '/settings/system/scheduler'
 
 const progressOf = (task: RunningTask) =>
   task.total ? `${task.done ?? 0}/${task.total}` : ''
