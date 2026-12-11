@@ -5,7 +5,9 @@
     "queue": "Queue",
     "translations": "Translations",
     "history": "History",
-    "blacklist": "Blacklist"
+    "blacklist": "Blacklist",
+    "now": "Now",
+    "scheduled": "Scheduled"
   },
   "translations": {
     "no_active": "No active translation jobs",
@@ -315,5 +317,47 @@
     "partial_translation": "{{count}} line left untranslated",
     "partial_translation_plural": "{{count}} lines left untranslated",
     "partial_translation_hint": "These lines share their subtitle event with a graphic. They stay in the source language because text and graphic cannot be put back together reliably afterwards."
+  },
+  "now": {
+    "running": "Running now",
+    "nothing_running": "Nothing is running right now.",
+    "progress": "{{done}} of {{total}}",
+    "started": "started {{when}}",
+    "trigger": {
+      "manual": "Manual",
+      "auto": "Automatic"
+    },
+    "waiting": "Waiting ({{count}})",
+    "nothing_waiting": "Nothing is waiting.",
+    "automation_queue": "Automation queue",
+    "translation_queue": "Translation jobs",
+    "and_more": "… and {{count}} more",
+    "batch_left": "{{remaining}} of {{total}} left",
+    "retry_at": "retry {{when}}",
+    "task_type": {
+      "embedded_extract": "Extract tracks",
+      "sidecar_translate": "Translate ({{lang}})",
+      "auto_sync": "Sync timing ({{lang}})",
+      "foreign_track_cleanup": "Clean up foreign tracks"
+    },
+    "recent": "Recently finished",
+    "nothing_recent": "Nothing has finished yet.",
+    "translation_of": "Translation: {{subject}}",
+    "status": {
+      "completed": "done",
+      "failed": "failed",
+      "cancelled": "cancelled"
+    },
+    "count": "{{count}} at once"
+  },
+  "scheduled": {
+    "col_task": "Task",
+    "col_next": "Next run",
+    "col_last": "Last run",
+    "col_actions": "Actions",
+    "loading": "Loading scheduled tasks …",
+    "error": "Scheduled tasks could not be loaded.",
+    "empty": "No scheduled tasks.",
+    "action_failed": "Action failed"
   }
 }

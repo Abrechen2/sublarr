@@ -3,21 +3,30 @@ import { useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { PillTabs } from '@/components/shared/PillTabs'
-import { TranslationsTab } from '@/components/activity/TranslationsTab'
-import { QueuePage } from '@/pages/Queue'
+import { NowTab } from '@/components/activity/NowTab'
+import { ScheduledTab } from '@/components/activity/ScheduledTab'
 import { UnifiedHistoryTab } from '@/components/activity/UnifiedHistoryTab'
 import { BlacklistPage } from '@/pages/Blacklist'
-import { useJobs, useTranslationEnabled } from '@/hooks/useApi'
+import { useRunningTasks } from '@/hooks/useRunningTasks'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
-const VALID_TABS = ['queue', 'translations', 'history', 'blacklist'] as const
+const VALID_TABS = ['now', 'scheduled', 'history', 'blacklist'] as const
 type TabId = typeof VALID_TABS[number]
 
-const DEFAULT_TAB: TabId = 'queue'
+const DEFAULT_TAB: TabId = 'now'
+
+// The former Queue and Translations tabs live on in "Now"; old links and
+// bookmarks (?tab=queue, ?tab=translations) keep landing there.
+const LEGACY_TABS: Record<string, TabId> = { queue: 'now', translations: 'now' }
 
 function isValidTab(value: string | null): value is TabId {
   return value !== null && (VALID_TABS as readonly string[]).includes(value)
+}
+
+function resolveTab(value: string | null): TabId {
+  if (isValidTab(value)) return value
+  return (value && LEGACY_TABS[value]) || DEFAULT_TAB
 }
 
 // ─── ActivityPage ─────────────────────────────────────────────────────────────
@@ -27,7 +36,7 @@ export function ActivityPage() {
   const [searchParams, setSearchParams] = useSearchParams()
 
   const rawTab = searchParams.get('tab')
-  const activeTab: TabId = isValidTab(rawTab) ? rawTab : DEFAULT_TAB
+  const activeTab: TabId = resolveTab(rawTab)
 
   const handleTabChange = useCallback(
     (tabId: string) => {
@@ -38,26 +47,17 @@ export function ActivityPage() {
     [setSearchParams],
   )
 
-  const translationEnabled = useTranslationEnabled()
-
-  // Badge: active + queued translation jobs for the Translations tab (only when enabled)
-  const { data: activeJobs } = useJobs(1, 20, 'running', 3000)
-  const { data: queuedJobs } = useJobs(1, 20, 'queued', 3000)
-
-  const translationsCount = translationEnabled
-    ? ((activeJobs?.data?.length ?? 0) + (queuedJobs?.data?.length ?? 0) || undefined)
-    : undefined
+  const { data: running } = useRunningTasks()
+  const runningCount = running?.tasks.length || undefined
 
   const tabs = useMemo(
     () => [
-      { id: 'queue' as const, label: t('tabs.queue', 'Queue') },
-      ...(translationEnabled
-        ? [{ id: 'translations' as const, label: t('tabs.translations', 'Translations'), count: translationsCount }]
-        : []),
+      { id: 'now' as const, label: t('tabs.now', 'Now'), count: runningCount },
+      { id: 'scheduled' as const, label: t('tabs.scheduled', 'Scheduled') },
       { id: 'history' as const, label: t('tabs.history', 'History') },
       { id: 'blacklist' as const, label: t('tabs.blacklist', 'Blacklist') },
     ],
-    [t, translationsCount, translationEnabled],
+    [t, runningCount],
   )
 
   return (
@@ -70,8 +70,8 @@ export function ActivityPage() {
       <PillTabs tabs={tabs} activeTab={activeTab} onChange={handleTabChange} />
 
       <div data-testid={`tab-content-${activeTab}`}>
-        {activeTab === 'queue' && <QueuePage />}
-        {activeTab === 'translations' && translationEnabled && <TranslationsTab />}
+        {activeTab === 'now' && <NowTab />}
+        {activeTab === 'scheduled' && <ScheduledTab />}
         {activeTab === 'history' && <UnifiedHistoryTab />}
         {activeTab === 'blacklist' && <BlacklistPage />}
       </div>

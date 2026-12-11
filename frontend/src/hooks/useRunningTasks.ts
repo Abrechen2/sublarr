@@ -8,6 +8,8 @@ export interface RunningTask {
   total: number | null
   started_at: string | null
   dry_run: boolean
+  /** Who started the run; null where the source does not record it. */
+  trigger?: 'manual' | 'auto' | null
 }
 
 const BUSY_REFETCH_MS = 5000
