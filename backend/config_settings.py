@@ -730,6 +730,15 @@ class UISettings(BaseModel):
             "the scheduler_history_cleanup cron deletes old rows."
         ),
     )
+    activity_log_retention_days: int = Field(
+        default=365,
+        ge=0,
+        le=3650,
+        description=(
+            "Keep the action log (Activity -> History) for this many days; "
+            "the activity_log_cleanup cron deletes older rows. 0 = keep forever."
+        ),
+    )
     translation_events_retention_days: int = Field(
         default=90,
         ge=7,
