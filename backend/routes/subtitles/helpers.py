@@ -8,7 +8,6 @@ cleanup_scheduler) import `scan_subtitle_sidecars`, `_auto_purge_old_trash`,
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import shutil
@@ -20,6 +19,7 @@ from services.sidecar_trash import (
     derive_series_name,
     get_batch_dir,
     get_trash_root,
+    read_manifest,
     trash_sidecar,
     write_manifest,
 )
@@ -75,12 +75,9 @@ def _write_manifest(
 
 
 def _read_manifest(batch_dir: str) -> dict | None:
-    manifest_path = os.path.join(batch_dir, "manifest.json")
-    try:
-        with open(manifest_path, encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return None
+    """Compat shim — implementation moved to
+    :func:`services.sidecar_trash.read_manifest`."""
+    return read_manifest(batch_dir)
 
 
 def _auto_purge_old_trash(media_path: str, retention_days: int) -> int:

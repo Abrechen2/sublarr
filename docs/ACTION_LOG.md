@@ -98,10 +98,47 @@ id in `params.action_id`.
 | `sub_bak` | Absolute path of the subtitle backup (`.sublarr/backups/…`) | `restore_from_bak` |
 | `remux_bak` | Absolute path of the container backup | Remux restore |
 | `health_fix` | `subtitle_health_fixes.id` | Health-fix rollback |
-| `db` | JSON `{"table": …, "id": …, "column": …, "old": …}` for a DB-only change | DB revert |
+| `db` | JSON `{"table": …, "id": …, "column": …, "old": …, "new": …}` for a DB-only change (`new` optional) | DB revert |
 
 No `undo_kind` (NULL) means nothing to undo. An unknown kind is dropped with
 a warning, the row is still written.
+
+- **Fingerprint.** For `sub_bak`, `remux_bak` and `health_fix`,
+  `record_action` stores the size and mtime of `file_path` as it is right
+  after the action (`details._undo_target`; keys starting with `_` are hidden
+  in the UI). Pass the file the undo will write to as `file_path` (the
+  sidecar, the video) and call `record_action` after the write.
+- **`db` reverts** write only the columns listed in `DB_REVERTIBLE`
+  (`services/action_undo_kinds.py`; today `wanted_items.status`). Add a
+  column there when a writer needs it. With `new`, the revert refuses when
+  the current value is no longer `new`.
+
+## Undo (`POST /api/v1/activity/<id>/undo`)
+
+`services/action_undo.py` dispatches on `undo_kind` to the existing restore
+code; `services/action_undo_kinds.py` holds the per-kind checks.
+
+- **Refusals** answer `{error, code}` and change nothing: `not_found` (404),
+  `not_undoable`, `already_undone`, `undo_in_progress`, `invalid_ref`,
+  `changed_since`, `target_occupied`, `busy` (409), `expired`,
+  `backup_missing`, `target_missing` (410), `restore_failed` (500).
+- **Changed since.** Before it writes, the undo compares the target with the
+  fingerprint; it refuses instead of overwriting newer work. Rows without a
+  fingerprint fall back to the mtime against the row's time and to a later,
+  not reverted action on the same file. `health_fix` compares the fix's
+  `fixed_hash` when it has one; trash restores and fixes that took the file
+  away refuse when a file is at the original path again.
+- **All or nothing.** A trash batch is restored whole or not at all.
+- **Video restores** (`remux_bak`, a `remux_track` health fix) run in the
+  background under the media IO gate: 202 `{status: "running", handle}`,
+  `GET /system/running` lists `action_undo`, and
+  `GET /activity/undo/jobs/<handle>` reports `running`, `done` (with the
+  entry) or `failed` (with `code`). The run checks everything again first.
+- **Success:** the entry gets `undone_at` and a new `undone` entry with
+  `params.action_id`. A second call answers `already_undone`.
+- `GET /activity/<id>/undo` answers `{available, code?, message?,
+  background?, estimate_minutes?}` without changing anything (the confirm
+  panel's duration for a video).
 
 ## API
 

@@ -1,9 +1,9 @@
-"""Action log routes — GET /api/v1/activity and GET /api/v1/activity/facets."""
+"""Action log routes — GET /api/v1/activity, /activity/facets and the undo of an entry."""
 
 import logging
 from datetime import UTC, datetime
 
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from db.repositories.activity import ActivityFilter
 from services.action_log import ACTION_GROUPS, ACTIONS, TRIGGERS
@@ -115,3 +115,46 @@ def list_activity():
 def activity_facets():
     """Filter options for the history view: counts per group, action, trigger, series."""
     return jsonify(action_facets()), 200
+
+
+def _refused(refused) -> tuple:
+    return jsonify({"error": refused.message, "code": refused.code}), refused.http_status
+
+
+@bp.route("/activity/<int:action_id>/undo", methods=["POST"])
+def undo_activity(action_id: int):
+    """Revert one action-log entry (docs/ACTION_LOG.md, undo contract).
+
+    200 ``{status: "undone", entry, undone_entry_id}``; 202 ``{status:
+    "running", handle, entry}`` for a video restore that runs in the
+    background (poll ``/activity/undo/jobs/<handle>``). A refusal answers
+    4xx/500 with ``{error, code}`` and changes nothing.
+    """
+    from services.action_undo import undo
+    from services.action_undo_kinds import UndoRefusedError
+
+    try:
+        status, body = undo(action_id, current_app._get_current_object())
+    except UndoRefusedError as refused:
+        return _refused(refused)
+    return jsonify(body), status
+
+
+@bp.route("/activity/<int:action_id>/undo", methods=["GET"])
+def undo_activity_preflight(action_id: int):
+    """Whether the entry can be undone now: ``{available, code?, message?,
+    background?, estimate_minutes?}``. Changes nothing."""
+    from services.action_undo import preflight
+
+    return jsonify(preflight(action_id)), 200
+
+
+@bp.route("/activity/undo/jobs/<handle>", methods=["GET"])
+def undo_job(handle: str):
+    """State of a background undo: ``{status: running|done|failed, code?, message?, entry?}``."""
+    from services.action_undo import job_state
+
+    state = job_state(handle) if handle.isalnum() else None
+    if state is None:
+        return jsonify({"error": "Undo run not found", "code": "not_found"}), 404
+    return jsonify(state), 200

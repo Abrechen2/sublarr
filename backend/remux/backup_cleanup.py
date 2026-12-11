@@ -62,6 +62,29 @@ def remove_origin(bak_path: str) -> None:
         pass
 
 
+def restore_backup_file(bak_path: str, video_path: str) -> None:
+    """Put a container backup back in place of the remuxed video.
+
+    A rename where backup and video share a filesystem (the usual case: the
+    backup is a hardlink in ``<media>/.sublarr/trash``). A trash dir on another
+    drive cannot be renamed across; the backup is then copied next to the
+    video and swapped in atomically, which takes as long as copying the file.
+    The video is replaced whole or not at all. Raises ``OSError``.
+    """
+    import errno
+
+    try:
+        os.replace(bak_path, video_path)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        from utils.atomic_write import atomic_copyfile
+
+        atomic_copyfile(bak_path, video_path)
+        os.remove(bak_path)
+    remove_origin(bak_path)
+
+
 def _derive_video_path(bak_path: str) -> str | None:
     """Derive the original video path from a .bak file path.
 

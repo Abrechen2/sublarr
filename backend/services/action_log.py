@@ -66,6 +66,12 @@ TRIGGERS: frozenset[str] = frozenset({"schedule", "manual", "webhook", "automati
 # this. See docs/ACTION_LOG.md for what undo_ref holds per kind.
 UNDO_KINDS: frozenset[str] = frozenset({"trash_batch", "sub_bak", "remux_bak", "health_fix", "db"})
 
+# Kinds that revert a file in place: the row keeps the file's size and mtime as
+# it was right after the action, so the undo can tell newer work from it.
+_FINGERPRINTED_KINDS = frozenset({"sub_bak", "remux_bak", "health_fix"})
+#: details key of that fingerprint; the leading underscore hides it in the UI.
+UNDO_TARGET_KEY = "_undo_target"
+
 # Legacy event_type per group, so ?type= and old readers keep matching.
 _EVENT_TYPE_OF_GROUP = {
     "download": "download",
@@ -203,6 +209,26 @@ def _resolve_subject(fields: dict) -> None:
         fields["subject_title"] = _title_for_ids(fields) or title_from_path(path)
 
 
+def file_fingerprint(path: str) -> dict | None:
+    """Size and mtime of ``path`` (what the undo compares), or None without a file."""
+    import os
+
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return {"path": path, "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+
+
+def _with_undo_target(details: dict | None, undo_kind: str | None, path: str | None):
+    if undo_kind not in _FINGERPRINTED_KINDS or not path:
+        return details
+    fingerprint = file_fingerprint(path)
+    if fingerprint is None:
+        return details
+    return {**(details or {}), UNDO_TARGET_KEY: fingerprint}
+
+
 def _current_job() -> str | None:
     from services.scheduler.cancellation import current_run_label
 
@@ -278,7 +304,7 @@ def record_action(
             "language": (language or None) and str(language)[:16],
             "summary_key": summary_key or action,
             "params": params,
-            "details": details,
+            "details": _with_undo_target(details, undo_kind, file_path),
             "undo_kind": undo_kind,
             "undo_ref": undo_ref if undo_kind else None,
             "undo_expires_at": undo_expires_at if undo_kind else None,

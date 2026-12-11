@@ -67,6 +67,44 @@ class ActivityLogRepository:
             db.session.rollback()
             raise
 
+    def get(self, row_id: int) -> ActivityLog | None:
+        """One row, read fresh from the database."""
+        row = db.session.get(ActivityLog, row_id)
+        if row is not None:
+            db.session.refresh(row)
+        return row
+
+    def mark_undone(self, row_id: int, at: datetime) -> bool:
+        """Set ``undone_at`` unless it is set already; True when this call set it."""
+        try:
+            result = db.session.execute(
+                sa.update(ActivityLog)
+                .where(ActivityLog.id == row_id, ActivityLog.undone_at.is_(None))
+                .values(undone_at=at)
+            )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+        return result.rowcount == 1
+
+    def later_change_exists(self, row: ActivityLog) -> bool:
+        """A later, not reverted action on the same file than ``row``."""
+        if not row.file_path:
+            return False
+        later = (
+            db.session.query(ActivityLog.id)
+            .filter(
+                ActivityLog.file_path == row.file_path,
+                ActivityLog.id > row.id,
+                ActivityLog.undone_at.is_(None),
+                ActivityLog.status != "failed",
+                sa.func.coalesce(ActivityLog.action, "") != "undone",
+            )
+            .first()
+        )
+        return later is not None
+
     def _apply(self, query, f: ActivityFilter):
         if f.event_type:
             query = query.filter(ActivityLog.event_type == f.event_type)

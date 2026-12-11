@@ -173,3 +173,136 @@ def trash_batch(paths: list[str]) -> list[str]:
     if entries:
         write_manifest(batch_dir, batch_id, entries)
     return moved
+
+
+def read_manifest(batch_dir: str) -> dict | None:
+    """The batch's manifest.json, or None when it is missing or unreadable."""
+    manifest_path = os.path.join(batch_dir, "manifest.json")
+    try:
+        with open(manifest_path, encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _unsafe_entry(f: dict, trash_root: str, media_path: str) -> bool:
+    trashed, original = f.get("trashed"), f.get("original")
+    if not trashed or not original:
+        return True
+    # The manifest lives inside media_path (potentially a user-writable share)
+    # and could be poisoned to make us move arbitrary system files. Both ends
+    # of every move must stay inside the trust boundary.
+    if not is_safe_path(trashed, trash_root) or not is_safe_path(original, media_path):
+        logger.warning(
+            "restore: refusing path outside trust boundary (trashed=%s original=%s)",
+            trashed,
+            original,
+        )
+        return True
+    return False
+
+
+def batch_blockers(media_path: str, batch_id: str) -> tuple[str, list[str]] | None:
+    """Why the batch cannot be restored whole right now, or None when it can.
+
+    Returns ``(reason, paths)``: ``missing`` (no batch or a trashed file is
+    gone), ``unsafe`` (a manifest entry points outside the trust boundary) or
+    ``occupied`` (a file was saved at an original path since).
+    """
+    batch_dir = get_batch_dir(media_path, batch_id)
+    manifest = read_manifest(batch_dir)
+    if manifest is None:
+        return "missing", []
+    files = manifest.get("files") or []
+    if not files:
+        return "missing", []
+    trash_root = get_trash_root(media_path)
+    unsafe = [str(f.get("original")) for f in files if _unsafe_entry(f, trash_root, media_path)]
+    if unsafe:
+        return "unsafe", unsafe
+    missing = [f["original"] for f in files if not os.path.exists(f["trashed"])]
+    if missing:
+        return "missing", missing
+    occupied = [f["original"] for f in files if os.path.lexists(f["original"])]
+    if occupied:
+        return "occupied", occupied
+    return None
+
+
+def _put_back(moved: list[tuple[str, str]]) -> None:
+    """Return files a failed all-or-nothing restore had already moved."""
+    from utils.atomic_write import move_no_replace
+
+    for trashed, original in reversed(moved):
+        try:
+            move_no_replace(original, trashed)
+        except OSError:
+            logger.error("restore: could not put %s back into the trash", original, exc_info=True)
+
+
+def restore_batch(media_path: str, batch_id: str, *, all_or_nothing: bool = False) -> dict | None:
+    """Move every file of a trash batch back to its original path.
+
+    Never over a subtitle saved since: such a file stays in the trash and
+    counts as failed. The batch folder is removed once every file is back.
+    With ``all_or_nothing`` one failure moves the files restored so far back
+    into the trash, so the library is as it was (the action-log undo).
+
+    Returns ``{"restored", "failed", "paths"}``, or None without a manifest.
+    """
+    from services.subtitle_restore import mark_restored_safely
+    from utils.atomic_write import move_no_replace
+
+    batch_dir = get_batch_dir(media_path, batch_id)
+    manifest = read_manifest(batch_dir)
+    if manifest is None:
+        return None
+    trash_root = get_trash_root(media_path)
+    moved: list[tuple[str, str]] = []
+    failed = 0
+    for f in manifest.get("files", []):
+        if _unsafe_entry(f, trash_root, media_path):
+            failed += 1
+            continue
+        trashed, original = f["trashed"], f["original"]
+        if not os.path.exists(trashed):
+            logger.warning("restore: trashed file missing: %s", trashed)
+            failed += 1
+            continue
+        try:
+            os.makedirs(os.path.dirname(original), exist_ok=True)
+            # Never over a subtitle saved since (a quarantined file's
+            # replacement, say): shutil.move replaced it silently, and the
+            # batch is deleted once restored. The trashed file stays here.
+            move_no_replace(trashed, original)
+        except FileExistsError:
+            logger.warning("restore: %s exists again, not overwriting it", original)
+            failed += 1
+            continue
+        except OSError as exc:
+            logger.warning("restore: failed to move %s -> %s: %s", trashed, original, exc)
+            failed += 1
+            continue
+        moved.append((trashed, original))
+
+    if failed and all_or_nothing:
+        _put_back(moved)
+        return {"restored": 0, "failed": failed + len(moved), "paths": []}
+
+    for trashed, original in moved:
+        # A restored file keeps its old mtime and would otherwise inherit the
+        # newest download record's standing (policy B) — its origin is unknown.
+        mark_restored_safely(original)
+        quality_trashed = trashed + ".quality.json"
+        if os.path.exists(quality_trashed) and is_safe_path(quality_trashed, trash_root):
+            try:
+                move_no_replace(quality_trashed, original + ".quality.json")
+            except OSError:
+                pass
+
+    if failed == 0:
+        try:
+            shutil.rmtree(batch_dir)
+        except OSError:
+            pass
+    return {"restored": len(moved), "failed": failed, "paths": [o for _t, o in moved]}
