@@ -5,8 +5,9 @@ import { SettingsSection } from '@/components/settings/SettingsSection'
 import { FormGroup } from '@/components/settings/FormGroup'
 import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
+import { LanguageChipInput } from '@/components/settings/LanguageChipInput'
 import { useConfig, useUpdateConfig } from '@/hooks/useApi'
-import { strVal, boolVal } from '@/lib/configUtils'
+import { strVal, boolVal, listVal } from '@/lib/configUtils'
 import { settingsInputStyle } from '@/styles/settingsShared'
 
 function SectionSkeleton() {
@@ -69,6 +70,23 @@ function ProcessingPipelineContent() {
           checked={boolVal(config, 'auto_translate_any_source', true)}
           onChange={(v) => save({ auto_translate_any_source: v })}
           disabled={updateConfig.isPending}
+        />
+      </FormGroup>
+
+      <FormGroup
+        label={t(
+          'settings.automation.pipeline.sourceLanguages',
+          'Source languages (in order of preference)',
+        )}
+        hint={t(
+          'settings.automation.pipeline.sourceLanguagesHint',
+          'Languages Sublarr translates from and searches providers for, first one preferred (ISO codes such as en, ja, ar). A language that is not listed is never used as a source.',
+        )}
+        data-testid="form-group-auto-translate-source-languages"
+      >
+        <LanguageChipInput
+          value={listVal(config, 'auto_translate_source_languages')}
+          onChange={(codes) => save({ auto_translate_source_languages: codes })}
         />
       </FormGroup>
 

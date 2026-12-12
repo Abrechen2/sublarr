@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.24.0] - 2026-12-13
 
 ### Added
+- **Translation source languages are editable** — Settings → Automation → Post-Processing now lists the
+  languages Sublarr translates from and searches providers for, in order of preference, so you can add
+  Arabic or Russian or drop a language you never want as a source. The list was fixed in the code before.
 - **The setup wizard asks about translation** — off by default; if you want it, you choose any
   registered backend (grouped local and cloud, with a note that cloud providers receive the
   subtitle text and may cost money), enter its fields, test it and it becomes the default.

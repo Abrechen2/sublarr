@@ -2145,6 +2145,8 @@
         "anySourceHint": "Übersetzt die fehlende Zielsprache aus JEDER vorhandenen Quell-Sprache (bevorzugt die Profil-/Standard-Quelle). Aus: es wird nur die bevorzugte Quellsprache genutzt.",
         "providerMultilang": "Provider-Suche über mehrere Quellsprachen",
         "providerMultilangHint": "Sucht bei Providern nach Quell-Untertiteln in mehreren Sprachen (mehr Treffer, mehr API-Verbrauch). Nur wirksam, wenn „aus beliebiger Quelle\" aktiv ist.",
+        "sourceLanguages": "Quellsprachen (nach Vorrang)",
+        "sourceLanguagesHint": "Sprachen, aus denen Sublarr übersetzt und für die bei Providern gesucht wird, die erste hat Vorrang (ISO-Codes wie en, ja, ar). Eine Sprache, die nicht in der Liste steht, wird nie als Quelle benutzt.",
         "autoSync": "Auto-Sync",
         "autoSyncHint": "Untertitel automatisch ans Video-Timing synchronisieren nach dem Download.",
         "autoCleanup": "Auto-Bereinigung",

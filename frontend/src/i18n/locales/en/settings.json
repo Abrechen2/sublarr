@@ -2145,6 +2145,8 @@
         "anySourceHint": "Translate the missing target from whatever source subtitle exists (any language), preferring the profile/default source. Off: only the preferred source language is used.",
         "providerMultilang": "Provider Multi-Language Source Search",
         "providerMultilangHint": "Search providers for source subtitles in multiple languages (more matches, more API usage). Only applies when \"any source\" is on.",
+        "sourceLanguages": "Source languages (in order of preference)",
+        "sourceLanguagesHint": "Languages Sublarr translates from and searches providers for, first one preferred (ISO codes such as en, ja, ar). A language that is not listed is never used as a source.",
         "autoSync": "Auto-Sync",
         "autoSyncHint": "Automatically synchronise subtitles to video timing after download.",
         "autoCleanup": "Auto-Cleanup",
