@@ -13,7 +13,6 @@ reference, not the log row.
 from __future__ import annotations
 
 import logging
-import os
 from datetime import UTC, datetime, timedelta
 
 logger = logging.getLogger(__name__)
@@ -33,14 +32,17 @@ def _expires(start: datetime, setting: str) -> datetime | None:
 def sub_bak_undo(bak_path: str | None) -> dict:
     """Subtitle single-slot ``.bak`` (canonical ``.sublarr/backups`` or legacy sibling).
 
-    Purged by ``subtitle_bak_retention_days`` counted from the bak's mtime
-    (``services.subtitle_backups.cleanup_subtitle_baks``).
+    Purged by ``subtitle_bak_retention_days`` counted from the backup's age
+    (``services.subtitle_backups.cleanup_subtitle_baks``). A version keeps the
+    mtime of the state it holds, so the age comes from ``backup_created_at``.
     """
     if not bak_path:
         return {}
     try:
-        mtime = datetime.fromtimestamp(os.path.getmtime(bak_path), tz=UTC)
-        expires = _expires(mtime, "subtitle_bak_retention_days")
+        from services.subtitle_backups import backup_created_at
+
+        created = datetime.fromtimestamp(backup_created_at(bak_path), tz=UTC)
+        expires = _expires(created, "subtitle_bak_retention_days")
     except Exception as exc:  # noqa: BLE001 — the reference still helps without a date
         logger.debug("action log: no expiry for sub bak %s: %s", bak_path, exc)
         expires = None

@@ -147,3 +147,29 @@ def test_a_legacy_sibling_bak_row_still_undoes(client, media):
 
     assert resp.status_code == 200, resp.get_data(as_text=True)
     assert _read(sidecar) == _V0
+
+
+def test_a_backup_of_an_old_sidecar_still_offers_undo(client, media, monkeypatch):
+    """The expiry counts from the backup's stamp, not from the old file's mtime.
+
+    A version keeps the mtime of the state it holds. Counting retention from
+    that mtime put the expiry of a 60-day-old subtitle in the past, so the
+    history refused to undo a change made minutes ago.
+    """
+    from services.action_log_undo import sub_bak_undo
+    from services.subtitle_versions import backup_before_change
+
+    monkeypatch.setattr("services.action_log_undo._retention_days", lambda _setting: 30)
+    sidecar = os.path.join(media, "Show - S01E01.de.srt")
+    _write(sidecar, _V0)
+    backup_before_change(sidecar)  # the single original slot
+    _write(sidecar, _V1)
+    sixty_days_ago = (datetime.now(UTC) - timedelta(days=60)).timestamp()
+    os.utime(sidecar, (sixty_days_ago, sixty_days_ago))
+
+    ref = backup_before_change(sidecar)  # a version, which keeps that old mtime
+    assert os.path.getmtime(ref) < datetime.now(UTC).timestamp() - 50 * 86400  # the trap
+
+    expires = sub_bak_undo(ref)["undo_expires_at"]
+
+    assert expires > datetime.now(UTC) + timedelta(days=29)
