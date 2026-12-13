@@ -1252,7 +1252,7 @@
         "sidecar_differs": "sidecar timing does not match the track (agreement {{detail}})",
         "origin_unrecorded": "the sidecar origin could not be recorded — track stays"
       },
-      "keep_note": "Kept: {{langs}} (language profile). Everything else is removed – forced and SDH tracks of other languages too. In the kept languages, forced and SDH follow the profile's track rule.",
+      "keep_note": "Kept: {{langs}} (default language profile; a title with its own profile also keeps that profile's languages). Everything else is removed – forced and SDH tracks of other languages too. In the kept languages, forced and SDH follow the profile's track rule.",
       "keep_note_empty": "The languages of your language profile are kept (Settings → Languages). Everything else is removed – forced and SDH tracks of other languages too."
     },
     "sign_cues": {

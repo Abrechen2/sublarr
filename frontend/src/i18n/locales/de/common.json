@@ -1252,7 +1252,7 @@
         "sidecar_differs": "Sidecar passt zeitlich nicht zur Spur (Übereinstimmung {{detail}})",
         "origin_unrecorded": "Herkunft des Sidecars konnte nicht vermerkt werden – Spur bleibt"
       },
-      "keep_note": "Behalten: {{langs}} (Sprachprofil). Alles andere wird entfernt – auch Forced- und SDH-Spuren anderer Sprachen. In den behaltenen Sprachen bleiben Forced und SDH nach der Spurregel des Profils.",
+      "keep_note": "Behalten: {{langs}} (Standard-Sprachprofil; ein Titel mit eigenem Profil behält zusätzlich dessen Sprachen). Alles andere wird entfernt – auch Forced- und SDH-Spuren anderer Sprachen. In den behaltenen Sprachen bleiben Forced und SDH nach der Spurregel des Profils.",
       "keep_note_empty": "Behalten werden die Sprachen deines Sprachprofils (Einstellungen → Sprachen). Alles andere wird entfernt – auch Forced- und SDH-Spuren anderer Sprachen."
     },
     "sign_cues": {
