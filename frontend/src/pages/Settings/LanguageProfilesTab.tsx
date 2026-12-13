@@ -33,6 +33,10 @@ function getLangLabel(code: string): string {
 
 type CombineVertical = 'top' | 'middle' | 'bottom'
 
+// A hash-matched subtitle scores this much (providers/base.py): the reference for the quality share.
+const EPISODE_PERFECT_SCORE = 359
+const MOVIE_PERFECT_SCORE = 119
+
 const EMPTY_FORM = {
   name: '',
   target_languages: [] as string[],
@@ -47,6 +51,7 @@ const EMPTY_FORM = {
   mt_keep_seeking_original: false,
   mt_on_original_found: 'notify' as 'notify' | 'auto_replace',
   mt_min_original_score: 1,
+  mt_min_original_quality: 0,
   combine_enabled: false,
   combine_format: 'ass' as 'ass' | 'srt',
   combine_languages: [] as string[],
@@ -96,6 +101,7 @@ export function LanguageProfilesTab() {
       mt_keep_seeking_original: p.mt_keep_seeking_original ?? false,
       mt_on_original_found: p.mt_on_original_found ?? 'notify',
       mt_min_original_score: p.mt_min_original_score ?? 1,
+      mt_min_original_quality: p.mt_min_original_quality ?? 0,
       combine_enabled: p.combine_enabled ?? false,
       combine_format: p.combine_format ?? 'ass',
       combine_languages: p.combine_languages ?? [],
@@ -144,6 +150,7 @@ export function LanguageProfilesTab() {
       mt_keep_seeking_original: form.mt_keep_seeking_original,
       mt_on_original_found: form.mt_on_original_found,
       mt_min_original_score: form.mt_min_original_score,
+      mt_min_original_quality: form.mt_min_original_quality,
       combine_enabled: form.combine_enabled,
       combine_format: form.combine_format,
       combine_languages: combineLangs,
@@ -429,26 +436,59 @@ export function LanguageProfilesTab() {
                         <option value="auto_replace">{t('language_profiles.mt_on_original_found_auto_replace')}</option>
                       </select>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium text-secondary">
-                        {t('language_profiles.mt_min_original_score_label')}
+                    <div className="space-y-1.5" data-testid="profile-mt-quality">
+                      <label
+                        htmlFor="profile-mt-min-quality"
+                        className="text-xs font-medium text-secondary"
+                      >
+                        {t('language_profiles.mt_min_quality_label')}:{' '}
+                        <span className="text-foreground tabular-nums">
+                          {form.mt_min_original_quality === 0
+                            ? t('language_profiles.mt_min_quality_any')
+                            : `${form.mt_min_original_quality} %`}
+                        </span>
                       </label>
                       <input
-                        type="number"
+                        id="profile-mt-min-quality"
+                        type="range"
                         min={0}
-                        step={1}
-                        data-testid="profile-mt-min-original-score"
-                        value={form.mt_min_original_score}
+                        max={100}
+                        step={5}
+                        data-testid="profile-mt-min-quality"
+                        value={form.mt_min_original_quality}
                         onChange={(e) =>
                           setForm((f) => ({
                             ...f,
-                            mt_min_original_score: Math.max(0, parseInt(e.target.value, 10) || 0),
+                            mt_min_original_quality: parseInt(e.target.value, 10) || 0,
                           }))
                         }
-                        className="w-full px-2.5 py-1.5 rounded text-xs bg-page border border-border text-foreground"
+                        className="w-full"
+                        style={{ accentColor: 'var(--accent)' }}
                       />
-                      <p className="text-[11px] text-muted">
-                        {t('language_profiles.mt_min_original_score_help')}
+                      <div className="flex flex-wrap gap-1.5">
+                        {([0, 67, 85] as const).map((value) => (
+                          <button
+                            key={value}
+                            type="button"
+                            data-testid={`profile-mt-quality-preset-${value}`}
+                            onClick={() => setForm((f) => ({ ...f, mt_min_original_quality: value }))}
+                            className={`px-2 py-0.5 rounded text-[11px] border ${
+                              form.mt_min_original_quality === value
+                                ? 'border-accent text-foreground'
+                                : 'border-border text-muted hover:text-foreground'
+                            }`}
+                          >
+                            {t(`language_profiles.mt_min_quality_preset_${value}`)}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-muted" data-testid="profile-mt-quality-effect">
+                        {form.mt_min_original_quality === 0
+                          ? t('language_profiles.mt_min_quality_effect_any')
+                          : t('language_profiles.mt_min_quality_effect', {
+                              episode: Math.ceil((EPISODE_PERFECT_SCORE * form.mt_min_original_quality) / 100),
+                              movie: Math.ceil((MOVIE_PERFECT_SCORE * form.mt_min_original_quality) / 100),
+                            })}
                       </p>
                     </div>
                   </div>

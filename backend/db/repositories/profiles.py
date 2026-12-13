@@ -61,6 +61,7 @@ class ProfileRepository(BaseRepository):
         mt_keep_seeking_original: bool | int = 0,
         mt_on_original_found: str = "notify",
         mt_min_original_score: int = 1,
+        mt_min_original_quality: int = 0,
         combine_enabled: bool | int = 0,
         combine_format: str = "ass",
         combine_languages: list = None,
@@ -119,6 +120,7 @@ class ProfileRepository(BaseRepository):
             mt_keep_seeking_original=1 if mt_keep_seeking_original else 0,
             mt_on_original_found=mt_on_original_found,
             mt_min_original_score=mt_min_original_score,
+            mt_min_original_quality=mt_min_original_quality,
             combine_enabled=1 if combine_enabled else 0,
             combine_format=combine_format,
             combine_languages_json=json.dumps(
@@ -207,6 +209,7 @@ class ProfileRepository(BaseRepository):
             "mt_keep_seeking_original",
             "mt_on_original_found",
             "mt_min_original_score",
+            "mt_min_original_quality",
             "enabled_providers",
             "scoring_preset",
         }

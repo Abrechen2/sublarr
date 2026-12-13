@@ -183,13 +183,54 @@ describe('MtPendingModal', () => {
       expect(screen.getByTestId('mt-pending-select-all')).toBeDisabled()
     })
 
-    it('lays the table out to fit the dialog instead of scrolling sideways', () => {
+    it('wraps long paths inside the dialog instead of scrolling sideways', () => {
       mockQueryState = { data: { data: [SAMPLE_ITEM], total: 1 }, isLoading: false, isError: false }
       render(<MtPendingModal open onClose={vi.fn()} />)
 
-      expect(screen.getByRole('dialog').className).toMatch(/max-w-5xl/)
-      expect(screen.getByRole('table').className).toMatch(/table-fixed/)
+      expect(screen.getByRole('dialog').className).toMatch(/max-w-4xl/)
       expect(screen.getByText(SAMPLE_ITEM.file_path).className).toMatch(/break-all/)
+    })
+  })
+
+  describe('what each choice does and how good the match is', () => {
+    const LOW_ITEM: MtPendingItem = {
+      ...SAMPLE_ITEM,
+      id: 43,
+      mt_pending_original: { ...SAMPLE_ITEM.mt_pending_original, score: 120 },
+    }
+
+    it('names both actions in full and explains them above the list', () => {
+      mockQueryState = { data: { data: [SAMPLE_ITEM], total: 1 }, isLoading: false, isError: false }
+      render(<MtPendingModal open onClose={vi.fn()} />)
+
+      expect(screen.getByTestId('mt-pending-approve-42')).toHaveTextContent('Install original')
+      expect(screen.getByTestId('mt-pending-reject-42')).toHaveTextContent('Keep machine translation')
+      expect(screen.getByText(/the machine translation moves to the trash/i)).toBeInTheDocument()
+    })
+
+    it('shows the score as a share of a perfect match and marks weak ones', () => {
+      mockQueryState = { data: { data: [SAMPLE_ITEM, LOW_ITEM], total: 2 }, isLoading: false, isError: false }
+      render(<MtPendingModal open onClose={vi.fn()} />)
+
+      // 87 of 359 for an episode is 24 %, 120 is 33 %: both below the 67 % that fits
+      expect(screen.getByTestId('mt-pending-quality-42')).toHaveTextContent('24 %')
+      expect(screen.getByTestId('mt-pending-quality-43')).toHaveTextContent('unsure')
+    })
+
+    it('selects only the good matches with one click', () => {
+      const good: MtPendingItem = {
+        ...SAMPLE_ITEM,
+        id: 44,
+        mt_pending_original: { ...SAMPLE_ITEM.mt_pending_original, score: 330 },
+      }
+      mockQueryState = { data: { data: [SAMPLE_ITEM, good], total: 2 }, isLoading: false, isError: false }
+      render(<MtPendingModal open onClose={vi.fn()} />)
+
+      fireEvent.click(screen.getByTestId('mt-pending-select-good'))
+
+      expect(screen.getByTestId('mt-pending-selected-count')).toHaveTextContent('1')
+      expect(screen.getByTestId('mt-pending-select-44')).toBeChecked()
+      expect(screen.getByTestId('mt-pending-select-42')).not.toBeChecked()
     })
   })
 })

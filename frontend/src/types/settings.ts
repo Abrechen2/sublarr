@@ -22,6 +22,7 @@ export interface LanguageProfile {
   mt_keep_seeking_original?: boolean
   mt_on_original_found?: 'notify' | 'auto_replace'
   mt_min_original_score?: number
+  mt_min_original_quality?: number
   // Combined / bilingual subtitles (V1.6 #1)
   combine_enabled?: boolean
   combine_format?: 'ass' | 'srt'

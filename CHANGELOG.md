@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   profile (audio: the keep list) stay and everything else is removed, forced and SDH included. The
   stream sweep panel lists the kept languages.
 
+- **Pending originals are easier to read** — each entry shows the machine translation that is in use
+  now, the original that was found (provider, format, score and how close that is to a perfect
+  match), and two clearly named choices: "Install original" and "Keep machine translation", with
+  a line above the list on what each does. One click selects all good matches.
+
+### Added
+- **Minimum quality for originals** — a language profile can require that a found original reaches a
+  share (0–100 %) of a perfect match before it replaces the machine translation, with presets and the
+  resulting score for episodes and movies. Weaker finds are left out, so "replace automatically" can be
+  used safely.
+
 ### Fixed
 - **Release CI** — the player's subtitle cache key is marked as a non-security hash, which the
   security gate of the 1.24.0 build had flagged.

@@ -217,3 +217,41 @@ def test_update_profile_rejects_negative_min_original_score(app_ctx):
 
     with pytest.raises(ProfileValidationError, match="mt_min_original_score"):
         update_profile(profile_id, {"mt_min_original_score": -5})
+
+
+def test_mt_min_original_quality_round_trips_and_is_validated(app_ctx):
+    import pytest
+
+    from services.profile_service import ProfileValidationError, create_profile, update_profile
+
+    prof = create_profile(
+        {
+            "name": "MT quality",
+            "target_languages": ["de"],
+            "target_language_names": ["German"],
+            "translation_backend": "deepl",
+            "mt_min_original_quality": 67,
+        }
+    )
+    assert prof["mt_min_original_quality"] == 67
+    assert db.session.get(LanguageProfile, prof["id"]).mt_min_original_quality == 67
+    assert (
+        update_profile(prof["id"], {"mt_min_original_quality": 80})["mt_min_original_quality"] == 80
+    )
+    for bad in (-1, 101, True, "70", 1.5):
+        with pytest.raises(ProfileValidationError):
+            update_profile(prof["id"], {"mt_min_original_quality": bad})
+
+
+def test_mt_min_original_quality_defaults_to_off(app_ctx):
+    from services.profile_service import create_profile
+
+    prof = create_profile(
+        {
+            "name": "MT quality default",
+            "target_languages": ["de"],
+            "target_language_names": ["German"],
+            "translation_backend": "deepl",
+        }
+    )
+    assert prof["mt_min_original_quality"] == 0

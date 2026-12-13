@@ -42,6 +42,11 @@ _COMBINE_LANG_RE = _re.compile(r"^[a-z]{2,3}\Z")
 _SOURCE_LANG_RE = _re.compile(r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?\Z")
 
 
+def _valid_quality(value) -> bool:
+    """A whole percentage from 0 to 100 (a bool is not a number here)."""
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 100
+
+
 def normalize_source_tag(value) -> str | None:
     """A language tag with a lower-case primary subtag, or None if it is not one.
 
@@ -101,6 +106,7 @@ UPDATABLE_PROFILE_KEYS = (
     "mt_keep_seeking_original",
     "mt_on_original_found",
     "mt_min_original_score",
+    "mt_min_original_quality",
     # Provider profile (feature "Regel-Engine und Profile"): per-profile
     # provider selection + scoring preset. Empty = inherit global settings.
     "enabled_providers",
@@ -200,6 +206,10 @@ def validate_create_profile_data(data: dict) -> dict:
     ):
         raise ProfileValidationError("mt_min_original_score must be a non-negative integer")
 
+    mt_min_original_quality = data.get("mt_min_original_quality", 0)
+    if not _valid_quality(mt_min_original_quality):
+        raise ProfileValidationError("mt_min_original_quality must be a whole number from 0 to 100")
+
     must_contain = data.get("must_contain", [])
     must_not_contain = data.get("must_not_contain", [])
     audio_exclude_languages = data.get("audio_exclude_languages", [])
@@ -236,6 +246,7 @@ def validate_create_profile_data(data: dict) -> dict:
         "mt_keep_seeking_original": bool(data.get("mt_keep_seeking_original", False)),
         "mt_on_original_found": mt_on_original_found,
         "mt_min_original_score": mt_min_original_score,
+        "mt_min_original_quality": mt_min_original_quality,
         "combine_enabled": bool(data.get("combine_enabled", False)),
         "combine_format": combine_format,
         "combine_languages": combine_languages,
@@ -310,6 +321,11 @@ def validate_update_profile_fields(data: dict) -> dict:
         score = fields["mt_min_original_score"]
         if not isinstance(score, int) or isinstance(score, bool) or score < 0:
             raise ProfileValidationError("mt_min_original_score must be a non-negative integer")
+
+    if "mt_min_original_quality" in fields and not _valid_quality(
+        fields["mt_min_original_quality"]
+    ):
+        raise ProfileValidationError("mt_min_original_quality must be a whole number from 0 to 100")
 
     if "combine_languages" in fields:
         fields["combine_languages"] = _clean_combine_languages(fields["combine_languages"])

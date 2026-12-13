@@ -148,23 +148,23 @@ describe('LanguageProfilesTab — per-profile backend override', () => {
 })
 
 describe('LanguageProfilesTab — provisional MT re-seek controls', () => {
-  it('hides mt_on_original_found and mt_min_original_score when mt_keep_seeking_original is off', () => {
+  it('hides mt_on_original_found and mt_min_original_quality when mt_keep_seeking_original is off', () => {
     openEditor()
 
     fireEvent.change(screen.getByTestId('profile-backend'), { target: { value: 'deepl' } })
 
     expect(screen.queryByTestId('profile-mt-on-original-found')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('profile-mt-min-original-score')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('profile-mt-min-quality')).not.toBeInTheDocument()
   })
 
-  it('shows mt_on_original_found and mt_min_original_score once mt_keep_seeking_original is on', () => {
+  it('shows mt_on_original_found and mt_min_original_quality once mt_keep_seeking_original is on', () => {
     openEditor()
 
     fireEvent.change(screen.getByTestId('profile-backend'), { target: { value: 'deepl' } })
     fireEvent.click(screen.getByTestId('profile-mt-keep-seeking'))
 
     expect(screen.getByTestId('profile-mt-on-original-found')).toBeInTheDocument()
-    expect(screen.getByTestId('profile-mt-min-original-score')).toBeInTheDocument()
+    expect(screen.getByTestId('profile-mt-min-quality')).toBeInTheDocument()
   })
 
   it('updates form state when the dropdown and score input change, and includes both in the save payload', () => {
@@ -174,7 +174,7 @@ describe('LanguageProfilesTab — provisional MT re-seek controls', () => {
     fireEvent.click(screen.getByTestId('profile-mt-keep-seeking'))
 
     fireEvent.change(screen.getByTestId('profile-mt-on-original-found'), { target: { value: 'auto_replace' } })
-    fireEvent.change(screen.getByTestId('profile-mt-min-original-score'), { target: { value: '5' } })
+    fireEvent.click(screen.getByTestId('profile-mt-quality-preset-67'))
 
     fireEvent.click(screen.getByText('language_profiles.save'))
 
@@ -184,7 +184,7 @@ describe('LanguageProfilesTab — provisional MT re-seek controls', () => {
         data: expect.objectContaining({
           mt_keep_seeking_original: true,
           mt_on_original_found: 'auto_replace',
-          mt_min_original_score: 5,
+          mt_min_original_quality: 67,
         }),
       }),
       expect.anything(),

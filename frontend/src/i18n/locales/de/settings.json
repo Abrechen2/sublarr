@@ -718,8 +718,8 @@
     "mt_keep_seeking_label": "Original weiter suchen (provisorische MT)",
     "mt_keep_seeking_help": "Wenn aktiv, wird eine von Sublarr erstellte Übersetzung als provisorisch markiert und das Element bleibt in der Suche, statt gelöscht zu werden — so kann ein späterer Durchlauf ein menschliches Original finden.",
     "mt_on_original_found_label": "Wenn ein Original gefunden wird",
-    "mt_on_original_found_notify": "Benachrichtigen",
-    "mt_on_original_found_auto_replace": "Automatisch ersetzen",
+    "mt_on_original_found_notify": "Nur vorschlagen (du entscheidest unter „Ausstehende Originale“)",
+    "mt_on_original_found_auto_replace": "Automatisch ersetzen (die maschinelle Übersetzung geht in den Papierkorb)",
     "mt_min_original_score_label": "Mindest-Score für das Original",
     "mt_min_original_score_help": "Die maschinelle Übersetzung selbst hat immer Score 0, daher akzeptiert der Standardwert 1 jeden echten Treffer. Erhöhe diesen Wert, um einen stärkeren Kandidaten zu verlangen, bevor er die maschinelle Übersetzung ersetzt (oder als Ersatz vorgeschlagen wird).",
     "provider_scoring_title": "Provider & Scoring",
@@ -755,7 +755,14 @@
     "summary_forced": "Erzwungen:",
     "summary_hi": "HI:",
     "summary_cutoff": "Cutoff:",
-    "empty": "Keine Sprachprofile konfiguriert. Ein Standard-Profil wird automatisch erstellt."
+    "empty": "Keine Sprachprofile konfiguriert. Ein Standard-Profil wird automatisch erstellt.",
+    "mt_min_quality_label": "Mindestqualität des Originals",
+    "mt_min_quality_any": "jeder Treffer",
+    "mt_min_quality_preset_0": "Jeder Treffer",
+    "mt_min_quality_preset_67": "Passende Folge",
+    "mt_min_quality_preset_85": "Sehr genau",
+    "mt_min_quality_effect_any": "Jedes gefundene Original darf die maschinelle Übersetzung ersetzen, auch ein schwacher Treffer.",
+    "mt_min_quality_effect": "Ein Original ersetzt die maschinelle Übersetzung nur ab Score {{episode}} bei Folgen und {{movie}} bei Filmen (Anteil an einem perfekten Treffer). Folgen: ab etwa 67 % passen Serie, Staffel und Folge. Schwächere Treffer bleiben außen vor."
   },
   "security": {
     "ui_auth_title": "UI-Authentifizierung",

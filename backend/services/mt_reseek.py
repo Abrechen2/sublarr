@@ -87,6 +87,22 @@ def _resolve_min_original_score(profile: dict | None) -> int:
         return 1
 
 
+def _quality_floor(profile: dict | None, item: dict) -> int:
+    """The score a genuine original needs for ``mt_min_original_quality`` (a share of a
+    perfect, hash-matched score of the item's kind); 0 when the quality floor is off."""
+    try:
+        percent = int((profile or {}).get("mt_min_original_quality", 0) or 0)
+    except (TypeError, ValueError):
+        return 0
+    if percent <= 0:
+        return 0
+    from providers.base import _get_cached_weights
+
+    kind = "movie" if item.get("item_type") == "movie" else "episode"
+    reference = int(_get_cached_weights(kind).get("hash") or 0)
+    return -(-reference * min(percent, 100) // 100)
+
+
 def _replace_original(item: dict, preview: dict) -> bool:
     """Install the genuine original in place of the machine translation.
 
@@ -200,7 +216,7 @@ def _on_original_found(item: dict, preview: dict) -> None:
     item_id = item.get("id")
     profile = _resolve_profile_for_item(item)
     mode = (profile or {}).get("mt_on_original_found", "notify")
-    min_score = _resolve_min_original_score(profile)
+    min_score = max(_resolve_min_original_score(profile), _quality_floor(profile, item))
     score = preview.get("score")
 
     if score is not None and score < min_score:

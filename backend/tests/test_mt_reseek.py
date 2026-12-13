@@ -529,3 +529,52 @@ class TestAutoReplaceIntegration:
         from db.wanted import get_wanted_item
 
         assert get_wanted_item(item_id) is None
+
+
+# --- mt_min_original_quality: a share of a perfect score, per kind of title -------------
+
+
+def _dispatch(monkeypatch, profile, item, score):
+    from services.mt_reseek import _on_original_found
+
+    monkeypatch.setattr("services.mt_provisional._resolve_profile_for_item", lambda _i: profile)
+    calls = {"replace": 0, "miss": 0}
+    monkeypatch.setattr(
+        "services.mt_reseek._replace_original",
+        lambda *_a: calls.__setitem__("replace", calls["replace"] + 1),
+    )
+    monkeypatch.setattr(
+        "services.mt_reseek._mark_reseek_miss",
+        lambda _id: calls.__setitem__("miss", calls["miss"] + 1),
+    )
+    _on_original_found(item, _preview(score=score))
+    return calls
+
+
+AUTO_67 = {"mt_on_original_found": "auto_replace", "mt_min_original_quality": 67}
+
+
+def test_quality_floor_replaces_a_good_episode_match(monkeypatch):
+    # 67 % of the episode reference (hash weight 359) is 241: series + season + episode match
+    assert _dispatch(monkeypatch, AUTO_67, {"id": 1, "item_type": "episode"}, 330)["replace"] == 1
+
+
+def test_quality_floor_keeps_the_machine_translation_for_a_weak_episode_match(monkeypatch):
+    calls = _dispatch(monkeypatch, AUTO_67, {"id": 1, "item_type": "episode"}, 200)
+    assert calls == {"replace": 0, "miss": 1}
+
+
+def test_quality_floor_has_its_own_scale_for_movies(monkeypatch):
+    # movie reference is 119: 67 % is 80; a movie scoring 90 passes, 60 does not
+    assert _dispatch(monkeypatch, AUTO_67, {"id": 2, "item_type": "movie"}, 90)["replace"] == 1
+    assert _dispatch(monkeypatch, AUTO_67, {"id": 2, "item_type": "movie"}, 60)["miss"] == 1
+
+
+def test_quality_zero_leaves_only_the_absolute_floor(monkeypatch):
+    profile = {"mt_on_original_found": "auto_replace", "mt_min_original_quality": 0}
+    assert _dispatch(monkeypatch, profile, {"id": 3, "item_type": "episode"}, 5)["replace"] == 1
+
+
+def test_the_stricter_of_absolute_and_quality_floor_wins(monkeypatch):
+    profile = {**AUTO_67, "mt_min_original_score": 300}
+    assert _dispatch(monkeypatch, profile, {"id": 4, "item_type": "episode"}, 280)["miss"] == 1

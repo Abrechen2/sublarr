@@ -11,7 +11,7 @@
  */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X, Loader2, Check, XCircle, CheckCheck } from 'lucide-react'
+import { X, Loader2, Check, CheckCheck, ArrowRight, Languages, FileText } from 'lucide-react'
 import {
   useMtPendingItems,
   useApproveMtPending,
@@ -20,10 +20,22 @@ import {
 } from '@/hooks/useApi'
 import { toast } from '@/components/shared/Toast'
 import { formatRelativeTime } from '@/lib/utils'
+import type { MtPendingItem } from '@/api/wanted'
 
 interface MtPendingModalProps {
   open: boolean
   onClose: () => void
+}
+
+// A hash-matched subtitle scores this much (providers/base.py): the reference for the quality share.
+const PERFECT_SCORE = { episode: 359, movie: 119 } as const
+// From this share on series, season and episode match (episodes) — a safe original.
+const GOOD_QUALITY_PERCENT = 67
+
+const qualityPercent = (item: MtPendingItem): number | null => {
+  const score = item.mt_pending_original.score
+  if (typeof score !== 'number') return null
+  return Math.min(100, Math.round((score / PERFECT_SCORE[item.item_type === 'movie' ? 'movie' : 'episode']) * 100))
 }
 
 const httpStatus = (err: unknown) => (err as { response?: { status?: number } }).response?.status
@@ -45,6 +57,7 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
   // Only ids still listed count: approved items drop out of the list.
   const selectedIds = items.map((item) => item.id).filter((id) => selected.has(id))
   const allSelected = items.length > 0 && selectedIds.length === items.length
+  const goodCount = items.filter((item) => (qualityPercent(item) ?? 0) >= GOOD_QUALITY_PERCENT).length
 
   const toggle = (itemId: number) => {
     setSelected((prev) => {
@@ -53,6 +66,12 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
       else next.add(itemId)
       return next
     })
+  }
+
+  const selectGood = () => {
+    setSelected(
+      new Set(items.filter((item) => (qualityPercent(item) ?? 0) >= GOOD_QUALITY_PERCENT).map((item) => item.id)),
+    )
   }
 
   const toggleAll = () => {
@@ -101,13 +120,16 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="mt-pending-title"
-        className="w-full max-w-5xl max-h-[85vh] rounded-lg flex flex-col bg-surface border border-border"
+        className="w-full max-w-4xl max-h-[85vh] rounded-lg flex flex-col bg-surface border border-border"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-border">
           <h2 id="mt-pending-title" className="font-semibold text-sm text-foreground">
             {t('mt_pending.title')}
+            {items.length > 0 && (
+              <span className="ml-2 text-xs font-normal text-muted tabular-nums">{items.length}</span>
+            )}
           </h2>
           <button
             onClick={onClose}
@@ -120,7 +142,13 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-5 py-3 space-y-3">
-          <p className="text-sm text-secondary">{t('mt_pending.description')}</p>
+          <div className="space-y-1 text-sm text-secondary">
+            <p className="m-0">{t('mt_pending.description')}</p>
+            <ul className="m-0 pl-4 list-disc text-xs text-muted space-y-0.5">
+              <li>{t('mt_pending.legend_install')}</li>
+              <li>{t('mt_pending.legend_keep')}</li>
+            </ul>
+          </div>
 
           {batch && batch.total > 0 && (
             <div
@@ -147,41 +175,38 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
           ) : items.length === 0 ? (
             <p className="text-sm py-4 text-center text-muted">{t('mt_pending.empty')}</p>
           ) : (
-            <table className="w-full table-fixed text-sm">
-              <colgroup>
-                <col className="w-10" />
-                <col />
-                <col className="w-28" />
-                <col className="w-16" />
-                <col className="w-28" />
-                <col className="w-48" />
-              </colgroup>
-              <thead>
-                <tr className="text-left text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  <th scope="col" className="px-2 py-1.5">
-                    <input
-                      type="checkbox"
-                      checked={allSelected}
-                      onChange={toggleAll}
-                      disabled={busy}
-                      aria-label={t('mt_pending.select_all')}
-                      data-testid="mt-pending-select-all"
-                      className="align-middle"
-                    />
-                  </th>
-                  <th scope="col" className="px-2 py-1.5">{t('mt_pending.col_title')}</th>
-                  <th scope="col" className="px-2 py-1.5">{t('mt_pending.col_provider')}</th>
-                  <th scope="col" className="px-2 py-1.5">{t('mt_pending.col_score')}</th>
-                  <th scope="col" className="px-2 py-1.5">{t('mt_pending.col_found')}</th>
-                  <th scope="col" className="px-2 py-1.5 text-right">{t('wanted.actions_col')}</th>
-                </tr>
-              </thead>
-              <tbody>
+            <>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-secondary">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    disabled={busy}
+                    aria-label={t('mt_pending.select_all')}
+                    data-testid="mt-pending-select-all"
+                  />
+                  {t('mt_pending.select_all')}
+                </label>
+                <button
+                  onClick={selectGood}
+                  disabled={busy || goodCount === 0}
+                  data-testid="mt-pending-select-good"
+                  className="px-2 py-0.5 rounded border border-border hover:text-foreground disabled:opacity-50"
+                >
+                  {t('mt_pending.select_good', { count: goodCount })}
+                </button>
+              </div>
+
+              <ul className="m-0 p-0 list-none space-y-2" data-testid="mt-pending-list">
                 {items.map((item) => {
                   const label = `${item.title}${item.season_episode ? ` — ${item.season_episode}` : ''}`
+                  const original = item.mt_pending_original
+                  const quality = qualityPercent(item)
+                  const good = (quality ?? 0) >= GOOD_QUALITY_PERCENT
                   return (
-                    <tr key={item.id} className="border-t border-border">
-                      <td className="px-2 py-2 align-top">
+                    <li key={item.id} className="rounded-md border border-border p-3 space-y-2">
+                      <div className="flex items-start gap-2">
                         <input
                           type="checkbox"
                           checked={selected.has(item.id)}
@@ -189,51 +214,71 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
                           disabled={busy}
                           aria-label={t('mt_pending.select_item', { title: label })}
                           data-testid={`mt-pending-select-${item.id}`}
-                          className="mt-0.5"
+                          className="mt-1"
                         />
-                      </td>
-                      <td className="px-2 py-2 align-top">
-                        <div className="font-medium text-foreground break-words">{label}</div>
-                        <div className="text-xs text-muted break-all">{item.file_path}</div>
-                      </td>
-                      <td className="px-2 py-2 align-top text-secondary break-words">
-                        {item.mt_pending_original.provider || '—'}
-                      </td>
-                      <td className="px-2 py-2 align-top tabular-nums text-secondary">
-                        {item.mt_pending_original.score ?? '—'}
-                      </td>
-                      <td className="px-2 py-2 align-top text-secondary">
-                        {item.mt_pending_original.found_at
-                          ? formatRelativeTime(item.mt_pending_original.found_at)
-                          : '—'}
-                      </td>
-                      <td className="px-2 py-2 align-top">
-                        <div className="flex flex-wrap items-center justify-end gap-2">
-                          <button
-                            onClick={() => handleApprove(item.id)}
-                            disabled={busy}
-                            data-testid={`mt-pending-approve-${item.id}`}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-white bg-success hover:opacity-90 disabled:opacity-50"
-                          >
-                            <Check size={12} />
-                            {t('mt_pending.approve')}
-                          </button>
-                          <button
-                            onClick={() => handleReject(item.id)}
-                            disabled={busy}
-                            data-testid={`mt-pending-reject-${item.id}`}
-                            className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-white bg-error hover:opacity-90 disabled:opacity-50"
-                          >
-                            <XCircle size={12} />
-                            {t('mt_pending.reject')}
-                          </button>
+                        <div className="min-w-0 flex-1">
+                          <div className="font-medium text-sm text-foreground break-words">{label}</div>
+                          <div className="text-[11px] text-muted break-all">{item.file_path}</div>
                         </div>
-                      </td>
-                    </tr>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 pl-6 text-xs">
+                        <span className="inline-flex items-center gap-1 rounded bg-page px-2 py-1 text-secondary">
+                          <Languages size={12} />
+                          {t('mt_pending.now_machine')}
+                        </span>
+                        <ArrowRight size={12} className="text-muted" aria-hidden />
+                        <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded bg-page px-2 py-1 text-foreground">
+                          <FileText size={12} />
+                          <span>{t('mt_pending.found_original')}</span>
+                          <span className="text-secondary">{original.provider || '—'}</span>
+                          {original.format && (
+                            <span className="uppercase text-muted">{original.format}</span>
+                          )}
+                          <span className="text-muted">{t('mt_pending.col_score')}</span>
+                          <span className="tabular-nums">{original.score ?? '—'}</span>
+                          {quality !== null && (
+                            <span
+                              data-testid={`mt-pending-quality-${item.id}`}
+                              className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                                good ? 'bg-success/15 text-success' : 'bg-warning/15 text-warning'
+                              }`}
+                            >
+                              {t(good ? 'mt_pending.quality_good' : 'mt_pending.quality_weak', { percent: quality })}
+                            </span>
+                          )}
+                        </span>
+                        {original.found_at && (
+                          <span className="text-muted">{formatRelativeTime(original.found_at)}</span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 pl-6">
+                        <button
+                          onClick={() => handleReject(item.id)}
+                          disabled={busy}
+                          title={t('mt_pending.reject_hint')}
+                          data-testid={`mt-pending-reject-${item.id}`}
+                          className="px-2.5 py-1 rounded text-xs font-medium border border-border text-secondary hover:text-foreground disabled:opacity-50"
+                        >
+                          {t('mt_pending.reject')}
+                        </button>
+                        <button
+                          onClick={() => handleApprove(item.id)}
+                          disabled={busy}
+                          title={t('mt_pending.approve_hint')}
+                          data-testid={`mt-pending-approve-${item.id}`}
+                          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium text-white bg-success hover:opacity-90 disabled:opacity-50"
+                        >
+                          <Check size={12} />
+                          {t('mt_pending.approve')}
+                        </button>
+                      </div>
+                    </li>
                   )
                 })}
-              </tbody>
-            </table>
+              </ul>
+            </>
           )}
         </div>
 
