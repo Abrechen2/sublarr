@@ -400,8 +400,9 @@ def get_embedded_subtitle():
         return jsonify({"error": "Not a text subtitle track"}), 415
 
     stat = os.stat(mapped)
+    # A cache file name, not a security use of the hash.
     key = hashlib.sha1(
-        f"{mapped}|{stat.st_size}|{stat.st_mtime_ns}|{sub_index}".encode()
+        f"{mapped}|{stat.st_size}|{stat.st_mtime_ns}|{sub_index}".encode(), usedforsecurity=False
     ).hexdigest()
     folder = os.path.join(
         getattr(get_settings(), "config_dir", "") or tempfile.gettempdir(), "cache", "player"
