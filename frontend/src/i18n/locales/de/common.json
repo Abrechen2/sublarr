@@ -1182,7 +1182,7 @@
     "deferred": "Verschoben (Download nötig)",
     "stream_sweep": {
       "title": "Eingebettete Spuren aufräumen",
-      "intro": "Legt von jedem Video alle eingebetteten Text-Untertitel als Sidecar neben die Datei – unabhängig von der Wanted-Liste. Spuren in Sprachen, die das Profil nicht will, können danach aus dem Container entfernt werden, aber nur mit geprüftem Sidecar (nicht leer, lesbar, gleich viele Dialogzeilen zu denselben Zeiten wie die Spur) und nie die letzte Untertitelspur. Bild-Untertitel (PGS, VobSub) werden übersprungen. Erst die Vorschau, dann ausführen.",
+      "intro": "Legt von jedem Video die eingebetteten Text-Untertitel der Sprachen, die du behältst, als Sidecar neben die Datei – unabhängig von der Wanted-Liste. Alle Untertitelspuren anderer Sprachen (voll, SDH und Forced) werden direkt aus dem Container entfernt, ohne Datei, aber nie die letzte Untertitelspur. Das Original bleibt 7 Tage als Backup. Erst die Vorschau, dann ausführen.",
       "scope": "Umfang",
       "scope_all": "Ganze Bibliothek",
       "scope_series": "Eine Serie",
@@ -1191,7 +1191,7 @@
       "instance": "Instanz (optional)",
       "path": "Videopfad",
       "extract": "Spuren extrahieren",
-      "remove": "Unerwünschte Sprachen aus dem Container entfernen",
+      "remove": "Spuren anderer Sprachen aus dem Container entfernen",
       "extract_off_hint": "Zum Ausführen in den Einstellungen unter Untertitel-Automation → Bestand aufräumen „Sweep: Extrahieren erlauben“ aktivieren. Die Vorschau geht immer.",
       "remove_off_hint": "Entfernen ist aus. Es remuxt die Videodatei (Backup im Trash) und muss in den Einstellungen unter Untertitel-Automation → Bestand aufräumen ausdrücklich erlaubt werden.",
       "preview": "Vorschau",
@@ -1251,7 +1251,9 @@
         "sidecar_larger": "Sidecar hat deutlich mehr Dialogzeilen als die Spur ({{detail}})",
         "sidecar_differs": "Sidecar passt zeitlich nicht zur Spur (Übereinstimmung {{detail}})",
         "origin_unrecorded": "Herkunft des Sidecars konnte nicht vermerkt werden – Spur bleibt"
-      }
+      },
+      "keep_note": "Behalten: {{langs}} (Sprachprofil). Alles andere wird entfernt – auch Forced- und SDH-Spuren anderer Sprachen. In den behaltenen Sprachen bleiben Forced und SDH nach der Spurregel des Profils.",
+      "keep_note_empty": "Behalten werden die Sprachen deines Sprachprofils (Einstellungen → Sprachen). Alles andere wird entfernt – auch Forced- und SDH-Spuren anderer Sprachen."
     },
     "sign_cues": {
       "title": "Schilder-Zeilen in SRT-Untertiteln",
@@ -1341,7 +1343,7 @@
       "dry_run_plan": "Ergebnis des Probelaufs (nichts wurde geändert)",
       "dry_run_plan_shown_one": "Spuren des zuletzt geprüften Videos:",
       "dry_run_plan_shown_other": "Spuren der letzten {{count}} geprüften Videos:",
-      "keep_list_hint": "Ändere die Liste nach Bedarf (Sprachcodes wie de, en, ja, ar, ru). Spuren ohne Sprachangabe, als Original markierte Spuren und die letzte Spur bleiben immer. Dieselbe Liste steht in der Untertitel-Automation.",
+      "keep_list_hint": "Alle Tonspuren in anderen Sprachen werden aus dem Container entfernt. Spuren ohne Sprachangabe, als Original markierte Spuren und die letzte Spur bleiben immer. Dieselbe Liste steht in der Untertitel-Automation.",
       "keep_save_failed": "Die Liste konnte nicht gespeichert werden"
     }
   },
@@ -1517,11 +1519,11 @@
     "settings": {
       "embedded_sweep_allow_remove": {
         "title": "Entfernen im Stream-Sweep erlauben?",
-        "what": "Der Bereinigungs-Sweep remuxt Untertitelspuren unerwünschter Sprachen aus deinen Videodateien. Das verändert die Container deiner Bibliothek."
+        "what": "Der Bereinigungs-Sweep entfernt alle Untertitelspuren anderer Sprachen (voll, SDH und Forced) aus deinen Videodateien, ohne vorher eine Datei zu speichern. Behalten werden nur die Sprachen deines Sprachprofils (Einstellungen → Sprachen) und nie die letzte Spur. Das verändert die Container deiner Bibliothek; das Original bleibt 7 Tage als Backup."
       },
       "audio_cleanup_allow_remove": {
         "title": "Entfernen von Audiospuren erlauben?",
-        "what": "Die Audio-Bereinigung remuxt alle Audiospuren aus deinen Videodateien, deren Sprache nicht auf der Behalten-Liste steht. Das verändert die Container deiner Bibliothek."
+        "what": "Die Audio-Bereinigung entfernt alle Audiospuren aus deinen Videodateien, deren Sprache nicht auf der Behalten-Liste steht (Reparatur → Tonspuren aufräumen). Das verändert die Container deiner Bibliothek; das Original bleibt als Backup."
       },
       "sign_cue_auto_clean": {
         "title": "Automatisches Entfernen von Schilder-Zeilen einschalten?",
@@ -1533,11 +1535,11 @@
       },
       "foreign_track_sweep_enabled": {
         "title": "Automatischen Fremdspur-Sweep einschalten?",
-        "what": "Der Sweep läuft nach Zeitplan und entfernt Untertitelspuren fremder Sprachen per Remux aus deinen Videodateien."
+        "what": "Der Sweep läuft nach Zeitplan und entfernt alle Untertitelspuren anderer Sprachen als die deines Sprachprofils, auch Forced und SDH, per Remux aus deinen Videodateien."
       },
       "cleanup_foreign_tracks_default": {
         "title": "Fremdspuren standardmäßig entfernen?",
-        "what": "Untertitelspuren fremder Sprachen werden standardmäßig aus den Containern entfernt, sofern eine Serie nichts anderes festlegt."
+        "what": "Untertitelspuren aller Sprachen außer denen deines Sprachprofils werden standardmäßig aus den Containern entfernt, sofern eine Serie nichts anderes festlegt. Forced und SDH bleiben nur in den behaltenen Sprachen."
       },
       "embedded_extract_remove_from_container": {
         "title": "Extrahierte Spuren aus dem Container entfernen?",

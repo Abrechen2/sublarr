@@ -2080,7 +2080,7 @@
       "sweep_extract": "Sweep: Extrahieren erlauben",
       "sweep_extract_help": "Erlaubt dem Aufräum-Sweep (Reparatur), jede eingebettete Textspur eines Videos als Sidecar zu schreiben – auch von Sprachen, die nicht gewünscht sind. Aus, bis du ihn einschaltest; die Vorschau geht immer.",
       "sweep_remove": "Sweep: Entfernen erlauben",
-      "sweep_remove_help": "Erlaubt dem Aufräum-Sweep, Spuren unerwünschter Sprachen per Remux aus dem Container zu entfernen (Backup im Trash). Nur mit geprüftem Sidecar, nie die letzte Untertitelspur. Aus, bis du es einschaltest.",
+      "sweep_remove_help": "Erlaubt dem Aufräum-Sweep, Spuren unerwünschter Sprachen per Remux aus dem Container zu entfernen (Backup im Trash). Entfernt jede Spur, deren Sprache nicht in deinem Sprachprofil steht (voll, SDH und Forced), ohne vorher eine Datei zu speichern, nie die letzte Untertitelspur. Aus, bis du es einschaltest.",
       "audio_remove": "Audio-Aufräumen: Entfernen erlauben",
       "audio_remove_help": "Erlaubt dem Audio-Aufräumen (Reparatur), Audiospuren in Sprachen, die nicht auf der Behalten-Liste stehen, per Remux aus dem Container zu entfernen (Backup im Trash). Aus, bis du es einschaltest; Vorschau und Probelauf gehen immer.",
       "audio_keep": "Audio-Aufräumen: Sprachen behalten",
@@ -2870,7 +2870,7 @@
     },
     "sweep_remove": {
       "title": "Sweep: Entfernen erlauben",
-      "text": "Die Spur einer unerwünschten Sprache (hier FR) wird aus der Videodatei genommen, aber nur, wenn sie schon als geprüfte Untertiteldatei daneben liegt. Diese Datei bleibt erhalten, der Untertitel geht also nicht verloren, er zieht nur aus dem Video in den Ordner. Gewünschte Sprachen bleiben im Video. Vorher entsteht eine Sicherung des Videos im Papierkorb."
+      "text": "Die Spur einer unerwünschten Sprache (hier FR) wird direkt aus der Videodatei genommen, ohne dass vorher eine Datei entsteht. Das gilt auch für Forced- und SDH-Spuren dieser Sprache. Spuren deiner Profil-Sprachen bleiben im Video. Vorher entsteht eine Sicherung des Videos im Papierkorb."
     },
     "sidecar_policy": {
       "title": "Wenn ein echter Untertitel daneben liegt",

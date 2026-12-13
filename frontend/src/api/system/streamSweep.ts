@@ -38,6 +38,8 @@ export interface SweepPreview {
   videos: SweepVideo[]
   allow_extract: boolean
   allow_remove: boolean
+  /** Languages the default profile keeps; everything else is removed. */
+  keep_languages: string[]
 }
 
 export interface SweepStatus {
@@ -60,6 +62,8 @@ export interface SweepStatus {
   error: string
   allow_extract: boolean
   allow_remove: boolean
+  /** Languages the default profile keeps; everything else is removed. */
+  keep_languages: string[]
 }
 
 export async function previewSweep(scope: SweepScope, offset = 0): Promise<SweepPreview> {

@@ -28,7 +28,7 @@ const idleStatus = {
   running: false, dry_run: true, total: 0, done: 0, extracted: 0, removed: 0,
   kept_unverified: 0, skipped: 0, failed: 0, last_file: '', error: '',
   remaining: 0, planned: { extract: 0, extract_remove: 0, remove: 0, keep: 0, skip: 0 }, recent: [],
-  allow_extract: true, allow_remove: false,
+  allow_extract: true, allow_remove: false, keep_languages: ['de', 'en', 'ja'],
 };
 
 function page(over: Record<string, unknown> = {}) {
@@ -63,6 +63,14 @@ describe('StreamSweepPanel', () => {
     mockPreview.mockReset();
     mockRun.mockReset();
     mockStatus.mockReset().mockResolvedValue(idleStatus);
+  });
+
+  it('says which languages are kept and that everything else is removed', async () => {
+    renderPanel();
+    await waitFor(() =>
+      expect(screen.getByTestId('sweep-keep-note').textContent).toContain('DE, EN, JA'),
+    );
+    expect(screen.getByTestId('sweep-keep-note').textContent).toContain('repair.stream_sweep.keep_note');
   });
 
   it('previews only on demand and lists the tracks with language and action', async () => {

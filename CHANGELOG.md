@@ -5,6 +5,24 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.24.1] - 2026-12-13
+
+### Changed
+- **The stream sweep removes tracks of other languages directly** — every subtitle track whose
+  language is not in your language profile (full, SDH and forced alike) now leaves the container
+  without a sidecar being written first, never the last subtitle track. Before, a track only went
+  when a sidecar proved to hold the same dialogue, so SDH, forced and many full tracks stayed.
+  Sidecars are only written for the languages you keep. The original still goes to the trash as a
+  backup and can be undone.
+- **Cleanup switches say what is kept** — the sweep, audio cleanup and foreign-track switches, their
+  confirmation dialogs and the Repair panel now state that only the languages of your language
+  profile (audio: the keep list) stay and everything else is removed, forced and SDH included. The
+  stream sweep panel lists the kept languages.
+
+### Fixed
+- **Release CI** — the player's subtitle cache key is marked as a non-security hash, which the
+  security gate of the 1.24.0 build had flagged.
+
 ## [1.24.0] - 2026-12-13
 
 ### Added

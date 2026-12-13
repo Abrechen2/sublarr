@@ -76,10 +76,11 @@ def settings_on(monkeypatch, tmp_path):
 def test_preview_reports_the_plan_and_counts(client, library):
     body = client.get(URL).get_json()
     assert body["total_videos"] == 3
-    assert body["counts"]["extract_remove"] == 3 and body["counts"]["extract"] == 3
+    assert body["counts"]["remove"] == 3 and body["counts"]["extract"] == 3
     assert body["allow_extract"] is False and body["allow_remove"] is False
+    assert isinstance(body["keep_languages"], list)
     track = body["videos"][0]["tracks"][0]
-    assert track["language"] == "en" and track["action"] == "extract_remove"
+    assert track["language"] == "en" and track["action"] == "remove"
 
 
 def test_preview_is_paged_and_capped(client, library):
@@ -225,8 +226,8 @@ def test_a_dry_run_reports_the_plan_and_moves_no_cursor(client, library, setting
     client.post(f"{URL}/run", json={"extract": True, "remove": True, "limit": 2})
     state = client.get(f"{URL}/status").get_json()
     assert state["dry_run"] is True and state["remaining"] == 1
-    assert state["planned"]["extract_remove"] == 2 and state["planned"]["extract"] == 2
-    assert [t["action"] for t in state["recent"][0]["tracks"]] == ["extract_remove", "extract"]
+    assert state["planned"]["remove"] == 2 and state["planned"]["extract"] == 2
+    assert [t["action"] for t in state["recent"][0]["tracks"]] == ["remove", "extract"]
     assert job._saved_cursor({"type": "all"}, True, True) == ""
 
 

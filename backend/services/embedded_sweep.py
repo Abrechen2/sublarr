@@ -7,9 +7,9 @@ The sweep looks at the videos instead of the wanted items:
 
 * every text track (ass/ssa/subrip/webvtt/mov_text) gets a sidecar, unless one exists;
 * image tracks are never extracted, and reported as skipped;
-* a track of a language the profile does not want may be removed from the container, but
-  only when its sidecar exists, parses, and holds about as much dialogue as the track, and
-  never so that no subtitle track is left.
+* every track of a language the profile does not keep (full, SDH and forced alike) is
+  removed from the container directly, without a sidecar, and never so that no subtitle
+  track is left. Only tracks of kept languages get a sidecar.
 
 Nothing here is new machinery: the keep-set is the foreign-track cleanup's
 (``cleanup_keep_languages`` + ``keep_tags_for`` + the track policy), extraction is
@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
-import tempfile
 import threading
 import time
 from dataclasses import asdict, dataclass, field
@@ -41,17 +39,6 @@ _TEXT_FORMATS = {
 _IMAGE_CODECS = frozenset(
     {"hdmv_pgs_subtitle", "pgssub", "dvd_subtitle", "dvdsub", "dvb_subtitle", "xsub"}
 )
-
-#: The sidecar must hold at least this share of the track's dialogue lines before the
-#: track may leave the container.
-MIN_DIALOGUE_SHARE = 0.9
-#: ... and at most this much more: a file with far more lines is another subtitle.
-MAX_DIALOGUE_SHARE = 1 / MIN_DIALOGUE_SHARE
-#: Share of the lines of sidecar and track that must start at the same time (both ways)
-#: before the sidecar counts as that very track.
-MIN_TIMING_SHARE = 0.9
-# Share of the sidecar's spoken lines that the container track has word for word.
-MIN_TEXT_SHARE = 0.9
 
 _UND = "und"
 
@@ -191,12 +178,14 @@ def _skip(track: TrackPlan, reason: str) -> None:
     track.action, track.reason = ACTION_SKIP, reason
 
 
-def _plan_extraction(video: str, tracks: list[TrackPlan]) -> None:
+def _plan_extraction(video: str, tracks: list[TrackPlan], unwanted: set[int]) -> None:
     """Mark which tracks get a sidecar. One sidecar name per (language, format): the best
     full (else SDH) track gets it; forced/signs variants and duplicates have no name of
-    their own and stay where they are."""
+    their own and stay where they are. A track that is going to be removed gets none."""
     chosen: dict[tuple[str, str], TrackPlan] = {}
     for track in tracks:
+        if track.stream_index in unwanted:
+            continue
         if track.fmt is None:
             _skip(
                 track,
@@ -258,25 +247,15 @@ def _unwanted(streams: list[dict], rules: KeepRules) -> set[int]:
     }
 
 
-def _plan_removal(tracks: list[TrackPlan], streams: list[dict], rules: KeepRules | None) -> str:
+def _plan_removal(
+    tracks: list[TrackPlan], streams: list[dict], rules: KeepRules | None, unwanted: set[int]
+) -> str:
     """Mark removal candidates. Returns why removal is off for the whole video, or ""."""
     if rules is None:
         return "profile_unresolved"
     from services.embedded_extractor import filter_streams_safe_to_remove
 
-    unwanted = _unwanted(streams, rules)
-    candidates = [
-        t
-        for t in tracks
-        if t.stream_index in unwanted
-        and t.fmt is not None
-        and t.sidecar
-        and t.action != ACTION_SKIP
-    ]
-    for track in tracks:
-        # A track of an unwanted language without a sidecar of its own stays.
-        if track.stream_index in unwanted and track not in candidates and not track.reason:
-            track.reason = "no_sidecar_for_track"
+    candidates = [t for t in tracks if t.stream_index in unwanted]
     safe = filter_streams_safe_to_remove(
         [{"stream_index": t.stream_index, "language": t.raw_language} for t in tracks],
         [(t.stream_index, t.sub_index) for t in candidates],
@@ -290,9 +269,7 @@ def _plan_removal(tracks: list[TrackPlan], streams: list[dict], rules: KeepRules
         return "last_subtitle_track"
     for track in removable:
         track.remove = True
-        track.reason = "unwanted_language;" + (
-            "extract_first" if track.extract else "sidecar_exists"
-        )
+        track.reason = "unwanted_language"
     return ""
 
 
@@ -302,8 +279,9 @@ def plan_streams(
     """The plan for one probed video. Pure apart from looking for sidecars on disk."""
     plan = VideoPlan(video=video, keep_langs=set(rules.keep_langs) if rules else None)
     plan.tracks = _tracks_of(streams)
-    _plan_extraction(video, plan.tracks)
-    plan.remove_blocked = _plan_removal(plan.tracks, streams, rules)
+    unwanted = _unwanted(streams, rules) if rules else set()
+    _plan_extraction(video, plan.tracks, unwanted)
+    plan.remove_blocked = _plan_removal(plan.tracks, streams, rules, unwanted)
     if not plan.remove_blocked and remove_cap_gb:
         try:
             too_large = os.path.getsize(video) > remove_cap_gb * 1024**3
@@ -508,76 +486,6 @@ def _stream_info(track: TrackPlan) -> dict:
     }
 
 
-def _track_dialogue(video: str, track: TrackPlan) -> tuple[list[float], frozenset[str]] | None:
-    """Dialogue start times and spoken texts of the container track, from a throw-away extraction."""
-    from ass_utils import extract_subtitle_stream
-    from services.duplicate_dialogue_audit import spoken_lines
-    from services.language_agreement_audit import _starts
-
-    tmp_dir = tempfile.mkdtemp(prefix="sublarr-sweep-")
-    try:
-        out = os.path.join(tmp_dir, f"track.{track.fmt}")
-        extract_subtitle_stream(video, _stream_info(track), out)
-        return _starts(out), _texts(out, spoken_lines)
-    except Exception as exc:  # noqa: BLE001 — unverifiable means "stays"
-        logger.warning("stream sweep: cannot read track %s of %s: %s", track.sub_index, video, exc)
-        return None
-    finally:
-        shutil.rmtree(tmp_dir, ignore_errors=True)
-
-
-def _texts(path: str, spoken_lines) -> frozenset[str]:
-    try:
-        with open(path, "rb") as fh:
-            found = spoken_lines(fh.read())
-    except OSError:
-        return frozenset()
-    return frozenset(text for _start, text in found[0]) if found else frozenset()
-
-
-def verify_sidecar(video: str, track: TrackPlan) -> str | None:
-    """None when the sidecar may stand in for the track, else why not.
-
-    The name alone proves nothing (a file of another episode, another release or a
-    translation can sit under it), so the sidecar must be that very track: about as
-    many dialogue lines, not fewer and not more, and the lines at the track's own times.
-    """
-    from services.language_agreement_audit import _share, _starts
-
-    if not track.sidecar or not os.path.isfile(track.sidecar):
-        return "sidecar_missing"
-    if os.path.getsize(track.sidecar) == 0:
-        return "sidecar_empty"
-    have = _starts(track.sidecar)
-    if not have:
-        return "sidecar_unreadable"
-    from services.duplicate_dialogue_audit import spoken_lines
-
-    measured = _track_dialogue(video, track)
-    wanted = measured[0] if measured else None
-    if not wanted:
-        return "track_unmeasurable"
-    if len(have) < MIN_DIALOGUE_SHARE * len(wanted):
-        return f"sidecar_incomplete:{len(have)}/{len(wanted)}"
-    if len(have) > MAX_DIALOGUE_SHARE * len(wanted):
-        return f"sidecar_larger:{len(have)}/{len(wanted)}"
-    share = _share(have, wanted)
-    if share < MIN_TIMING_SHARE:
-        return f"sidecar_differs:{share:.2f}"
-    # Times alone are not the track: a translation or another edit that kept the times
-    # would pass. The spoken text has to be the track's own.
-    mine, theirs = _texts(track.sidecar, spoken_lines), measured[1]
-    if not theirs:
-        return "track_text_unmeasurable"
-    if not mine:
-        return "sidecar_text_missing"
-    # Both ways: one repeated sentence at every time would cover itself, not the track.
-    common = min(len(mine & theirs) / len(mine), len(mine & theirs) / len(theirs))
-    if common < MIN_TEXT_SHARE:
-        return f"sidecar_text_differs:{common:.2f}"
-    return None
-
-
 def _remove_streams(video: str, streams: list[tuple[int, int]]) -> str | None:
     """Remux the streams out with a backup in the trash dir. None: the remux was skipped."""
     from config import get_settings
@@ -633,6 +541,7 @@ def _extract_tracks(item: dict, plan: VideoPlan) -> int:
 
 
 def _vouch(video: str, track: TrackPlan) -> bool:
+    """Record that the sweep wrote this sidecar, so the extract pipeline does not trash it."""
     from services.foreign_tracks.sidecars import record_sweep_origin
 
     return record_sweep_origin(video, track.language)
@@ -678,28 +587,16 @@ def _inside_library(video: str) -> bool:
     return validate_extract_target(video) is None
 
 
-def _remove_verified(plan: VideoPlan, result: VideoResult, identity: tuple | None = None) -> None:
+def _remove_planned(plan: VideoPlan, result: VideoResult, identity: tuple | None = None) -> None:
     if plan.remove_blocked:
         result.detail = plan.remove_blocked
         return
-    verified: list[tuple[int, int]] = []
-    for track in plan.tracks:
-        if not track.remove:
-            continue
-        problem = verify_sidecar(plan.video, track)
-        if not problem and not _vouch(plan.video, track):
-            # Without the origin row the extract pipeline would trash the only copy.
-            problem = "origin_unrecorded"
-        if problem:
-            track.remove, track.reason = False, problem
-            result.kept_unverified += 1
-        else:
-            verified.append((track.stream_index, track.sub_index))
+    verified = [(t.stream_index, t.sub_index) for t in plan.tracks if t.remove]
     if not verified or len(verified) >= len(plan.tracks):
         return
     if not _streams_unchanged(plan) or (identity is not None and _identity(plan.video) != identity):
-        # Another release (a Sonarr upgrade) can carry the same track layout: the sidecars
-        # were verified against the old file, so the new one stays as it is.
+        # Another release (a Sonarr upgrade) can carry the same track layout: the plan was
+        # made for the old file, so the new one stays as it is.
         result.status, result.detail = "skipped", "streams_changed"
         return
     backup = _remove_streams(plan.video, verified)
@@ -762,7 +659,7 @@ def apply_plan(
             # Re-plan: the sidecars an extraction just wrote exist now.
             plan = plan_video(item, use_cache=False)
             result.plan = plan
-            _remove_verified(plan, result, identity)
+            _remove_planned(plan, result, identity)
     except Exception as exc:  # noqa: BLE001 — a video that fails must not stop the batch
         logger.warning("stream sweep: %s failed: %s", video, exc, exc_info=True)
         result.status, result.detail = "failed", str(exc)[:200]

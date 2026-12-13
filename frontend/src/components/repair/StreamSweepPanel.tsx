@@ -63,6 +63,7 @@ export function StreamSweepPanel() {
   const running = status?.running ?? false
   const allowExtract = preview?.allow_extract ?? status?.allow_extract ?? false
   const allowRemove = preview?.allow_remove ?? status?.allow_remove ?? false
+  const keepLanguages = preview?.keep_languages ?? status?.keep_languages ?? []
 
   const load = useMutation({
     mutationFn: (offset: number) => previewSweep(scope, offset),
@@ -138,6 +139,11 @@ export function StreamSweepPanel() {
         <div>
           <h3 className="text-sm font-semibold text-foreground">{t('repair.stream_sweep.title')}</h3>
           <p className="text-xs text-muted mt-1">{t('repair.stream_sweep.intro')}</p>
+          <p className="text-xs text-foreground mt-1" data-testid="sweep-keep-note">
+            {keepLanguages.length > 0
+              ? t('repair.stream_sweep.keep_note', { langs: keepLanguages.map((l) => l.toUpperCase()).join(', ') })
+              : t('repair.stream_sweep.keep_note_empty')}
+          </p>
         </div>
       </div>
 

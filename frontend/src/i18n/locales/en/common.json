@@ -1182,7 +1182,7 @@
     "deferred": "Deferred (needs a download)",
     "stream_sweep": {
       "title": "Clean up embedded tracks",
-      "intro": "Writes every embedded text subtitle of each video as a sidecar next to the file, independent of the wanted list. Tracks in languages the profile does not want can then be removed from the container, but only with a verified sidecar (not empty, readable, as many dialogue lines at the same times as the track) and never the last subtitle track. Image subtitles (PGS, VobSub) are skipped. Preview first, then run.",
+      "intro": "Writes the embedded text subtitles of the languages you keep as a sidecar next to each video, independent of the wanted list. Subtitle tracks of every other language (full, SDH and forced) are removed from the container directly, without a file, but never the last subtitle track. The original is kept as a backup for 7 days. Preview first, then run.",
       "scope": "Scope",
       "scope_all": "Whole library",
       "scope_series": "One series",
@@ -1191,7 +1191,7 @@
       "instance": "Instance (optional)",
       "path": "Video path",
       "extract": "Extract tracks",
-      "remove": "Remove unwanted languages from the container",
+      "remove": "Remove tracks of other languages from the container",
       "extract_off_hint": "To run it, enable \"Sweep: allow extraction\" under Subtitle automation → Clean up existing library in the settings. The preview always works.",
       "remove_off_hint": "Removal is off. It remuxes the video file (backup goes to the trash) and has to be allowed explicitly under Subtitle automation → Clean up existing library in the settings.",
       "preview": "Preview",
@@ -1251,7 +1251,9 @@
         "sidecar_larger": "sidecar has far more dialogue lines than the track ({{detail}})",
         "sidecar_differs": "sidecar timing does not match the track (agreement {{detail}})",
         "origin_unrecorded": "the sidecar origin could not be recorded — track stays"
-      }
+      },
+      "keep_note": "Kept: {{langs}} (language profile). Everything else is removed – forced and SDH tracks of other languages too. In the kept languages, forced and SDH follow the profile's track rule.",
+      "keep_note_empty": "The languages of your language profile are kept (Settings → Languages). Everything else is removed – forced and SDH tracks of other languages too."
     },
     "sign_cues": {
       "title": "Sign cues in SRT subtitles",
@@ -1341,7 +1343,7 @@
       "dry_run_plan": "Dry run result (nothing was changed)",
       "dry_run_plan_shown_one": "Tracks of the last video checked:",
       "dry_run_plan_shown_other": "Tracks of the last {{count}} videos checked:",
-      "keep_list_hint": "Change the list as you need (language codes such as de, en, ja, ar, ru). Tracks without a language, tracks marked original and the last track always stay. The same list is on the subtitle automation page.",
+      "keep_list_hint": "Audio tracks in every other language are removed from the container. Tracks without a language, tracks marked original and the last track always stay. The same list is on the subtitle automation page.",
       "keep_save_failed": "The list could not be saved"
     }
   },
@@ -1517,11 +1519,11 @@
     "settings": {
       "embedded_sweep_allow_remove": {
         "title": "Allow removal in the stream sweep?",
-        "what": "The cleanup sweep remuxes subtitle tracks of unwanted languages out of your video files. This changes the containers in your library."
+        "what": "The cleanup sweep removes every subtitle track of another language (full, SDH and forced) from your video files without saving a file first. Only the languages of your language profile (Settings → Languages) are kept, and never the last track. This changes the containers in your library; the original is kept as a backup for 7 days."
       },
       "audio_cleanup_allow_remove": {
         "title": "Allow removing audio tracks?",
-        "what": "Audio cleanup remuxes every audio track whose language is not on the keep list out of your video files. This changes the containers in your library."
+        "what": "The audio cleanup removes every audio track from your video files whose language is not on the keep list (Repair → clean up audio tracks). This changes the containers in your library; the original is kept as a backup."
       },
       "sign_cue_auto_clean": {
         "title": "Switch on automatic sign-cue removal?",
@@ -1533,11 +1535,11 @@
       },
       "foreign_track_sweep_enabled": {
         "title": "Switch on the scheduled foreign-track sweep?",
-        "what": "The sweep runs on a schedule and remuxes subtitle tracks of foreign languages out of your video files."
+        "what": "The sweep runs on a schedule and removes every subtitle track of a language other than your language profile's, forced and SDH included, from your video files by remux."
       },
       "cleanup_foreign_tracks_default": {
         "title": "Strip foreign tracks by default?",
-        "what": "Subtitle tracks of foreign languages are removed from the containers by default unless a series says otherwise."
+        "what": "Subtitle tracks of every language except those of your language profile are removed from the containers by default unless a series says otherwise. Forced and SDH stay only in the kept languages."
       },
       "embedded_extract_remove_from_container": {
         "title": "Remove extracted tracks from the container?",

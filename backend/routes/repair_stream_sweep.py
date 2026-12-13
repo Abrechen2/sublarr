@@ -56,11 +56,14 @@ def _flag(value, default=False) -> bool:
 
 def _allowed() -> dict:
     from config import get_settings
+    from services.foreign_track_cleanup import cleanup_keep_languages
 
     settings = get_settings()
     return {
         "allow_extract": bool(getattr(settings, "embedded_sweep_allow_extract", False)),
         "allow_remove": bool(getattr(settings, "embedded_sweep_allow_remove", False)),
+        # The languages the default profile keeps; a title's own profile can add more.
+        "keep_languages": sorted(cleanup_keep_languages({}) or ()),
     }
 
 

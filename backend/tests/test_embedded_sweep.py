@@ -78,12 +78,11 @@ def test_plan_ja_fr_pt_br_nothing_hard_coded_to_de_en(video):
     plan = _plan(video, streams, "fr")
     tracks = _by_index(plan)
     base = video[: -len(".mkv")]
-    assert tracks[2].sidecar == f"{base}.ja.ass" and tracks[2].extract
     assert tracks[3].sidecar == f"{base}.fr.srt" and tracks[3].extract
-    assert tracks[4].sidecar == f"{base}.pt.srt" and tracks[4].extract
-    # the wanted language is extracted but never removed; the others may go
+    # the wanted language is extracted and kept; the others go without a sidecar
     assert tracks[3].action == "extract"
-    assert tracks[2].action == tracks[4].action == tracks[5].action == "extract_remove"
+    assert tracks[2].action == tracks[4].action == tracks[5].action == "remove"
+    assert not (tracks[2].extract or tracks[4].extract or tracks[5].extract)
 
 
 def test_wanted_set_follows_the_profile_not_german_english(video):
@@ -91,31 +90,38 @@ def test_wanted_set_follows_the_profile_not_german_english(video):
     plan = _plan(video, streams, "ja")
     tracks = _by_index(plan)
     assert tracks[2].action == "extract"
-    assert tracks[3].action == "extract_remove"
+    assert tracks[3].action == "remove"
 
 
 def test_existing_sidecar_is_not_extracted_again(video):
     open(video[:-4] + ".en.ass", "w").write(ASS)
     plan = _plan(video, [_stream(2, "ass", "eng"), _stream(3, "ass", "ger")], "de")
     tracks = _by_index(plan)
-    assert not tracks[2].extract and tracks[2].reason.startswith("unwanted_language")
+    assert not tracks[2].extract and tracks[2].reason == "unwanted_language"
     assert tracks[2].action == "remove"
     assert tracks[3].action == "extract"
 
 
 def test_empty_sidecar_is_reported_not_overwritten(video):
     open(video[:-4] + ".en.srt", "w").close()
-    plan = _plan(video, [_stream(2, "subrip", "eng")], "de")
+    plan = _plan(video, [_stream(2, "subrip", "eng")], "en")
     track = plan.tracks[0]
     assert track.action == "skip" and track.reason == "sidecar_unusable"
     assert not track.extract and not track.remove
 
 
 def test_image_tracks_are_skipped_and_reported(video):
-    plan = _plan(video, [_stream(2, "hdmv_pgs_subtitle", "eng"), _stream(3, "ass", "ger")], "de")
+    plan = _plan(video, [_stream(2, "hdmv_pgs_subtitle", "eng"), _stream(3, "ass", "eng")], "en")
     tracks = _by_index(plan)
     assert tracks[2].action == "skip" and tracks[2].reason == "image_format"
     assert not tracks[2].remove
+
+
+def test_an_image_track_of_an_unwanted_language_is_removed_too(video):
+    plan = _plan(video, [_stream(2, "hdmv_pgs_subtitle", "fre"), _stream(3, "ass", "ger")], "de")
+    tracks = _by_index(plan)
+    assert tracks[2].remove and tracks[2].reason == "unwanted_language"
+    assert not tracks[3].remove
 
 
 def test_forced_variant_and_duplicates_have_no_sidecar_name(video):
@@ -124,7 +130,7 @@ def test_forced_variant_and_duplicates_have_no_sidecar_name(video):
         _stream(3, "ass", "eng", title="Full"),
         _stream(4, "ass", "eng", title="Full 2"),
     ]
-    tracks = _by_index(_plan(video, streams, "de"))
+    tracks = _by_index(_plan(video, streams, "en"))
     assert tracks[2].action == "skip" and tracks[2].reason == "forced_variant"
     assert tracks[3].extract
     assert tracks[4].action == "skip" and tracks[4].reason == "duplicate_language_format"
@@ -142,13 +148,27 @@ def test_never_removes_the_last_subtitle_track(video):
     plan = _plan(video, [_stream(2, "ass", "eng")], "de")
     assert plan.remove_blocked == "last_subtitle_track"
     assert not any(t.remove for t in plan.tracks)
-    assert plan.tracks[0].action == "extract"
+    assert plan.tracks[0].action == "keep" and not plan.tracks[0].extract
 
 
 def test_all_tracks_unwanted_removes_none(video):
     plan = _plan(video, [_stream(2, "ass", "eng"), _stream(3, "subrip", "jpn")], "de")
     assert plan.remove_blocked == "last_subtitle_track"
     assert not any(t.remove for t in plan.tracks)
+
+
+def test_forced_and_sdh_tracks_of_an_unwanted_language_are_removed(video):
+    """Only the kept languages keep their variants: forced and SDH of any other go."""
+    streams = [
+        _stream(2, "ass", "ger"),
+        _stream(3, "ass", "fre", title="Forced"),
+        _stream(4, "subrip", "fre", title="SDH"),
+        _stream(5, "ass", "fre"),
+    ]
+    plan = _plan(video, streams, "de")
+    tracks = _by_index(plan)
+    assert [tracks[i].remove for i in (3, 4, 5)] == [True, True, True]
+    assert not tracks[2].remove and plan.remove_blocked == ""
 
 
 def test_unresolved_rules_never_remove(video):
@@ -247,49 +267,10 @@ def _run(video, plan_for, **kw):
     return result, removed
 
 
-def test_removes_only_after_the_sidecar_is_verified(video, settings_on):
+def test_removes_an_unwanted_track_without_any_sidecar(video, settings_on):
     result, removed = _run(video, lambda: _two_track_plan(video))
     assert removed == [[(2, 0)]]
     assert result.removed == 1 and result.kept_unverified == 0
-
-
-def test_incomplete_sidecar_keeps_the_track(video, settings_on):
-    result, removed = _run(video, lambda: _two_track_plan(video), sidecar_lines=50)
-    assert removed == []
-    assert result.removed == 0 and result.kept_unverified == 1
-
-
-def test_sidecar_at_ninety_percent_passes(video, settings_on):
-    result, removed = _run(video, lambda: _two_track_plan(video), sidecar_lines=90)
-    assert removed == [[(2, 0)]]
-
-
-def test_unmeasurable_track_keeps_the_track(video, settings_on):
-    result, removed = _run(video, lambda: _two_track_plan(video), track_lines=0)
-    assert removed == [] and result.kept_unverified == 1
-
-
-def test_a_sidecar_with_far_more_lines_than_the_track_keeps_the_track(video, settings_on):
-    """Review 5 #2: the bound is two-sided — 300 lines never stand in for 100."""
-    result, removed = _run(video, lambda: _two_track_plan(video), sidecar_lines=300)
-    assert removed == [] and result.kept_unverified == 1
-    assert result.plan.tracks[0].reason.startswith("sidecar_larger")
-
-
-def test_a_sidecar_of_another_episode_with_the_same_line_count_keeps_the_track(video, settings_on):
-    """Review 5 #2: the same number of lines at other times is another subtitle."""
-    result, removed = _run(
-        video, lambda: _two_track_plan(video), sidecar=_ass(100, start=2.4, step=3.37)
-    )
-    assert removed == [] and result.kept_unverified == 1
-    assert result.plan.tracks[0].reason.startswith("sidecar_differs")
-
-
-def test_no_origin_record_keeps_the_track(video, settings_on):
-    """Review 5 #1: without the sweep origin the extract pipeline would trash the only copy."""
-    result, removed = _run(video, lambda: _two_track_plan(video), vouch=False)
-    assert removed == [] and result.kept_unverified == 1
-    assert result.plan.tracks[0].reason == "origin_unrecorded"
 
 
 def test_a_container_rewritten_during_verification_is_not_remuxed(video, settings_on):
@@ -312,12 +293,6 @@ def test_a_failed_re_probe_removes_nothing(video, settings_on):
         for p in patches:
             p.stop()
     assert result.removed == 0 and result.detail == "streams_changed"
-
-
-def test_a_track_without_a_sidecar_on_disk_cannot_be_verified(video, settings_on):
-    track = _two_track_plan(video).tracks[0]
-    assert track.sidecar and not os.path.exists(track.sidecar)
-    assert sweep.verify_sidecar(video, track) == "sidecar_missing"
 
 
 def test_dry_run_changes_nothing(video, settings_on):
@@ -403,20 +378,12 @@ def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
     assert removed == [[(2, 0)]]
     with (
         patch.object(sweep, "_remove_streams", return_value=None),
-        patch.object(
-            sweep,
-            "_track_dialogue",
-            return_value=(
-                [1.0 + 3 * i for i in range(100)],
-                frozenset(f"line {i}" for i in range(100)),
-            ),
-        ),
         patch.object(sweep, "_probe", return_value={"streams": TWO_TRACKS}),
         patch.object(sweep, "_vouch", return_value=True),
     ):
         plan = _two_track_plan(video)
         result = sweep.VideoResult(video=video)
-        sweep._remove_verified(plan, result)
+        sweep._remove_planned(plan, result)
     assert result.removed == 0 and result.detail == "remux_skipped"
 
 
@@ -449,10 +416,10 @@ def test_videos_without_a_wanted_row_are_listed_and_planned(app_ctx, library, vi
     item = {"file_path": video, "sonarr_series_id": 5, "instance_name": None}
     with (
         patch.object(sweep, "_probe", return_value={"streams": [_stream(2, "ass", "eng")]}),
-        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+        patch.object(sweep, "resolve_rules", return_value=_rules("en")),
     ):
         plan = sweep.plan_video(item)
-    assert plan.tracks[0].extract and plan.tracks[0].language == "en"
+    assert plan.tracks[0].language == "en" and plan.tracks[0].extract
 
 
 def test_series_scope_is_instance_scoped(app_ctx, library):
@@ -503,18 +470,6 @@ def test_resolve_rules_keeps_profile_and_always_keep_languages(app_ctx):
 
 
 # --- review findings (Codex/Copilot, 2026-12-05) -------------------------------------
-
-
-def test_a_sidecar_with_the_times_but_not_the_words_keeps_the_track(video, settings_on):
-    """A translation or another edit that kept the cue times is not the container track."""
-    result, removed = _run(
-        video,
-        lambda: _two_track_plan(video),
-        sidecar=_ass(100, text="Anderer Text"),
-        track=_ass(100, text="Original line"),
-    )
-    assert removed == []
-    assert result.removed == 0 and result.kept_unverified == 1
 
 
 def test_a_replaced_video_is_not_remuxed_with_the_old_verification(video, settings_on):
@@ -576,17 +531,6 @@ def test_a_video_outside_the_media_path_is_never_touched(video, settings_on, tmp
     assert result.status == "failed" and result.detail == "outside_media_path"
     ex.assert_not_called()
     rm.assert_not_called()
-
-
-def test_one_repeated_sentence_at_every_time_is_not_the_track(video, settings_on):
-    """A corrupt sidecar saying the same line at each cue time must not stand in for it."""
-    same = ASS_HEAD + "".join(
-        f"Dialogue: 0,0:00:{1 + i * 3:02d}.00,0:00:{3 + i * 3:02d}.00,Default,,0,0,0,,Line 0\n"
-        for i in range(20)
-    )
-    result, removed = _run(video, lambda: _two_track_plan(video), sidecar=same, track=_ass(20))
-    assert removed == []
-    assert result.kept_unverified == 1
 
 
 def test_a_series_scoped_run_still_sees_a_file_another_series_lists(video):
