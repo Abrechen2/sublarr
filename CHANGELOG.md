@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now, the original that was found (provider, format, score and how close that is to a perfect
   match), and two clearly named choices: "Install original" and "Keep machine translation", with
   a line above the list on what each does. One click selects all good matches.
+- **Bulk approval no longer burns through a rate-limited provider** — installing a pending original
+  repeats the search, so once the provider that found it is cooling down the item is postponed
+  (and counted as such) instead of failing; it stays pending for the next run.
 
 ### Added
 - **Minimum quality for originals** — a language profile can require that a found original reaches a

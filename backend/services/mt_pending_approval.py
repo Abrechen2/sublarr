@@ -23,7 +23,7 @@ from services.background_tasks import submit_background
 logger = logging.getLogger(__name__)
 
 _lock = threading.Lock()
-_state: dict = {"running": False, "total": 0, "done": 0, "installed": 0, "kept": 0}
+_state: dict = {"running": False, "total": 0, "done": 0, "installed": 0, "kept": 0, "deferred": 0}
 
 
 def load_pending_payload(item: dict) -> dict | None:
@@ -66,7 +66,7 @@ def claim_batch(item_ids: list[int]) -> bool:
     with _lock:
         if _state["running"]:
             return False
-        _state.update(running=True, total=len(item_ids), done=0, installed=0, kept=0)
+        _state.update(running=True, total=len(item_ids), done=0, installed=0, kept=0, deferred=0)
         return True
 
 
@@ -84,6 +84,19 @@ def start_batch(app, item_ids: list[int]) -> bool:
     return True
 
 
+def _provider_paused(payload: dict) -> bool:
+    """True while the provider that found the original is auto-disabled.
+
+    Installing re-runs the search, so it cannot reproduce a hit from a provider
+    that is cooling down after a rate limit. Trying anyway only churns the
+    sidecars and reports a misleading miss; the marker stays for a later run.
+    """
+    from db.providers import is_provider_auto_disabled
+
+    name = payload.get("provider")
+    return bool(name) and is_provider_auto_disabled(name)
+
+
 def run_batch(app, item_ids: list[int]) -> None:
     """Approve each item in order; a failing item never stops the batch."""
     from db.wanted import get_wanted_item
@@ -91,17 +104,21 @@ def run_batch(app, item_ids: list[int]) -> None:
     try:
         for item_id in item_ids:
             installed = False
+            deferred = False
             try:
                 with app.app_context():
                     item = get_wanted_item(item_id)
                     payload = load_pending_payload(item) if item else None
                     if item and payload is not None:
-                        installed = approve_one(item, payload)
+                        if _provider_paused(payload):
+                            deferred = True
+                        else:
+                            installed = approve_one(item, payload)
             except Exception:
                 logger.exception("mt-pending batch: approving wanted %s failed", item_id)
             with _lock:
                 _state["done"] += 1
-                _state["installed" if installed else "kept"] += 1
+                _state["installed" if installed else "deferred" if deferred else "kept"] += 1
     finally:
         with _lock:
             _state["running"] = False
@@ -110,4 +127,4 @@ def run_batch(app, item_ids: list[int]) -> None:
 
 def reset_for_tests() -> None:
     with _lock:
-        _state.update(running=False, total=0, done=0, installed=0, kept=0)
+        _state.update(running=False, total=0, done=0, installed=0, kept=0, deferred=0)

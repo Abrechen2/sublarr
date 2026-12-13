@@ -143,7 +143,14 @@ def test_the_worker_approves_one_by_one_and_keeps_what_did_not_install(app_and_c
         assert get_wanted_item(installs)["mt_pending_original"] is None
         assert get_wanted_item(fails)["mt_pending_original"] is not None
     state = mt_pending_approval.batch_state()
-    assert state == {"running": False, "total": 2, "done": 2, "installed": 1, "kept": 1}
+    assert state == {
+        "running": False,
+        "total": 2,
+        "done": 2,
+        "installed": 1,
+        "kept": 1,
+        "deferred": 0,
+    }
 
 
 def test_a_crashing_item_does_not_stop_the_batch(app_and_client, monkeypatch):
@@ -175,4 +182,34 @@ def test_the_pending_list_reports_batch_progress(app_and_client):
 
     data = client.get("/api/v1/wanted/mt-pending").get_json()
 
-    assert data["batch"] == {"running": True, "total": 3, "done": 0, "installed": 0, "kept": 0}
+    assert data["batch"] == {
+        "running": True,
+        "total": 3,
+        "done": 0,
+        "installed": 0,
+        "kept": 0,
+        "deferred": 0,
+    }
+
+
+def test_items_of_a_paused_provider_are_deferred_not_tried(app_and_client, monkeypatch):
+    from db.wanted import get_wanted_item
+    from services import mt_pending_approval
+
+    app, _client = app_and_client
+    with app.app_context():
+        waiting = _item()
+    tried = []
+    monkeypatch.setattr("db.providers.is_provider_auto_disabled", lambda name: name == "animetosho")
+    monkeypatch.setattr(
+        "services.mt_reseek._replace_original", lambda item, payload: tried.append(item["id"])
+    )
+
+    assert mt_pending_approval.claim_batch([waiting])
+    mt_pending_approval.run_batch(app, [waiting])
+
+    state = mt_pending_approval.batch_state()
+    assert tried == []
+    assert (state["installed"], state["kept"], state["deferred"]) == (0, 0, 1)
+    with app.app_context():
+        assert get_wanted_item(waiting)["mt_pending_original"]

@@ -161,6 +161,7 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
                 total: batch.total,
                 installed: batch.installed,
                 kept: batch.kept,
+                deferred: batch.deferred ?? 0,
               })}
             </div>
           )}

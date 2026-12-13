@@ -349,6 +349,8 @@ export interface MtPendingBatchState {
   done: number
   installed: number
   kept: number
+  /** Skipped because the provider that found the original is rate-limited right now. */
+  deferred?: number
 }
 
 export interface MtPendingListResponse {
