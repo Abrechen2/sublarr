@@ -51,6 +51,11 @@ _warned_missing_limits: set[str] = set()
 # a daily quota. Covers the observed provider behaviour where short waits
 # (≤ 2 min) are transient bursts while longer waits indicate the daily window.
 _RATE_LIMIT_WINDOW_THRESHOLD_S = 120
+# A provider that asks us to retry within a couple of minutes (and names no daily
+# reset) is rate-limiting a burst, not a quota. Parking it for the full
+# ``provider_rate_limit_throttle_minutes`` blacked out a working provider for an hour
+# after one 429 (animetosho, 2026-12-13); a short cooldown still backs off.
+_SHORT_WINDOW_COOLDOWN_MIN = 10
 
 __all__ = ["SearchCoordinatorMixin"]
 
@@ -600,6 +605,11 @@ class SearchCoordinatorMixin(SearchRetryMixin, SearchScoringMixin, SearchCacheMi
     def _handle_rate_limit_exception(self, e, name: str, future, futures_to_key: dict) -> None:
         """Apply the post-429 cascade: throttle, event emit, budget learn, pool-key cooldown."""
         throttle_min = getattr(self.settings, "provider_rate_limit_throttle_minutes", 60)
+        if (
+            getattr(e, "reset_at", None) is None
+            and getattr(e, "retry_after", 60) <= _RATE_LIMIT_WINDOW_THRESHOLD_S
+        ):
+            throttle_min = min(throttle_min, _SHORT_WINDOW_COOLDOWN_MIN)
         try:
             from db.providers import auto_disable_provider
 

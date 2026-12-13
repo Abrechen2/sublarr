@@ -200,7 +200,10 @@ def test_items_of_a_paused_provider_are_deferred_not_tried(app_and_client, monke
     with app.app_context():
         waiting = _item()
     tried = []
-    monkeypatch.setattr("db.providers.is_provider_auto_disabled", lambda name: name == "animetosho")
+    monkeypatch.setattr(
+        "services.mt_pending_approval._pause_remaining_seconds",
+        lambda name: 3600.0 if name == "animetosho" else 0.0,
+    )
     monkeypatch.setattr(
         "services.mt_reseek._replace_original", lambda item, payload: tried.append(item["id"])
     )
@@ -213,3 +216,42 @@ def test_items_of_a_paused_provider_are_deferred_not_tried(app_and_client, monke
     assert (state["installed"], state["kept"], state["deferred"]) == (0, 0, 1)
     with app.app_context():
         assert get_wanted_item(waiting)["mt_pending_original"]
+
+
+def test_a_short_provider_pause_is_waited_out(app_and_client, monkeypatch):
+    from services import mt_pending_approval
+
+    app, _client = app_and_client
+    with app.app_context():
+        waiting = _item()
+    remaining = iter([45.0, 20.0, 0.0])
+    slept = []
+    monkeypatch.setattr(
+        mt_pending_approval, "_pause_remaining_seconds", lambda name: next(remaining)
+    )
+    monkeypatch.setattr(mt_pending_approval.time, "sleep", slept.append)
+    monkeypatch.setattr("services.mt_reseek._replace_original", lambda item, payload: True)
+
+    assert mt_pending_approval.claim_batch([waiting])
+    mt_pending_approval.run_batch(app, [waiting])
+
+    state = mt_pending_approval.batch_state()
+    assert len(slept) == 2
+    assert (state["installed"], state["deferred"]) == (1, 0)
+
+
+def test_a_long_provider_pause_defers_instead_of_waiting(app_and_client, monkeypatch):
+    from services import mt_pending_approval
+
+    app, _client = app_and_client
+    with app.app_context():
+        waiting = _item()
+    slept = []
+    monkeypatch.setattr(mt_pending_approval, "_pause_remaining_seconds", lambda name: 3600.0)
+    monkeypatch.setattr(mt_pending_approval.time, "sleep", slept.append)
+
+    assert mt_pending_approval.claim_batch([waiting])
+    mt_pending_approval.run_batch(app, [waiting])
+
+    assert slept == []
+    assert mt_pending_approval.batch_state()["deferred"] == 1

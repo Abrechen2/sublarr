@@ -17,6 +17,8 @@ from __future__ import annotations
 import json
 import logging
 import threading
+import time
+from datetime import UTC, datetime
 
 from services.background_tasks import submit_background
 
@@ -84,17 +86,48 @@ def start_batch(app, item_ids: list[int]) -> bool:
     return True
 
 
+# A provider that rate-limited a burst is parked for a few minutes; the batch waits
+# that out (it runs in the background) instead of skipping every item behind it.
+_MAX_PAUSE_WAIT_S = 15 * 60
+_PAUSE_POLL_S = 20
+
+
+def _pause_remaining_seconds(name: str) -> float:
+    """Seconds until the auto-disable of ``name`` ends (0 when it is usable)."""
+    from db.providers import get_disabled_providers, is_provider_auto_disabled
+
+    if not is_provider_auto_disabled(name):
+        return 0.0
+    for entry in get_disabled_providers():
+        if entry.get("provider_name") == name and entry.get("disabled_until"):
+            until = datetime.fromisoformat(str(entry["disabled_until"]))
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=UTC)
+            return max(0.0, (until - datetime.now(UTC)).total_seconds())
+    return float("inf")
+
+
 def _provider_paused(payload: dict) -> bool:
-    """True while the provider that found the original is auto-disabled.
+    """True when the provider that found the original stays unusable for too long.
 
     Installing re-runs the search, so it cannot reproduce a hit from a provider
-    that is cooling down after a rate limit. Trying anyway only churns the
-    sidecars and reports a misleading miss; the marker stays for a later run.
+    that is cooling down after a rate limit. A short pause is waited out; a long
+    one defers the item (its marker stays) rather than churning its sidecars and
+    reporting a misleading miss.
     """
-    from db.providers import is_provider_auto_disabled
-
     name = payload.get("provider")
-    return bool(name) and is_provider_auto_disabled(name)
+    if not name:
+        return False
+    waited = 0.0
+    while True:
+        remaining = _pause_remaining_seconds(name)
+        if remaining <= 0:
+            return False
+        if waited + remaining > _MAX_PAUSE_WAIT_S:
+            return True
+        step = min(remaining + 1, _PAUSE_POLL_S)
+        time.sleep(step)
+        waited += step
 
 
 def run_batch(app, item_ids: list[int]) -> None:

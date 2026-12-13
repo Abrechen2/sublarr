@@ -25,7 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   a line above the list on what each does. One click selects all good matches.
 - **Bulk approval no longer burns through a rate-limited provider** — installing a pending original
   repeats the search, so once the provider that found it is cooling down the item is postponed
-  (and counted as such) instead of failing; it stays pending for the next run.
+  (and counted as such) instead of failing; it stays pending for the next run. A short pause is
+  waited out, so a long batch works through a provider at its own pace.
+- **A burst rate limit no longer blacks out a provider for an hour** — when a provider answers
+  429 with a retry time of two minutes or less and names no daily reset, it is parked for at most
+  10 minutes (capped by the configured throttle). Quota-style limits keep the full throttle.
 
 ### Added
 - **Minimum quality for originals** — a language profile can require that a found original reaches a
