@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
-import { AUTOMATION_SWITCHES, type AutomationSwitch } from './automationSwitches'
+import { useDangerConfirm } from '@/components/common/useDangerConfirm'
+import { AUTOMATION_MODES, AUTOMATION_SWITCHES, type AutomationSwitch } from './automationSwitches'
 
 /**
  * Everything Sublarr can do on its own, one line each. What is a single setting
@@ -21,6 +22,7 @@ export const AUTOMATION_GROUPS = [
       'audio_cleanup',
       'sidecar_rules',
       'sign_cues',
+      'duplicates',
       'processing',
       'repair',
     ],
@@ -29,7 +31,39 @@ export const AUTOMATION_GROUPS = [
 
 interface Props {
   values: Record<string, string>
-  onChange: (key: string, value: 'true' | 'false') => void
+  onChange: (key: string, value: string) => void
+}
+
+const MODES = ['off', 'ask', 'auto'] as const
+
+/** Off / ask / automatic for one automation; only automatic goes through the warning. */
+function ModeSelect({ item, settingKey, value, onChange }: {
+  item: string
+  settingKey: string
+  value: string
+  onChange: (key: string, value: string) => void
+}) {
+  const { t } = useTranslation('onboarding')
+  const { confirmThen, dialog } = useDangerConfirm('duplicate_dialogue_mode')
+  const pick = (next: string) =>
+    next === 'auto' ? confirmThen(() => onChange(settingKey, next)) : onChange(settingKey, next)
+  return (
+    <>
+      <select
+        aria-label={t(`automation_step.overview.${item}.name`)}
+        data-testid={`overview-mode-${item}`}
+        value={MODES.includes(value as (typeof MODES)[number]) ? value : 'off'}
+        onChange={(e) => pick(e.target.value)}
+        className="rounded-md px-2 py-1 text-xs"
+        style={{ border: '1px solid var(--border)', background: 'var(--bg-surface)', color: 'var(--text-primary)' }}
+      >
+        {MODES.map((m) => (
+          <option key={m} value={m}>{t(`automation_step.overview.mode_${m}`)}</option>
+        ))}
+      </select>
+      {dialog}
+    </>
+  )
 }
 
 export function AutomationOverview({ values, onChange }: Props) {
@@ -79,6 +113,14 @@ export function AutomationOverview({ values, onChange }: Props) {
                       <dd className="text-xs" style={{ color: 'var(--text-muted)' }}>{t(`automation_step.overview.${item}.text`)}</dd>
                     </div>
                     {single && toggle(item, switches[0])}
+                    {AUTOMATION_MODES[item] && (
+                      <ModeSelect
+                        item={item}
+                        settingKey={AUTOMATION_MODES[item] as string}
+                        value={values[AUTOMATION_MODES[item] as string] ?? 'off'}
+                        onChange={onChange}
+                      />
+                    )}
                   </div>
                   {!single && switches.map((setting) => (
                     <div key={setting.key} className="mt-1 flex items-center justify-between gap-3 pl-3">

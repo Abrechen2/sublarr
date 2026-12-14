@@ -80,6 +80,7 @@ def _build_default_jobs() -> list[JobSpec]:
     """
     from anidb_sync import anidb_sync_tick
     from cleanup_scheduler import cleanup_tick
+    from services.audit_jobs import duplicate_dialogue_scan_tick
     from services.disk_warning import disk_warning_tick
     from services.dubtitle.sweep import dubtitle_scan_tick
     from services.foreign_tracks.sweep import foreign_track_sweep_tick
@@ -448,6 +449,18 @@ def _build_default_jobs() -> list[JobSpec]:
             owner_module="services.foreign_tracks.sweep",
             description=(
                 "Strip embedded foreign-language subtitle tracks in bounded, resumable slices."
+            ),
+        ),
+        JobSpec(
+            id="duplicate_dialogue_scan",
+            func=duplicate_dialogue_scan_tick,
+            default_trigger=IntervalTrigger(days=7),
+            timeout_s=3600,
+            owner_module="services.audit_jobs",
+            description=(
+                "Weekly duplicate-dialogue scan. Does nothing while "
+                "duplicate_dialogue_mode=off; otherwise prepares proposals (ask) or "
+                "also moves files enough witnesses call foreign (auto)."
             ),
         ),
     ]

@@ -317,6 +317,17 @@ def repair_one(
     except OSError as exc:
         logger.warning("repair: no backup of %s, not writing: %s", candidate.file_path, exc)
         return RepairOutcome(candidate.file_path, "error", f"backup failed: {exc}")
+    if backup is None:
+        # No file, no backup: it vanished since it was read. Writing would recreate it.
+        return RepairOutcome(candidate.file_path, "error", "file is gone, not writing")
+    try:
+        with open(candidate.file_path, "rb") as fh:
+            changed = fh.read() != on_disk
+    except OSError as exc:
+        return RepairOutcome(candidate.file_path, "error", f"re-read failed: {exc}")
+    if changed:
+        # The replay proved the bytes read first; edited since, they are not proven.
+        return RepairOutcome(candidate.file_path, "error", "file changed while repairing")
     try:
         atomic_write_bytes(candidate.file_path, repaired)
     except OSError as exc:

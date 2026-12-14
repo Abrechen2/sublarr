@@ -141,6 +141,15 @@ describe('DuplicateDialoguePanel', () => {
     ])
   })
 
+  it('shows a duplicate video without checkboxes and says it is not a subtitle error', async () => {
+    const group = { ...undecidedGroup, duplicate_video: true, members: [member('Other', 3), member('Other', 4)] }
+    mockGet.mockResolvedValue(result([group]))
+    renderPanel()
+    expect(await screen.findByTestId('dup-video-badge')).toBeTruthy()
+    expect(screen.getByTestId('dup-video-note')).toBeTruthy()
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+  })
+
   it('says so when a group is only nearly the same', async () => {
     mockGet.mockResolvedValue(result([{ ...decidedGroup(), match: 'near', similarity: 0.953 }]));
     renderPanel();

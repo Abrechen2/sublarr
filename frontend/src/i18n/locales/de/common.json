@@ -1099,7 +1099,10 @@
       "confirm_title": "Dateien erneut suchen?",
       "confirm_message_one": "{{count}} Untertitel-Datei wird in den Untertitel-Papierkorb verschoben (wiederherstellbar) und die Folge neu gesucht.",
       "confirm_message_other": "{{count}} Untertitel-Dateien werden in den Untertitel-Papierkorb verschoben (wiederherstellbar) und die Folgen neu gesucht.",
-      "confirm_button": "Verschieben und neu suchen"
+      "confirm_button": "Verschieben und neu suchen",
+      "duplicate_video": "doppelte Videodatei",
+      "duplicate_video_note": "Diese Videos sind dieselbe Datei unter mehreren Folgen (gleiche Größe). Die Untertitel sind in Ordnung, das Video ist doppelt: In Sonarr prüfen, welche Folge es wirklich ist. Hier wird nichts verschoben.",
+      "evidence_history": "Download-Protokoll"
     },
     "language_agreement": {
       "title": "Untertitel, die nicht zum Video passen",
@@ -1582,6 +1585,10 @@
       "auto_sync_after_download": {
         "title": "Untertitel nach jedem Download neu takten?",
         "what": "Jeder heruntergeladene Untertitel wird gegen das Video neu getaktet und an Ort und Stelle überschrieben."
+      },
+      "duplicate_dialogue_mode": {
+        "title": "Automatisches Verschieben falscher Untertitel einschalten?",
+        "what": "Einmal pro Woche werden Untertitel-Dateien, die mehrere Zeugen einer anderen Folge zuordnen, in den Untertitel-Papierkorb verschoben (wiederherstellbar) und die Sprache wird neu gesucht."
       }
     },
     "badge": "Riskant"

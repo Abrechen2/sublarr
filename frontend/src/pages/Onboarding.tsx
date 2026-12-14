@@ -952,6 +952,7 @@ export default function Onboarding() {
                     {t('automation_step.interval_label')}
                   </label>
                   <select
+                    data-testid="search-interval"
                     value={values.search_interval_hours}
                     onChange={(e) => set('search_interval_hours', e.target.value)}
                     className="w-full px-3 py-2 rounded-md text-sm focus:outline-none"

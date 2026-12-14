@@ -29,3 +29,10 @@ export const AUTOMATION_SWITCHES: Partial<Record<string, AutomationSwitch[]>> = 
 export const AUTOMATION_SWITCH_KEYS = Object.values(AUTOMATION_SWITCHES).flatMap((list) =>
   (list ?? []).map((s) => s.key),
 )
+
+/** Entries with an off / ask / auto choice instead of a switch: item -> setting key. */
+export const AUTOMATION_MODES: Partial<Record<string, string>> = {
+  duplicates: 'duplicate_dialogue_mode',
+}
+
+export const AUTOMATION_MODE_KEYS = Object.values(AUTOMATION_MODES) as string[]

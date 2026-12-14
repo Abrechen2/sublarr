@@ -36,6 +36,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its own) and the ASS header (it often names the episode). Each member lists what the witnesses
   said; a group is decided when one member fits its video and another does not. Nothing is moved or
   deleted without the existing, confirmed requeue.
+- **Off, ask or automatic for the duplicate-dialogue check** — a new setting (default off) runs
+  the check weekly. "Ask me" prepares proposals you confirm under Repair; "Automatic" also moves
+  the files that at least N witnesses call foreign (N = 1 to 5, default 3, none speaking for the
+  file) to the restorable subtitle trash, at most 50 per run. Switching to automatic shows the
+  usual warning. The wizard overview and the automation settings page list it with that choice.
+- **Duplicate video files are told apart from wrong subtitles** — when the videos of a group are
+  the same file under several episodes (same size and length), the group is marked as a duplicate
+  video, shows no checkboxes and is never flagged, requeued or touched automatically.
 
 ### Added
 - **Minimum quality for originals** — a language profile can require that a found original reaches a

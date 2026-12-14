@@ -547,3 +547,22 @@ def test_the_sweep_fails_closed_without_a_media_path(monkeypatch):
 
     monkeypatch.setattr(get_settings(), "media_path", "", raising=False)
     assert _inside_library("/etc/passwd") is False
+
+
+def test_a_failed_second_plan_reports_a_failure_and_starts_no_remux(video, settings_on):
+    first = _two_track_plan(video)
+    broken = _plan(video, TWO_TRACKS, "de")
+    broken.error = "probe_failed"
+    plans = iter([first, broken])
+    removed = []
+    patches = _patch_pipeline(lambda: next(plans), track=_ass(100), removed=removed)
+    for p in patches:
+        p.start()
+    try:
+        open(video[:-4] + ".en.ass", "w").write(_ass(100))
+        result = sweep.apply_plan(_item(video), extract=False, remove=True, dry_run=False)
+    finally:
+        for p in patches:
+            p.stop()
+    assert removed == []
+    assert (result.status, result.detail) == ("failed", "probe_failed")

@@ -659,7 +659,10 @@ def apply_plan(
             # Re-plan: the sidecars an extraction just wrote exist now.
             plan = plan_video(item, use_cache=False)
             result.plan = plan
-            _remove_planned(plan, result, identity)
+            if plan.error:
+                result.status, result.detail = "failed", plan.error
+            else:
+                _remove_planned(plan, result, identity)
     except Exception as exc:  # noqa: BLE001 — a video that fails must not stop the batch
         logger.warning("stream sweep: %s failed: %s", video, exc, exc_info=True)
         result.status, result.detail = "failed", str(exc)[:200]

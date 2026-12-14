@@ -169,7 +169,13 @@ class AuditJob:
 
 
 def _run_duplicate_dialogue(params: dict, progress, should_stop) -> dict:
-    from services.duplicate_dialogue_audit import _CACHE_LIMIT, scan_duplicate_dialogue
+    from config import get_settings
+    from services.duplicate_dialogue_audit import (
+        _CACHE_LIMIT,
+        acting_paths,
+        auto_requeue,
+        scan_duplicate_dialogue,
+    )
 
     scan = scan_duplicate_dialogue(
         language=params.get("language"),
@@ -179,7 +185,43 @@ def _run_duplicate_dialogue(params: dict, progress, should_stop) -> dict:
         progress=progress,
         should_stop=should_stop,
     )
-    return scan.as_dict()
+    if not scan.cancelled and should_stop():
+        scan.cancelled = True  # a stop that arrived while the groups were evaluated
+    settings = get_settings()
+    # Only the scheduled run acts: a manual scan or re-scan is a read, whatever the mode.
+    acts = (
+        params.get("scheduled")
+        and not scan.cancelled
+        and getattr(settings, "duplicate_dialogue_mode", "off") == "auto"
+    )
+    auto = None
+    if acts:
+        auto = auto_requeue(
+            scan,
+            int(getattr(settings, "duplicate_dialogue_min_witnesses", 3)),
+            should_stop=should_stop,
+        )
+        scan = _without_moved(scan, acting_paths(scan.groups, auto["min_witnesses"]))
+    result = scan.as_dict()
+    if auto is not None:
+        result["auto_requeued"] = auto
+    return result
+
+
+def _without_moved(scan, candidates: list[str]):
+    """The scan without the sidecars the automation moved: the stored result stays true."""
+    import os
+    from dataclasses import replace
+
+    gone = {p for p in candidates if not os.path.exists(p)}
+    if not gone:
+        return scan
+    groups = []
+    for group in scan.groups:
+        members = tuple(m for m in group.members if m.sidecar not in gone)
+        if len(members) >= 2:
+            groups.append(replace(group, members=members))
+    return replace(scan, groups=groups)
 
 
 def _run_language_agreement(params: dict, progress, should_stop) -> dict:
@@ -228,3 +270,20 @@ RUNNERS = {
 
 def start(job: AuditJob, app, params: dict) -> bool:
     return job.start(app, RUNNERS[job.name], params)
+
+
+def duplicate_dialogue_scan_tick() -> dict:
+    """Weekly APScheduler entry point (module-level, picklable).
+
+    ``duplicate_dialogue_mode`` off: nothing. ask / auto: start the scan; ``auto`` also
+    acts on it inside the job (see ``_run_duplicate_dialogue``).
+    """
+    from flask import current_app
+
+    from config import get_settings
+
+    mode = getattr(get_settings(), "duplicate_dialogue_mode", "off")
+    if mode == "off":
+        return {"started": False, "reason": "off"}
+    started = start(duplicate_dialogue, current_app._get_current_object(), {"scheduled": True})
+    return {"started": started, "mode": mode}

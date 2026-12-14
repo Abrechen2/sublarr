@@ -484,6 +484,15 @@ class UISettings(BaseModel):
     sign_cue_auto_clean: bool = False
     sign_cue_keep_texts: str = Field(default="", max_length=4000)
 
+    # Duplicate-dialogue audit (episodes whose subtitles hold the same dialogue). ``off``: the scan
+    # only runs when started by hand. ``ask``: a weekly scan prepares the proposals, you confirm
+    # them in Repair. ``auto``: that scan also moves the files that enough witnesses call foreign
+    # to the restorable trash and searches the language again. ``min_witnesses`` is how many
+    # independent witnesses (other-language sidecar, runtime, header, embedded track, download
+    # history) must call a file foreign, with none speaking for it, before ``auto`` acts.
+    duplicate_dialogue_mode: Literal["off", "ask", "auto"] = "off"
+    duplicate_dialogue_min_witnesses: int = Field(default=3, ge=1, le=5)
+
     # Dubtitle detection (roadmap A4 / issue #146). Off by default: surfaces
     # the dubtitle among multiple English tracks; suggest-then-confirm, never
     # silently applied. dubtitle_min_score is the Tier-2 audio-match threshold.

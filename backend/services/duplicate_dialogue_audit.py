@@ -220,6 +220,9 @@ class DuplicateGroup:
     similarity: float = 1.0
     #: The match is too short to tell a copy from a section every episode repeats.
     ambiguous: bool = False
+    #: The members' videos are the same file under several episodes (same size): the
+    #: subtitles are right, the duplicate is the video. Never flagged, never requeued.
+    duplicate_video: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -231,6 +234,7 @@ class DuplicateGroup:
             "match": self.match,
             "similarity": self.similarity,
             "ambiguous": self.ambiguous,
+            "duplicate_video": self.duplicate_video,
             "members": [m.__dict__ for m in self.members],
         }
 
@@ -652,6 +656,27 @@ def _rank_by_embedded(members: list[DuplicateMember], budget: list[int]) -> list
     ]
 
 
+#: Smaller files are not taken for a video file when comparing sizes.
+MIN_VIDEO_BYTES = 1_000_000
+
+
+def _same_video(entries: list[_Entry]) -> bool:
+    """Do all members' videos have exactly the same size (and length, where known)?"""
+    sizes = set()
+    for entry in entries:
+        try:
+            sizes.add(os.stat(entry.video).st_size)
+        except OSError:
+            return False
+    if len(sizes) != 1 or min(sizes) < MIN_VIDEO_BYTES:
+        return False
+    from subtitle_plausibility import video_duration_s
+
+    lengths = {video_duration_s(entry.video) for entry in entries}
+    lengths.discard(None)
+    return len(lengths) <= 1
+
+
 def _witnesses(member: DuplicateMember, language: str):
     """The cheap witnesses' answers for one member (see ``duplicate_dialogue_evidence``)."""
     from services import duplicate_dialogue_evidence as ev
@@ -672,6 +697,9 @@ def _witnesses(member: DuplicateMember, language: str):
     ):
         if item is not None:
             found.append(item)
+    if member.provenance in ("match", "mismatch"):
+        verdict = ev.FITS if member.provenance == "match" else ev.FOREIGN
+        found.append(ev.Evidence("history", verdict, member.release[:80]))
     if member.embedded_lift is not None:
         verdict = ev.FITS if member.embedded_lift >= agree.MIN_LIFT else ev.FOREIGN
         found.append(ev.Evidence("embedded", verdict, f"lift {member.embedded_lift}"))
@@ -679,7 +707,7 @@ def _witnesses(member: DuplicateMember, language: str):
 
 
 def _rank_by_witnesses(
-    members: list[DuplicateMember], language: str
+    members: list[DuplicateMember], language: str, decided_before: bool = False
 ) -> tuple[list[DuplicateMember], bool]:
     """Let every witness vote; the group is decided when they separate owner from strangers.
 
@@ -692,6 +720,13 @@ def _rank_by_witnesses(
     from services import duplicate_dialogue_evidence as ev
 
     votes = {m.sidecar: _witnesses(m, language) for m in members}
+    if decided_before:  # the download history already decided: only record the witnesses
+        return [
+            DuplicateMember(
+                **{**m.__dict__, "evidence": tuple(e.as_dict() for e in votes[m.sidecar])}
+            )
+            for m in members
+        ], False
     scores = {sidecar: ev.score(found) for sidecar, found in votes.items()}
     owners = {s for s, value in scores.items() if value > 0}
     strangers = {s for s, value in scores.items() if value < 0}
@@ -747,12 +782,21 @@ def _build_groups(
             )
         ranked, undecided = _rank(members)
         ambiguous = min(e.fingerprint.lines for e in entries) < MIN_DECIDABLE_LINES
-        if ambiguous:
+        same_video = _same_video(entries)
+        if ambiguous or same_video:
             ranked = [DuplicateMember(**{**m.__dict__, "flagged": False}) for m in ranked]
             undecided = True
-        elif undecided and embedded_budget is not None:
-            ranked = _rank_by_embedded(ranked, embedded_budget)
-            ranked, undecided = _rank_by_witnesses(ranked, language)
+        elif embedded_budget is not None:
+            if undecided:
+                ranked = _rank_by_embedded(ranked, embedded_budget)
+            else:  # already decided by the history: still a witness for the quorum
+                ranked = [
+                    DuplicateMember(
+                        **{**m.__dict__, "embedded_lift": _embedded_lift(m, embedded_budget)}
+                    )
+                    for m in ranked
+                ]
+            ranked, undecided = _rank_by_witnesses(ranked, language, decided_before=not undecided)
         exact = len({e.fingerprint.digest for e in entries}) == 1
         groups.append(
             DuplicateGroup(
@@ -765,6 +809,7 @@ def _build_groups(
                 match="exact" if exact else "near",
                 similarity=1.0 if exact else round(similarity, 3),
                 ambiguous=ambiguous,
+                duplicate_video=same_video,
             )
         )
     groups.sort(key=lambda g: (g.series, g.language, g.format, g.members[0].video))
@@ -893,7 +938,8 @@ def requeue_paths(paths: list[str]) -> int:
     without the scan's file cap: a full library pass inside the request was slow, and
     with a cold cache (after a restart) it stopped at the cap and dropped picks without
     a word. At least one member of an undecided group always stays: the group cannot
-    say which of them is the real one.
+    say which of them is the real one; the same holds for a decided group when every
+    member is picked. Groups of duplicate videos are refused here, not only in the UI.
     """
     picked = set(paths)
     if not picked:
@@ -905,11 +951,12 @@ def requeue_paths(paths: list[str]) -> int:
     for group in _scan(
         _series_of(picked), None, max(REQUEUE_MIN_FILES, len(picked) * REQUEUE_FILES_PER_PATH)
     ).groups:
-        if group.ambiguous:
-            continue  # a repeated section proves no copy
+        if group.ambiguous or group.duplicate_video:
+            continue  # a repeated section or a doubled video proves no wrong subtitle
         take = [m for m in group.members if m.sidecar in picked]
-        if group.undecided and len(take) == len(group.members):
-            keep = min(take, key=lambda m: (m.modified_at, m.sidecar))
+        if len(take) == len(group.members):
+            # Every copy picked: no owner is left, so one stays whatever the ranking says.
+            keep = min(take, key=lambda m: (m.flagged, m.modified_at, m.sidecar))
             take = [m for m in take if m is not keep]
         chosen.extend(take)
         language_of.update({m.sidecar: group.language for m in group.members})
@@ -920,3 +967,52 @@ def requeue_paths(paths: list[str]) -> int:
             len(picked),
         )
     return _requeue(chosen, language_of)
+
+
+#: Files one automatic pass may move; the next weekly pass continues.
+MAX_AUTO_REQUEUE = 50
+
+
+def acting_paths(groups: list[DuplicateGroup], min_witnesses: int) -> list[str]:
+    """Sidecars enough witnesses call foreign, in groups that have a decided owner.
+
+    A file qualifies when at least ``min_witnesses`` witnesses say it is foreign and
+    none says it fits. Groups of duplicate videos, repeated sections and undecided
+    groups never qualify, and neither does a group in which every member would: that
+    leaves no owner, and the witnesses cannot name the right episode for any of them.
+    """
+    paths = []
+    for group in groups:
+        if group.ambiguous or group.undecided or group.duplicate_video:
+            continue
+        qualifying = []
+        for member in group.members:
+            verdicts = [e["verdict"] for e in member.evidence]
+            if (
+                member.flagged
+                and verdicts.count("foreign") >= min_witnesses
+                and "fits" not in verdicts
+            ):
+                qualifying.append(member.sidecar)
+        if len(qualifying) < len(group.members):
+            paths.extend(qualifying)
+    return paths
+
+
+def auto_requeue(
+    scan: DuplicateScan, min_witnesses: int, limit: int = MAX_AUTO_REQUEUE, should_stop=None
+) -> dict:
+    """Move the qualifying files to the restorable trash and search their languages again.
+
+    A stop request right before the move wins: nothing is moved then.
+    """
+    paths = acting_paths(scan.groups, min_witnesses)
+    picked = paths[:limit]
+    if should_stop is not None and should_stop():
+        picked = []
+    moved = requeue_paths(picked) if picked else 0
+    return {
+        "candidates": len(paths),
+        "requeued": moved,
+        "min_witnesses": min_witnesses,
+    }

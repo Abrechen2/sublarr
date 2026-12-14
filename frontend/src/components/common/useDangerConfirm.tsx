@@ -33,6 +33,7 @@ export const DANGER_SETTING_KEYS = [
   'auto_repair_enabled',
   'subtitle_health_auto_fix',
   'auto_sync_after_download',
+  'duplicate_dialogue_mode',
 ] as const
 
 export type DangerSettingKey = (typeof DANGER_SETTING_KEYS)[number]

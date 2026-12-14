@@ -101,7 +101,7 @@ export interface DuplicateDialogueMember {
   /** The embedded track says this member belongs to its video (a hint only). */
   likely_owner?: boolean
   /** What the cheap witnesses said: other-language sidecar, runtime, header, embedded track. */
-  evidence?: { kind: 'sibling' | 'runtime' | 'header' | 'embedded'; verdict: 'fits' | 'foreign'; detail: string }[]
+  evidence?: { kind: 'sibling' | 'runtime' | 'header' | 'embedded' | 'history'; verdict: 'fits' | 'foreign'; detail: string }[]
 }
 
 export interface DuplicateDialogueGroup {
@@ -116,6 +116,8 @@ export interface DuplicateDialogueGroup {
   /** The same spoken lines, or nearly the same (then `similarity` < 1). */
   match?: 'exact' | 'near'
   similarity?: number
+  /** The members' videos are one file under several episodes: the subtitles are right. */
+  duplicate_video?: boolean
   members: DuplicateDialogueMember[]
 }
 

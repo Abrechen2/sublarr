@@ -29,24 +29,39 @@ export function DuplicateDialogueGroup({ group, picked, onToggle }: Props) {
             })}
           </span>
         )}
-        {group.undecided && (
+        {group.duplicate_video && (
+          <span
+            data-testid="dup-video-badge"
+            className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-accent-bg text-accent"
+          >
+            {t('repair.duplicate_dialogue.duplicate_video')}
+          </span>
+        )}
+        {group.undecided && !group.duplicate_video && (
           <span className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-warning-bg text-warning">
             {t('repair.duplicate_dialogue.undecided')}
           </span>
         )}
       </div>
+      {group.duplicate_video && (
+        <p className="m-0 text-[11px] text-muted" data-testid="dup-video-note">
+          {t('repair.duplicate_dialogue.duplicate_video_note')}
+        </p>
+      )}
       <ul className="space-y-1">
         {group.members.map((m) => {
           const name = m.sidecar.split('/').pop() ?? m.sidecar
           return (
             <li key={m.sidecar} className="flex items-start gap-2 break-all">
-              <input
-                type="checkbox"
-                aria-label={name}
-                checked={picked.has(m.sidecar)}
-                onChange={() => onToggle(m.sidecar)}
-                className="mt-0.5"
-              />
+              {!group.duplicate_video && (
+                <input
+                  type="checkbox"
+                  aria-label={name}
+                  checked={picked.has(m.sidecar)}
+                  onChange={() => onToggle(m.sidecar)}
+                  className="mt-0.5"
+                />
+              )}
               {m.episode && (
                 <span className="shrink-0 rounded bg-surface-hover px-1.5 py-0.5 font-mono text-[10px] text-foreground">
                   {m.episode}

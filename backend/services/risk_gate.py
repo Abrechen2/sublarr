@@ -102,6 +102,11 @@ DESTRUCTIVE_SETTINGS: dict[str, Risk] = {
         "re-encoding to UTF-8).",
         _RETENTION_TRASH,
     ),
+    "duplicate_dialogue_mode": Risk(
+        "A weekly scan moves subtitle files that enough witnesses call foreign to another "
+        "episode into the subtitle trash and searches the language again.",
+        _RETENTION_TRASH,
+    ),
     "auto_sync_after_download": Risk(
         "Every downloaded subtitle is re-timed against the video and rewritten in place.",
         _RETENTION_BACKUP,
@@ -117,6 +122,8 @@ def _truthy(value: object) -> bool:
 
 def is_on(key: str, value: object) -> bool:
     """Whether ``value`` switches ``key`` on (for the level: anything but ``off``)."""
+    if key == "duplicate_dialogue_mode":
+        return str(value).strip().lower() == "auto"
     if key == "cleanup_signs_removal_level":
         return str(value).strip().lower() not in _OFF_LEVEL_VALUES
     return _truthy(value)

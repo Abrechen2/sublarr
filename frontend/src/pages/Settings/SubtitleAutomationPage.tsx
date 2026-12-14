@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout'
 import { SettingsSection } from '@/components/settings/SettingsSection'
 import { FormGroup } from '@/components/settings/FormGroup'
+import { DuplicateDialogueSettings, type DuplicateMode } from './DuplicateDialogueSettings'
 import { Download, ListChecks, Ear, Eraser, Layers, Wrench } from 'lucide-react'
 import { DangerToggle } from '@/components/common/DangerToggle'
 import { Toggle } from '@/components/shared/Toggle'
@@ -37,6 +38,8 @@ type AutomationKeys =
   | 'cleanup_keep_sdh'
   | 'cleanup_sidecar_policy'
   | 'sign_cue_auto_clean'
+  | 'duplicate_dialogue_mode'
+  | 'duplicate_dialogue_min_witnesses'
 
 function formatDate(iso: string | null): string {
   if (!iso) return '—'
@@ -601,6 +604,20 @@ export function SubtitleAutomationPage() {
           </Link>
           .
         </p>
+      </SettingsSection>
+      </section>
+
+      <section id="duplicates" data-testid="settings.subtitle-automation.section-duplicates">
+      <SettingsSection
+        title={t('subtitle_automation_page.duplicates.title')}
+        icon={<Eraser size={16} style={{ color: 'var(--accent)' }} />}
+        description={t('subtitle_automation_page.duplicates.description')}
+      >
+        <DuplicateDialogueSettings
+          mode={(cfg.duplicate_dialogue_mode as DuplicateMode | undefined) ?? 'off'}
+          witnesses={Number(cfg.duplicate_dialogue_min_witnesses ?? 3)}
+          onChange={set}
+        />
       </SettingsSection>
       </section>
 

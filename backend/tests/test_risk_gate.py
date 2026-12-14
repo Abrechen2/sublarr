@@ -21,11 +21,13 @@ FRONTEND_LIST = (
 
 
 def _on_value(key):
-    return "signs" if key == "cleanup_signs_removal_level" else True
+    return {"cleanup_signs_removal_level": "signs", "duplicate_dialogue_mode": "auto"}.get(
+        key, True
+    )
 
 
 def _off_value(key):
-    return "off" if key == "cleanup_signs_removal_level" else False
+    return {"cleanup_signs_removal_level": "off", "duplicate_dialogue_mode": "ask"}.get(key, False)
 
 
 def test_registry_equals_the_frontend_list():

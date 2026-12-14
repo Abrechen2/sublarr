@@ -154,7 +154,14 @@
       "repair": {
         "name": "Automatische Reparatur",
         "text": "Verschiebt falsch getaktete Untertitel oder ersetzt unbrauchbare."
-      }
+      },
+      "duplicates": {
+        "name": "Falsche Untertitel zwischen Folgen",
+        "text": "Findet Untertitel mit identischem Dialog in mehreren Folgen und prüft mit mehreren Zeugen, welche falsch ist. Aus: nur von Hand. Nachfragen: wöchentlich Vorschläge, du bestätigst. Automatisch: wöchentlich, Verschieben in den Papierkorb ab einer einstellbaren Zeugenzahl. Standard: aus."
+      },
+      "mode_off": "Aus",
+      "mode_ask": "Nachfragen",
+      "mode_auto": "Automatisch"
     },
     "interval_other": "{{count}} Stunden"
   },

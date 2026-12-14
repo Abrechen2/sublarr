@@ -2137,6 +2137,20 @@
       "description": "Some SRT files hold translated signs as lines that sit over the dialogue. Existing files are checked by hand under Repair; this switch handles the files that appear later.",
       "existing_hint": "For files already in your library see",
       "existing_link": "Repair"
+    },
+    "duplicates": {
+      "title": "Same dialogue in several episodes",
+      "description": "Finds subtitles that hold the same dialogue in different episodes and asks several witnesses which file is wrong: download history, a second-language subtitle, runtime, ASS header and embedded track. When two videos are the same file, it is not a subtitle error.",
+      "mode_label": "Weekly check",
+      "mode_off": "Off (by hand only)",
+      "mode_ask": "Ask me",
+      "mode_auto": "Automatic",
+      "mode_help_off": "The check only runs when you start it under Repair.",
+      "mode_help_ask": "The check runs once a week and prepares proposals. You confirm them under Repair.",
+      "mode_help_auto": "The check runs once a week and moves files that enough witnesses call wrong into the subtitle trash (restorable), then searches the language again. At most 50 files per run.",
+      "witnesses_label": "Witnesses needed to decide",
+      "witnesses_help": "How many independent witnesses must call a file wrong, with none speaking for it, before automatic mode moves it (1 to 5, default 3). More witnesses are safer.",
+      "stages": "Stages: the quick witnesses go first (history, second language, runtime, header, embedded track). Whatever stays open gets further stages later (audio comparison, a new search). Duplicate video files are never touched."
     }
   },
   "nav": {

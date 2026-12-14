@@ -254,7 +254,7 @@ describe('re-running the wizard', () => {
   it('writes only the value the user changed', async () => {
     mount({ fresh: false })
     await walkTo('automation')
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('12'))
+    await waitFor(() => expect(screen.getByTestId('search-interval')).toHaveValue('12'))
     expect(screen.getByLabelText('automation_step.upgrade_label')).not.toBeChecked()
     fireEvent.click(screen.getByLabelText('automation_step.upgrade_label'))
     fireEvent.click(next())
@@ -267,7 +267,7 @@ describe('re-running the wizard', () => {
     vi.mocked(api.getConfig).mockResolvedValue({ ...SAVED_CONFIG, wanted_search_interval_hours: 8 })
     mount({ fresh: false })
     await walkTo('automation')
-    await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('8'))
+    await waitFor(() => expect(screen.getByTestId('search-interval')).toHaveValue('8'))
   })
 })
 

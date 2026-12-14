@@ -688,3 +688,280 @@ def test_a_witness_that_cannot_tell_says_nothing(library):
         (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
     assert group.undecided is True
     assert all(m.evidence == () for m in group.members)
+
+
+def _video_bytes(path, size):
+    with open(path, "r+b") as fh:
+        fh.truncate(size)
+
+
+def test_the_same_video_under_two_episodes_is_a_duplicate_video_not_a_wrong_subtitle(library):
+    own = _times(70)
+    e1 = _episode(library, "Show - S01E01", {"de.srt": _srt_at(own), "en.srt": _srt_at(own)})
+    e2 = _episode(library, "Show - S02E01", {"de.srt": _srt_at(own), "en.srt": _srt_at(own)})
+    for video in (e1, e2):
+        _video_bytes(video, 2_000_000)
+    with patch("services.language_agreement_audit._embedded_by_language", return_value={}):
+        groups = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    assert [g.duplicate_video for g in groups] == [True, True]  # de and en
+    assert not any(m.flagged for g in groups for m in g.members)
+    assert audit.acting_paths(groups, 1) == []
+
+
+def test_videos_of_different_size_are_not_a_duplicate_video(library):
+    own = _times(71)
+    e1 = _episode(library, "Show - S01E01", {"de.srt": _srt_at(own)})
+    e2 = _episode(library, "Show - S02E01", {"de.srt": _srt_at(own)})
+    _video_bytes(e1, 2_000_000)
+    _video_bytes(e2, 2_100_000)
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.duplicate_video is False
+
+
+def test_a_tiny_placeholder_is_never_taken_for_a_video(library):
+    own = _times(72)
+    _episode(library, "Show - S01E01", {"de.srt": _srt_at(own)})
+    _episode(library, "Show - S02E01", {"de.srt": _srt_at(own)})  # both videos are 1 byte
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.duplicate_video is False
+
+
+def _witnessed_group(library, foreign_witnesses):
+    """S02E03's German file is foreign: its English sidecar disagrees, plus more witnesses."""
+    own = _times(73)
+    e1 = _episode(library, "Show - S01E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(own)})
+    e2 = _episode(library, "Show - S02E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(_times(74))})
+    tracks = {e1: {"en": (0, own)}, e2: {"en": (0, _times(75))}}
+    if foreign_witnesses >= 3:
+        _download(e2, "de", "Show.S05E09.1080p", source="provider")  # history: another episode
+    with patch(
+        "services.language_agreement_audit._embedded_by_language",
+        side_effect=lambda video, skip, budget: tracks[video] if foreign_witnesses >= 2 else {},
+    ):
+        return e1, e2, audit.scan_duplicate_dialogue(rank_embedded=True).groups
+
+
+def _witness_tracks(e1, e2):
+    return {e1: {"en": (0, _times(73))}, e2: {"en": (0, _times(75))}}
+
+
+def test_acting_needs_as_many_foreign_witnesses_as_the_setting_says(library):
+    _e1, e2, groups = _witnessed_group(library, 3)
+    stranger = next(m for g in groups for m in g.members if m.video == e2)
+    kinds = sorted(e["kind"] for e in stranger.evidence if e["verdict"] == "foreign")
+    assert kinds == ["embedded", "history", "sibling"]
+    assert audit.acting_paths(groups, 3) == [stranger.sidecar]
+    assert audit.acting_paths(groups, 4) == []
+
+
+def test_a_file_that_one_witness_vouches_for_is_never_acted_on(library):
+    own = _times(76)
+    _episode(library, "Show - S01E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(own)})
+    e2 = _episode(library, "Show - S02E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(_times(77))})
+    _download(e2, "de", "Show - S02E03.1080p", source="provider")  # history says: its own
+    with patch("services.language_agreement_audit._embedded_by_language", return_value={}):
+        groups = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    assert audit.acting_paths(groups, 1) == []  # a vouched-for file keeps the group undecided
+
+
+def test_auto_requeue_moves_only_what_qualifies_and_reports_it(library):
+    _e1, e2, groups = _witnessed_group(library, 3)
+    scan = audit.DuplicateScan(groups=groups)
+    seen = []
+    with patch.object(
+        audit, "requeue_paths", side_effect=lambda paths: seen.append(paths) or len(paths)
+    ):
+        done = audit.auto_requeue(scan, 3)
+        none = audit.auto_requeue(scan, 5)
+    assert done == {"candidates": 1, "requeued": 1, "min_witnesses": 3}
+    assert none["requeued"] == 0 and len(seen) == 1
+
+
+def test_the_job_acts_only_in_auto_mode(app_ctx, library, monkeypatch):
+    from config import get_settings
+    from services import audit_jobs
+
+    e1, e2, _ = _witnessed_group(library, 3)
+    tracks = _witness_tracks(e1, e2)
+    results = {}
+    for mode in ("ask", "auto"):
+        monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", mode, raising=False)
+        monkeypatch.setattr(get_settings(), "duplicate_dialogue_min_witnesses", 3, raising=False)
+        with (
+            patch.object(audit, "requeue_paths", return_value=1),
+            patch(
+                "services.language_agreement_audit._embedded_by_language",
+                side_effect=lambda video, skip, budget: tracks[video],
+            ),
+        ):
+            results[mode] = audit_jobs._run_duplicate_dialogue(
+                {"scheduled": True}, lambda *a, **k: None, lambda: False
+            )
+    assert "auto_requeued" not in results["ask"]
+    assert "auto_requeued" in results["auto"]
+
+
+def test_the_weekly_tick_does_nothing_while_the_mode_is_off(app_ctx, monkeypatch):
+    from config import get_settings
+    from services import audit_jobs
+
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "off", raising=False)
+    assert audit_jobs.duplicate_dialogue_scan_tick() == {"started": False, "reason": "off"}
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "ask", raising=False)
+    with patch.object(audit_jobs, "start", return_value=True) as started:
+        out = audit_jobs.duplicate_dialogue_scan_tick()
+    assert out == {"started": True, "mode": "ask"} and started.call_count == 1
+
+
+# --- Issue #88: guards around moving files -------------------------------------------
+
+
+def _member(name, *, foreign=1, flagged=True):
+    evidence = tuple(
+        {"kind": "sibling", "verdict": "foreign", "detail": ""} for _ in range(foreign)
+    )
+    return audit.DuplicateMember(
+        video=f"/m/{name}.mkv",
+        sidecar=f"/m/{name}.de.srt",
+        episode=name,
+        modified_at=1.0,
+        size_bytes=10,
+        provenance="mismatch",
+        release="x",
+        flagged=flagged,
+        evidence=evidence,
+    )
+
+
+def _synthetic_group(*members, **kw):
+    return audit.DuplicateGroup(
+        series="S",
+        language="de",
+        format="srt",
+        dialogue_lines=60,
+        undecided=kw.pop("undecided", False),
+        members=tuple(members),
+        **kw,
+    )
+
+
+def test_acting_never_takes_every_copy_of_a_group():
+    group = _synthetic_group(_member("E01"), _member("E02"))
+    assert audit.acting_paths([group], 1) == []  # no owner is established: nothing moves
+
+
+def test_acting_still_takes_a_foreign_copy_next_to_an_unflagged_owner():
+    owner = _member("E01", foreign=0, flagged=False)
+    group = _synthetic_group(owner, _member("E02"))
+    assert audit.acting_paths([group], 1) == ["/m/E02.de.srt"]
+
+
+def test_a_manual_requeue_keeps_one_copy_of_a_decided_group_too():
+    group = _synthetic_group(_member("E01"), _member("E02"))
+    picked = [m.sidecar for m in group.members]
+    with (
+        patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[group])),
+        patch.object(audit, "_series_of", return_value={}),
+        patch.object(audit, "_requeue", side_effect=lambda chosen, lang: len(chosen)) as moved,
+    ):
+        assert audit.requeue_paths(picked) == 1
+    assert len(moved.call_args.args[0]) == 1
+
+
+def test_a_manual_requeue_refuses_the_files_of_a_duplicate_video_group():
+    group = _synthetic_group(_member("E01"), _member("E02"), duplicate_video=True)
+    with (
+        patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[group])),
+        patch.object(audit, "_series_of", return_value={}),
+        patch.object(audit, "_requeue", return_value=0) as moved,
+    ):
+        audit.requeue_paths(["/m/E01.de.srt"])
+    assert moved.call_args.args[0] == []
+
+
+def test_a_stop_after_the_scan_moves_nothing_and_reports_a_cancelled_job(
+    app_ctx, library, monkeypatch
+):
+    from config import get_settings
+    from services import audit_jobs
+
+    e1, e2, _ = _witnessed_group(library, 3)
+    tracks = _witness_tracks(e1, e2)
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "auto", raising=False)
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_min_witnesses", 3, raising=False)
+    stop_after_scan = {"on": False}
+
+    def should_stop():
+        return stop_after_scan["on"]
+
+    real_build = audit._build_groups
+
+    def build_then_stop(*a, **k):
+        out = real_build(*a, **k)
+        stop_after_scan["on"] = True  # the stop arrives while the groups are evaluated
+        return out
+
+    with (
+        patch.object(audit, "_build_groups", side_effect=build_then_stop),
+        patch.object(audit, "requeue_paths", return_value=1) as moved,
+        patch(
+            "services.language_agreement_audit._embedded_by_language",
+            side_effect=lambda video, skip, budget: tracks[video],
+        ),
+    ):
+        result = audit_jobs._run_duplicate_dialogue(
+            {"scheduled": True}, lambda *a, **k: None, should_stop
+        )
+    assert moved.call_count == 0
+    assert result["cancelled"] is True and "auto_requeued" not in result
+
+
+def test_a_manual_scan_never_acts_even_in_auto_mode(app_ctx, library, monkeypatch):
+    from config import get_settings
+    from services import audit_jobs
+
+    e1, e2, _ = _witnessed_group(library, 3)
+    tracks = _witness_tracks(e1, e2)
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "auto", raising=False)
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_min_witnesses", 3, raising=False)
+    with (
+        patch.object(audit, "requeue_paths", return_value=1) as moved,
+        patch(
+            "services.language_agreement_audit._embedded_by_language",
+            side_effect=lambda video, skip, budget: tracks[video],
+        ),
+    ):
+        manual = audit_jobs._run_duplicate_dialogue({}, lambda *a, **k: None, lambda: False)
+        scheduled = audit_jobs._run_duplicate_dialogue(
+            {"scheduled": True}, lambda *a, **k: None, lambda: False
+        )
+    assert "auto_requeued" not in manual
+    assert "auto_requeued" in scheduled and moved.call_count == 1
+
+
+def test_files_the_automation_moved_leave_the_stored_result(app_ctx, library, monkeypatch):
+    from config import get_settings
+    from services import audit_jobs
+
+    e1, e2, _groups = _witnessed_group(library, 3)
+    tracks = _witness_tracks(e1, e2)
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "auto", raising=False)
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_min_witnesses", 3, raising=False)
+
+    def really_move(paths):
+        for p in paths:
+            os.remove(p)
+        return len(paths)
+
+    with (
+        patch.object(audit, "requeue_paths", side_effect=really_move),
+        patch(
+            "services.language_agreement_audit._embedded_by_language",
+            side_effect=lambda video, skip, budget: tracks[video],
+        ),
+    ):
+        result = audit_jobs._run_duplicate_dialogue(
+            {"scheduled": True}, lambda *a, **k: None, lambda: False
+        )
+    listed = [m["video"] for g in result["groups"] for m in g["members"]]
+    assert e2 not in listed

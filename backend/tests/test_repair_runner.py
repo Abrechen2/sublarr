@@ -142,3 +142,39 @@ def test_quota_exhaustion_stops_the_run_cleanly(app_ctx, candidate):
     assert run.repaired == 1
     assert calls["n"] == 2, "the spent provider is not asked again"
     assert [o.status for o in run.outcomes] == ["repaired", "deferred", "deferred"]
+
+
+def test_a_file_edited_between_read_and_write_is_not_overwritten(app_ctx, candidate, damaged_file):
+    """Issue #88: the proof was made on the bytes read first; the write needs them unchanged."""
+    edited = _srt([(1000, 3000, "Von Hand nachbearbeitet.")])
+    from services import subtitle_versions
+
+    real_backup = subtitle_versions.backup_before_change
+
+    def edit_then_backup(path, **kw):
+        damaged_file.write_bytes(edited)  # the user saves while the repair is running
+        return real_backup(path, **kw)
+
+    with (
+        patch("services.repair.runner.fetch_original", return_value=ORIGINAL),
+        patch("services.subtitle_versions.backup_before_change", side_effect=edit_then_backup),
+    ):
+        outcome = repair_one(candidate)
+
+    assert outcome.status == "error"
+    assert damaged_file.read_bytes() == edited
+
+
+def test_a_file_deleted_before_the_write_is_not_recreated(app_ctx, candidate, damaged_file):
+    def delete_then_none(path, **kw):
+        damaged_file.unlink()
+        return None  # the contract: no file, no backup
+
+    with (
+        patch("services.repair.runner.fetch_original", return_value=ORIGINAL),
+        patch("services.subtitle_versions.backup_before_change", side_effect=delete_then_none),
+    ):
+        outcome = repair_one(candidate)
+
+    assert outcome.status == "error"
+    assert not damaged_file.exists()

@@ -2137,6 +2137,20 @@
       "description": "Manche SRT-Dateien enthalten übersetzte Schilder als Zeilen, die über dem Dialog stehen. Vorhandene Dateien prüfst du von Hand unter Reparatur; dieser Schalter kümmert sich um Dateien, die später dazukommen.",
       "existing_hint": "Für Dateien, die schon in deiner Bibliothek liegen:",
       "existing_link": "Reparatur"
+    },
+    "duplicates": {
+      "title": "Derselbe Dialog in mehreren Folgen",
+      "description": "Findet Untertitel, die in verschiedenen Folgen denselben Dialog haben, und prüft mit mehreren Zeugen, welche Datei falsch ist: Download-Protokoll, Untertitel einer zweiten Sprache, Laufzeit, ASS-Kopf und eingebettete Spur. Sind zwei Videos dieselbe Datei, ist es kein Untertitelfehler.",
+      "mode_label": "Wöchentliche Prüfung",
+      "mode_off": "Aus (nur von Hand)",
+      "mode_ask": "Nachfragen",
+      "mode_auto": "Automatisch",
+      "mode_help_off": "Die Prüfung läuft nur, wenn du sie unter Reparatur startest.",
+      "mode_help_ask": "Einmal pro Woche läuft die Prüfung und bereitet Vorschläge vor. Du bestätigst sie unter Reparatur.",
+      "mode_help_auto": "Einmal pro Woche läuft die Prüfung und verschiebt Dateien, die genug Zeugen als falsch bezeichnen, in den Untertitel-Papierkorb (wiederherstellbar). Dann wird die Sprache neu gesucht. Höchstens 50 Dateien pro Lauf.",
+      "witnesses_label": "Zeugen für eine Entscheidung",
+      "witnesses_help": "So viele unabhängige Zeugen müssen eine Datei als falsch bezeichnen, ohne dass einer dafür spricht, bevor die Automatik sie verschiebt (1 bis 5, Standard 3). Mehr Zeugen sind sicherer.",
+      "stages": "Stufen: Zuerst prüfen die schnellen Zeugen (Protokoll, zweite Sprache, Laufzeit, Kopf, eingebettete Spur). Was dabei offen bleibt, bekommt später weitere Stufen (Ton-Abgleich, erneute Suche). Doppelte Videodateien werden nie angefasst."
     }
   },
   "nav": {

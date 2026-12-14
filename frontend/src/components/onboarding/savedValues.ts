@@ -1,4 +1,4 @@
-import { AUTOMATION_SWITCH_KEYS } from './automationSwitches'
+import { AUTOMATION_MODE_KEYS, AUTOMATION_SWITCH_KEYS } from './automationSwitches'
 
 /** What the install is already configured with, as the wizard's form values.
  *  The wizard shows these and writes only what the user changes, so a re-run
@@ -35,7 +35,7 @@ export function fromConfig(config: Record<string, unknown>): {
     values.automation_enabled = hours > 0 ? 'true' : 'false'
     if (hours > 0) values.search_interval_hours = String(hours)
   }
-  for (const key of ['upgrade_enabled', ...AUTOMATION_SWITCH_KEYS]) {
+  for (const key of ['upgrade_enabled', ...AUTOMATION_SWITCH_KEYS, ...AUTOMATION_MODE_KEYS]) {
     if (config[key] !== undefined) values[key] = String(config[key])
   }
   return { values, stored }

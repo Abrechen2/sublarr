@@ -1099,7 +1099,10 @@
       "confirm_title": "Search these files again?",
       "confirm_message_one": "{{count}} subtitle file will be moved to the subtitle trash (restorable) and the episode searched again.",
       "confirm_message_other": "{{count}} subtitle files will be moved to the subtitle trash (restorable) and the episodes searched again.",
-      "confirm_button": "Move and search again"
+      "confirm_button": "Move and search again",
+      "duplicate_video": "duplicate video file",
+      "duplicate_video_note": "These videos are the same file under several episodes (same size). The subtitles are fine, the video is duplicated: check in Sonarr which episode it really is. Nothing is moved here.",
+      "evidence_history": "Download history"
     },
     "language_agreement": {
       "title": "Subtitles that do not fit their video",
@@ -1582,6 +1585,10 @@
       "auto_sync_after_download": {
         "title": "Re-time subtitles after every download?",
         "what": "Each downloaded subtitle is re-timed against the video and rewritten in place."
+      },
+      "duplicate_dialogue_mode": {
+        "title": "Switch on automatic moving of wrong subtitles?",
+        "what": "Once a week, subtitle files that several witnesses assign to another episode are moved to the subtitle trash (restorable) and the language is searched again."
       }
     },
     "badge": "Risky"

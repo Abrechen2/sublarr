@@ -154,7 +154,14 @@
       "repair": {
         "name": "Automatic repair",
         "text": "Shifts badly timed subtitles or replaces unusable ones."
-      }
+      },
+      "duplicates": {
+        "name": "Wrong subtitles between episodes",
+        "text": "Finds subtitles with identical dialogue in several episodes and asks several witnesses which one is wrong. Off: by hand only. Ask: weekly proposals you confirm. Automatic: weekly, moves files to the trash once enough witnesses agree (adjustable). Default: off."
+      },
+      "mode_off": "Off",
+      "mode_ask": "Ask me",
+      "mode_auto": "Automatic"
     },
     "interval_other": "{{count}} hours"
   },
