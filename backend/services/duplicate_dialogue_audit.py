@@ -912,7 +912,9 @@ def _series_of(sidecars: set[str]) -> dict[str, list[str]]:
     return listing
 
 
-def _requeue(chosen: list[DuplicateMember], language_of: dict[str, str]) -> int:
+def _requeue(
+    chosen: list[DuplicateMember], language_of: dict[str, str], *, should_stop=None
+) -> int:
     from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
 
@@ -921,6 +923,7 @@ def _requeue(chosen: list[DuplicateMember], language_of: dict[str, str]) -> int:
             [m.sidecar for m in chosen],
             log_action="requeued",
             summary_key="duplicate_dialogue_requeued",
+            should_stop=should_stop,
         )
     )
     pairs = sorted({(m.video, language_of[m.sidecar]) for m in chosen if m.sidecar in moved})
@@ -930,7 +933,7 @@ def _requeue(chosen: list[DuplicateMember], language_of: dict[str, str]) -> int:
     return len(pairs)
 
 
-def requeue_paths(paths: list[str]) -> int:
+def requeue_paths(paths: list[str], *, min_witnesses: int | None = None, should_stop=None) -> int:
     """Trash the picked sidecars (restorable) and search their languages again.
 
     Only sidecars the audit still reports in a group count, so the request cannot name
@@ -948,9 +951,24 @@ def requeue_paths(paths: list[str]) -> int:
         raise ValueError(f"at most {MAX_REQUEUE_PATHS} paths per requeue")
     chosen: list[DuplicateMember] = []
     language_of: dict[str, str] = {}
-    for group in _scan(
-        _series_of(picked), None, max(REQUEUE_MIN_FILES, len(picked) * REQUEUE_FILES_PER_PATH)
-    ).groups:
+    fresh = _scan(
+        _series_of(picked),
+        None,
+        max(REQUEUE_MIN_FILES, len(picked) * REQUEUE_FILES_PER_PATH),
+        rank_embedded=min_witnesses is not None,
+        should_stop=should_stop,
+    )
+    if fresh.cancelled or (should_stop is not None and should_stop()):
+        return 0
+    if min_witnesses is not None:
+        # Automation needs a quorum on both scans. Never substitute a newly
+        # flagged path for a file that lost its quorum during the recheck.
+        if fresh.capped:
+            return 0
+        picked.intersection_update(acting_paths(fresh.groups, min_witnesses))
+        if not picked:
+            return 0
+    for group in fresh.groups:
         if group.ambiguous or group.duplicate_video:
             continue  # a repeated section or a doubled video proves no wrong subtitle
         take = [m for m in group.members if m.sidecar in picked]
@@ -966,7 +984,9 @@ def requeue_paths(paths: list[str]) -> int:
             len(picked) - len(chosen),
             len(picked),
         )
-    return _requeue(chosen, language_of)
+    if should_stop is not None and should_stop():
+        return 0
+    return _requeue(chosen, language_of, should_stop=should_stop)
 
 
 #: Files one automatic pass may move; the next weekly pass continues.
@@ -1008,9 +1028,15 @@ def auto_requeue(
     """
     paths = acting_paths(scan.groups, min_witnesses)
     picked = paths[:limit]
-    if should_stop is not None and should_stop():
-        picked = []
-    moved = requeue_paths(picked) if picked else 0
+
+    def stopped() -> bool:
+        if should_stop is not None and should_stop():
+            scan.cancelled = True
+        return scan.cancelled
+
+    moved = 0
+    if picked and not stopped():
+        moved = requeue_paths(picked, min_witnesses=min_witnesses, should_stop=stopped)
     return {
         "candidates": len(paths),
         "requeued": moved,

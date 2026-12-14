@@ -19,6 +19,7 @@ import logging
 import os
 import shutil
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from security_utils import is_safe_path
@@ -149,6 +150,7 @@ def trash_batch(
     *,
     log_action: str | None = None,
     summary_key: str | None = None,
+    should_stop: Callable[[], bool] | None = None,
 ) -> list[str]:
     """Move ``paths`` into one restorable trash batch; returns those moved.
 
@@ -166,6 +168,8 @@ def trash_batch(
     entries: list[dict] = []
     moved: list[str] = []
     for path in paths:
+        if should_stop is not None and should_stop():
+            break  # Finalize the manifest and undo action for the files already moved.
         planned = {"original": path, "trashed": os.path.join(batch_dir, os.path.basename(path))}
         try:
             write_manifest(batch_dir, batch_id, [*entries, planned])

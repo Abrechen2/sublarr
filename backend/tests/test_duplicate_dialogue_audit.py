@@ -769,7 +769,7 @@ def test_auto_requeue_moves_only_what_qualifies_and_reports_it(library):
     scan = audit.DuplicateScan(groups=groups)
     seen = []
     with patch.object(
-        audit, "requeue_paths", side_effect=lambda paths: seen.append(paths) or len(paths)
+        audit, "requeue_paths", side_effect=lambda paths, **kw: seen.append(paths) or len(paths)
     ):
         done = audit.auto_requeue(scan, 3)
         none = audit.auto_requeue(scan, 5)
@@ -862,7 +862,9 @@ def test_a_manual_requeue_keeps_one_copy_of_a_decided_group_too():
     with (
         patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[group])),
         patch.object(audit, "_series_of", return_value={}),
-        patch.object(audit, "_requeue", side_effect=lambda chosen, lang: len(chosen)) as moved,
+        patch.object(
+            audit, "_requeue", side_effect=lambda chosen, lang, **kw: len(chosen)
+        ) as moved,
     ):
         assert audit.requeue_paths(picked) == 1
     assert len(moved.call_args.args[0]) == 1
@@ -948,7 +950,7 @@ def test_files_the_automation_moved_leave_the_stored_result(app_ctx, library, mo
     monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "auto", raising=False)
     monkeypatch.setattr(get_settings(), "duplicate_dialogue_min_witnesses", 3, raising=False)
 
-    def really_move(paths):
+    def really_move(paths, **kw):
         for p in paths:
             os.remove(p)
         return len(paths)
@@ -965,3 +967,92 @@ def test_files_the_automation_moved_leave_the_stored_result(app_ctx, library, mo
         )
     listed = [m["video"] for g in result["groups"] for m in g["members"]]
     assert e2 not in listed
+
+
+def test_auto_stops_during_the_second_scan_before_trashing(app_ctx, monkeypatch):
+    from config import get_settings
+    from services import audit_jobs
+
+    group = _synthetic_group(_member("E01", foreign=0, flagged=False), _member("E02"))
+    scan = audit.DuplicateScan(groups=[group])
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_mode", "auto")
+    monkeypatch.setattr(get_settings(), "duplicate_dialogue_min_witnesses", 1)
+    stopped = False
+
+    def stop_during_recheck(*args, **kwargs):
+        nonlocal stopped
+        stopped = True
+        return audit.DuplicateScan(groups=[group])
+
+    with (
+        patch.object(audit, "scan_duplicate_dialogue", return_value=scan),
+        patch.object(audit, "_series_of", return_value={}),
+        patch.object(audit, "_scan", side_effect=stop_during_recheck),
+        patch("services.sidecar_trash.trash_batch", return_value=[]) as trash,
+    ):
+        result = audit_jobs._run_duplicate_dialogue({"scheduled": True}, None, lambda: stopped)
+    trash.assert_not_called()
+    assert result["cancelled"] is True
+
+
+def test_auto_does_not_move_either_copy_when_ownership_changes():
+    initial = _synthetic_group(_member("E01", foreign=0, flagged=False), _member("E02"))
+    fresh = _synthetic_group(_member("E01"), _member("E02", foreign=0, flagged=False))
+    with (
+        patch.object(audit, "_series_of", return_value={}),
+        patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[fresh])),
+        patch("services.sidecar_trash.trash_batch", return_value=[]) as trash,
+    ):
+        audit.auto_requeue(audit.DuplicateScan(groups=[initial]), 1)
+    trash.assert_not_called()
+
+
+@pytest.mark.parametrize("still_foreign", [False, True])
+def test_auto_rechecks_the_embedded_witness_and_quorum(library, still_foreign):
+    e1, e2, groups = _witnessed_group(library, 3)
+    tracks = _witness_tracks(e1, e2)
+    if not still_foreign:
+        tracks[e2] = {}
+    with (
+        patch(
+            "services.language_agreement_audit._embedded_by_language",
+            side_effect=lambda video, skip, budget: tracks[video],
+        ),
+        patch("services.sidecar_trash.trash_batch", return_value=[]) as trash,
+    ):
+        audit.auto_requeue(audit.DuplicateScan(groups=groups), 3)
+    if still_foreign:
+        assert trash.call_args.args[0] == audit.acting_paths(groups, 3)
+    else:
+        trash.assert_not_called()
+
+
+def test_auto_stop_between_files_requeues_only_the_moved_file(library):
+    group = _synthetic_group(
+        _member("E01", foreign=0, flagged=False), _member("E02"), _member("E03")
+    )
+    scan = audit.DuplicateScan(groups=[group])
+    with (
+        patch.object(audit, "_series_of", return_value={}),
+        patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[group])),
+        patch("services.sidecar_trash.write_manifest") as manifest,
+        patch("services.sidecar_trash._record_batch"),
+        patch("services.sidecar_trash.trash_sidecar", return_value=("trashed", None)) as move,
+        patch("services.suspect_sidecars.requeue_videos") as search,
+    ):
+        result = audit.auto_requeue(scan, 1, should_stop=lambda: move.called)
+    assert scan.cancelled and result["requeued"] == 1
+    assert move.call_count == 1
+    assert len(manifest.call_args.args[2]) == 1
+    search.assert_called_once_with([("/m/E02.mkv", "de")])
+
+
+def test_auto_skips_an_incomplete_recheck():
+    group = _synthetic_group(_member("E01", foreign=0, flagged=False), _member("E02"))
+    with (
+        patch.object(audit, "_series_of", return_value={}),
+        patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[group], capped=True)),
+        patch("services.sidecar_trash.trash_batch", return_value=[]) as trash,
+    ):
+        audit.auto_requeue(audit.DuplicateScan(groups=[group]), 1)
+    trash.assert_not_called()
