@@ -1063,7 +1063,7 @@
   "repair": {
     "duplicate_dialogue": {
       "title": "Gleiche Dialoge in mehreren Folgen",
-      "intro": "Zwei Folgen derselben Serie haben nie denselben Dialog. Hier stehen Untertitel-Dateien, deren gesprochene Zeilen in mehreren Folgen gleich oder fast gleich sind (Schilder und Typesetting zählen nicht) – eine davon gehört zu einer anderen Folge. Die Prüfung liest alle Untertitel der Bibliothek und läuft deshalb im Hintergrund; angezeigt wird das letzte Ergebnis. Wo der Release-Name der Download-Historie die Folge benennt, ist der falsche Treffer vorausgewählt; sonst steht die Gruppe auf „unklar“ und du wählst die Datei selbst – eine eingebettete Spur des Videos gibt dabei einen Hinweis. Erneut suchen verschiebt die Dateien in den Untertitel-Papierkorb (dort lassen sie sich wiederherstellen) und startet eine neue Suche.",
+      "intro": "Zwei Folgen derselben Serie haben nie denselben Dialog. Hier stehen Untertitel-Dateien, deren gesprochene Zeilen in mehreren Folgen gleich oder fast gleich sind (Schilder und Typesetting zählen nicht) – eine davon gehört zu einer anderen Folge. Die Prüfung liest alle Untertitel der Bibliothek und läuft deshalb im Hintergrund; angezeigt wird das letzte Ergebnis, das Öffnen der Seite startet nichts. Mehrere Nachweise (Download-Protokoll, zweite Sprache, Laufzeit, ASS-Kopf, eingebettete Spur) nennen die falsche Datei; wo sie sich nicht einig sind, wählst du selbst. Erneut suchen verschiebt die Dateien in den Untertitel-Papierkorb (dort lassen sie sich wiederherstellen) und startet eine neue Suche.",
       "scan": "Prüfen",
       "requeue": "Erneut suchen ({{count}})",
       "requeue_failed": "Konnte nicht gestartet werden.",
@@ -1102,7 +1102,21 @@
       "confirm_button": "Verschieben und neu suchen",
       "duplicate_video": "doppelte Videodatei",
       "duplicate_video_note": "Diese Videos sind dieselbe Datei unter mehreren Folgen (gleiche Größe). Die Untertitel sind in Ordnung, das Video ist doppelt: In Sonarr prüfen, welche Folge es wirklich ist. Hier wird nichts verschoben.",
-      "evidence_history": "Download-Protokoll"
+      "evidence_history": "Download-Protokoll",
+      "ambiguous": "Abschnitt wiederholt sich",
+      "ambiguous_note": "Der gemeinsame Text ist so kurz oder wiederholt sich so oft (Vorspann, Rückblick), dass er keine falsche Kopie beweist. Hier wird nichts verschoben.",
+      "suggestion": "Vorschlag",
+      "details": "Dateien und Nachweise",
+      "kind_suggested": "Mit Vorschlag ({{count}})",
+      "kind_manual": "Manuell prüfen ({{count}})",
+      "kind_locked": "Gesperrt ({{count}})",
+      "kind_suggested_hint": "Die Nachweise nennen die falsche Datei. Nichts ist vorausgewählt: Vorschläge übernimmst du selbst.",
+      "kind_manual_hint": "Die Nachweise reichen nicht, um die falsche Datei zu nennen. Du wählst selbst, mindestens eine Kopie pro Gruppe bleibt.",
+      "kind_locked_hint": "Hier kann nichts verschoben werden: wiederholte Abschnitte und doppelte Videodateien beweisen keine falsche Datei. Der Grund steht an der Gruppe.",
+      "take_page": "Vorschläge dieser Seite wählen ({{count}})",
+      "take_all": "Alle Vorschläge der Liste wählen ({{count}})",
+      "clear": "Auswahl leeren",
+      "selected": "Ausgewählt: {{files}} Dateien in {{groups}} Gruppen, über alle Seiten"
     },
     "language_agreement": {
       "title": "Untertitel, die nicht zum Video passen",
@@ -1683,5 +1697,55 @@
     "risk_safe": "Mit Sicherung",
     "risk_safe_text": "Verschiebt oder ändert nur Untertiteldateien. Alles geht in den Papierkorb oder in eine Sicherung und lässt sich im Verlauf zurückholen.",
     "warning": "Diese Werkzeuge verändern Dateien in deiner Bibliothek. Jede Karte sagt, was gesichert wird; Riskantes ist markiert und hat immer erst eine Vorschau."
+  },
+  "repair_nav": {
+    "nav_label": "Reparatur-Werkzeuge",
+    "search": "Werkzeug suchen",
+    "no_match": "Kein Werkzeug gefunden.",
+    "tool_select": "Werkzeug wählen",
+    "on_this_page": "Auf dieser Seite",
+    "statistics": "Reparaturstatistik",
+    "language_hint": "Leer = alle Sprachen. Gilt für alle Untertitel-Werkzeuge.",
+    "no_language": "Dieses Werkzeug arbeitet auf ganzen Videodateien und kennt keinen Sprachfilter.",
+    "sections": {
+      "scope": "Prüfumfang",
+      "results": "Ergebnisse",
+      "safety": "Sicherung"
+    },
+    "groups": {
+      "subtitles": "Untertitel",
+      "videos": "Videodateien",
+      "evaluation": "Auswertung"
+    },
+    "tools": {
+      "damaged": {
+        "title": "Beschädigte Untertitel",
+        "desc": "Stellt Untertitel wieder her, die durch einen alten Fehler beschädigt wurden."
+      },
+      "wrong-episode": {
+        "title": "Falsche Folgen",
+        "desc": "Findet Untertitel, die zu einer anderen Folge gehören, und schickt sie zurück."
+      },
+      "duplicate-dialogue": {
+        "title": "Gleiche Dialoge",
+        "desc": "Findet Folgen derselben Serie, deren Untertitel genau denselben Text enthalten."
+      },
+      "language-agreement": {
+        "title": "Abweichungen zum Video",
+        "desc": "Vergleicht Untertitel mit den eingebetteten Spuren ihres Videos."
+      },
+      "sign-cues": {
+        "title": "Schilder",
+        "desc": "Findet Schilder- und Texteinblendungen in Untertiteln und räumt sie auf."
+      },
+      "stream-sweep": {
+        "title": "Untertitelspuren",
+        "desc": "Entfernt unerwünschte Untertitelspuren aus Videodateien, nach Vorschau und mit Sicherung."
+      },
+      "audio-cleanup": {
+        "title": "Tonspuren",
+        "desc": "Entfernt unerwünschte Tonspuren aus Videodateien, nach Vorschau und mit Sicherung."
+      }
+    }
   }
 }

@@ -56,14 +56,16 @@
     "empty": "Noch keine Provider-Aktivität aufgezeichnet."
   },
   "repair": {
-    "title": "Reparatur (letzte 30 Tage)",
+    "title": "Reparatur & Aufräumen (letzte 30 Tage, fest)",
     "open": "Reparatur öffnen",
-    "fixed": "Repariert",
+    "fixed": "Reparaturen",
     "failed": "Fehlgeschlagen",
     "most_frequent": "Häufigste Reparatur",
     "empty": "In den letzten 30 Tagen wurde nichts repariert.",
     "n_failed_one": "{{count}} fehlgeschlagen",
     "n_failed_other": "{{count}} fehlgeschlagen",
-    "hint": "Zählt Reparaturen und Aufräumaktionen aus dem Verlauf, egal ob automatisch oder von dir gestartet. Defekte Dateien suchst du auf der Reparatur-Seite."
+    "hint": "Zählt Aktionen aus dem Verlauf, egal ob automatisch oder von dir gestartet; eine Aktion kann mehrere Dateien betreffen. Defekte Dateien suchst du auf der Reparatur-Seite.",
+    "cleaned": "Aufräumaktionen",
+    "more": "Mehr in der Statistik"
   }
 }

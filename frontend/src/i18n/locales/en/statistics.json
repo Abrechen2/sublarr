@@ -180,5 +180,29 @@
     "avg_score": "Average score",
     "issues": "Issues",
     "translated": "Translated"
+  },
+  "repair_cleanup": {
+    "title": "Repair & cleanup",
+    "period": "In the period",
+    "repaired": "Repairs",
+    "repaired_sub": "successful actions",
+    "cleaned": "Cleanup actions",
+    "cleaned_sub": "successful actions",
+    "failed": "Failed",
+    "failed_sub": "actions, both groups",
+    "empty": "Nothing was repaired or cleaned up in “{{range}}”.",
+    "n_failed_one": "{{count}} failed",
+    "n_failed_other": "{{count}} failed",
+    "definition": "Counts actions from the history, whether automatic or started by you. One action can cover several files: six cleanup actions are not six repaired subtitles.",
+    "since_start": "Total since the start",
+    "since_start_note": "track cleanup of the video files",
+    "snapshot": "Snapshot of the last “Same dialogue” scan",
+    "snapshot_when": "As of {{when}}. This is a state, not a value for the period.",
+    "snapshot_none": "Never scanned: there is no snapshot.",
+    "groups_total": "Groups in total",
+    "groups_suggested": "With suggestion",
+    "groups_manual": "Check manually",
+    "groups_locked": "Locked",
+    "open_tool": "Open the “Same dialogue” tool"
   }
 }

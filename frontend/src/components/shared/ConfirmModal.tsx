@@ -1,7 +1,9 @@
+import type { ReactNode } from 'react'
+
 interface Props {
   open: boolean
   title: string
-  message: string
+  message: ReactNode
   confirmLabel?: string
   onConfirm: () => void
   onCancel: () => void
@@ -28,7 +30,7 @@ export function ConfirmModal({ open, title, message, confirmLabel = 'Confirm', o
           </h2>
         </div>
         <div className="px-4 py-3">
-          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>{message}</p>
+          <div className="text-sm" style={{ color: 'var(--text-secondary)' }}>{message}</div>
         </div>
         <div className="flex justify-end gap-2 px-4 py-3" style={{ borderTop: '1px solid var(--border)' }}>
           <button

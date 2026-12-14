@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { StatisticsPage } from '../StatisticsPage'
 
 vi.mock('react-i18next', () => ({
@@ -10,6 +11,9 @@ vi.mock('react-i18next', () => ({
 
 vi.mock('@/components/statistics/ActionStatsSection', () => ({
   ActionStatsSection: ({ data }: { data?: { total: number } }) => <div data-testid="actions">{data?.total}</div>,
+}))
+vi.mock('@/components/statistics/RepairCleanupStats', () => ({
+  RepairCleanupStats: ({ range }: { range: string }) => <div data-testid="repair-cleanup">{range}</div>,
 }))
 vi.mock('@/components/statistics/JobStatsSection', () => ({
   JobStatsSection: ({ jobs, actionsByJob }: { jobs?: unknown[]; actionsByJob: Record<string, number> }) => (
@@ -65,7 +69,7 @@ vi.mock('@/hooks/useStatistics', () => ({
 
 describe('StatisticsPage', () => {
   it('renders KPI tiles, provider row and section titles from the data', () => {
-    render(<StatisticsPage />)
+    render(<MemoryRouter><StatisticsPage /></MemoryRouter>)
     expect(screen.getByText('title')).toBeInTheDocument()
     // overview tiles show the numbers
     expect(screen.getByText('overview.downloads_all_time:42')).toBeInTheDocument()
@@ -77,13 +81,13 @@ describe('StatisticsPage', () => {
     // trends + breakdown charts mounted
     expect(screen.getByTestId('trends')).toBeInTheDocument()
     expect(screen.getAllByTestId('bars').length).toBeGreaterThan(0)
-    // foreign-track cleanup section
-    expect(screen.getByText('track_cleanup.title')).toBeInTheDocument()
-    expect(screen.getByText('track_cleanup.files:9')).toBeInTheDocument()
+    // repair & cleanup: one section with the chosen range
+    expect(screen.getByText('repair_cleanup.title')).toBeInTheDocument()
+    expect(screen.getByTestId('repair-cleanup')).toHaveTextContent('30d')
   })
 
   it('labels the tiles by what they count', () => {
-    render(<StatisticsPage />)
+    render(<MemoryRouter><StatisticsPage /></MemoryRouter>)
     // translated subtitles = successful translated + retranslated actions, not backend calls
     expect(screen.getByText('overview.translations:4')).toBeInTheDocument()
     // open wanted items, not every wanted_items row
@@ -95,7 +99,7 @@ describe('StatisticsPage', () => {
   })
 
   it('adds the action log and scheduler sections', () => {
-    render(<StatisticsPage />)
+    render(<MemoryRouter><StatisticsPage /></MemoryRouter>)
     expect(screen.getByText('actions.title')).toBeInTheDocument()
     expect(screen.getByTestId('actions')).toHaveTextContent('11')
     expect(screen.getByText('jobs.title')).toBeInTheDocument()
@@ -103,7 +107,7 @@ describe('StatisticsPage', () => {
   })
 
   it('switches the active time range', () => {
-    render(<StatisticsPage />)
+    render(<MemoryRouter><StatisticsPage /></MemoryRouter>)
     fireEvent.click(screen.getByRole('button', { name: 'range.24h' }))
     // the range-bound sections now name the chosen range
     expect(screen.getAllByText('range.24h').length).toBeGreaterThan(1)

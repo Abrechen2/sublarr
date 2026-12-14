@@ -56,14 +56,16 @@
     "empty": "No provider activity recorded yet."
   },
   "repair": {
-    "title": "Repair (last 30 days)",
+    "title": "Repair & cleanup (last 30 days, fixed)",
     "open": "Open repair",
-    "fixed": "Repaired",
+    "fixed": "Repairs",
     "failed": "Failed",
     "most_frequent": "Most frequent repair",
     "empty": "Nothing was repaired in the last 30 days.",
     "n_failed_one": "{{count}} failed",
     "n_failed_other": "{{count}} failed",
-    "hint": "Counts repairs and clean-ups from the history, whether automatic or started by you. Look for broken files on the Repair page."
+    "hint": "Counts actions from the history, whether automatic or started by you; one action can cover several files. You look for damaged files on the Repair page.",
+    "cleaned": "Cleanup actions",
+    "more": "More in the statistics"
   }
 }

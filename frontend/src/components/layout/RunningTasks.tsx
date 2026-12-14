@@ -5,12 +5,12 @@ import { useRunningTasks, type RunningTask } from '@/hooks/useRunningTasks'
 
 /** Where a run is managed; anything not listed is a scheduler job. */
 export const TASK_PATHS: Record<string, string> = {
-  stream_sweep: '/repair',
-  audio_cleanup: '/repair',
-  subtitle_repair: '/repair',
-  duplicate_dialogue: '/repair',
-  language_agreement: '/repair',
-  sign_cues: '/repair',
+  stream_sweep: '/repair/stream-sweep',
+  audio_cleanup: '/repair/audio-cleanup',
+  subtitle_repair: '/repair/damaged',
+  duplicate_dialogue: '/repair/duplicate-dialogue',
+  language_agreement: '/repair/language-agreement',
+  sign_cues: '/repair/sign-cues',
   batch_search: '/wanted',
   batch_extract: '/wanted',
   batch_probe: '/wanted',

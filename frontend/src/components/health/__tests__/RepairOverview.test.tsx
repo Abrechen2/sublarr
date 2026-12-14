@@ -47,10 +47,13 @@ describe('RepairOverview', () => {
       ],
     })
     renderIt()
-    // 12 − 2 + 5 − 1 = 14 repaired, 3 failed; downloads and legacy rows are not counted
-    const tiles = await screen.findAllByText(/^(14|3)$/)
-    expect(tiles.map((n) => n.textContent)).toEqual(['14', '3'])
-    expect(screen.getByRole('link')).toHaveAttribute('href', '/repair')
+    // repairs 5 − 1 = 4, cleanups 12 − 2 = 10, failed 3; downloads and legacy rows are not counted
+    const tiles = await screen.findAllByText(/^(4|10|3)$/)
+    expect(tiles.map((n) => n.textContent)).toEqual(['4', '10', '3'])
+    expect(screen.getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual([
+      '/repair',
+      '/statistics#repair-cleanup',
+    ])
   })
 
   it('says so when nothing was repaired', async () => {

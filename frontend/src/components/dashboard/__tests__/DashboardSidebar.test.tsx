@@ -228,7 +228,7 @@ describe('DashboardSidebar', () => {
       ]
       wrap(<DashboardSidebar />)
       expect(screen.getByTestId('running-batch_translate')).toHaveTextContent('3/10')
-      expect(screen.getByTestId('running-stream_sweep')).toHaveAttribute('href', '/repair')
+      expect(screen.getByTestId('running-stream_sweep')).toHaveAttribute('href', '/repair/stream-sweep')
     })
   })
 })

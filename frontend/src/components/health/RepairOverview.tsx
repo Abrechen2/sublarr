@@ -1,7 +1,8 @@
 /**
- * "Repair" block of the Health page: what Sublarr fixed in the last 30 days
- * (repair + cleanup actions of the action log), what failed and which fix is
- * the most frequent one. Data: GET /statistics/activity — no extra endpoint.
+ * "Repair" block of the Health page: what Sublarr repaired and cleaned up in the
+ * last 30 days (repair + cleanup actions of the action log) and what failed, with
+ * the same definitions as the statistics page. The period is fixed at 30 days
+ * because this endpoint is read for that range only. Data: GET /statistics/activity.
  */
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -9,8 +10,8 @@ import { Link } from 'react-router-dom'
 import { Wrench } from 'lucide-react'
 import { StatTile } from '@/components/statistics/primitives'
 import { getActionStats, type ActionStatRow } from '@/api/system/statistics'
+import { summarizeRepairCleanup } from '@/lib/repairCleanup'
 
-const REPAIR_GROUPS = new Set(['repair', 'cleanup'])
 const TOP_ROWS = 5
 
 export function RepairOverview() {
@@ -22,10 +23,7 @@ export function RepairOverview() {
     staleTime: 60_000,
   })
 
-  const rows: ActionStatRow[] = (data?.by_action ?? []).filter((r) => !r.legacy && REPAIR_GROUPS.has(r.group))
-  const done = rows.reduce((sum, r) => sum + r.count - r.failed, 0)
-  const failed = rows.reduce((sum, r) => sum + r.failed, 0)
-  const top = [...rows].sort((a, b) => b.count - a.count)
+  const { repaired, cleaned, failed, rows } = summarizeRepairCleanup(data)
   const label = (row: ActionStatRow) => ta(`history.log.summary.${row.action}`, { defaultValue: row.action })
 
   return (
@@ -38,15 +36,15 @@ export function RepairOverview() {
         </Link>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-        <StatTile label={t('repair.fixed')} value={done} />
+        <StatTile label={t('repair.fixed')} value={repaired} />
+        <StatTile label={t('repair.cleaned')} value={cleaned} />
         <StatTile label={t('repair.failed')} value={failed} />
-        <StatTile label={t('repair.most_frequent')} value={top[0] ? label(top[0]) : '—'} />
       </div>
-      {top.length === 0 ? (
+      {rows.length === 0 ? (
         <p className="text-xs text-muted">{t('repair.empty')}</p>
       ) : (
         <ul className="text-xs divide-y" style={{ borderColor: 'var(--border)' }}>
-          {top.slice(0, TOP_ROWS).map((r) => (
+          {rows.slice(0, TOP_ROWS).map((r) => (
             <li key={r.action} className="flex justify-between gap-3 py-1.5">
               <span className="text-foreground">{label(r)}</span>
               <span className="tabular-nums text-muted">
@@ -57,7 +55,10 @@ export function RepairOverview() {
           ))}
         </ul>
       )}
-      <p className="text-xs text-muted">{t('repair.hint')}</p>
+      <p className="text-xs text-muted">
+        {t('repair.hint')}{' '}
+        <Link to="/statistics#repair-cleanup" className="text-accent underline">{t('repair.more')}</Link>
+      </p>
     </section>
   )
 }

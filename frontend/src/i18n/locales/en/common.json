@@ -1063,7 +1063,7 @@
   "repair": {
     "duplicate_dialogue": {
       "title": "Same dialogue in several episodes",
-      "intro": "Two episodes of one series never share their dialogue. This lists subtitle files whose spoken lines are the same or nearly the same across episodes (signs and typesetting do not count) — one of them belongs to another episode. The check reads every subtitle of the library, so it runs in the background; what you see is the last result. Where the release name in the download history names the episode, the wrong one is pre-selected; otherwise the group is marked undecided and you pick the file yourself — an embedded track of the video gives a hint. Search again moves the files to the subtitle trash (you can restore them from there) and starts a new search.",
+      "intro": "Two episodes of one series never share their dialogue. This lists subtitle files whose spoken lines are the same or nearly the same across episodes (signs and typesetting do not count) — one of them belongs to another episode. The check reads every subtitle of the library, so it runs in the background; what you see is the last result, and opening the page starts nothing. Several witnesses (download log, second language, runtime, ASS header, embedded track) name the wrong file; where they disagree you pick yourself. Search again moves the files to the subtitle trash (you can restore them from there) and starts a new search.",
       "scan": "Check",
       "requeue": "Search again ({{count}})",
       "requeue_failed": "Could not start.",
@@ -1102,7 +1102,21 @@
       "confirm_button": "Move and search again",
       "duplicate_video": "duplicate video file",
       "duplicate_video_note": "These videos are the same file under several episodes (same size). The subtitles are fine, the video is duplicated: check in Sonarr which episode it really is. Nothing is moved here.",
-      "evidence_history": "Download history"
+      "evidence_history": "Download history",
+      "ambiguous": "repeated section",
+      "ambiguous_note": "The shared text is so short or repeats so often (opening, recap) that it proves no wrong copy. Nothing moves here.",
+      "suggestion": "Suggestion",
+      "details": "Files and evidence",
+      "kind_suggested": "With suggestion ({{count}})",
+      "kind_manual": "Check manually ({{count}})",
+      "kind_locked": "Locked ({{count}})",
+      "kind_suggested_hint": "The evidence names the wrong file. Nothing is preselected: you take the suggestions yourself.",
+      "kind_manual_hint": "The evidence cannot name the wrong file. You choose; at least one copy per group stays.",
+      "kind_locked_hint": "Nothing can move here: repeated sections and doubled video files prove no wrong file. The reason is shown on the group.",
+      "take_page": "Take this page's suggestions ({{count}})",
+      "take_all": "Take all suggestions in the list ({{count}})",
+      "clear": "Clear selection",
+      "selected": "Selected: {{files}} files in {{groups}} groups, across all pages"
     },
     "language_agreement": {
       "title": "Subtitles that do not fit their video",
@@ -1683,5 +1697,55 @@
     "risk_safe": "Backed up",
     "risk_safe_text": "Only moves or changes subtitle files. Everything goes to the trash or a backup and can be restored from the history.",
     "warning": "These tools change files in your library. Each card says what is backed up; risky ones are marked and always start with a preview."
+  },
+  "repair_nav": {
+    "nav_label": "Repair tools",
+    "search": "Search tools",
+    "no_match": "No tool found.",
+    "tool_select": "Choose a tool",
+    "on_this_page": "On this page",
+    "statistics": "Repair statistics",
+    "language_hint": "Empty = all languages. Applies to all subtitle tools.",
+    "no_language": "This tool works on whole video files and has no language filter.",
+    "sections": {
+      "scope": "Scope",
+      "results": "Results",
+      "safety": "Safety"
+    },
+    "groups": {
+      "subtitles": "Subtitles",
+      "videos": "Video files",
+      "evaluation": "Evaluation"
+    },
+    "tools": {
+      "damaged": {
+        "title": "Damaged subtitles",
+        "desc": "Restores subtitles that an old bug damaged."
+      },
+      "wrong-episode": {
+        "title": "Wrong episodes",
+        "desc": "Finds subtitles that belong to another episode and sends them back."
+      },
+      "duplicate-dialogue": {
+        "title": "Same dialogue",
+        "desc": "Finds episodes of one series whose subtitles hold exactly the same text."
+      },
+      "language-agreement": {
+        "title": "Mismatch with the video",
+        "desc": "Compares subtitles with the embedded tracks of their video."
+      },
+      "sign-cues": {
+        "title": "Signs",
+        "desc": "Finds sign and caption cues in subtitles and cleans them up."
+      },
+      "stream-sweep": {
+        "title": "Subtitle tracks",
+        "desc": "Removes unwanted subtitle tracks from video files, after a preview and with a backup."
+      },
+      "audio-cleanup": {
+        "title": "Audio tracks",
+        "desc": "Removes unwanted audio tracks from video files, after a preview and with a backup."
+      }
+    }
   }
 }

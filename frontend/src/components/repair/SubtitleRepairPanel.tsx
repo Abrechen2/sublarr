@@ -6,23 +6,14 @@
  * Only the restore itself may need to re-fetch from the provider, which is why
  * the two are separate actions and the download count is shown up front.
  */
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Download, HardDriveDownload, Loader2, ShieldCheck } from 'lucide-react'
 import { scanDamaged, startRepair, getRepairStatus } from '@/api/system/repair'
-import { WrongEpisodePanel } from './WrongEpisodePanel'
-import { DuplicateDialoguePanel } from './DuplicateDialoguePanel'
-import { LanguageAgreementPanel } from './LanguageAgreementPanel'
-import { SignCuePanel } from './SignCuePanel'
-import { StreamSweepPanel } from './StreamSweepPanel'
-import { AudioCleanupPanel } from './AudioCleanupPanel'
-import { NewVideosNote } from './NewVideosNote'
 
-export function SubtitleRepairPanel() {
+export function SubtitleRepairPanel({ language }: { language: string }) {
   const { t } = useTranslation('common')
   const qc = useQueryClient()
-  const [language, setLanguage] = useState('de')
 
   const { data: status } = useQuery({
     queryKey: ['repair-status'],
@@ -66,13 +57,6 @@ export function SubtitleRepairPanel() {
       </div>
 
       <div className="flex items-center gap-2">
-        <label className="text-xs text-muted">{t('repair.language')}</label>
-        <input
-          value={language}
-          onChange={(e) => setLanguage(e.target.value)}
-          placeholder="de"
-          className="w-20 rounded border border-border bg-page px-2 py-1 text-xs"
-        />
         <button
           onClick={() => rescan()}
           disabled={scanning || running}
@@ -199,17 +183,6 @@ export function SubtitleRepairPanel() {
         </div>
       )}
 
-      <WrongEpisodePanel language={language} />
-      <NewVideosNote topic="wrong_episode" risk="safe" newVideos="manual" />
-      <DuplicateDialoguePanel language={language} />
-      <NewVideosNote topic="duplicate_dialogue" risk="safe" newVideos="manual" />
-      <LanguageAgreementPanel language={language} />
-      <SignCuePanel language={language} />
-      <NewVideosNote topic="sign_cues" risk="safe" newVideos="automation" />
-      <StreamSweepPanel />
-      <NewVideosNote topic="sweep_remove" risk="risky" newVideos="automation" />
-      <AudioCleanupPanel />
-      <NewVideosNote topic="audio_cleanup" risk="risky" newVideos="manual" />
     </div>
   )
 }

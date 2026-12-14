@@ -180,5 +180,29 @@
     "avg_score": "Durchschnittlicher Score",
     "issues": "Probleme",
     "translated": "Übersetzt"
+  },
+  "repair_cleanup": {
+    "title": "Reparatur & Aufräumen",
+    "period": "Im Zeitraum",
+    "repaired": "Reparaturen",
+    "repaired_sub": "erfolgreiche Aktionen",
+    "cleaned": "Aufräumaktionen",
+    "cleaned_sub": "erfolgreiche Aktionen",
+    "failed": "Fehlgeschlagen",
+    "failed_sub": "Aktionen, beide Gruppen",
+    "empty": "Im Zeitraum „{{range}}“ wurde nichts repariert oder aufgeräumt.",
+    "n_failed_one": "{{count}} fehlgeschlagen",
+    "n_failed_other": "{{count}} fehlgeschlagen",
+    "definition": "Gezählt werden Aktionen aus dem Verlauf, egal ob automatisch oder von dir gestartet. Eine Aktion kann mehrere Dateien betreffen: sechs Aufräumaktionen sind nicht sechs reparierte Untertitel.",
+    "since_start": "Gesamt seit Beginn",
+    "since_start_note": "Spur-Bereinigung der Videodateien",
+    "snapshot": "Momentaufnahme des letzten Scans „Gleiche Dialoge“",
+    "snapshot_when": "Stand: {{when}}. Das ist ein Zwischenstand, kein Zeitraumwert.",
+    "snapshot_none": "Noch nie geprüft: Es gibt keine Momentaufnahme.",
+    "groups_total": "Gruppen gesamt",
+    "groups_suggested": "Mit Vorschlag",
+    "groups_manual": "Manuell prüfen",
+    "groups_locked": "Gesperrt",
+    "open_tool": "Zum Werkzeug „Gleiche Dialoge“"
   }
 }

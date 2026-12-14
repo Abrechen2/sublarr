@@ -94,7 +94,7 @@ function AnimatedRoutes() {
           <Route path="/language-profiles" element={<Navigate to="/settings/subtitles/languages" replace />} />
           <Route path="/movies/:id" element={<Suspense fallback={<FormSkeleton />}><MovieDetailPage /></Suspense>} />
           <Route path="/statistics" element={<Suspense fallback={<PageSkeleton />}><StatisticsPage /></Suspense>} />
-          <Route path="/repair" element={<Suspense fallback={<PageSkeleton />}><RepairPage /></Suspense>} />
+          <Route path="/repair/*" element={<Suspense fallback={<PageSkeleton />}><RepairPage /></Suspense>} />
           <Route path="/health" element={<Suspense fallback={<PageSkeleton />}><HealthPage /></Suspense>} />
           <Route path="/providers" element={<Suspense fallback={<PageSkeleton />}><ProvidersOverviewPage /></Suspense>} />
           {/* Redirect old standalone pages into settings sub-routes */}

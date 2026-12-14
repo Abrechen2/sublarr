@@ -1,0 +1,121 @@
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { BarChart3, Search } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { REPAIR_GROUPS, REPAIR_TOOLS, toolById } from './repairTools'
+
+const STATISTICS_HREF = '/statistics#repair-cleanup'
+
+/** Second navigation of the repair area: the tools in groups, filtered by a search field. */
+export function RepairNav() {
+  const { t } = useTranslation('common')
+  const { search, pathname } = useLocation()
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+  const needle = query.trim().toLowerCase()
+
+  const label = (id: string) => t(`repair_nav.tools.${id}.title`)
+  const matches = (id: string) =>
+    !needle ||
+    `${label(id)} ${t(`repair_nav.tools.${id}.desc`)}`.toLowerCase().includes(needle)
+
+  const current = toolById(pathname.split('/')[2])?.id ?? ''
+
+  return (
+    <>
+      {/* Phones: one compact select above the content */}
+      <div className="md:hidden">
+        <label className="sr-only" htmlFor="repair-tool-select">
+          {t('repair_nav.tool_select')}
+        </label>
+        <select
+          id="repair-tool-select"
+          data-testid="repair-tool-select"
+          value={current}
+          onChange={(e) => navigate(`/repair/${e.target.value}${search}`)}
+          className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
+        >
+          {REPAIR_GROUPS.map((group) => (
+            <optgroup key={group} label={t(`repair_nav.groups.${group}`)}>
+              {REPAIR_TOOLS.filter((tool) => tool.group === group).map((tool) => (
+                <option key={tool.id} value={tool.id}>
+                  {label(tool.id)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </div>
+
+      <nav
+        data-testid="repair-nav"
+        aria-label={t('repair_nav.nav_label')}
+        className="hidden md:block shrink-0 w-[210px] min-w-[210px] pr-2 pt-4 pb-6"
+      >
+        <label className="relative mb-4 block">
+          <span className="sr-only">{t('repair_nav.search')}</span>
+          <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder={t('repair_nav.search')}
+            className="w-full rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] py-2 pl-8 pr-2 text-xs"
+          />
+        </label>
+
+        {REPAIR_GROUPS.map((group) => {
+          const tools = REPAIR_TOOLS.filter((tool) => tool.group === group && matches(tool.id))
+          if (tools.length === 0) return null
+          return (
+            <div key={group} className="mb-5">
+              <div className="mb-1 px-3 text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+                {t(`repair_nav.groups.${group}`)}
+              </div>
+              <div className="flex flex-col gap-[2px]">
+                {tools.map((tool) => (
+                  <NavLink
+                    key={tool.id}
+                    to={{ pathname: `/repair/${tool.id}`, search }}
+                    className={({ isActive }) =>
+                      cn(
+                        'block rounded-[6px] px-3 py-[6px] text-[12px] leading-snug transition-colors duration-150',
+                        isActive
+                          ? 'bg-[var(--accent-bg)] font-medium text-[var(--accent)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]',
+                      )
+                    }
+                  >
+                    {label(tool.id)}
+                  </NavLink>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+
+        {(!needle || t('repair_nav.groups.evaluation').toLowerCase().includes(needle) ||
+          t('repair_nav.statistics').toLowerCase().includes(needle)) && (
+          <div className="mb-5">
+            <div className="mb-1 px-3 text-[10px] font-bold uppercase tracking-[0.06em] text-[var(--text-muted)]">
+              {t('repair_nav.groups.evaluation')}
+            </div>
+            <NavLink
+              to={STATISTICS_HREF}
+              data-testid="repair-nav-statistics"
+              className="flex items-center gap-2 rounded-[6px] px-3 py-[6px] text-[12px] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]"
+            >
+              <BarChart3 size={12} aria-hidden="true" />
+              {t('repair_nav.statistics')}
+            </NavLink>
+          </div>
+        )}
+
+        {needle && REPAIR_TOOLS.every((tool) => !matches(tool.id)) && (
+          <p className="px-3 text-xs text-[var(--text-muted)]">{t('repair_nav.no_match')}</p>
+        )}
+      </nav>
+    </>
+  )
+}

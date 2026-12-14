@@ -2,7 +2,8 @@
  * Statistics page (V1.6 #9) — analytics sections with a shared time range,
  * plus everything the action log and the scheduler runs record.
  */
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { BarChart3, Loader2 } from 'lucide-react'
 import type { ReactNode } from 'react'
@@ -13,7 +14,7 @@ import {
 } from '@/hooks/useStatistics'
 import type { ActionStats } from '@/api/client'
 import { StatTile, BreakdownBars, TrendsChart } from '@/components/statistics/primitives'
-import { ForeignTrackCleanupCard } from '@/components/statistics/ForeignTrackCleanupCard'
+import { RepairCleanupStats } from '@/components/statistics/RepairCleanupStats'
 import { ActionStatsSection } from '@/components/statistics/ActionStatsSection'
 import { JobStatsSection } from '@/components/statistics/JobStatsSection'
 
@@ -62,6 +63,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 export function StatisticsPage() {
   const { t } = useTranslation('statistics')
   const [range, setRange] = useState<StatRange>('30d')
+  const { hash } = useLocation()
 
   const subtitles = useStatSubtitles(range)
   const translation = useStatTranslation(range)
@@ -74,6 +76,11 @@ export function StatisticsPage() {
   const rangeLabel = t(`range.${range}`)
 
   const loading = subtitles.isLoading || library.isLoading
+
+  // /statistics#repair-cleanup opens at that section once the page has its data.
+  useEffect(() => {
+    if (!loading && hash) document.getElementById(hash.slice(1))?.scrollIntoView?.()
+  }, [loading, hash])
 
   return (
     // Data surface — charts and tables read better with the full canvas, so
@@ -142,10 +149,12 @@ export function StatisticsPage() {
             <ActionStatsSection data={actions.data} />
           </Section>
 
-          {/* Foreign-track sweep: what it has cleaned so far */}
-          <Section title={t('track_cleanup.title')}>
-            <ForeignTrackCleanupCard />
-          </Section>
+          {/* Repair & cleanup: period, since the start and the last scan, kept apart */}
+          <div id="repair-cleanup">
+            <Section title={t('repair_cleanup.title')} hint={rangeLabel}>
+              <RepairCleanupStats range={range} />
+            </Section>
+          </div>
 
           {/* Trends */}
           <Section title={t('trends.title')}>

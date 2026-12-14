@@ -67,11 +67,14 @@ function result(groups: unknown[], over: Record<string, unknown> = {}) {
 
 function renderPanel(language = 'de') {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={qc}>
-      <DuplicateDialoguePanel language={language} />
-    </QueryClientProvider>,
-  );
+  return {
+    qc,
+    ...render(
+      <QueryClientProvider client={qc}>
+        <DuplicateDialoguePanel language={language} />
+      </QueryClientProvider>,
+    ),
+  };
 }
 
 const requeueButton = () => screen.getByRole('button', { name: /repair\.duplicate_dialogue\.requeue:/ });
@@ -146,7 +149,7 @@ describe('DuplicateDialoguePanel', () => {
     mockGet.mockResolvedValue(result([group]))
     renderPanel()
     expect(await screen.findByTestId('dup-video-badge')).toBeTruthy()
-    expect(screen.getByTestId('dup-video-note')).toBeTruthy()
+    expect(screen.getByTestId('dup-lock-reason')).toBeTruthy()
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
   })
 
@@ -156,19 +159,61 @@ describe('DuplicateDialoguePanel', () => {
     expect(await screen.findByText('repair.duplicate_dialogue.near:{"percent":95}')).toBeTruthy();
   });
 
-  it('pre-selects the flagged files of decided groups on the shown page only', async () => {
+  it('selects nothing on its own and takes suggestions only on request', async () => {
+    mockGet.mockResolvedValue(result([decidedGroup()]));
+    renderPanel();
+    await screen.findByText('S01E02');
+    expect(requeueButton().textContent).toContain('"count":0');
+    expect((requeueButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByTestId('dup-take-page'));
+    expect(requeueButton().textContent).toContain('"count":1');
+  });
+
+  it('keeps the selection across pages and says which scope a bulk button has', async () => {
     const groups = Array.from({ length: 30 }, (_, i) => decidedGroup(`Show${String(i).padStart(2, '0')}`));
     mockGet.mockResolvedValue(result(groups));
-    mockRequeue.mockResolvedValue({ requeued: 25 });
     renderPanel();
     await screen.findByText('Show00 - S01E02.de.ass');
-    // 30 groups are flagged, 25 are on the page: 25 are selected, not 30
-    expect(requeueButton().textContent).toContain('"count":25');
-    expect(screen.queryByText('Show29 - S01E02.de.ass')).toBeNull();
-
+    expect(screen.getByTestId('dup-take-page').textContent).toContain('"count":25');
+    expect(screen.getByTestId('dup-take-all').textContent).toContain('"count":30');
+    fireEvent.click(screen.getByTestId('dup-take-page'));
     fireEvent.click(screen.getByText('repair.duplicate_dialogue.next'));
-    expect(await screen.findByText('Show29 - S01E02.de.ass')).toBeTruthy();
-    expect(requeueButton().textContent).toContain('"count":5');
+    await screen.findByText('Show29 - S01E02.de.ass');
+    expect(requeueButton().textContent).toContain('"count":25'); // nothing dropped when paging
+    expect(screen.getByTestId('dup-selected').textContent).toContain('"files":25,"groups":25');
+    fireEvent.click(screen.getByTestId('dup-take-all'));
+    expect(requeueButton().textContent).toContain('"count":30');
+  });
+
+  it('drops a selected file that a new scan no longer lists', async () => {
+    mockGet.mockResolvedValue(result([decidedGroup('A'), decidedGroup('B')]));
+    const view = renderPanel();
+    await screen.findByText('A - S01E02.de.ass');
+    fireEvent.click(screen.getByTestId('dup-take-all'));
+    expect(requeueButton().textContent).toContain('"count":2');
+    mockGet.mockResolvedValue(result([decidedGroup('B')]));
+    await view.qc.invalidateQueries({ queryKey: ['repair-duplicate-dialogue'] });
+    await waitFor(() => expect(requeueButton().textContent).toContain('"count":1'));
+  });
+
+  it('splits the groups into three disjoint tabs and never offers a checkbox in a locked one', async () => {
+    const locked = { ...decidedGroup('Locked'), ambiguous: true };
+    const video = { ...undecidedGroup, series: 'Video', duplicate_video: true };
+    mockGet.mockResolvedValue(result([decidedGroup(), undecidedGroup, locked, video]));
+    renderPanel();
+    await screen.findByTestId('dup-tab-suggested');
+    expect(screen.getByTestId('dup-tab-suggested').textContent).toContain('"count":1');
+    expect(screen.getByTestId('dup-tab-manual').textContent).toContain('"count":1');
+    expect(screen.getByTestId('dup-tab-locked').textContent).toContain('"count":2');
+    fireEvent.click(screen.getByTestId('dup-tab-locked'));
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    expect(screen.getAllByTestId('dup-lock-reason')).toHaveLength(2);
+  });
+
+  it('opens the first tab that has groups', async () => {
+    mockGet.mockResolvedValue(result([undecidedGroup]));
+    renderPanel();
+    expect(await screen.findByTestId('dup-group-manual')).toBeTruthy();
   });
 
   it('never pre-selects in an undecided group', async () => {
@@ -178,13 +223,19 @@ describe('DuplicateDialoguePanel', () => {
     expect((requeueButton() as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('asks for confirmation with the number before anything is moved', async () => {
+  async function pickDecided() {
+    await screen.findByText('Show - S01E02.de.ass');
+    fireEvent.click(screen.getByTestId('dup-take-page'));
+  }
+
+  it('asks for confirmation naming every selected file before anything is moved', async () => {
     mockGet.mockResolvedValue(result([decidedGroup()]));
     mockRequeue.mockResolvedValue({ requeued: 1 });
     renderPanel();
-    await screen.findByText('Show - S01E02.de.ass');
+    await pickDecided();
     fireEvent.click(requeueButton());
     expect(await screen.findByText('repair.duplicate_dialogue.confirm_message:{"count":1}')).toBeTruthy();
+    expect(screen.getByTestId('dup-confirm-list').textContent).toBe('Show - S01E02.de.ass');
     expect(mockRequeue).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('repair.duplicate_dialogue.confirm_button'));
     await waitFor(() => expect(mockRequeue).toHaveBeenCalledWith(['/tv/Show/Show - S01E02.de.ass']));
@@ -195,7 +246,7 @@ describe('DuplicateDialoguePanel', () => {
     mockGet.mockResolvedValue(result([decidedGroup()]));
     mockRequeue.mockResolvedValue({ requeued: 0 });
     renderPanel();
-    await screen.findByText('Show - S01E02.de.ass');
+    await pickDecided();
     fireEvent.click(requeueButton());
     fireEvent.click(await screen.findByText('repair.duplicate_dialogue.confirm_button'));
     expect(await screen.findByText('repair.duplicate_dialogue.requeued_none')).toBeTruthy();
@@ -206,7 +257,7 @@ describe('DuplicateDialoguePanel', () => {
     mockGet.mockResolvedValue(result([decidedGroup()]));
     mockRequeue.mockRejectedValue(new Error('boom'));
     renderPanel();
-    await screen.findByText('Show - S01E02.de.ass');
+    await pickDecided();
     fireEvent.click(requeueButton());
     fireEvent.click(await screen.findByText('repair.duplicate_dialogue.confirm_button'));
     expect(await screen.findByText('repair.duplicate_dialogue.requeue_failed')).toBeTruthy();

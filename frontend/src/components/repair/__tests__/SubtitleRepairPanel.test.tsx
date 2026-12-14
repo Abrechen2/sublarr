@@ -65,7 +65,7 @@ function renderPanel() {
   return render(
     <QueryClientProvider client={qc}>
       <MemoryRouter>
-        <SubtitleRepairPanel />
+        <SubtitleRepairPanel language="de" />
       </MemoryRouter>
     </QueryClientProvider>,
   );
