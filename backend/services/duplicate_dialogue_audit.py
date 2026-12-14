@@ -201,6 +201,9 @@ class DuplicateMember:
     embedded_lift: float | None = None
     #: The embedded track says this member belongs to its video and another does not.
     likely_owner: bool = False
+    #: What the cheap witnesses (other-language sidecar, runtime, header, embedded track)
+    #: said about this member, as ``{kind, verdict, detail}``; empty when none could tell.
+    evidence: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -649,6 +652,65 @@ def _rank_by_embedded(members: list[DuplicateMember], budget: list[int]) -> list
     ]
 
 
+def _witnesses(member: DuplicateMember, language: str):
+    """The cheap witnesses' answers for one member (see ``duplicate_dialogue_evidence``)."""
+    from services import duplicate_dialogue_evidence as ev
+    from services import language_agreement_audit as agree
+    from subtitle_plausibility import video_duration_s
+
+    found = []
+    starts = agree._starts(member.sidecar)
+    siblings = [
+        other
+        for path, lang, _fmt in _sidecars(member.video)
+        if lang != language and (other := agree._starts(path))
+    ]
+    for item in (
+        ev.sibling_evidence(starts, siblings),
+        ev.runtime_evidence(starts, video_duration_s(member.video)),
+        ev.header_evidence(member.sidecar, lambda names: _provenance(member.video, names)),
+    ):
+        if item is not None:
+            found.append(item)
+    if member.embedded_lift is not None:
+        verdict = ev.FITS if member.embedded_lift >= agree.MIN_LIFT else ev.FOREIGN
+        found.append(ev.Evidence("embedded", verdict, f"lift {member.embedded_lift}"))
+    return found
+
+
+def _rank_by_witnesses(
+    members: list[DuplicateMember], language: str
+) -> tuple[list[DuplicateMember], bool]:
+    """Let every witness vote; the group is decided when they separate owner from strangers.
+
+    Identical dialogue belongs to at most one of the episodes. The group is decided
+    when the witnesses score one member for its video and another against it. When
+    every member scores negative, none of the videos owns the dialogue: all are flagged
+    but the group stays undecided, so the requeue still refuses to trash every member.
+    Only a suggestion: the requeue takes the paths the user picks.
+    """
+    from services import duplicate_dialogue_evidence as ev
+
+    votes = {m.sidecar: _witnesses(m, language) for m in members}
+    scores = {sidecar: ev.score(found) for sidecar, found in votes.items()}
+    owners = {s for s, value in scores.items() if value > 0}
+    strangers = {s for s, value in scores.items() if value < 0}
+    decided = bool(owners and strangers)
+    flag = decided or len(strangers) == len(members)
+    ranked = [
+        DuplicateMember(
+            **{
+                **m.__dict__,
+                "evidence": tuple(e.as_dict() for e in votes[m.sidecar]),
+                "likely_owner": decided and m.sidecar in owners,
+                "flagged": m.sidecar in strangers if flag else m.flagged,
+            }
+        )
+        for m in members
+    ]
+    return ranked, not decided
+
+
 def _build_groups(
     raw: dict[tuple[str, str, str], list[_Entry]], embedded_budget: list[int] | None = None
 ) -> list[DuplicateGroup]:
@@ -690,6 +752,7 @@ def _build_groups(
             undecided = True
         elif undecided and embedded_budget is not None:
             ranked = _rank_by_embedded(ranked, embedded_budget)
+            ranked, undecided = _rank_by_witnesses(ranked, language)
         exact = len({e.fingerprint.digest for e in entries}) == 1
         groups.append(
             DuplicateGroup(

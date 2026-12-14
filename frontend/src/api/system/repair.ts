@@ -100,6 +100,8 @@ export interface DuplicateDialogueMember {
   embedded_lift?: number | null
   /** The embedded track says this member belongs to its video (a hint only). */
   likely_owner?: boolean
+  /** What the cheap witnesses said: other-language sidecar, runtime, header, embedded track. */
+  evidence?: { kind: 'sibling' | 'runtime' | 'header' | 'embedded'; verdict: 'fits' | 'foreign'; detail: string }[]
 }
 
 export interface DuplicateDialogueGroup {

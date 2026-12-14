@@ -115,6 +115,32 @@ describe('DuplicateDialoguePanel', () => {
     expect(screen.getByText('repair.duplicate_dialogue.undecided')).toBeTruthy();
   });
 
+  it('lists what each witness said about a member', async () => {
+    const group = {
+      ...undecidedGroup,
+      members: [
+        member('Other', 3, {
+          likely_owner: true,
+          evidence: [{ kind: 'sibling', verdict: 'fits', detail: 'lift 0.6' }],
+        }),
+        member('Other', 4, {
+          flagged: true,
+          evidence: [
+            { kind: 'sibling', verdict: 'foreign', detail: 'lift 0.01' },
+            { kind: 'runtime', verdict: 'foreign', detail: 'dialogue until 1500 s' },
+          ],
+        }),
+      ],
+    }
+    mockGet.mockResolvedValue(result([group]))
+    renderPanel()
+    const lines = (await screen.findAllByTestId('dup-evidence')).map((el) => el.textContent)
+    expect(lines).toEqual([
+      'repair.duplicate_dialogue.evidence_sibling: repair.duplicate_dialogue.evidence_fits',
+      'repair.duplicate_dialogue.evidence_sibling: repair.duplicate_dialogue.evidence_foreign · repair.duplicate_dialogue.evidence_runtime: repair.duplicate_dialogue.evidence_foreign',
+    ])
+  })
+
   it('says so when a group is only nearly the same', async () => {
     mockGet.mockResolvedValue(result([{ ...decidedGroup(), match: 'near', similarity: 0.953 }]));
     renderPanel();

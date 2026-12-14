@@ -435,7 +435,7 @@ def _times(seed, n=200):
     return out
 
 
-def test_the_embedded_track_names_the_likely_owner_without_deciding(library):
+def test_the_embedded_track_names_the_likely_owner_and_decides_the_group(library):
     """'The Familiar of Zero' S01E03 = S02E03: the same .de.srt, no download history."""
     own, other = _times(41), _times(42)
     e1 = _episode(library, "Show - S01E03", {"de.srt": _srt_at(own)})
@@ -447,7 +447,7 @@ def test_the_embedded_track_names_the_likely_owner_without_deciding(library):
     ):
         (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
     by_video = {m.video: m for m in group.members}
-    assert group.undecided is True  # a hint, never a verdict
+    assert group.undecided is False  # one member fits its video, the other does not
     assert by_video[e1].likely_owner is True and by_video[e1].flagged is False
     assert by_video[e2].likely_owner is False and by_video[e2].flagged is True
     assert by_video[e1].embedded_lift > by_video[e2].embedded_lift
@@ -625,3 +625,66 @@ def test_requeue_bounds_the_list_and_the_scan_budget(library, app_ctx):
         audit.requeue_paths([str(library / "Show - S01E01.de.ass")])
     assert seen == [audit.REQUEUE_MIN_FILES]  # a single pick still gets a season or two
     assert audit.REQUEUE_FILES_PER_PATH * audit.MAX_REQUEUE_PATHS <= 50000
+
+
+def _sibling(library_dir, name, starts):
+    (library_dir / f"{name}.en.srt").write_bytes(_srt_at(starts))
+
+
+def _group_with_witnesses(library, own, other, **extra):
+    """Two episodes with the same .de.srt; each has an English sidecar of its own timing."""
+    e1 = _episode(library, "Show - S01E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(own)})
+    e2 = _episode(library, "Show - S02E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(other)})
+    with patch("services.language_agreement_audit._embedded_by_language", return_value={}):
+        (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    return e1, e2, group
+
+
+def test_the_sidecar_of_another_language_tells_owner_from_stranger(library):
+    e1, e2, group = _group_with_witnesses(library, _times(61), _times(62))
+    by_video = {m.video: m for m in group.members}
+    assert group.undecided is False
+    assert by_video[e1].likely_owner is True and by_video[e1].flagged is False
+    assert by_video[e2].flagged is True
+    assert [e["kind"] for e in by_video[e2].evidence] == ["sibling"]
+    assert by_video[e2].evidence[0]["verdict"] == "foreign"
+
+
+def test_when_every_member_is_foreign_all_are_flagged_but_the_group_stays_undecided(library):
+    own = _times(63)
+    _episode(library, "Show - S01E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(_times(64))})
+    _episode(library, "Show - S02E03", {"de.srt": _srt_at(own), "en.srt": _srt_at(_times(65))})
+    with patch("services.language_agreement_audit._embedded_by_language", return_value={}):
+        (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    assert group.undecided is True
+    assert all(m.flagged and not m.likely_owner for m in group.members)
+
+
+def test_dialogue_that_outlasts_the_video_is_foreign():
+    from services import duplicate_dialogue_evidence as ev
+
+    assert ev.runtime_evidence([10.0, 1500.0], 1400.0).verdict == ev.FOREIGN
+    assert ev.runtime_evidence([10.0, 1420.0], 1400.0) is None  # inside the slack
+    assert ev.runtime_evidence([10.0, 1500.0], None) is None
+
+
+def test_an_ass_header_naming_another_episode_is_foreign_and_its_own_is_fitting(tmp_path):
+    from services import duplicate_dialogue_evidence as ev
+
+    path = tmp_path / "a.ass"
+    path.write_bytes(_ass(1, 5, header="Show - S02E03 [Group]"))
+    own = ev.header_evidence(str(path), lambda names: "match")
+    other = ev.header_evidence(str(path), lambda names: "mismatch")
+    unknown = ev.header_evidence(str(path), lambda names: "unknown")
+    assert (own.verdict, other.verdict, unknown) == (ev.FITS, ev.FOREIGN, None)
+    assert "S02E03" in own.detail
+
+
+def test_a_witness_that_cannot_tell_says_nothing(library):
+    own = _times(66)
+    _episode(library, "Show - S01E03", {"de.srt": _srt_at(own)})
+    _episode(library, "Show - S02E03", {"de.srt": _srt_at(own)})
+    with patch("services.language_agreement_audit._embedded_by_language", return_value={}):
+        (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+    assert group.undecided is True
+    assert all(m.evidence == () for m in group.members)

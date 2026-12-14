@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A burst rate limit no longer blacks out a provider for an hour** — when a provider answers
   429 with a retry time of two minutes or less and names no daily reset, it is parked for at most
   10 minutes (capped by the configured throttle). Quota-style limits keep the full throttle.
+- **The duplicate-dialogue audit finds which episode a copied subtitle belongs to** — for groups the
+  download history cannot decide it now asks cheap extra witnesses: the video's sidecar of another
+  language (do both speak at the same moments?), the runtime (dialogue after the video ends is not
+  its own) and the ASS header (it often names the episode). Each member lists what the witnesses
+  said; a group is decided when one member fits its video and another does not. Nothing is moved or
+  deleted without the existing, confirmed requeue.
 
 ### Added
 - **Minimum quality for originals** — a language profile can require that a found original reaches a

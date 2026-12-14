@@ -64,9 +64,19 @@ export function DuplicateDialogueGroup({ group, picked, onToggle }: Props) {
                     {t('repair.duplicate_dialogue.likely_owner')}
                   </span>
                 )}
-                {!m.likely_owner && m.flagged && m.embedded_lift != null && (
+                {!m.likely_owner && m.flagged && (m.embedded_lift != null || (m.evidence?.length ?? 0) > 0) && (
                   <span className="ml-2 rounded px-1.5 py-0.5 text-[10px] font-medium bg-warning-bg text-warning">
                     {t('repair.duplicate_dialogue.likely_stranger')}
+                  </span>
+                )}
+                {(m.evidence ?? []).length > 0 && (
+                  <span className="block text-[11px] text-muted" data-testid="dup-evidence">
+                    {(m.evidence ?? [])
+                      .map(
+                        (e) =>
+                          `${t(`repair.duplicate_dialogue.evidence_${e.kind}`)}: ${t(`repair.duplicate_dialogue.evidence_${e.verdict}`)}`,
+                      )
+                      .join(' · ')}
                   </span>
                 )}
               </span>
