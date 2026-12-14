@@ -1,15 +1,19 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 interface Props {
   open: boolean
   title: string
   message: ReactNode
   confirmLabel?: string
+  /** A request is under way: both buttons stay inert so it cannot be sent twice. */
+  busy?: boolean
   onConfirm: () => void
   onCancel: () => void
 }
 
-export function ConfirmModal({ open, title, message, confirmLabel = 'Confirm', onConfirm, onCancel }: Props) {
+export function ConfirmModal({ open, title, message, confirmLabel = 'Confirm', busy = false, onConfirm, onCancel }: Props) {
+  const { t } = useTranslation('common')
   if (!open) return null
   return (
     <div
@@ -35,15 +39,17 @@ export function ConfirmModal({ open, title, message, confirmLabel = 'Confirm', o
         <div className="flex justify-end gap-2 px-4 py-3" style={{ borderTop: '1px solid var(--border)' }}>
           <button
             onClick={onCancel}
-            className="rounded px-3 py-1.5 text-sm"
+            disabled={busy}
+            className="rounded px-3 py-1.5 text-sm disabled:opacity-50"
             style={{ color: 'var(--text-secondary)', border: '1px solid var(--border)' }}
           >
-            Cancel
+            {t('ui.cancel', { defaultValue: 'Cancel' })}
           </button>
           <button
             autoFocus
-            onClick={onConfirm}
-            className="rounded px-3 py-1.5 text-sm font-semibold"
+            onClick={busy ? undefined : onConfirm}
+            disabled={busy}
+            className="rounded px-3 py-1.5 text-sm font-semibold disabled:opacity-50"
             style={{ backgroundColor: 'var(--color-error)', color: '#fff' }}
           >
             {confirmLabel}

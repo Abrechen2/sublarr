@@ -193,7 +193,7 @@
     "empty": "Nothing was repaired or cleaned up in “{{range}}”.",
     "n_failed_one": "{{count}} failed",
     "n_failed_other": "{{count}} failed",
-    "definition": "Counts actions from the history, whether automatic or started by you. One action can cover several files: six cleanup actions are not six repaired subtitles.",
+    "definition": "Counts actions from the history, whether automatic or started by you. One action can cover several files or tracks, so these are not file counts.",
     "since_start": "Total since the start",
     "since_start_note": "track cleanup of the video files",
     "snapshot": "Snapshot of the last “Same dialogue” scan",
@@ -203,6 +203,9 @@
     "groups_suggested": "With suggestion",
     "groups_manual": "Check manually",
     "groups_locked": "Locked",
-    "open_tool": "Open the “Same dialogue” tool"
+    "open_tool": "Open the “Same dialogue” tool",
+    "load_failed": "Could not be loaded. This is not an empty result.",
+    "retry": "Try again",
+    "loading": "Loading …"
   }
 }

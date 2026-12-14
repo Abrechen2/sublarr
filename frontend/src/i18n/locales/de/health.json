@@ -66,6 +66,9 @@
     "n_failed_other": "{{count}} fehlgeschlagen",
     "hint": "Zählt Aktionen aus dem Verlauf, egal ob automatisch oder von dir gestartet; eine Aktion kann mehrere Dateien betreffen. Defekte Dateien suchst du auf der Reparatur-Seite.",
     "cleaned": "Aufräumaktionen",
-    "more": "Mehr in der Statistik"
+    "more": "Mehr in der Statistik",
+    "load_failed": "Konnte nicht geladen werden. Das ist kein leeres Ergebnis.",
+    "retry": "Erneut versuchen",
+    "loading": "Wird geladen …"
   }
 }

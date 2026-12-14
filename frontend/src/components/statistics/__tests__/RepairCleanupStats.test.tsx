@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { RepairCleanupStats } from '../RepairCleanupStats'
@@ -93,5 +93,35 @@ describe('RepairCleanupStats', () => {
     renderIt()
     expect(await screen.findByText('repair_cleanup.snapshot_none')).toBeInTheDocument()
     expect(screen.queryByText('repair_cleanup.groups_total')).toBeNull()
+  })
+
+  it('says a failed load apart from "nothing repaired" and offers a retry, per block', async () => {
+    mockActions.mockRejectedValueOnce(new Error('503'))
+    mockScan.mockRejectedValueOnce(new Error('503'))
+    renderIt()
+    expect(await screen.findByTestId('repair-period-error')).toBeInTheDocument()
+    expect(await screen.findByTestId('repair-snapshot-error')).toBeInTheDocument()
+    expect(screen.queryByText('repair_cleanup.empty(30d)')).toBeNull()
+    expect(screen.queryByText('repair_cleanup.snapshot_none')).toBeNull()
+    expect(screen.queryByText('repair_cleanup.repaired')).toBeNull()
+    fireEvent.click(within(screen.getByTestId('repair-period-error')).getByRole('button'))
+    expect(await screen.findByText('repair_cleanup.repaired')).toBeInTheDocument()
+  })
+
+  it('keeps the other blocks working when one fails', async () => {
+    mockScan.mockRejectedValue(new Error('503'))
+    renderIt()
+    expect(await screen.findByTestId('repair-snapshot-error')).toBeInTheDocument()
+    await waitFor(() => expect(within(tile('repair_cleanup.repaired')).getByText('4')).toBeInTheDocument())
+    expect(screen.getByTestId('since-start')).toBeInTheDocument()
+  })
+
+  it('shows a loaded but empty result as empty, not as an error', async () => {
+    mockActions.mockResolvedValue({
+      range: '30d', total: 0, failed: 0, by_group: {}, by_trigger: {}, by_job: {}, daily: { dates: [], groups: {} }, by_action: [],
+    })
+    renderIt()
+    expect(await screen.findByText(/repair_cleanup\.empty/)).toBeInTheDocument()
+    expect(screen.queryByTestId('repair-period-error')).toBeNull()
   })
 })

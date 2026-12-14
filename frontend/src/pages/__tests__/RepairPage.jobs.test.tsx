@@ -23,6 +23,8 @@ vi.mock('@/api/system/repair', () => ({
   requeueDuplicateDialogue: vi.fn(),
   scanDamaged: vi.fn(),
   startRepair: vi.fn(),
+  getLanguageAgreement: () => Promise.resolve({ count: 0, scanned: false }),
+  getSignCues: () => Promise.resolve({ count: 0, scanned: false }),
   getRepairStatus: () => Promise.resolve({ running: false, done: 0, total: 0 }),
 }))
 

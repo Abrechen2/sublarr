@@ -1116,7 +1116,11 @@
       "take_page": "Vorschläge dieser Seite wählen ({{count}})",
       "take_all": "Alle Vorschläge der Liste wählen ({{count}})",
       "clear": "Auswahl leeren",
-      "selected": "Ausgewählt: {{files}} Dateien in {{groups}} Gruppen, über alle Seiten"
+      "selected": "Ausgewählt: {{files}} Dateien in {{groups}} Gruppen, über alle Seiten",
+      "scope_all": "Ergebnis der letzten Prüfung: alle Sprachen.",
+      "scope_language": "Ergebnis der letzten Prüfung: nur Sprache „{{language}}“.",
+      "scope_mismatch": "Das Feld „Sprache der nächsten Prüfung“ steht auf „{{language}}“, dieses Ergebnis stammt aus einer anderen Prüfung. Die Sammelauswahl nimmt nur Dateien dieser Sprache; für alle anderen prüfe neu.",
+      "intro_summary": "Wie funktioniert das Werkzeug?"
     },
     "language_agreement": {
       "title": "Untertitel, die nicht zum Video passen",
@@ -1746,6 +1750,8 @@
         "title": "Tonspuren",
         "desc": "Entfernt unerwünschte Tonspuren aus Videodateien, nach Vorschau und mit Sicherung."
       }
-    }
+    },
+    "language_label": "Sprache der nächsten Prüfung",
+    "scope_help": "Was gilt für Bestand und neue Videos?"
   }
 }

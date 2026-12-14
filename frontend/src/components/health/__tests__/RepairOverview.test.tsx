@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter } from 'react-router-dom'
 import { RepairOverview } from '../RepairOverview'
@@ -68,6 +68,18 @@ describe('RepairOverview', () => {
       by_action: [],
     })
     renderIt()
+    expect(await screen.findByText(/repair\.empty|nichts repariert|Nothing was repaired/)).toBeInTheDocument()
+  })
+
+  it('reports a failed load instead of zeros and retries on request', async () => {
+    vi.mocked(stats.getActionStats).mockRejectedValueOnce(new Error('503'))
+    renderIt()
+    const err = await screen.findByTestId('health-repair-error')
+    expect(screen.queryByText(/repair\.empty|nichts repariert|Nothing was repaired/)).toBeNull()
+    vi.mocked(stats.getActionStats).mockResolvedValue({
+      range: '30d', total: 0, failed: 0, by_group: {}, by_trigger: {}, by_job: {}, daily: { dates: [], groups: {} }, by_action: [],
+    })
+    fireEvent.click(err.querySelector('button') as HTMLElement)
     expect(await screen.findByText(/repair\.empty|nichts repariert|Nothing was repaired/)).toBeInTheDocument()
   })
 })

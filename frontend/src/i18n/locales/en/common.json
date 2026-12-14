@@ -1116,7 +1116,11 @@
       "take_page": "Take this page's suggestions ({{count}})",
       "take_all": "Take all suggestions in the list ({{count}})",
       "clear": "Clear selection",
-      "selected": "Selected: {{files}} files in {{groups}} groups, across all pages"
+      "selected": "Selected: {{files}} files in {{groups}} groups, across all pages",
+      "scope_all": "Result of the last scan: all languages.",
+      "scope_language": "Result of the last scan: language “{{language}}” only.",
+      "scope_mismatch": "The field “Language of the next scan” is set to “{{language}}”, but this result comes from another scan. Bulk selection takes only files of that language; scan again for the others.",
+      "intro_summary": "How does this tool work?"
     },
     "language_agreement": {
       "title": "Subtitles that do not fit their video",
@@ -1746,6 +1750,8 @@
         "title": "Audio tracks",
         "desc": "Removes unwanted audio tracks from video files, after a preview and with a backup."
       }
-    }
+    },
+    "language_label": "Language of the next scan",
+    "scope_help": "What applies to the library and to new videos?"
   }
 }

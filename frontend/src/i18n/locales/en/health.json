@@ -66,6 +66,9 @@
     "n_failed_other": "{{count}} failed",
     "hint": "Counts actions from the history, whether automatic or started by you; one action can cover several files. You look for damaged files on the Repair page.",
     "cleaned": "Cleanup actions",
-    "more": "More in the statistics"
+    "more": "More in the statistics",
+    "load_failed": "Could not be loaded. This is not an empty result.",
+    "retry": "Try again",
+    "loading": "Loading …"
   }
 }

@@ -193,7 +193,7 @@
     "empty": "Im Zeitraum „{{range}}“ wurde nichts repariert oder aufgeräumt.",
     "n_failed_one": "{{count}} fehlgeschlagen",
     "n_failed_other": "{{count}} fehlgeschlagen",
-    "definition": "Gezählt werden Aktionen aus dem Verlauf, egal ob automatisch oder von dir gestartet. Eine Aktion kann mehrere Dateien betreffen: sechs Aufräumaktionen sind nicht sechs reparierte Untertitel.",
+    "definition": "Gezählt werden Aktionen aus dem Verlauf, egal ob automatisch oder von dir gestartet. Eine Aktion kann mehrere Dateien oder Spuren betreffen, die Zahlen sind also keine Dateizahlen.",
     "since_start": "Gesamt seit Beginn",
     "since_start_note": "Spur-Bereinigung der Videodateien",
     "snapshot": "Momentaufnahme des letzten Scans „Gleiche Dialoge“",
@@ -203,6 +203,9 @@
     "groups_suggested": "Mit Vorschlag",
     "groups_manual": "Manuell prüfen",
     "groups_locked": "Gesperrt",
-    "open_tool": "Zum Werkzeug „Gleiche Dialoge“"
+    "open_tool": "Zum Werkzeug „Gleiche Dialoge“",
+    "load_failed": "Konnte nicht geladen werden. Das ist kein leeres Ergebnis.",
+    "retry": "Erneut versuchen",
+    "loading": "Wird geladen …"
   }
 }

@@ -274,4 +274,136 @@ describe('DuplicateDialoguePanel', () => {
     renderPanel();
     expect(await screen.findByText('repair.duplicate_dialogue.scan_failed:{"error":"boom"}')).toBeTruthy();
   });
+
+  describe('issue #89 follow-up', () => {
+    const swapped = (g: ReturnType<typeof decidedGroup>) => ({
+      ...g,
+      members: g.members.map((m) => ({ ...m, flagged: !m.flagged, likely_owner: !m.flagged })),
+    });
+
+    it('discards the selection and closes the confirmation when a new scan result arrives', async () => {
+      mockGet.mockResolvedValue(result([decidedGroup('A'), decidedGroup('B')]));
+      const view = renderPanel();
+      await screen.findByText('A - S01E02.de.ass');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      fireEvent.click(requeueButton());
+      expect(await screen.findByTestId('dup-confirm-list')).toBeTruthy();
+
+      mockGet.mockResolvedValue(
+        result([swapped(decidedGroup('A')), swapped(decidedGroup('B'))], { finished_at: '2026-12-14T11:00:00+00:00' }),
+      );
+      await view.qc.invalidateQueries({ queryKey: ['repair-duplicate-dialogue'] });
+      await waitFor(() => expect(screen.queryByTestId('dup-confirm-list')).toBeNull());
+      expect(requeueButton().textContent).toContain('"count":0');
+    });
+
+    it('keeps the selection when the same result is fetched again', async () => {
+      mockGet.mockResolvedValue(result([decidedGroup('A')]));
+      const view = renderPanel();
+      await screen.findByText('A - S01E02.de.ass');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      await view.qc.invalidateQueries({ queryKey: ['repair-duplicate-dialogue'] });
+      await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+      expect(requeueButton().textContent).toContain('"count":1');
+    });
+
+    it('closes an open confirmation as soon as a scan runs, also one started elsewhere', async () => {
+      mockGet.mockResolvedValue(result([decidedGroup('A')]));
+      const view = renderPanel();
+      await screen.findByText('A - S01E02.de.ass');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      fireEvent.click(requeueButton());
+      await screen.findByTestId('dup-confirm-list');
+      mockGet.mockResolvedValue(result([decidedGroup('A')], { job: { ...idleJob, running: true, total: 10 } }));
+      await view.qc.invalidateQueries({ queryKey: ['repair-duplicate-dialogue'] });
+      await waitFor(() => expect(screen.queryByTestId('dup-confirm-list')).toBeNull());
+    });
+
+    const mixed = () => [
+      decidedGroup('De'),
+      { ...decidedGroup('En'), language: 'en' },
+      { ...decidedGroup('Vi'), language: 'vi' },
+    ];
+
+    it('names the language of the result, apart from the field for the next scan', async () => {
+      mockGet.mockResolvedValue(result(mixed(), { params: { language: null } }));
+      renderPanel('de');
+      expect((await screen.findByTestId('dup-scope')).textContent).toContain('repair.duplicate_dialogue.scope_all');
+    });
+
+    it('takes only suggestions of the wanted language and says why', async () => {
+      mockGet.mockResolvedValue(result(mixed(), { params: { language: null } }));
+      renderPanel('de');
+      await screen.findByTestId('dup-take-all');
+      expect(screen.getByTestId('dup-take-all').textContent).toContain('"count":1');
+      expect(screen.getByTestId('dup-scope-mismatch')).toBeTruthy();
+    });
+
+    it('takes every language when the field is empty', async () => {
+      mockGet.mockResolvedValue(result(mixed(), { params: { language: null } }));
+      renderPanel('');
+      await screen.findByTestId('dup-take-all');
+      expect(screen.getByTestId('dup-take-all').textContent).toContain('"count":3');
+    });
+
+    it('drops selected files of another language when the filter changes', async () => {
+      mockGet.mockResolvedValue(result(mixed(), { params: { language: null } }));
+      const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const tree = (lang: string) => (
+        <QueryClientProvider client={qc}>
+          <DuplicateDialoguePanel language={lang} />
+        </QueryClientProvider>
+      );
+      const view = render(tree(''));
+      await screen.findByTestId('dup-take-all');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      expect(requeueButton().textContent).toContain('"count":3');
+      view.rerender(tree('de'));
+      await waitFor(() => expect(requeueButton().textContent).toContain('"count":1'));
+    });
+
+    it('breaks the confirmation down by language', async () => {
+      mockGet.mockResolvedValue(result(mixed(), { params: { language: null } }));
+      renderPanel('');
+      await screen.findByTestId('dup-take-all');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      fireEvent.click(requeueButton());
+      const list = await screen.findByTestId('dup-confirm-languages');
+      expect(list.textContent).toContain('de');
+      expect(list.textContent).toContain('en');
+      expect(list.textContent).toContain('vi');
+    });
+
+    it('sends exactly one request however often the confirm button is pressed', async () => {
+      mockGet.mockResolvedValue(result([decidedGroup('A')]));
+      let release: (v: { requeued: number }) => void = () => {};
+      mockRequeue.mockReturnValue(new Promise((r) => { release = r; }));
+      renderPanel();
+      await screen.findByText('A - S01E02.de.ass');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      fireEvent.click(requeueButton());
+      const confirm = await screen.findByText('repair.duplicate_dialogue.confirm_button');
+      fireEvent.click(confirm);
+      fireEvent.click(confirm);
+      fireEvent.keyDown(confirm, { key: 'Enter' });
+      await waitFor(() => expect(mockRequeue).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(mockRequeue).toHaveBeenCalledTimes(1);
+      release({ requeued: 1 });
+    });
+
+    it('lets the user retry after a failed request', async () => {
+      mockGet.mockResolvedValue(result([decidedGroup('A')]));
+      mockRequeue.mockRejectedValueOnce(new Error('boom')).mockResolvedValue({ requeued: 1 });
+      renderPanel();
+      await screen.findByText('A - S01E02.de.ass');
+      fireEvent.click(screen.getByTestId('dup-take-all'));
+      fireEvent.click(requeueButton());
+      fireEvent.click(await screen.findByText('repair.duplicate_dialogue.confirm_button'));
+      await screen.findByText('repair.duplicate_dialogue.requeue_failed');
+      fireEvent.click(requeueButton());
+      fireEvent.click(await screen.findByText('repair.duplicate_dialogue.confirm_button'));
+      await waitFor(() => expect(mockRequeue).toHaveBeenCalledTimes(2));
+    });
+  });
 });
