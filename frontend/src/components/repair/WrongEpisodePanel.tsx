@@ -13,11 +13,10 @@ import { RotateCcw, SearchX } from 'lucide-react';
 import { requeueWrongEpisodes, scanWrongEpisodes } from '@/api/system/repair';
 import { ConfirmModal } from '@/components/shared/ConfirmModal';
 
-const SHOWN = 50;
-
 export function WrongEpisodePanel({ language }: { language: string }) {
   const { t } = useTranslation('common');
   const [confirming, setConfirming] = useState(false);
+  const [unticked, setUnticked] = useState<Set<string>>(new Set());
 
   const {
     data: scan,
@@ -29,8 +28,10 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     enabled: false,
   });
 
+  const picked = (scan?.findings ?? []).filter(f => !unticked.has(f.sidecar)).map(f => f.sidecar);
+
   const requeue = useMutation({
-    mutationFn: () => requeueWrongEpisodes(language || undefined),
+    mutationFn: () => requeueWrongEpisodes(language || undefined, picked),
   });
   const resetRequeue = requeue.reset;
 
@@ -38,10 +39,19 @@ export function WrongEpisodePanel({ language }: { language: string }) {
   // new scan, can be requeued again (VM 191: the button stayed disabled).
   useEffect(() => {
     resetRequeue();
+    setUnticked(new Set());
   }, [language, resetRequeue]);
+
+  const toggle = (sidecar: string) =>
+    setUnticked(prev => {
+      const next = new Set(prev);
+      if (!next.delete(sidecar)) next.add(sidecar);
+      return next;
+    });
 
   const rescan = () => {
     resetRequeue();
+    setUnticked(new Set());
     void refetch();
   };
 
@@ -65,12 +75,12 @@ export function WrongEpisodePanel({ language }: { language: string }) {
         </button>
         <button
           onClick={() => setConfirming(true)}
-          disabled={!scan?.count || requeue.isPending || requeue.isSuccess}
+          disabled={picked.length === 0 || requeue.isPending || requeue.isSuccess}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           style={{ backgroundColor: 'var(--accent)' }}
         >
           <RotateCcw size={13} />
-          {t('repair.wrong_episode.requeue', { count: scan?.count ?? 0 })}
+          {t('repair.wrong_episode.requeue', { count: picked.length })}
         </button>
       </div>
 
@@ -89,21 +99,27 @@ export function WrongEpisodePanel({ language }: { language: string }) {
             <>
               <p className="text-muted">{t('repair.wrong_episode.found', { count: scan.count })}</p>
               <ul className="space-y-1 max-h-64 overflow-y-auto">
-                {scan.findings.slice(0, SHOWN).map(f => (
+                {scan.findings.map(f => (
                   <li key={f.sidecar} className="break-all">
-                    <span className="text-foreground">{f.sidecar.split('/').pop()}</span>
-                    <span className="text-muted">
-                      {' '}
-                      — {f.provider}: {f.release}
-                    </span>
+                    <label className="flex items-start gap-2">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5"
+                        checked={!unticked.has(f.sidecar)}
+                        onChange={() => toggle(f.sidecar)}
+                        aria-label={f.sidecar.split('/').pop()}
+                      />
+                      <span>
+                        <span className="text-foreground">{f.sidecar.split('/').pop()}</span>
+                        <span className="text-muted">
+                          {' '}
+                          — {f.provider}: {f.release}
+                        </span>
+                      </span>
+                    </label>
                   </li>
                 ))}
               </ul>
-              {scan.count > SHOWN && (
-                <p className="text-[11px] text-muted">
-                  {t('repair.wrong_episode.more', { count: scan.count - SHOWN })}
-                </p>
-              )}
             </>
           )}
         </div>
@@ -111,7 +127,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
       <ConfirmModal
         open={confirming}
         title={t('repair.wrong_episode.confirm_title')}
-        message={t('repair.wrong_episode.confirm_message', { count: scan?.count ?? 0 })}
+        message={t('repair.wrong_episode.confirm_message', { count: picked.length })}
         confirmLabel={t('repair.wrong_episode.confirm_button')}
         onConfirm={() => {
           setConfirming(false);

@@ -13,7 +13,8 @@ const mockScan = vi.fn();
 const mockRequeue = vi.fn();
 vi.mock('@/api/system/repair', () => ({
   scanWrongEpisodes: (language?: string) => mockScan(language),
-  requeueWrongEpisodes: (language?: string) => mockRequeue(language),
+  requeueWrongEpisodes: (language?: string, sidecars?: string[]) =>
+    mockRequeue(language, sidecars),
 }));
 
 const finding = {
@@ -66,7 +67,7 @@ describe('WrongEpisodePanel', () => {
 
     fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
     await screen.findByText('repair.wrong_episode.requeued');
-    expect(mockRequeue).toHaveBeenCalledWith('de');
+    expect(mockRequeue).toHaveBeenCalledWith('de', [finding.sidecar]);
     expect(button.closest('button')?.disabled).toBe(true);
   });
 
@@ -104,7 +105,7 @@ describe('WrongEpisodePanel', () => {
 
     fireEvent.click(button!);
     fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
-    await waitFor(() => expect(mockRequeue).toHaveBeenLastCalledWith('en'));
+    await waitFor(() => expect(mockRequeue).toHaveBeenLastCalledWith('en', ['/tv/Clevatess - S02E12.en.srt']));
   });
 
   it('a new scan of the same language can be requeued again', async () => {
@@ -120,5 +121,35 @@ describe('WrongEpisodePanel', () => {
 
     const button = screen.getByText('repair.wrong_episode.requeue:1').closest('button');
     await waitFor(() => expect(button?.disabled).toBe(false));
+  });
+
+  it('requeues only the findings that stay ticked', async () => {
+    const other = {
+      ...finding,
+      sidecar: '/tv/Clevatess/Season 2/Clevatess - S02E07.de.srt',
+      video: '/tv/Clevatess/Season 2/Clevatess - S02E07.mkv',
+    };
+    mockScan.mockResolvedValue({ count: 2, findings: [finding, other] });
+    mockRequeue.mockResolvedValue(undefined);
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+    await screen.findByText('Clevatess - S02E07.de.srt');
+    expect(screen.getByText('repair.wrong_episode.requeue:2')).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText('Clevatess - S02E12.de.srt'));
+
+    fireEvent.click(screen.getByText('repair.wrong_episode.requeue:1'));
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
+    await waitFor(() => expect(mockRequeue).toHaveBeenCalledWith('de', [other.sidecar]));
+  });
+
+  it('cannot requeue when everything is unticked', async () => {
+    mockScan.mockResolvedValue({ count: 1, findings: [finding] });
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+    fireEvent.click(await screen.findByLabelText('Clevatess - S02E12.de.srt'));
+    expect(screen.getByText('repair.wrong_episode.requeue:0').closest('button')?.disabled).toBe(
+      true
+    );
   });
 });

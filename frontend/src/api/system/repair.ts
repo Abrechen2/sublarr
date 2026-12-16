@@ -79,8 +79,12 @@ export async function scanWrongEpisodes(
   return data
 }
 
-export async function requeueWrongEpisodes(language?: string): Promise<void> {
-  await api.post('/repair/wrong-episodes/requeue', language ? { language } : {})
+/** Send the findings back; ``sidecars`` picks among the findings the audit still reports. */
+export async function requeueWrongEpisodes(language?: string, sidecars?: string[]): Promise<void> {
+  await api.post('/repair/wrong-episodes/requeue', {
+    ...(language ? { language } : {}),
+    ...(sidecars ? { sidecars } : {}),
+  })
 }
 
 /** One sidecar of a group of episodes that hold the same dialogue. */

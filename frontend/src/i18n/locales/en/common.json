@@ -1180,7 +1180,6 @@
       "requeue_failed": "Could not start — is a pass already running?",
       "none": "No subtitles of another episode found.",
       "found": "{{count}} subtitles name another episode in their release:",
-      "more": "… and {{count}} more.",
       "confirm_title": "Search again?",
       "confirm_message": "{{count}} subtitles move to the subtitle trash (restorable) and the episodes are searched again.",
       "confirm_button": "Search again"

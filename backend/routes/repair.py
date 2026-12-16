@@ -160,7 +160,8 @@ _requeue_lock = threading.Lock()
 def requeue_wrong_episodes():
     """Block each finding for its video, move the file to the trash, search again.
 
-    The findings are computed here, not taken from the request.
+    The findings are computed here, not taken from the request; ``sidecars`` (optional) only
+    selects among them.
     ---
     post:
       summary: Requeue saved subtitles of another episode
@@ -172,6 +173,11 @@ def requeue_wrong_episodes():
     """
     body = request.get_json(silent=True) or {}
     language = body.get("language") or None
+    picked = body.get("sidecars")
+    if picked is not None and not (
+        isinstance(picked, list) and picked and all(isinstance(p, str) for p in picked)
+    ):
+        return jsonify({"error": "sidecars must be a non-empty list of sidecar paths"}), 400
     if not _requeue_lock.acquire(blocking=False):
         return jsonify({"error": "a requeue is already running"}), 409
     app = current_app._get_current_object()
@@ -181,7 +187,11 @@ def requeue_wrong_episodes():
             with app.app_context():
                 from services.wrong_episode_audit import requeue_findings, scan_wrong_episodes
 
-                requeue_findings(scan_wrong_episodes(language=language))
+                findings = scan_wrong_episodes(language=language)
+                if picked is not None:
+                    chosen = set(picked)
+                    findings = [f for f in findings if f.sidecar in chosen]
+                requeue_findings(findings)
         except Exception as exc:  # noqa: BLE001 — a background thread must log, not die silently
             logger.exception("wrong-episode requeue failed: %s", exc)
         finally:

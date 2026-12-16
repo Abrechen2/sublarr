@@ -136,6 +136,34 @@ def test_wrong_episodes_requeue_runs_in_the_background(client):
         assert done.wait(5)
 
 
+def test_wrong_episodes_requeue_takes_only_the_picked_sidecars(client):
+    import threading
+    from types import SimpleNamespace
+
+    done = threading.Event()
+    taken = []
+    found = [SimpleNamespace(sidecar="/a.de.srt"), SimpleNamespace(sidecar="/b.de.srt")]
+
+    def _requeue(findings):
+        taken.extend(f.sidecar for f in findings)
+        done.set()
+        return len(findings)
+
+    with (
+        patch("services.wrong_episode_audit.scan_wrong_episodes", return_value=found),
+        patch("services.wrong_episode_audit.requeue_findings", side_effect=_requeue),
+    ):
+        rv = client.post("/api/v1/repair/wrong-episodes/requeue", json={"sidecars": ["/b.de.srt"]})
+        assert rv.status_code == 202
+        assert done.wait(5)
+    assert taken == ["/b.de.srt"]
+
+
+def test_wrong_episodes_requeue_rejects_a_malformed_selection(client):
+    rv = client.post("/api/v1/repair/wrong-episodes/requeue", json={"sidecars": "x"})
+    assert rv.status_code == 400
+
+
 def test_scan_counts_an_encoding_candidate_as_a_download(client):
     # Its .bak was written by the old decode and holds the damage too, so the
     # pass never restores it from there; the scan must not promise that.
