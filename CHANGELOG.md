@@ -5,7 +5,7 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.24.1] - 2026-12-13
+## [1.24.1] - 2026-12-16
 
 ### Changed
 - **The stream sweep removes tracks of other languages directly** — every subtitle track whose
@@ -44,6 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Duplicate video files are told apart from wrong subtitles** — when the videos of a group are
   the same file under several episodes (same size and length), the group is marked as a duplicate
   video, shows no checkboxes and is never flagged, requeued or touched automatically.
+- **Repair tools have their own pages** — Repair now looks like the Settings: a second navigation
+  lists the tools in groups (subtitles, videos) with the number of findings from the last result and
+  a search; each tool has its own address, a short scope description and a language filter (default
+  German, "all" possible). The page you are on says which language the result was scanned for, a
+  selection is dropped when a new result arrives, a request is sent once even when clicked twice,
+  and a failed load is told apart from an empty result.
+- **Repair statistics share one view** — the evaluation of repaired, removed and requeued files sits
+  on the Statistics page (period, since start, current snapshot, each block with its own error and
+  retry state); the health overview uses the same definitions.
 
 ### Added
 - **Minimum quality for originals** — a language profile can require that a found original reaches a
@@ -52,6 +61,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used safely.
 
 ### Fixed
+- **Repair tools were checked once more at action time** — the duplicate-dialogue requeue rechecks
+  the witnesses quorum with a fresh scan, never takes every copy of a group, refuses duplicate videos,
+  and stops mid-batch when cancelled; moved files leave the stored result. The stream sweep fails
+  with the plan's own error when the second plan cannot be built, and the damaged-subtitle repair
+  re-reads the file before writing and treats a missing backup as an error.
 - **Release CI** — the player's subtitle cache key is marked as a non-security hash, which the
   security gate of the 1.24.0 build had flagged.
 
