@@ -335,3 +335,24 @@ class TestIssue229FalseAlarms:
             library, "Animaniacs (1993) - S05E01-E03 - Three", "Animaniacs (1993) S05E03 - Cute"
         )
         assert scan_wrong_episodes() == []
+
+
+def test_a_sidecar_extracted_from_the_video_after_the_download_is_not_flagged(library):
+    # Prod (Mushoku Tensei S03E08): the download won with an S01 release, but the file on
+    # disk was extracted from the video's own track later; the history is stale, not the file.
+    from datetime import UTC, datetime, timedelta
+
+    from db.models.providers import SidecarOrigin
+
+    video = _download(library, "Clevatess - S02E12", "Clevatess - S01E12 [CR WEB-DL 1080p]")
+    db.session.add(
+        SidecarOrigin(
+            video_path=video,
+            language="de",
+            origin="extraction",
+            recorded_at=datetime.now(UTC) + timedelta(minutes=5),
+        )
+    )
+    db.session.commit()
+
+    assert scan_wrong_episodes() == []

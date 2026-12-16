@@ -319,6 +319,21 @@ def _has_scoped_title(*names: str) -> bool:
     )
 
 
+def _rewritten_after(row) -> bool:
+    """Whether the file on disk came from elsewhere (extracted, restored) after the download.
+
+    The release the download won with then describes a file that is no longer there.
+    """
+    from services.foreign_tracks.sidecars import _aware, _latest_origin
+
+    origin = _latest_origin(row.file_path, row.language)
+    return (
+        origin is not None
+        and origin.origin != "resync"
+        and _aware(origin.recorded_at) >= _aware(row.downloaded_at)
+    )
+
+
 def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisodeFinding | None:
     from providers.base import SubtitleFormat, SubtitleResult, VideoQuery
     from providers.episode_gate import episode_gate_reason
@@ -331,7 +346,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     if not (filename or release):
         return None
     sidecar = _sidecar_for(row.file_path, row.language, row.format)
-    if sidecar is None or is_suspect_sidecar(sidecar):
+    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row):
         return None
 
     season, episodes = numbering
