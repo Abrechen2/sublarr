@@ -3,6 +3,7 @@ import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip, Legend,
   type PieLabelRenderProps,
 } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 
 interface Props {
   data: Record<string, number>
@@ -62,7 +63,7 @@ export function FormatChart({ data }: Props) {
             />
           ))}
         </Pie>
-        <Tooltip
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
           contentStyle={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border)',

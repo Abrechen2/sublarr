@@ -5,6 +5,7 @@
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 import { ACTION_CATEGORIES } from '@/lib/actionCategories'
 import { EmptyChart } from '@/components/statistics/primitives'
 
@@ -40,7 +41,7 @@ export function ActionGroupChart({ dates, groups, labelOf, emptyLabel }: Props) 
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
         <XAxis dataKey="date" stroke="var(--text-muted)" tick={{ fontSize: 11 }} minTickGap={24} />
         <YAxis stroke="var(--text-muted)" tick={{ fontSize: 11 }} allowDecimals={false} width={36} />
-        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--bg-surface-hover)' }} />
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE} contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--bg-surface-hover)' }} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
         {present.map((g) => (
           <Bar key={g} dataKey={g} name={labelOf(g)} stackId="actions" fill={`var(--cat-${g})`} />

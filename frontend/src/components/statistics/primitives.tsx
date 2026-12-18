@@ -11,6 +11,7 @@ import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
   LabelList, ResponsiveContainer,
 } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 
 // Fixed categorical order (Okabe-Ito subset), validated CVD-safe. Never cycled.
 export const CATEGORICAL = ['#0072B2', '#E69F00', '#009E73', '#CC79A7', '#56B4E9', '#D55E00']
@@ -61,7 +62,7 @@ export function BreakdownBars({
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
         <XAxis type="number" stroke="var(--text-muted)" tick={{ fontSize: 11 }} allowDecimals={false} />
         <YAxis type="category" dataKey="name" stroke="var(--text-muted)" tick={{ fontSize: 11 }} width={90} />
-        <Tooltip contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--bg-surface-hover)' }} />
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE} contentStyle={TOOLTIP_STYLE} cursor={{ fill: 'var(--bg-surface-hover)' }} />
         <Bar dataKey="count" fill="var(--accent)" radius={[0, 4, 4, 0]} barSize={16}>
           <LabelList dataKey="count" position="right" style={{ fill: 'var(--text-secondary)', fontSize: 11 }} />
         </Bar>
@@ -91,7 +92,7 @@ export function TrendsChart({
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis dataKey="date" stroke="var(--text-muted)" tick={{ fontSize: 11 }} minTickGap={24} />
         <YAxis stroke="var(--text-muted)" tick={{ fontSize: 11 }} allowDecimals={false} width={32} />
-        <Tooltip contentStyle={TOOLTIP_STYLE} />
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE} contentStyle={TOOLTIP_STYLE} />
         <Legend wrapperStyle={{ fontSize: 12 }} />
         {series.map((s, i) => (
           <Line

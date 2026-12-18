@@ -1,6 +1,7 @@
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 
 interface DownloadData {
   provider_name: string
@@ -33,7 +34,7 @@ export function DownloadChart({ data }: Props) {
           tick={{ fontSize: 11 }}
           width={55}
         />
-        <Tooltip
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
           contentStyle={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border)',

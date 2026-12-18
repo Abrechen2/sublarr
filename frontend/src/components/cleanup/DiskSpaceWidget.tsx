@@ -6,6 +6,7 @@
  */
 import { useTranslation } from 'react-i18next'
 import { PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 import type { DiskSpaceStats } from '@/lib/types'
 import { getFormatColor, formatBytes } from '@/lib/diskUtils'
 
@@ -105,7 +106,7 @@ export function DiskSpaceWidget({ stats }: DiskSpaceWidgetProps) {
                         <Cell key={entry.name} fill={getFormatColor(entry.name)} />
                       ))}
                     </Pie>
-                    <Tooltip
+                    <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
                       formatter={((value: number | undefined) => formatBytes(value ?? 0)
                       // eslint-disable-next-line @typescript-eslint/no-explicit-any
                       ) as any}
@@ -145,7 +146,7 @@ export function DiskSpaceWidget({ stats }: DiskSpaceWidgetProps) {
                 <BarChart data={barData} layout="vertical">
                   <XAxis type="number" hide />
                   <YAxis type="category" dataKey="name" hide />
-                  <Tooltip
+                  <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
                     formatter={((value: number | undefined, name: string | undefined) => [
                       formatBytes(value ?? 0),
                       name === 'total'
@@ -190,7 +191,7 @@ export function DiskSpaceWidget({ stats }: DiskSpaceWidgetProps) {
                   <LineChart data={trendData}>
                     <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="var(--text-muted)" />
                     <YAxis tick={{ fontSize: 10 }} stroke="var(--text-muted)" tickFormatter={formatBytes} width={50} />
-                    <Tooltip
+                    <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
                       formatter={((value: number | undefined) => [formatBytes(value ?? 0), t('cleanup.diskSpace.bytesFreed', 'Freed')]
                       // eslint-disable-next-line @typescript-eslint/no-explicit-any
                       ) as any}

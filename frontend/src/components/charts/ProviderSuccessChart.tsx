@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 
 interface ProviderSuccessData {
   provider: string
@@ -33,7 +34,7 @@ export function ProviderSuccessChart({ data, height = 250 }: Props) {
         <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
         <XAxis dataKey="provider" stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
         <YAxis stroke="var(--text-muted)" tick={{ fontSize: 11 }} />
-        <Tooltip
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
           contentStyle={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border)',

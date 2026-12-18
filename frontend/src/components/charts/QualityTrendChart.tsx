@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from 'recharts'
+import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
 import type { QualityTrend } from '@/lib/types'
 
 interface Props {
@@ -47,7 +48,7 @@ export function QualityTrendChart({ data, height = 250 }: Props) {
           stroke="var(--text-muted)"
           tick={{ fontSize: 11 }}
         />
-        <Tooltip
+        <Tooltip wrapperStyle={CHART_TOOLTIP_WRAPPER_STYLE}
           contentStyle={{
             backgroundColor: 'var(--bg-surface)',
             border: '1px solid var(--border)',
