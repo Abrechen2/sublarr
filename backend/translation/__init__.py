@@ -159,6 +159,12 @@ class TranslationManager:
             attempted += 1
 
             try:
+                from services.live_activity import update as activity_update
+
+                model = getattr(backend, "model", None)
+                activity_update(
+                    backend=backend_name, model=model if isinstance(model, str) else None
+                )
                 start_time = time.time()
                 result = backend.translate_batch(
                     lines,

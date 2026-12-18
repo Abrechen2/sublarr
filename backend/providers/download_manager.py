@@ -204,7 +204,10 @@ def download_subtitle(
         return None
 
     try:
-        content = provider.download(result)
+        from services.live_activity import downloading
+
+        with downloading(result.provider_name):
+            content = provider.download(result)
         result.content = content
         if breaker:
             breaker.record_success()

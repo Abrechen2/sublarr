@@ -1,7 +1,21 @@
 import { useQuery } from '@tanstack/react-query'
 import { api } from '@/api/core'
 
+import type { Subject } from './useActivityNow'
+
+export interface RunningItem extends Subject {
+  source?: string
+  target?: string
+  backend?: string
+  model?: string
+  provider?: string
+  stage?: string
+  done?: number
+  total?: number
+}
+
 export interface RunningTask {
+  items?: RunningItem[]
   id: string
   done: number | null
   /** null while the size of the run is not known. */

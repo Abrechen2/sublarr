@@ -400,6 +400,9 @@ def _translate_in_batches(
     Returns:
         tuple[list[str], TranslationResult]: All translated lines and last result
     """
+    from services.live_activity import update as activity_update
+
+    activity_update(source=source_lang, target=target_lang, done=0, total=len(lines))
     if len(lines) <= batch_size:
         # Single batch path: no surrounding lines to provide as context.
         return _translate_batch_or_split(
@@ -471,6 +474,7 @@ def _translate_in_batches(
             lookahead=chunk.lookahead or None,
         )
         all_translated.extend(chunk_lines)
+        activity_update(done=len(all_translated))
         last_result = chunk_result
 
     return all_translated, last_result

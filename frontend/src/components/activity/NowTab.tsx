@@ -77,9 +77,26 @@ function RunningCard({ task }: { task: RunningTask }) {
           </Pill>
         )}
       </div>
+      {task.items?.map((item, index) => (
+        <div key={index} className="mt-3 border-t border-border pt-2 text-sm [overflow-wrap:anywhere]">
+          <div className="flex flex-wrap items-center gap-2">
+            <SeriesCell subject={item} />
+            {item.season_episode && <EpisodeCell subject={item} />}
+            {item.stage && <Pill tone="muted">{item.stage === 'embedded' ? t('now.embedded') : item.stage}</Pill>}
+            {item.provider && <Pill tone="accent">{t('now.downloading', { provider: item.provider })}</Pill>}
+            {item.source && <LanguagePill code={item.source} />}
+            {item.source && item.target && <span>→</span>}
+            {item.target && <LanguagePill code={item.target} />}
+          </div>
+          <div className="text-xs text-[var(--text-secondary)]">
+            {[item.backend, item.model, item.total ? t('now.lines', { done: item.done ?? 0, total: item.total }) : null].filter(Boolean).join(' · ')}
+          </div>
+          {!!item.total && <ProgressBar value={item.done ?? 0} max={item.total} className="mt-2" />}
+        </div>
+      ))}
       {showProgress ? (
         <ProgressBar value={task.done ?? 0} max={task.total ?? 0} className="mt-3" />
-      ) : (
+      ) : task.items?.some((item) => item.total) ? null : (
         <div className="mt-3 h-1.5 rounded-full overflow-hidden bg-[var(--border)]">
           <div className="h-full w-1/3 rounded-full animate-pulse bg-[var(--accent)]" />
         </div>

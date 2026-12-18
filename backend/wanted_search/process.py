@@ -776,14 +776,17 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
         job = create_job(file_path, force=False, arr_context=arr_context if arr_context else None)
         update_job(job["id"], "running")
         try:
-            translate_result = _translate_external_ass(
-                file_path,
-                actual_source_path,
-                target_language=item_lang,
-                target_language_name=language_name(item_lang),
-                arr_context=arr_context if arr_context else None,
-                source_language=source_lang,
-            )
+            from services.live_activity import track
+
+            with track("translation", file_path, job_id=job["id"], target=item_lang):
+                translate_result = _translate_external_ass(
+                    file_path,
+                    actual_source_path,
+                    target_language=item_lang,
+                    target_language_name=language_name(item_lang),
+                    arr_context=arr_context if arr_context else None,
+                    source_language=source_lang,
+                )
         except Exception as trans_error:
             logger.error(
                 "Wanted %d: Translation failed for source ASS: %s",
@@ -1075,14 +1078,17 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
         job = create_job(file_path, force=False, arr_context=arr_context if arr_context else None)
         update_job(job["id"], "running")
         try:
-            translate_result = translate_srt_from_file(
-                file_path,
-                actual_source_path,
-                source="provider_source_srt",
-                target_language=item_lang,
-                arr_context=arr_context if arr_context else None,
-                source_language=source_lang,
-            )
+            from services.live_activity import track
+
+            with track("translation", file_path, job_id=job["id"], target=item_lang):
+                translate_result = translate_srt_from_file(
+                    file_path,
+                    actual_source_path,
+                    source="provider_source_srt",
+                    target_language=item_lang,
+                    arr_context=arr_context if arr_context else None,
+                    source_language=source_lang,
+                )
         except Exception as trans_error:
             logger.error(
                 "Wanted %d: Translation failed for source SRT: %s",
@@ -1229,12 +1235,15 @@ def _fallback_translate_file(ctx: dict) -> dict:
             profile_source = (prof or {}).get("source_language") or None
         except Exception:  # pragma: no cover - defensive
             profile_source = None
-        translate_result = translate_file(
-            file_path,
-            target_language=item_lang,
-            arr_context=arr_context if arr_context else None,
-            source_language=profile_source,
-        )
+        from services.live_activity import track
+
+        with track("translation", file_path, job_id=job["id"], target=item_lang):
+            translate_result = translate_file(
+                file_path,
+                target_language=item_lang,
+                arr_context=arr_context if arr_context else None,
+                source_language=profile_source,
+            )
 
         if translate_result["success"]:
             update_job(
@@ -1505,18 +1514,21 @@ def process_wanted_item(
     # provider answered.
     reach_token = provider_reach.start()
     try:
-        return _search_flipped_item(
-            item,
-            item_id,
-            item_lang,
-            _pf,
-            settings,
-            auto_translate=auto_translate,
-            dry_run=dry_run,
-            allow_translate_fallback=allow_translate_fallback,
-            defer_translation=defer_translation,
-            target_on_disk_is_mt=bypass_existing_target_check,
-        )
+        from services.live_activity import track
+
+        with track("wanted_search", item.get("file_path"), target=item_lang):
+            return _search_flipped_item(
+                item,
+                item_id,
+                item_lang,
+                _pf,
+                settings,
+                auto_translate=auto_translate,
+                dry_run=dry_run,
+                allow_translate_fallback=allow_translate_fallback,
+                defer_translation=defer_translation,
+                target_on_disk_is_mt=bypass_existing_target_check,
+            )
     finally:
         provider_reach.finish(reach_token)
         _restore_if_left_searching(item_id, prior_status)
@@ -1776,6 +1788,9 @@ def _run_search_steps(ctx: dict) -> dict:
         return _stopped_result(item_id, "Step 1")
 
     # Step 1: target-language ASS direct
+    from services.live_activity import update as activity_update
+
+    activity_update(stage="ASS", source=None)
     result = _try_target_ass_direct(ctx)
     if result is not None:
         return result
@@ -1788,6 +1803,7 @@ def _run_search_steps(ctx: dict) -> dict:
 
     # Step 2: source-language ASS + translate (guarded by auto_translate)
     if ctx["auto_translate"]:
+        activity_update(stage="ASS", source=_ctx_source_language(ctx))
         result = _try_source_ass_translation(ctx)
         if result is not None:
             return result
@@ -1820,6 +1836,7 @@ def _run_search_steps(ctx: dict) -> dict:
             return _stopped_result(item_id, "Step 3")
 
         # Step 3: target-language SRT direct
+        activity_update(stage="SRT", source=None)
         result = _try_target_srt_direct(ctx)
         if result is not None:
             return result
@@ -1829,6 +1846,7 @@ def _run_search_steps(ctx: dict) -> dict:
 
         # Step 4: source-language SRT + translate (guarded by auto_translate)
         if ctx["auto_translate"]:
+            activity_update(stage="SRT", source=_ctx_source_language(ctx))
             result = _try_source_srt_translation(ctx)
             if result is not None:
                 return result
@@ -1878,6 +1896,7 @@ def _run_search_steps(ctx: dict) -> dict:
             "reason": "no provider result; translate fallback belongs to the automation queue",
         }
     decision_log.set_step("translate_fallback")
+    activity_update(stage="embedded", source=_ctx_source_language(ctx))
     return _fallback_translate_file(ctx)
 
 

@@ -526,6 +526,9 @@
     "partial_translation_hint": "Diese Zeilen stehen im Untertitel zusammen mit einer Grafik. Sie bleiben in der Ausgangssprache, weil sich Text und Grafik danach nicht verlässlich wieder zusammensetzen lassen."
   },
   "now": {
+    "downloading": "Download von {{provider}}",
+    "embedded": "Eingebettete Spuren",
+    "lines": "{{done}} von {{total}} Zeilen im Übersetzungsauftrag",
     "running": "Läuft gerade",
     "nothing_running": "Gerade läuft nichts.",
     "progress": "{{done}} von {{total}}",

@@ -103,3 +103,42 @@ def test_runs_say_whether_a_person_or_the_schedule_started_them(client, monkeypa
 
     assert tasks["batch_search"]["trigger"] == "manual"
     assert tasks["wanted_search"]["trigger"] == "auto"
+
+
+def test_live_media_and_progress_are_scoped_to_the_worker(client, monkeypatch):
+    from datetime import UTC, datetime
+
+    from db import jobs
+    from services import live_activity
+    from services.scheduler import ticks
+
+    path = "/private/North (2025)/Season 1/North - S01E02.mkv"
+    monkeypatch.setattr(ticks, "active_runs", lambda: {"wanted_search": datetime.now(UTC)})
+    monkeypatch.setattr(
+        jobs, "get_jobs", lambda **kw: {"total": 1, "data": [{"id": "j", "file_path": path}]}
+    )
+    with live_activity.track("wanted_search", path, target="de"):
+        live_activity.update(stage="ASS")
+        with live_activity.track("translation", path, job_id="j"):
+            live_activity.update(
+                source="en", target="de", backend="ollama", model="local", done=7, total=20
+            )
+            data = _tasks(client)
+            assert "/private" not in str(data)
+            assert data["wanted_search"]["trigger"] == "auto"
+            search = data["wanted_search"]["items"][0]
+            assert search["season_episode"] == "S01E02" and search["stage"] == "ASS"
+            translated = data["translation"]["items"][0]
+            assert "North" in translated["series_title"]
+            assert (translated["source"], translated["target"], translated["model"]) == (
+                "en",
+                "de",
+                "local",
+            )
+            assert (translated["done"], translated["total"]) == (7, 20)
+        with live_activity.downloading("example"):
+            assert _tasks(client)["wanted_search"]["items"][0]["provider"] == "example"
+        assert "provider" not in _tasks(client)["wanted_search"]["items"][0]
+        assert not live_activity.snapshot("translation")
+        assert "done" not in _tasks(client)["translation"]["items"][0]
+    assert "items" not in _tasks(client)["wanted_search"]

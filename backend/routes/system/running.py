@@ -125,12 +125,51 @@ def _scanner():
         yield _task("wanted_search")
 
 
+def _live_details(rows):
+    from services.activity_subject import subjects_for
+
+    subjects = subjects_for(r.get("path") for r in rows)
+    return [
+        {
+            **subjects[r["path"]],
+            **{
+                k: r[k]
+                for k in (
+                    "source",
+                    "target",
+                    "stage",
+                    "provider",
+                    "backend",
+                    "model",
+                    "done",
+                    "total",
+                )
+                if r.get(k) is not None
+            },
+        }
+        for r in rows
+        if r.get("path") in subjects
+    ]
+
+
+def _search_details():
+    from services.live_activity import snapshot
+
+    rows = snapshot("wanted_search")
+    if rows:
+        yield {**_task("wanted_search"), "items": _live_details(rows)}
+
+
 def _translations():
     from db.jobs import get_jobs
+    from services.live_activity import snapshot
 
-    total = int(get_jobs(page=1, per_page=1, status="running").get("total", 0))
+    page = get_jobs(page=1, per_page=200, status="running")
+    total = int(page.get("total", 0))
     if total:
-        yield _task("translation", done=0, total=total)
+        live = {r["job_id"]: r for r in snapshot("translation")}
+        rows = [live.get(j["id"], {"path": j.get("file_path")}) for j in page.get("data", [])]
+        yield {**_task("translation", done=0, total=total), "items": _live_details(rows)}
 
 
 def _whisper():
@@ -172,13 +211,16 @@ def running_tasks():
         _repair_jobs,
         _batches,
         _scanner,
+        _search_details,
         _translations,
         _whisper,
         _undos,
     ):
         try:
             for task in source():
-                tasks.setdefault(task["id"], task)
+                current = tasks.setdefault(task["id"], task)
+                if task.get("items"):
+                    current["items"] = task["items"]
         except Exception:  # noqa: BLE001 — one broken source must not hide the others
             logger.warning("running tasks: %s failed", source.__name__, exc_info=True)
     return jsonify({"tasks": list(tasks.values())}), 200

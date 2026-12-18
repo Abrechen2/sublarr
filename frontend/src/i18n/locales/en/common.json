@@ -761,6 +761,14 @@
     }
   },
   "whatsnew": {
+    "v1241": {
+      "live_title": "See what is running",
+      "live_desc": "Activity → Now shows the title and episode along with available language, model and progress details.",
+      "repair_title": "Find repair tools faster",
+      "repair_desc": "Each tool has its own page. Statistics separates repairs from cleanup actions.",
+      "sync_title": "Protection against false quarantine",
+      "sync_desc": "When a large shift is detected, Sublarr checks whether the subtitle already matches the embedded dialogue."
+    },
     "v1240": {
       "history_title": "Activity: everything in the history, with undo",
       "history_desc": "The history now lists downloads, translations, extractions, cleanups, deletions, repairs and scans with series, episode, language and who started them. Entries with a backup offer “Restore previous version”. “Now” and “Scheduled” show what runs and what comes next.",

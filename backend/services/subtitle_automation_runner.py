@@ -403,12 +403,22 @@ class SubtitleAutomationRunner:
         try:
             sync_with_ffsubsync(subtitle_path, video_path)
         except (SyncShiftRejectedError, SubtitleLengthMismatchError) as exc:
-            # A shift past the sanity threshold, or a subtitle running past
-            # the end of the video, means another episode or cut (prod
-            # 2026-10, Clevatess). Booking the row terminal alone left that
-            # file in place for good: a target ASS on disk keeps the episode
-            # out of the wanted queue. Quarantine it: blacklist, move the file
-            # to the subtitle trash, requeue.
+            # A large offset is an estimate. A subtitle already matching
+            # dialogue embedded in the video should stay in place unshifted.
+            if isinstance(exc, SyncShiftRejectedError):
+                from services.language_agreement_audit import already_aligned
+
+                try:
+                    aligned = already_aligned(subtitle_path, video_path)
+                except Exception:
+                    logger.warning(
+                        "auto-sync: cannot verify rejected shift, keeping subtitle", exc_info=True
+                    )
+                    raise exc from None
+                if aligned:
+                    logger.info("auto-sync: keeping subtitle aligned with embedded dialogue")
+                    return
+
             from services.suspect_sidecars import quarantine_wrong_sidecar
 
             quarantine_wrong_sidecar(subtitle_path, video_path, str(exc))

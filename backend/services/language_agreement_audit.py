@@ -203,6 +203,15 @@ def _embedded_by_language(
     return found
 
 
+def already_aligned(sidecar: str, video: str) -> bool:
+    """Only strong unshifted agreement with the video can veto a sync rejection."""
+    starts = _starts(sidecar)
+    if not starts or len(starts) < MIN_LINES:
+        return False
+    embedded, _ = tracks.embedded_tracks(video, [6])
+    return any(agreement(starts, list(t.starts)) >= MIN_LIFT for t in embedded)
+
+
 def _duration(video: str) -> float | None:
     from subtitle_plausibility import video_duration_s
 

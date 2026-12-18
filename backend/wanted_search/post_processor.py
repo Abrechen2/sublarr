@@ -494,25 +494,29 @@ def _download_specific_for_item(
         update_job(job["id"], "running")
         try:
             if actual_source_path.endswith(".ass"):
+                from services.live_activity import track
                 from translator import _translate_external_ass
 
-                translate_result = _translate_external_ass(
-                    file_path,
-                    actual_source_path,
-                    target_language=item_lang,
-                    target_language_name=language_name(item_lang),
-                    arr_context=arr_context or None,
-                )
+                with track("translation", file_path, job_id=job["id"], target=item_lang):
+                    translate_result = _translate_external_ass(
+                        file_path,
+                        actual_source_path,
+                        target_language=item_lang,
+                        target_language_name=language_name(item_lang),
+                        arr_context=arr_context or None,
+                    )
             else:
+                from services.live_activity import track
                 from translator import translate_srt_from_file
 
-                translate_result = translate_srt_from_file(
-                    file_path,
-                    actual_source_path,
-                    source="provider_interactive",
-                    target_language=item_lang,
-                    arr_context=arr_context or None,
-                )
+                with track("translation", file_path, job_id=job["id"], target=item_lang):
+                    translate_result = translate_srt_from_file(
+                        file_path,
+                        actual_source_path,
+                        source="provider_interactive",
+                        target_language=item_lang,
+                        arr_context=arr_context or None,
+                    )
         except Exception as e:
             error_msg = str(e)
             logger.error(

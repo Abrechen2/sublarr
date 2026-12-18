@@ -642,3 +642,31 @@ def test_blacklist_api_lists_suspect_paths_without_flag_times(app_ctx, tmp_path,
     assert entry["file_path"] == (
         f"{tmp_path / 'Clevatess - S02E05.de.ass'}, {tmp_path / 'Clevatess - S03E05.de.ass'}"
     )
+
+
+@pytest.mark.parametrize("offset,kept", [(0.1, True), (58.85, False)])
+def test_sync_rejection_checks_unshifted_embedded_dialogue(offset, kept):
+    from types import SimpleNamespace
+
+    from services import language_agreement_audit as audit
+    from services.video_sync import SyncShiftRejectedError
+
+    starts = [float(i * 5 + i % 3) for i in range(120)]
+    reference = SimpleNamespace(starts=[t + offset for t in starts])
+    with (
+        patch(
+            "services.video_sync.sync_with_ffsubsync",
+            side_effect=SyncShiftRejectedError("rejected", -58850),
+        ),
+        patch.object(audit, "_starts", return_value=starts),
+        patch.object(audit.tracks, "embedded_tracks", return_value=([reference], False)),
+        patch("services.suspect_sidecars.quarantine_wrong_sidecar") as quarantine,
+    ):
+        runner = TestAutoSyncRunner()._runner()
+        if kept:
+            runner._auto_sync("/m/ep.en.srt", "/m/ep.mkv")
+            quarantine.assert_not_called()
+        else:
+            with pytest.raises(SyncShiftRejectedError):
+                runner._auto_sync("/m/ep.en.srt", "/m/ep.mkv")
+            quarantine.assert_called_once()

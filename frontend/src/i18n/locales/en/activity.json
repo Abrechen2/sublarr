@@ -526,6 +526,9 @@
     "partial_translation_hint": "These lines share their subtitle event with a graphic. They stay in the source language because text and graphic cannot be put back together reliably afterwards."
   },
   "now": {
+    "downloading": "Downloading from {{provider}}",
+    "embedded": "Embedded tracks",
+    "lines": "{{done}} of {{total}} lines in this translation batch",
     "running": "Running now",
     "nothing_running": "Nothing is running right now.",
     "progress": "{{done}} of {{total}}",

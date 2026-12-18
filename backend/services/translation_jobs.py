@@ -96,11 +96,14 @@ def run_job(job_data):
     try:
         update_job(job_id, "running")
 
-        result = translate_file(
-            job_data["file_path"],
-            force=job_data.get("force", False),
-            arr_context=job_data.get("arr_context"),
-        )
+        from services.live_activity import track
+
+        with track("translation", job_data["file_path"], job_id=job_id):
+            result = translate_file(
+                job_data["file_path"],
+                force=job_data.get("force", False),
+                arr_context=job_data.get("arr_context"),
+            )
 
         status = "completed" if result["success"] else "failed"
         update_job(job_id, status, result=result, error=result.get("error"))

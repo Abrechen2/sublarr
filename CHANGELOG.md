@@ -5,7 +5,7 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.24.1] - 2026-12-16
+## [1.24.1] - 2026-12-18
 
 ### Changed
 - **The stream sweep removes tracks of other languages directly** — every subtitle track whose
@@ -61,6 +61,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used safely.
 
 ### Fixed
+- Activity → Now shows the title and episode for active searches and translations. It also shows
+  the download provider, languages, translation engine, model and line progress when available (#264).
+- Auto-sync checks the timing of embedded dialogue before quarantining a downloaded subtitle
+  for a large offset. A strong match keeps the subtitle in place with its original timing.
 - **Repair tools were checked once more at action time** — the duplicate-dialogue requeue rechecks
   the witnesses quorum with a fresh scan, never takes every copy of a group, refuses duplicate videos,
   and stops mid-batch when cancelled; moved files leave the stored result. The stream sweep fails

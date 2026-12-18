@@ -761,6 +761,14 @@
     }
   },
   "whatsnew": {
+    "v1241": {
+      "live_title": "Laufende Aufgaben erkennen",
+      "live_desc": "Unter Aktivität → Jetzt siehst du Titel und Folge sowie verfügbare Angaben zu Sprache, Modell und Fortschritt.",
+      "repair_title": "Reparaturwerkzeuge schneller finden",
+      "repair_desc": "Jedes Werkzeug hat eine eigene Seite. Die Statistik trennt Reparaturen und Aufräumaktionen.",
+      "sync_title": "Schutz vor falscher Quarantäne",
+      "sync_desc": "Bei großem Zeitversatz prüft Sublarr, ob der Untertitel bereits zu den eingebetteten Dialogen passt."
+    },
     "v1240": {
       "history_title": "Aktivität: alles im Verlauf, mit Rückgängig",
       "history_desc": "Der Verlauf zeigt jetzt Downloads, Übersetzungen, Extraktionen, Aufräumen, Löschen, Reparaturen und Scans mit Serie, Folge, Sprache und Auslöser. Bei Einträgen mit Sicherung stellt „Vorherige Version wiederherstellen“ den alten Stand wieder her. „Jetzt“ und „Geplant“ zeigen, was läuft und was als Nächstes kommt.",

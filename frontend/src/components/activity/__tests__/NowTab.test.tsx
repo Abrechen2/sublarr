@@ -56,6 +56,16 @@ describe('NowTab', () => {
     cancelMutate.mockReset()
   })
 
+  it('shows the active episode, direction, engine and per-job line count', () => {
+    running = [{ id: 'translation', total: 1, done: 0, started_at: null, dry_run: false,
+      items: [{ series_title: 'North', season_episode: 'S01E02', kind: 'episode', year: null,
+        source: 'en', target: 'de', backend: 'ollama', model: 'local', done: 7, total: 20 }] }]
+    renderTab()
+    const card = within(screen.getByTestId('now-running-translation'))
+    for (const text of ['North', 'S01E02', 'en', 'de']) expect(card.getByText(text)).toBeInTheDocument()
+    expect(card.getByText(/ollama · local · now.lines/)).toHaveTextContent('"done":7,"total":20')
+  })
+
   it('says so when nothing runs, waits or has finished', () => {
     renderTab()
 
