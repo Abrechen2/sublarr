@@ -670,3 +670,54 @@ def test_sync_rejection_checks_unshifted_embedded_dialogue(offset, kept):
             with pytest.raises(SyncShiftRejectedError):
                 runner._auto_sync("/m/ep.en.srt", "/m/ep.mkv")
             quarantine.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "language,age,offset,kept",
+    [
+        ("de", 10, 0.1, True),
+        ("en", 10, 0.1, False),
+        ("de", -1, 0.1, False),
+        ("de", 10, 58.85, False),
+    ],
+)
+def test_sync_without_embedded_requires_older_other_language(tmp_path, language, age, offset, kept):
+    import os
+    from types import SimpleNamespace
+
+    from services import language_agreement_audit as audit
+
+    sub = tmp_path / "North.en.srt"
+    sub.touch()
+    other = tmp_path / f"North.{language}.ass"
+    other.touch()
+    when = sub.stat().st_mtime - age
+    os.utime(other, (when, when))
+    starts = [float(i * 5 + i % 3) for i in range(120)]
+    witness = SimpleNamespace(
+        language=language, path=str(other), starts=[t + offset for t in starts]
+    )
+    with (
+        patch.object(audit, "_starts", return_value=starts),
+        patch.object(audit.tracks, "embedded_tracks", return_value=([], False)),
+        patch.object(audit.tracks, "sidecar_tracks", return_value=[witness]),
+    ):
+        assert audit.already_aligned(str(sub), str(tmp_path / "North.mkv")) is kept
+
+
+def test_sync_incomplete_probe_retries_without_quarantine():
+    from services import language_agreement_audit as audit
+    from services.video_sync import SyncShiftRejectedError
+
+    with (
+        patch(
+            "services.video_sync.sync_with_ffsubsync",
+            side_effect=SyncShiftRejectedError("rejected", 59000),
+        ),
+        patch.object(audit, "_starts", return_value=list(range(120))),
+        patch.object(audit.tracks, "embedded_tracks", return_value=([], True)),
+        patch("services.suspect_sidecars.quarantine_wrong_sidecar") as quarantine,
+    ):
+        with pytest.raises(SyncShiftRejectedError):
+            TestAutoSyncRunner()._runner()._auto_sync("/m/ep.en.srt", "/m/ep.mkv")
+        quarantine.assert_not_called()

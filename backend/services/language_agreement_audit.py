@@ -38,7 +38,7 @@ from dataclasses import asdict, dataclass, field, replace
 from itertools import combinations
 
 from services import agreement_tracks as tracks
-from services.agreement_evidence import AGREE, Verdict, align, judge_video, relation
+from services.agreement_evidence import AGREE, AGREE_LIFT, Verdict, align, judge_video, relation
 from services.agreement_tracks import MIN_LINES, embedded_head  # noqa: F401 — used by callers
 
 logger = logging.getLogger(__name__)
@@ -204,12 +204,35 @@ def _embedded_by_language(
 
 
 def already_aligned(sidecar: str, video: str) -> bool:
-    """Only strong unshifted agreement with the video can veto a sync rejection."""
+    """Check unshifted dialogue before trusting a large estimated sync shift."""
     starts = _starts(sidecar)
     if not starts or len(starts) < MIN_LINES:
         return False
-    embedded, _ = tracks.embedded_tracks(video, [6])
-    return any(agreement(starts, list(t.starts)) >= MIN_LIFT for t in embedded)
+    embedded, pending = tracks.embedded_tracks(video, [6])
+    if any(agreement(starts, list(t.starts)) >= MIN_LIFT for t in embedded):
+        return True
+    if pending:
+        # Keep the file and let the existing retry pick up the cached tracks.
+        raise RuntimeError("Embedded dialogue check incomplete")
+    if embedded:
+        return False
+
+    # A remux can leave no embedded text. Require stronger evidence from
+    # another language that predates this download, never its own translation.
+    from config_language_data import normalize_language_code
+    from subtitle_filename import parse_subtitle_filename
+
+    parsed = parse_subtitle_filename(sidecar)
+    if not parsed or not parsed.language:
+        return False
+    language = normalize_language_code(parsed.language)
+    downloaded = os.path.getmtime(sidecar)
+    for other in tracks.sidecar_tracks(video):
+        if other.language in (language, "und") or os.path.getmtime(other.path) >= downloaded:
+            continue
+        if agreement(starts, list(other.starts)) >= AGREE_LIFT:
+            return True
+    return False
 
 
 def _duration(video: str) -> float | None:

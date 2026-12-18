@@ -767,7 +767,7 @@
       "repair_title": "Reparaturwerkzeuge schneller finden",
       "repair_desc": "Jedes Werkzeug hat eine eigene Seite. Die Statistik trennt Reparaturen und Aufräumaktionen.",
       "sync_title": "Schutz vor falscher Quarantäne",
-      "sync_desc": "Bei großem Zeitversatz prüft Sublarr, ob der Untertitel bereits zu den eingebetteten Dialogen passt."
+      "sync_desc": "Bei großem Zeitversatz prüft Sublarr, ob der Untertitel bereits zu eingebetteten Dialogen oder einer älteren Untertiteldatei in einer anderen Sprache passt."
     },
     "v1240": {
       "history_title": "Aktivität: alles im Verlauf, mit Rückgängig",

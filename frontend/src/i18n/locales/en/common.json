@@ -767,7 +767,7 @@
       "repair_title": "Find repair tools faster",
       "repair_desc": "Each tool has its own page. Statistics separates repairs from cleanup actions.",
       "sync_title": "Protection against false quarantine",
-      "sync_desc": "When a large shift is detected, Sublarr checks whether the subtitle already matches the embedded dialogue."
+      "sync_desc": "When a large shift is detected, Sublarr checks whether the subtitle already matches embedded dialogue or an older subtitle in another language."
     },
     "v1240": {
       "history_title": "Activity: everything in the history, with undo",

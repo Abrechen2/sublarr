@@ -404,7 +404,7 @@ class SubtitleAutomationRunner:
             sync_with_ffsubsync(subtitle_path, video_path)
         except (SyncShiftRejectedError, SubtitleLengthMismatchError) as exc:
             # A large offset is an estimate. A subtitle already matching
-            # dialogue embedded in the video should stay in place unshifted.
+            # independent dialogue timings should stay in place unshifted.
             if isinstance(exc, SyncShiftRejectedError):
                 from services.language_agreement_audit import already_aligned
 
@@ -416,7 +416,7 @@ class SubtitleAutomationRunner:
                     )
                     raise exc from None
                 if aligned:
-                    logger.info("auto-sync: keeping subtitle aligned with embedded dialogue")
+                    logger.info("auto-sync: keeping subtitle aligned with existing dialogue")
                     return
 
             from services.suspect_sidecars import quarantine_wrong_sidecar

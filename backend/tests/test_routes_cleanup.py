@@ -770,7 +770,7 @@ class TestPreviewCleanup:
         mock_repo = MagicMock()
         mock_repo.get_duplicate_groups.return_value = fake_groups
 
-        with patch("db.repositories.cleanup.CleanupRepository", return_value=mock_repo):
+        with patch("services.cleanup_rule_runner.CleanupRepository", return_value=mock_repo):
             rv = client.post(
                 "/api/v1/cleanup/preview",
                 json={"action": "dedup"},
@@ -781,7 +781,7 @@ class TestPreviewCleanup:
         data = rv.get_json()
         assert data["action"] == "dedup"
         assert "affected_files" in data
-        assert "total_size" in data
+        assert data["total_size"] == 100
 
     def test_preview_orphaned_action(self, client):
         fake_orphans = [{"path": "/media/orphan.srt", "size": 512}]
@@ -810,7 +810,7 @@ class TestPreviewCleanup:
         mock_repo = MagicMock()
         mock_repo.get_rule.return_value = None
 
-        with patch("db.repositories.cleanup.CleanupRepository", return_value=mock_repo):
+        with patch("services.cleanup_rule_runner.CleanupRepository", return_value=mock_repo):
             rv = client.post(
                 "/api/v1/cleanup/preview",
                 json={"action": "rule", "params": {"rule_id": 999}},

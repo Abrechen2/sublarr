@@ -137,9 +137,9 @@ function WaitingSection() {
       ) : (
         <div className="space-y-2">
           {automation.total > 0 && (
-            <div className={cardClass}>
+            <div className={`${cardClass} overflow-x-auto`}>
               <div className="mb-1.5 text-xs text-[var(--text-muted)]">{t('now.automation_queue')}</div>
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[36rem] text-sm">
                 <thead>
                   <tr className="text-left text-xs text-[var(--text-muted)]">
                     <th className="py-1 pr-3 font-medium">{t('now.col_series')}</th>
@@ -179,7 +179,7 @@ function WaitingSection() {
             </div>
           )}
           {translations.total > 0 && (
-            <div className={cardClass}>
+            <div className={`${cardClass} overflow-x-auto`}>
               <div className="mb-1.5 text-xs text-[var(--text-muted)]">{t('now.translation_queue')}</div>
               <ul className="space-y-1 text-sm text-[var(--text-primary)]">
                 {translations.items.map((job) => (
@@ -229,7 +229,7 @@ function RecentTable({ jobs }: { jobs: RecentJob[] }) {
   const { t: ts } = useTranslation('settings')
   return (
     <div className={`${cardClass} overflow-x-auto`}>
-      <table className="w-full text-sm">
+      <table className="w-full min-w-[36rem] text-sm">
         <thead>
           <tr className="text-left text-xs text-[var(--text-muted)]">
             <th className="py-1 pr-3 font-medium">{t('now.col_status')}</th>
