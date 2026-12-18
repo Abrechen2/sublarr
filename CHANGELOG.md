@@ -73,6 +73,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Release CI** — the player's subtitle cache key is marked as a non-security hash, which the
   security gate of the 1.24.0 build had flagged.
 
+### Upgrade notes
+- Schema migration `mq1_min_original_quality` adds a minimum match percentage to language
+  profiles. Its default of zero preserves the existing score threshold.
+
 ## [1.24.0] - 2026-12-13
 
 ### Added
