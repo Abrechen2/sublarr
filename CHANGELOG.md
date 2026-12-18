@@ -5,9 +5,18 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.24.2] - 2026-12-18
 
 ### Fixed
+- **German ASS was missed when searches ran in parallel** — a provider whose per-second budget was
+  spent at that instant (AnimeTosho, the main source of German ASS) was dropped from the search, the
+  remaining provider answered with SRT only, and the miss was booked as a real failed attempt with a
+  long backoff. A spent per-second window is now waited out (about a second) instead of skipped.
+  Hour and day limits behave as before. (#92)
+- **A stray backslash left a whole ASS line in English** — when a model answered with a lone `\`
+  (typically where the source had a line break glued to the next word), the line was rejected and kept
+  in the source language. The stray character is now dropped and the translation kept; real override
+  tags in an answer are still refused. (#92)
 - **Chart tooltips were unreadable behind the legend** — on Statistics, the tooltip of the "Per day by
   category" chart is taller than the plot, and the chart legend was painted over its lower rows, so
   the text ran into the legend. Every chart tooltip now sits above the legend. (#91)
