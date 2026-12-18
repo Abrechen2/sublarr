@@ -246,3 +246,30 @@ def test_one_unsafe_answer_costs_one_line_not_the_file(tmp_path, app_ctx, monkey
     assert rejected["index"] == 1
     assert rejected["start_ms"] == 1000
     assert "syntax" in rejected["reason"]
+
+
+@pytest.mark.parametrize(
+    "answer, expected",
+    [
+        (r"Guten\NMorgen.", r"Guten\NMorgen."),
+        (r"Guten\nMorgen\hFreund.", r"Guten\nMorgen\hFreund."),
+        (r"Und ein Graben auf \ beiden Seiten", "Und ein Graben auf beiden Seiten"),
+        (r"Graben auf \either side", "Graben auf either side"),
+        (r"Guten\bMorgen.", r"Guten\bMorgen."),
+        (r"Ende\\", "Ende"),
+    ],
+)
+def test_stray_backslashes_are_dropped_but_layout_escapes_stay(answer, expected):
+    from ass_lexer import drop_stray_backslashes
+
+    assert drop_stray_backslashes(answer) == expected
+
+
+def test_a_stray_backslash_costs_the_backslash_not_the_line():
+    from translator.ass_flow import _restore_one
+
+    source = r"And there's a moat on\Neither side of the bridge"
+    answer = r"Und es gibt einen Graben auf \ beiden Seiten der Brücke"
+    restored = _restore_one(source, answer, [], len(answer), "", "", source)
+    assert "\\" not in restored
+    assert "Graben" in restored

@@ -24,6 +24,7 @@ from ass_lexer import (
     LAYOUT,
     ASSNeedsReviewError,
     align_break_spelling,
+    drop_stray_backslashes,
     lex,
     validate_translation,
 )
@@ -201,7 +202,7 @@ def _restore_one(source, translated, tags, length, prefix, suffix, model_source)
     """One event rebuilt from its answer, or ASSNeedsReviewError if unsafe."""
     end = len(source) - len(suffix)
     if holds_language(model_source):
-        translated = align_break_spelling(model_source, translated)
+        translated = drop_stray_backslashes(align_break_spelling(model_source, translated))
         validate_translation(model_source, translated)
     else:
         # Explicit HI removal can erase a whole caption. Use that known
