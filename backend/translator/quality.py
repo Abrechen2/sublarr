@@ -3,6 +3,7 @@
 import logging
 
 from services.scheduler.cancellation import abort_requested
+from translation.dialogue import needs_retry
 from translator._helpers import ENGLISH_MARKER_WORDS
 from translator.errors import TranslationAbortedError
 
@@ -48,7 +49,7 @@ def _remembered_scores(source_lang, target_lang, source_lines, translated_lines)
 
 def _remember_score(source_lang, target_lang, source_text, translated_text, score):
     """Persist the pass's verdict on this exact translation."""
-    if not _memory_enabled():
+    if not _memory_enabled() or needs_retry(source_text, translated_text, source_lang, target_lang):
         return
     try:
         from db.translation import store_translation_cache
@@ -148,6 +149,8 @@ def _evaluate_and_retry_lines(
                 )
                 if result.success and result.translated_lines:
                     new_trans = result.translated_lines[0]
+                    if needs_retry(src, new_trans, source_lang, target_lang):
+                        continue
                     new_score = manager.evaluate_line_quality(
                         src, new_trans, source_lang, target_lang, fallback_chain
                     )

@@ -15,8 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Hour and day limits behave as before. (#92)
 - **A stray backslash left a whole ASS line in English** — when a model answered with a lone `\`
   (typically where the source had a line break glued to the next word), the line was rejected and kept
-  in the source language. The stray character is now dropped and the translation kept; real override
-  tags in an answer are still refused. (#92)
+  in the source language. A stray backslash now separates words. Override tags in an answer are still
+  refused. Gemma 3 receives simple wrapped sentences as continuous dialogue and can use neighbouring
+  lines for context. Long ASS lines are wrapped again after translation. (#92)
+- **English dialogue in German subtitles** — isolated copied sentences and malformed escapes get
+  a targeted retry on Ollama. Suspect answers bypass translation memory, and likely English dialogue
+  still present in ASS or SRT is flagged in Activity. Existing files are unchanged.
 - **Chart tooltips were unreadable behind the legend** — on Statistics, the tooltip of the "Per day by
   category" chart is taller than the plot, and the chart legend was painted over its lower rows, so
   the text ran into the legend. Every chart tooltip now sits above the legend. (#91)

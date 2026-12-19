@@ -19,6 +19,7 @@ import tempfile
 
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
+from translation.dialogue import copied_events
 from translator.action_record import records_translation
 from translator.errors import NO_TRANSLATABLE_DIALOGUE, SPARSE_SOURCE, TranslationAbortedError
 
@@ -236,6 +237,7 @@ def _translate_srt(
             _q_max_retries,
         )
 
+    copied = copied_events(subs, dialog_indices, dialog_texts, translated_texts, src_lang, tgt_lang)
     translated_count = 0
     for idx, trans_text in zip(dialog_indices, translated_texts):
         subs.events[idx].text = trans_text.strip()
@@ -279,6 +281,8 @@ def _translate_srt(
             "total_events": len(subs.events),
             "translated": translated_count,
             "format": "srt",
+            "untranslated": len(copied),
+            "untranslated_events": copied,
             "source": source,
             "quality_warnings": quality_warnings,
             "backend_name": translation_result.backend_name,

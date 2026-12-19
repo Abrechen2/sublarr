@@ -6,6 +6,7 @@ import sys
 from services.scheduler.cancellation import abort_requested
 from translation import get_translation_manager
 from translation.context_windower import build_chunks
+from translation.dialogue import needs_retry, plain_dialogue
 from translator._helpers import (
     _get_cache_config,
     _resolve_backend_for_context,
@@ -118,6 +119,7 @@ def _translate_with_manager(lines, source_lang, target_lang, arr_context=None, s
         glossary_entries,
         batch_size,
         cache_enabled=cache_enabled,
+        source_window=(lines, uncached_indices) if len(lines) != len(uncached_lines) else None,
     )
 
     # Merge cached + freshly translated lines in original order
@@ -245,6 +247,53 @@ def _verify_batch(result, expected_count, batch_label, target_lang=None, source_
             )
 
 
+def _retry_dialogue(
+    manager, lines, result, source_lang, target_lang, glossary_entries, lookback, lookahead
+):
+    """Retry isolated bad lines locally once, without starting a paid fallback."""
+    if result.backend_name != "ollama" or source_lang != "en" or target_lang != "de":
+        return
+    suspects = [
+        i
+        for i, (src, out) in enumerate(zip(lines, result.translated_lines))
+        if needs_retry(src, out, source_lang, target_lang)
+    ]
+    if not suspects:
+        return
+    context = getattr(_pkg().get_settings(), "translation_context_enabled", True)
+    for i in suspects[:3]:
+        if abort_requested():
+            raise TranslationAbortedError("asked to stop during line retry")
+        src = plain_dialogue(lines[i])
+        before = ((lookback or []) + lines[:i])[-3:] if context else []
+        after = (lines[i + 1 :] + (lookahead or []))[:2] if context else []
+        try:
+            retry = manager.translate_with_fallback(
+                [src],
+                source_lang,
+                target_lang,
+                ["ollama"],
+                glossary_entries,
+                lookback=before or None,
+                lookahead=after or None,
+            )
+            if not retry.success:
+                continue
+            _verify_batch(retry, 1, "dialogue retry", target_lang=target_lang, source_lines=[src])
+            candidate = retry.translated_lines[0]
+            if not candidate or needs_retry(src, candidate, source_lang, target_lang):
+                continue
+            from ass_lexer import validate_translation
+
+            validate_translation(src, candidate)
+        except TranslationAbortedError:
+            raise
+        except Exception as exc:
+            logger.warning("Translation retry failed on line %d: %s", i + 1, type(exc).__name__)
+            continue
+        result.translated_lines[i] = candidate
+
+
 def _translate_batch_or_split(
     manager,
     batch_lines,
@@ -304,6 +353,16 @@ def _translate_batch_or_split(
             failure = str(exc)
 
     if failure is None:
+        _retry_dialogue(
+            manager,
+            batch_lines,
+            result,
+            source_lang,
+            target_lang,
+            glossary_entries,
+            lookback,
+            lookahead,
+        )
         # Cached here, not after the loop: everything up to this point is
         # verified and paid for, and a later failure must not take it.
         _cache_batch(cache_enabled, batch_lines, result, source_lang, target_lang)
@@ -335,6 +394,7 @@ def _translate_batch_or_split(
 
     # Each half gets the other as context, so splitting costs as little
     # coherence as it can. LLM backends that ignore context are unaffected.
+    context_enabled = getattr(_pkg().get_settings(), "translation_context_enabled", True)
     first_lines, _first_result = _translate_batch_or_split(
         manager,
         first,
@@ -345,7 +405,7 @@ def _translate_batch_or_split(
         cache_enabled,
         f"{label}a",
         lookback=lookback,
-        lookahead=second or None,
+        lookahead=second if context_enabled else None,
     )
     second_lines, second_result = _translate_batch_or_split(
         manager,
@@ -356,7 +416,7 @@ def _translate_batch_or_split(
         glossary_entries,
         cache_enabled,
         f"{label}b",
-        lookback=first or None,
+        lookback=first if context_enabled else None,
         lookahead=lookahead,
     )
     return first_lines + second_lines, second_result
@@ -371,6 +431,7 @@ def _translate_in_batches(
     glossary_entries,
     batch_size,
     cache_enabled=True,
+    source_window=None,
 ):
     """Translate lines via LLM, chunking into batches if needed.
 
@@ -393,6 +454,7 @@ def _translate_in_batches(
         fallback_chain: List of backend names to try in order
         glossary_entries: Optional glossary entries for translation
         batch_size: Maximum lines per LLM call
+        source_window: Original dialogue and positions of cache misses, for context.
         cache_enabled: Whether to write finished batches to the translation
             memory. The caller has already resolved this; passing it avoids a
             second config read per file.
@@ -403,7 +465,7 @@ def _translate_in_batches(
     from services.live_activity import update as activity_update
 
     activity_update(source=source_lang, target=target_lang, done=0, total=len(lines))
-    if len(lines) <= batch_size:
+    if len(lines) <= batch_size and source_window is None:
         # Single batch path: no surrounding lines to provide as context.
         return _translate_batch_or_split(
             manager,
@@ -459,6 +521,14 @@ def _translate_in_batches(
                 f"asked to stop after {i} of {len(chunks)} batches; "
                 "the finished batches are cached and the next attempt resumes from them"
             )
+        before, after = chunk.lookback, chunk.lookahead
+        if source_window is not None:
+            # Cache hits still belong to the scene and may resolve a pronoun.
+            original, positions = source_window
+            first = positions[chunk.batch_start_index]
+            end = positions[chunk.batch_start_index + len(chunk.batch) - 1] + 1
+            before = original[max(0, first - lookback_n) : first]
+            after = original[end : end + lookahead_n]
         chunk_lines, chunk_result = _translate_batch_or_split(
             manager,
             chunk.batch,
@@ -470,8 +540,8 @@ def _translate_in_batches(
             str(i + 1),
             # Empty list -> None so LLM prompt assembly skips context sections
             # entirely for the first (no lookback) and last (no lookahead) chunks.
-            lookback=chunk.lookback or None,
-            lookahead=chunk.lookahead or None,
+            lookback=before or None,
+            lookahead=after or None,
         )
         all_translated.extend(chunk_lines)
         activity_update(done=len(all_translated))

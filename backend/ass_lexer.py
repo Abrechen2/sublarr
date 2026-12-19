@@ -196,13 +196,15 @@ def drop_stray_backslashes(translated: str) -> str:
     A model that copies a ``\\N`` glued to the next word ("on\\Neither") may
     answer "on \\either": one lone backslash. ``validate_translation`` rightly
     refuses any other escape, but rejecting the whole line left it in English;
-    the stray character is noise, so it is dropped and the text kept (Sublarr
+    use a space to avoid joining words across a broken line break (Sublarr
     #92). Backslashes that look like a tag (``\\b``, ``\\fs``) are left for the
     validator, which keeps refusing them.
     """
     if not isinstance(translated, str):
         return translated
-    return re.sub(r"  +", " ", _STRAY_BACKSLASH.sub("", translated))
+    if not _STRAY_BACKSLASH.search(translated):
+        return translated
+    return re.sub(r"  +", " ", _STRAY_BACKSLASH.sub(" ", translated)).strip()
 
 
 def validate_translation(_source: str, translated: str) -> None:

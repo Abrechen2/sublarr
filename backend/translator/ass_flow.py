@@ -38,6 +38,7 @@ from ass_utils import (
 )
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
+from translation.dialogue import copied_events
 from translator.action_record import records_translation
 from translator.errors import (
     ASS_REVIEW_REQUIRED,
@@ -198,12 +199,34 @@ def _sparse_source_result(subs, video_path):
     )
 
 
+def _wrap_dialogue(source: str, translated: str) -> str:
+    """Reflow one original break at a word boundary after translation."""
+    if len(translated) <= 42 or LAYOUT.search(translated):
+        return translated
+    breaks = LAYOUT.findall(source)
+    if len(breaks) != 1 or breaks[0] == r"\h":
+        return translated
+    # Prefer a clause boundary if it is close to the middle.
+    middle = len(translated) / 2
+    spaces = [i for i, char in enumerate(translated) if char == " " and 0 < i < len(translated) - 1]
+    if not spaces:
+        return translated
+    cut = min(spaces, key=lambda i: abs(i - middle) - (4 if translated[i - 1] in ",.!?;:" else 0))
+    return translated[:cut] + breaks[0] + translated[cut + 1 :]
+
+
 def _restore_one(source, translated, tags, length, prefix, suffix, model_source):
     """One event rebuilt from its answer, or ASSNeedsReviewError if unsafe."""
     end = len(source) - len(suffix)
     if holds_language(model_source):
         translated = drop_stray_backslashes(align_break_spelling(model_source, translated))
         validate_translation(model_source, translated)
+        # A dangling wrap at the end of a model answer creates an empty row.
+        if not model_source.rstrip().endswith((r"\N", r"\n")):
+            if translated.endswith((r"\N", r"\n")):
+                translated = translated[:-2].rstrip()
+                validate_translation(model_source, translated)
+        translated = _wrap_dialogue(model_source, translated)
     else:
         # Explicit HI removal can erase a whole caption. Use that known
         # local edit, never an empty or invented answer from the model.
@@ -398,7 +421,16 @@ def translate_ass(
             dialog_suffixes,
             dialog_texts,
         )
-        dialog_untranslated = [*dialog_untranslated, *restore_rejected]
+        copied = copied_events(
+            subs,
+            dialog_indices,
+            dialog_texts,
+            translated_texts,
+            src_lang,
+            tgt_lang,
+            restore_rejected,
+        )
+        dialog_untranslated = [*dialog_untranslated, *restore_rejected, *copied]
 
         lang_tag = tgt_lang.upper()
         info_title = subs.info.get("Title", "")
@@ -601,7 +633,16 @@ def _translate_external_ass(
             dialog_suffixes,
             dialog_texts,
         )
-        dialog_untranslated = [*dialog_untranslated, *restore_rejected]
+        copied = copied_events(
+            subs,
+            dialog_indices,
+            dialog_texts,
+            translated_texts,
+            src_lang,
+            tgt_lang,
+            restore_rejected,
+        )
+        dialog_untranslated = [*dialog_untranslated, *restore_rejected, *copied]
 
         lang_tag = tgt_lang.upper()
         info_title = subs.info.get("Title", "")

@@ -271,5 +271,4 @@ def test_a_stray_backslash_costs_the_backslash_not_the_line():
     source = r"And there's a moat on\Neither side of the bridge"
     answer = r"Und es gibt einen Graben auf \ beiden Seiten der Brücke"
     restored = _restore_one(source, answer, [], len(answer), "", "", source)
-    assert "\\" not in restored
-    assert "Graben" in restored
+    assert restored.replace(r"\N", " ") == "Und es gibt einen Graben auf beiden Seiten der Brücke"
