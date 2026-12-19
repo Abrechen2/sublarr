@@ -1,5 +1,16 @@
 {
   "studio": {
+    "fontSize": "Schriftgröße",
+    "color": "Textfarbe",
+    "resetStyle": "Größe und Farbe zurücksetzen",
+    "tags": "ASS-Befehle anzeigen",
+    "drag": "Text ziehen oder mit Pfeiltasten verschieben. Umschalt für 10er-Schritte.",
+    "motion": "Bewegung verschieben · Beide Punkte bleiben gekoppelt.",
+    "resetPosition": "Position und Ausrichtung zurücksetzen",
+    "presets": "Ankerpunkt",
+    "protected": "Komplexe ASS-Befehle. Position direkt im Text bearbeiten.",
+    "playScene": "Abspielen",
+    "adjust": "Position bearbeiten",
     "title": "Untertitel-Studio",
     "enable": "Studio aktivieren",
     "help": "Folgen und Filme öffnen, Untertitel korrigieren und eine neue Datei herunterladen. Die üblichen Werkzeuge bleiben auch ohne Studio verfügbar.",
@@ -49,7 +60,7 @@
     "mark": "Abspielzeit setzen",
     "text": "Untertitel eingeben",
     "cps": "Zeichen pro Sekunde",
-    "plain": "Vorschau in Klartext. ASS-Steuerzeichen bleiben im Text bearbeitbar.",
+    "plain": "Vereinfachte Vorschau. Schrift und Effekte können im Player abweichen.",
     "find": "Zeile suchen"
   },
   "nav": {

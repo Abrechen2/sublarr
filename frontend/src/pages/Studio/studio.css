@@ -307,3 +307,149 @@
     font-size: 16px;
   }
 }
+.st-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-bottom: 12px;
+}
+.st-stage .st-screen,
+.st-positions {
+  grid-area: 1/1;
+}
+.st-stage .st-screen {
+  margin: 0;
+  width: 100%;
+  min-width: 0;
+}
+.st-positions {
+  position: relative;
+  container-type: size;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: 8px;
+}
+.st-caption {
+  position: absolute;
+  width: max-content;
+  max-width: 98%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: white;
+  font-weight: 650;
+  line-height: 1.13;
+  text-shadow:
+    0 1px 2px #000,
+    1px 0 2px #000,
+    -1px -1px 2px #000;
+  user-select: none;
+}
+.st-grab {
+  z-index: 2;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: grab;
+  background: #08141b63;
+  outline: 1px dashed #45d5ed;
+  outline-offset: 3px;
+}
+.st-grab::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+.st-grab:active,
+.st-grab:focus-visible {
+  cursor: grabbing;
+  outline-style: solid;
+}
+.st-grab i {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #0e2833;
+  background: #48d9ea;
+}
+.st-position-controls {
+  padding-top: 12px;
+}
+.st-position-controls small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.45;
+}
+.st-coordinates {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.st-coordinates label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--text-secondary);
+  min-width: 0;
+}
+.st-coordinates input {
+  width: 90px;
+  font-variant-numeric: tabular-nums;
+}
+.st-presets {
+  display: grid;
+  grid-template-columns: repeat(3, 24px);
+  gap: 2px;
+  flex-shrink: 0;
+}
+.studio .st-presets button {
+  border: 0;
+  min-height: 22px;
+  border-radius: 4px;
+  padding: 0;
+  justify-content: center;
+}
+.st-presets i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.st-presets [aria-pressed='true'] i {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+@media (max-width: 500px) {
+  .st-coordinates {
+    gap: 6px;
+  }
+  .st-coordinates label {
+    display: block;
+  }
+  .studio .st-coordinates input {
+    padding: 7px 4px;
+  }
+}
+.st-appearance {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.st-appearance label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.st-appearance input[type='number'] {
+  width: 78px;
+}
+.st-appearance input[type='color'] {
+  width: 44px;
+  height: 36px;
+  padding: 3px;
+  cursor: pointer;
+}

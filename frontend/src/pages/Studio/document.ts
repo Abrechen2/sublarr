@@ -1,5 +1,5 @@
 import { ASS_HEADER } from '@/lib/subtitleUtils';
-export type Cue = { start: number; end: number; text: string; row?: number };
+export type Cue = { start: number; end: number; text: string; row?: number; positioned?: boolean };
 export type TrackDoc = { cues: Cue[]; ass?: string[]; newline: string };
 export function time(ms: number, ass = false) {
   const n = ass ? Math.floor(ms / 10) * 10 : ms;
@@ -79,7 +79,8 @@ export function invalid(c: Cue) {
     c.start < 0 ||
     c.end > 359999999 ||
     c.end <= c.start ||
-    !c.text.trim()
+    !c.text.trim() ||
+    (!!c.positioned && !visible(c.text).trim())
   );
 }
 export function serialize(doc: TrackDoc, format: 'ass' | 'srt') {
@@ -89,7 +90,7 @@ export function serialize(doc: TrackDoc, format: 'ass' | 'srt') {
     return (
       cues
         .map((c, i) => {
-          const text = ass ? visible(c.text) : c.text;
+          const text = ass || c.positioned ? visible(c.text) : c.text;
           if (!text.trim() || text.split('\n').some(l => !l.trim())) throw Error('blank');
           return [
             i + 1,

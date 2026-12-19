@@ -1,5 +1,16 @@
 {
   "studio": {
+    "fontSize": "Font size",
+    "color": "Text color",
+    "resetStyle": "Reset size and color",
+    "tags": "Show ASS tags",
+    "drag": "Drag text or use arrow keys. Hold Shift for steps of 10.",
+    "motion": "Move path · Both points stay linked.",
+    "resetPosition": "Reset position and alignment",
+    "presets": "Anchor",
+    "protected": "Complex ASS commands. Edit the position directly in the text.",
+    "playScene": "Play",
+    "adjust": "Edit position",
     "title": "Subtitle Studio",
     "enable": "Enable Studio",
     "help": "Open episodes and movies, edit subtitles and download a new file. Existing tools stay available when Studio is off.",
@@ -49,7 +60,7 @@
     "mark": "Use playhead",
     "text": "Enter subtitle text",
     "cps": "characters per second",
-    "plain": "Plain-text preview. ASS tags are editable in the text.",
+    "plain": "Simplified preview. Fonts and effects may differ in your player.",
     "find": "Search text"
   },
   "nav": {
