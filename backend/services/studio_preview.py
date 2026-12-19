@@ -34,6 +34,7 @@ def transcribe_selection(
             wav,
             start_ms / 1000,
             (end_ms - start_ms) / 1000,
+            studio_video=True,
         )
         return backend.transcribe(wav, language, task="transcribe")
 

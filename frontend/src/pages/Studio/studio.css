@@ -500,3 +500,71 @@
   accent-color: var(--accent);
   cursor: pointer;
 }
+.st-ai {
+  width: min(660px, 94vw);
+  max-height: 88dvh;
+  margin: auto;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 12px 60px #0007;
+}
+.st-ai::backdrop {
+  background: #080b14bd;
+}
+.st-ai[open],
+.st-ai fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.st-ai fieldset {
+  padding: 0;
+  border: 0;
+}
+.st-ai-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 14px;
+}
+.st-ai-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+}
+.st-ai-fields select,
+.st-ai-fields input {
+  width: 100%;
+  min-width: 0;
+}
+.st-ai small {
+  line-height: 1.55;
+}
+.st-ai progress {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.st-ai .primary {
+  justify-content: center;
+}
+.st-drafts {
+  overflow: auto;
+  max-height: 47dvh;
+}
+.st-drafts > div {
+  border-top: 1px solid var(--border);
+  padding: 10px;
+}
+.st-drafts small {
+  display: block;
+}
+.st-drafts p {
+  margin: 3px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.st-review {
+  border-left: 3px solid #eda43a;
+}

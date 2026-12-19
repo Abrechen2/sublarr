@@ -28,7 +28,7 @@ def test_selection_is_temporary_and_does_not_replace_sidecars(tmp_path, monkeypa
     else:
         assert studio.transcribe_selection(video, **options) is draft
     wav = extract.call_args.args[2]
-    extract.assert_called_once_with(str(video), 1, wav, 1.25, 5.0)
+    extract.assert_called_once_with(str(video), 1, wav, 1.25, 5.0, studio_video=True)
     backend.transcribe.assert_called_once_with(wav, "ja", task="transcribe")
     assert not Path(wav).parent.exists()
     assert sidecar.read_bytes() == b"original"

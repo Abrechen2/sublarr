@@ -378,5 +378,16 @@ export function usePlayback(project: Project, cue: Cue) {
   ) : (
     <small className="st-transport">{t('studio.textOnly')}</small>
   );
-  return { screen, controls, aspect, now, loaded: !!clip, running, busy, seek };
+  return {
+    audio,
+    pause: () => video.current?.pause(),
+    screen,
+    controls,
+    aspect,
+    now,
+    loaded: !!clip,
+    running,
+    busy,
+    seek,
+  };
 }

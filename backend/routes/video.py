@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 
 from flask import Blueprint, jsonify, request, send_file
 
@@ -426,8 +427,33 @@ def get_embedded_subtitle():
 @limiter.limit("15 per minute")
 def studio_preview():
     """Render a bounded, seekable scene without persisting user edits."""
-    from pathlib import Path
     from subprocess import SubprocessError
+
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    media, start, audio, body = (selection[k] for k in ("media", "start", "audio", "body"))
+    from services.studio_preview import media_duration_ms, preview_slot, scene_clip
+
+    if not preview_slot.acquire(blocking=False):
+        return jsonify(error="Preview busy"), 429
+    try:
+        data = scene_clip(media, start, audio)
+        headers = {"Content-Type": "video/webm", "Cache-Control": "private, no-store"}
+        if body.get("include_duration") is True:
+            duration = media_duration_ms(media)
+            if duration:
+                headers["X-Studio-Duration-Ms"] = str(duration)
+        return data, 200, headers
+    except (OSError, SubprocessError, RuntimeError):
+        logger.warning("Studio preview failed", exc_info=True)
+        return jsonify(error="Unable to render scene"), 422
+    finally:
+        preview_slot.release()
+
+
+def _studio_selection():
+    from pathlib import Path
 
     settings = get_settings()
     if not settings.studio_enabled:
@@ -458,20 +484,111 @@ def studio_preview():
     ):
         return jsonify(error="Unsupported or missing video"), 404
 
-    from services.studio_preview import media_duration_ms, preview_slot, scene_clip
+    return dict(media=media, start=start, audio=audio, body=body)
 
-    if not preview_slot.acquire(blocking=False):
-        return jsonify(error="Preview busy"), 429
+
+@bp.get("/studio/models")
+def studio_models():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services.studio_models import options
+
+    return jsonify(options())
+
+
+def _studio_language(value):
+    return isinstance(value, str) and re.fullmatch("[a-z]{2,3}", value)
+
+
+@bp.post("/studio/transcribe")
+@limiter.limit("15 per minute")
+def studio_transcribe():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services import studio_models as models
+    from services.studio_preview import transcribe_selection
+
+    body = selection["body"]
+    end = body.get("end_ms")
+    start = selection["start"]
+    language = body.get("language")
+    name = body.get("backend")
+    if (
+        type(end) is not int
+        or not 100 <= end - start <= 90000
+        or end > 86400000
+        or not _studio_language(language)
+        or not any(x["id"] == name for x in models.options()["speech"])
+    ):
+        return jsonify(error="Invalid selection"), 400
+    if not models.speech_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
     try:
-        data = scene_clip(media, start, audio)
-        headers = {"Content-Type": "video/webm", "Cache-Control": "private, no-store"}
+        result = transcribe_selection(
+            selection["media"],
+            audio_index=selection["audio"],
+            language=language,
+            start_ms=start,
+            end_ms=end,
+            backend=models.speech_backend(name, body.get("vad") is not False),
+        )
+        if not result.success:
+            return jsonify(error="Transcription failed"), 422
+        duration = None
         if body.get("include_duration") is True:
-            duration = media_duration_ms(media)
-            if duration:
-                headers["X-Studio-Duration-Ms"] = str(duration)
-        return data, 200, headers
-    except (OSError, SubprocessError, RuntimeError):
-        logger.warning("Studio preview failed", exc_info=True)
-        return jsonify(error="Unable to render scene"), 422
+            from services.studio_preview import media_duration_ms
+
+            duration = media_duration_ms(selection["media"])
+        return (
+            jsonify(srt=result.srt_content, duration=duration),
+            200,
+            {"Cache-Control": "no-store"},
+        )
+    except Exception:
+        logger.warning("Studio speech backend failed")
+        return jsonify(error="Transcription failed"), 422
     finally:
-        preview_slot.release()
+        models.speech_slot.release()
+
+
+@bp.post("/studio/translate")
+@limiter.limit("60 per minute")
+def studio_translate():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services import studio_models as models
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Invalid request"), 400
+    name = body.get("backend")
+    source, target = body.get("source"), body.get("target")
+    lines, before, after = body.get("lines"), body.get("before", []), body.get("after", [])
+    entry = next((x for x in models.options()["translation"] if x["id"] == name), None)
+    if (
+        not entry
+        or not _studio_language(source)
+        or not _studio_language(target)
+        or source == target
+        or not all(isinstance(x, list) for x in (lines, before, after))
+        or not 1 <= len(lines) <= entry["limit"]
+        or max(len(before), len(after)) > 2
+        or any(
+            not isinstance(s, str) or not s.strip() or len(s) > 1500 for s in lines + before + after
+        )
+    ):
+        return jsonify(error="Invalid request"), 400
+    if not models.translation_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        return (
+            jsonify(lines=models.translate(name, lines, source, target, before, after)),
+            200,
+            {"Cache-Control": "no-store"},
+        )
+    except Exception:
+        logger.warning("Studio translation backend failed")
+        return jsonify(error="Translation failed"), 422
+    finally:
+        models.translation_slot.release()

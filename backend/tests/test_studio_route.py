@@ -66,3 +66,75 @@ def test_duration_only_for_authorized_media(client, scene, monkeypatch):
     probe.assert_called_once_with(path)
     probe.return_value = None
     assert "X-Studio-Duration-Ms" not in client.post(url, json=body).headers
+
+
+def test_studio_voice_only_authorized_window(client, scene, monkeypatch):
+    from services import studio_models
+    from whisper.base import TranscriptionResult
+
+    path, settings, _ = scene
+    url = "/api/v1/studio/transcribe"
+    body = dict(path=str(path), start_ms=200, end_ms=2300, audio=1, backend="test", language="ja")
+    monkeypatch.setattr(studio_models, "options", lambda: {"speech": [{"id": "test"}]})
+    backend = Mock()
+    monkeypatch.setattr(studio_models, "speech_backend", lambda *_: backend)
+    fn = Mock(return_value=TranscriptionResult(srt_content="draft"))
+    monkeypatch.setattr(studio_preview, "transcribe_selection", fn)
+    for change in (
+        dict(end_ms=100000),
+        dict(backend="local:bad"),
+        dict(audio=True),
+        dict(language=""),
+    ):
+        assert client.post(url, json=body | change).status_code == 400
+    assert (
+        client.post(url, json=body | dict(path=str(path.parent.parent / "out.mkv"))).status_code
+        == 403
+    )
+    settings.studio_enabled = False
+    assert client.post(url, json=body).status_code == 403
+    fn.assert_not_called()
+    settings.studio_enabled = True
+    assert client.post(url, json=body).get_json() == {"srt": "draft", "duration": None}
+    fn.assert_called_once_with(
+        path, audio_index=1, start_ms=200, end_ms=2300, language="ja", backend=backend
+    )
+
+
+def test_studio_translate_only_selected_backend(client, scene, monkeypatch):
+    from services import studio_models
+    from translation.base import TranslationResult
+
+    _, settings, _ = scene
+    url = "/api/v1/studio/translate"
+    body = dict(
+        backend="test", source="en", target="de", lines=["Where are you?"], before=["Wait!"]
+    )
+    monkeypatch.setattr(
+        studio_models, "options", lambda: {"translation": [{"id": "test", "limit": 2}]}
+    )
+    manager = Mock()
+    monkeypatch.setattr(studio_models, "get_translation_manager", lambda: manager)
+    fn = manager.get_backend.return_value.translate_batch
+    fn.return_value = TranslationResult(translated_lines=["Wo bist du?"])
+    settings.studio_enabled = False
+    assert client.post(url, json=body).status_code == 403
+    assert client.get("/api/v1/studio/models").status_code == 403
+    settings.studio_enabled = True
+    for change in (
+        dict(backend="unknown"),
+        dict(lines=["hi"] * 3),
+        dict(target="en"),
+        dict(before=[3]),
+    ):
+        assert client.post(url, json=body | change).status_code == 400
+    fn.assert_not_called()
+    assert client.post(url, json=body).get_json()["lines"] == [
+        dict(text="Wo bist du?", review=False)
+    ]
+    fn.assert_called_once_with(body["lines"], "en", "de", lookback=["Wait!"], lookahead=[])
+    for lines in ([], ["{bad}"], [""], ["a", "b"]):
+        fn.return_value = TranslationResult(translated_lines=lines)
+        assert client.post(url, json=body).status_code == 422
+    fn.return_value = TranslationResult(translated_lines=body["lines"])
+    assert client.post(url, json=body).get_json()["lines"][0]["review"]

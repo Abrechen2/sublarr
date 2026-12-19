@@ -1,6 +1,7 @@
 import { useMemo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Languages,
   ArrowLeft,
   Download,
   FilePlus2,
@@ -12,6 +13,7 @@ import {
   ChevronRight,
   Clapperboard,
 } from 'lucide-react';
+import { Assistant } from './Assistant';
 import { usePlayback } from './usePlayback';
 import type { Project } from './index';
 import { dialogue, editDialogue, invalid, serialize, time, visible, type Cue } from './document';
@@ -33,6 +35,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
   const layout = useMemo(() => geometry(project.doc.ass), [project.doc.ass]);
   const player = usePlayback(project, cue);
   const { loaded: playing, now, busy, aspect } = player;
+  const [assistant, setAssistant] = useState(false);
   const [raw, setRaw] = useState(false);
   const [source, setSource] = useState(false);
   const positioning =
@@ -159,6 +162,16 @@ export default function Editor({ project, close }: { project: Project; close: ()
           {t('studio.add')}
         </button>
         <button
+          disabled={busy}
+          onClick={() => {
+            player.pause();
+            setAssistant(true);
+          }}
+        >
+          <Languages />
+          {t('studio.assist')}
+        </button>
+        <button
           disabled={!history.length}
           onClick={() => {
             const old = history.at(-1)!;
@@ -189,6 +202,22 @@ export default function Editor({ project, close }: { project: Project; close: ()
           {t('studio.remove')}
         </button>
       </aside>
+      {assistant && (
+        <Assistant
+          project={project}
+          index={index}
+          cues={cues}
+          audio={player.audio}
+          close={() => setAssistant(false)}
+          apply={draft => {
+            edit(draft.rows, draft.focus);
+            setQuery('');
+            setPage(Math.floor(draft.focus / 50));
+            setAssistant(false);
+            if (playing) void player.seek(draft.rows[draft.focus].start);
+          }}
+        />
+      )}
       <section>
         <div className="st-head">
           <div>
