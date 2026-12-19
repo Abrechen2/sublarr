@@ -37,6 +37,7 @@ function useNavGroups(): readonly NavGroup[] {
       pages: [
         { label: t('settings.nav.languages', 'Sprachen & Profile'), href: '/settings/subtitles/languages' },
         { label: t('settings.nav.scoring', 'Scoring'), href: '/settings/subtitles/scoring' },
+        { label: t('studio.title'), href: '/settings/subtitles/studio' },
         { label: t('settings.nav.format_naming', 'Format & Benennung'), href: '/settings/subtitles/format' },
         { label: t('settings.nav.cleanup', 'Bereinigung'), href: '/settings/cleanup' },
         { label: t('settings.nav.stream_management', 'Stream-Verwaltung'), href: '/settings/subtitles/stream-management' },

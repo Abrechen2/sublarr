@@ -1,0 +1,323 @@
+import { useState, useRef, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import {
+  Clapperboard,
+  FilePlus2,
+  Film,
+  FolderOpen,
+  Search,
+  Subtitles,
+  ChevronRight,
+  Settings,
+  BookOpen,
+} from 'lucide-react';
+import { useConfig } from '@/hooks/useApi';
+import {
+  getLibrary,
+  getSeriesDetail,
+  listEpisodeSubtitles,
+  listMovieSubtitles,
+  listEpisodeTracks,
+} from '@/api/library';
+import { getSubtitleContent } from '@/api/system/tools';
+import { fetchEmbeddedSubtitle } from '@/api/settings';
+import { readDoc, type TrackDoc } from './document';
+import Editor from './Editor';
+import './studio.css';
+
+export type Project = { name: string; video?: string; doc: TrackDoc; audio: string[] };
+type Title = { id: number; title: string; instance?: string | null; movie: boolean };
+export default function Studio() {
+  const config = useConfig();
+  const { t } = useTranslation('common');
+  if (config.isLoading) return <p>{t('studio.loading')}</p>;
+  if (!config.data?.studio_enabled)
+    return (
+      <Link className="p-6 block" to="/settings/subtitles/studio">
+        {t('studio.enable')} →
+      </Link>
+    );
+  return <Workspace />;
+}
+function Workspace() {
+  const { t } = useTranslation('common', { keyPrefix: 'studio' });
+  const [project, setProject] = useState<Project>();
+  const [title, setTitle] = useState<Title>();
+  const [episode, setEpisode] = useState<number>();
+  const [filter, setFilter] = useState('');
+  const [opening, setOpening] = useState(false);
+  const [error, setError] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const library = useQuery({
+    queryKey: ['studio', 'titles'],
+    queryFn: () => getLibrary(),
+    staleTime: 60000,
+  });
+  const series = useQuery({
+    queryKey: ['studio', 'episodes', title],
+    queryFn: () => getSeriesDetail(title!.id, title!.instance),
+    enabled: !!title && !title.movie,
+  });
+  const files = useQuery({
+    queryKey: ['studio', 'files', title, episode],
+    enabled: !!title && (title.movie || episode !== undefined),
+    queryFn: async () => {
+      const instance = title!.instance;
+      const result = title!.movie
+        ? await listMovieSubtitles(title!.id, instance)
+        : await listEpisodeSubtitles(episode!, instance);
+      const tracks = !title!.movie
+        ? await listEpisodeTracks(episode!, instance).catch(() => null)
+        : null;
+      return { ...result, tracks: tracks?.tracks ?? [] };
+    },
+  });
+  const tracks = files.data?.tracks ?? [];
+  const video = files.data?.video_path;
+  const audio = tracks
+    .filter(x => x.codec_type === 'audio')
+    .map((x, i) => [i + 1, x.language, x.title, x.codec].filter(Boolean).join(' · '));
+  const titles = [
+    ...(library.data?.series ?? []).map(x => ({ ...x, movie: false })),
+    ...(library.data?.movies ?? []).map(x => ({ ...x, movie: true })),
+  ].filter(x => x.title.toLowerCase().includes(filter.toLowerCase()));
+  const selected = series.data?.episodes.find(x => x.id === episode);
+  useEffect(() => {
+    setError(false);
+  }, [title, episode]);
+  async function open(name: string, read?: () => Promise<string>) {
+    setError(false);
+    setOpening(true);
+    try {
+      const doc = read
+        ? readDoc(await read())
+        : { newline: '\n', cues: [{ start: 0, end: 2500, text: '' }] };
+      setProject({ name, doc, video, audio });
+    } catch {
+      setError(true);
+    } finally {
+      setOpening(false);
+    }
+  }
+  if (project) return <Editor project={project} close={() => setProject(undefined)} />;
+  const entries =
+    files.data?.subtitles.filter(x => ['ass', 'srt'].includes(x.format.toLowerCase())) ?? [];
+  const embedded = tracks.filter(
+    x =>
+      x.codec_type === 'subtitle' &&
+      ['ass', 'subrip', 'srt', 'mov_text'].includes(x.codec.toLowerCase())
+  );
+  return (
+    <div className="studio">
+      <aside>
+        <h2>
+          <Clapperboard />
+          {t('title')}
+        </h2>
+        <button
+          className="selected"
+          onClick={() => {
+            setTitle(undefined);
+            setEpisode(undefined);
+            setFilter('');
+          }}
+        >
+          <BookOpen />
+          {t('library')}
+        </button>
+        <button disabled={opening} onClick={() => input.current?.click()}>
+          <FolderOpen />
+          {t('local')}
+        </button>
+        <input
+          hidden
+          ref={input}
+          type="file"
+          accept=".ass,.srt"
+          onChange={e => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (!f) return;
+            if (f.size > 5000000) {
+              setError(true);
+              return;
+            }
+            void open(f.name, () => f.text());
+          }}
+        />
+        <button
+          disabled={opening}
+          onClick={() =>
+            open(
+              video
+                ?.split('/')
+                .pop()
+                ?.replace(/\.[^.]+$/, '') || t('untitled')
+            )
+          }
+        >
+          <FilePlus2 />
+          {t('new')}
+        </button>
+        <Link to="/settings/subtitles/studio">
+          <Settings />
+          {t('settings')}
+        </Link>
+      </aside>
+      <section>
+        <div className="st-head">
+          <div>
+            <small>{t('title')} · Beta</small>
+            <h1>{t('select')}</h1>
+          </div>
+          <span className="st-pill">{t('safe')}</span>
+        </div>
+        <p className="st-hint">{t('intro')}</p>
+        {error && <p role="alert">{t('readError')}</p>}
+        {opening && <p role="status">{t('loading')}</p>}
+        <fieldset className="st-columns" disabled={opening}>
+          <div className="st-box">
+            <h2>
+              <BookOpen />
+              {t('library')}
+            </h2>
+            <label className="st-search">
+              <Search />
+              <input
+                placeholder={t('search')}
+                aria-label={t('search')}
+                value={filter}
+                onChange={e => setFilter(e.target.value)}
+              />
+            </label>
+            <div className="st-scroll">
+              {library.isPending
+                ? t('loading')
+                : library.isError
+                  ? t('failed')
+                  : titles.length === 0
+                    ? t('none')
+                    : titles.map(x => (
+                        <button
+                          key={String(x.movie) + x.id}
+                          className={
+                            title?.id === x.id && title.movie === x.movie ? 'selected' : ''
+                          }
+                          onClick={() => {
+                            setTitle(x);
+                            setEpisode(undefined);
+                          }}
+                        >
+                          {x.movie ? <Film /> : <Clapperboard />}
+                          <span>{x.title}</span>
+                          <ChevronRight />
+                        </button>
+                      ))}
+            </div>
+          </div>
+          <div className="st-box">
+            <h2>
+              <Film />
+              {title?.title || t('episodes')}
+            </h2>
+            {!title ? (
+              <p className="st-hint">{t('pickTitle')}</p>
+            ) : title.movie ? (
+              <p>{t('movie')}</p>
+            ) : series.isPending ? (
+              t('loading')
+            ) : series.isError ? (
+              t('failed')
+            ) : (
+              <div className="st-scroll">
+                {series.data.episodes
+                  .filter(x => x.has_file)
+                  .map(x => (
+                    <button
+                      key={x.id}
+                      className={episode === x.id ? 'selected' : ''}
+                      onClick={() => setEpisode(x.id)}
+                    >
+                      <b>
+                        S{String(x.season).padStart(2, '0')}E{String(x.episode).padStart(2, '0')}
+                      </b>
+                      <span>{x.title}</span>
+                      <ChevronRight />
+                    </button>
+                  ))}
+              </div>
+            )}
+          </div>
+          <div className="st-box">
+            <h2>
+              <Subtitles />
+              {t('tracks')}
+            </h2>
+            {!title || (!title.movie && !selected) ? (
+              <p className="st-hint">{t('pickEpisode')}</p>
+            ) : files.isPending ? (
+              t('loading')
+            ) : files.isError ? (
+              t('failed')
+            ) : (
+              <>
+                <p className="st-hint">{selected?.title || title.title}</p>
+                {entries.map(x => (
+                  <button
+                    key={x.path}
+                    title={x.path.split('/').pop()}
+                    onClick={() =>
+                      open(
+                        x.path.split('/').pop()!,
+                        async () => (await getSubtitleContent(x.path)).content
+                      )
+                    }
+                  >
+                    <b>{x.format.toUpperCase()}</b>
+                    <span>
+                      {x.language} {x.modifier}
+                    </span>
+                    <ChevronRight />
+                  </button>
+                ))}
+                {embedded.map(x => (
+                  <button
+                    key={x.sub_index}
+                    onClick={() =>
+                      open((video?.split('/').pop() || title.title) + '.' + x.language, () =>
+                        fetchEmbeddedSubtitle(video!, x.sub_index)
+                      )
+                    }
+                  >
+                    <b>{x.codec}</b>
+                    <span>
+                      {x.language} · {x.title || t('embedded')}
+                    </span>
+                    <ChevronRight />
+                  </button>
+                ))}
+                {!entries.length && !embedded.length && <p>{t('empty')}</p>}
+                <button
+                  className="primary"
+                  onClick={() =>
+                    open(
+                      video
+                        ?.split('/')
+                        .pop()
+                        ?.replace(/\.[^.]+$/, '') || title.title
+                    )
+                  }
+                >
+                  <FilePlus2 />
+                  {t('new')}
+                </button>
+              </>
+            )}
+          </div>
+        </fieldset>
+      </section>
+    </div>
+  );
+}

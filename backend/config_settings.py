@@ -449,6 +449,7 @@ class UISettings(BaseModel):
             "as 'unsourceable' to remove it from the active scheduler queue."
         ),
     )
+    studio_enabled: bool = False
     use_embedded_subs: bool = True  # Check embedded subtitle streams in MKV files
     scan_yield_ms: int = 0  # Sleep between series/movies (ms) to yield CPU
 

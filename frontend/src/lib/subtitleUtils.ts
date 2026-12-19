@@ -16,7 +16,7 @@ function toAssTimestamp(srt: string): string {
   return `${parseInt(h)}:${m}:${s}.${ms.slice(0, 2)}`
 }
 
-const ASS_HEADER = `[Script Info]
+export const ASS_HEADER = `[Script Info]
 ScriptType: v4.00+
 PlayResX: 1280
 PlayResY: 720

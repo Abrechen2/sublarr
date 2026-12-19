@@ -92,6 +92,7 @@ export interface BatchState {
 }
 
 export interface AppConfig {
+  studio_enabled?: boolean
   [key: string]: string | number | boolean | undefined
   wanted_auto_extract?: boolean
   wanted_auto_translate?: boolean

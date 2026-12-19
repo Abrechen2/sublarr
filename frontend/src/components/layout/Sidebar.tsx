@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Clapperboard } from 'lucide-react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import {
@@ -58,6 +59,7 @@ const navGroups: NavGroup[] = [
       { to: '/queue', labelKey: 'nav.queue', icon: ListOrdered },
       { to: '/history', labelKey: 'nav.history', icon: Clock },
       { to: '/repair', labelKey: 'nav.repair', icon: Wrench },
+      { to: '/studio', labelKey: 'nav.studio', icon: Clapperboard },
       { to: '/blacklist', labelKey: 'nav.blacklist', icon: Ban },
     ],
   },
@@ -74,7 +76,7 @@ const navGroups: NavGroup[] = [
   },
 ]
 
-export function Sidebar() {
+export function Sidebar({ studio = false }: { studio?: boolean } = {}) {
   const { t } = useTranslation('common')
   const { data: health } = useHealth()
   const { data: updateInfo } = useUpdateInfo()
@@ -186,7 +188,7 @@ export function Sidebar() {
               >
                 {t(group.titleKey)}
               </div>
-              {group.items.map(({ to, labelKey, icon: Icon }) => (
+              {group.items.filter(item => studio || item.to !== '/studio').map(({ to, labelKey, icon: Icon }) => (
                 <NavLink
                   key={to}
                   to={to}

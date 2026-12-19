@@ -420,3 +420,53 @@ def get_embedded_subtitle():
     from flask import Response
 
     return Response(body, mimetype="text/plain", headers={"X-Subtitle-Format": fmt})
+
+
+@bp.route("/studio/preview", methods=["POST"])
+@limiter.limit("15 per minute")
+def studio_preview():
+    """Render a bounded, seekable scene without persisting user edits."""
+    from pathlib import Path
+    from subprocess import SubprocessError
+
+    settings = get_settings()
+    if not settings.studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Expected object"), 400
+    source = body.get("path")
+    start = body.get("start_ms")
+    audio = body.get("audio", 0)
+    if (
+        not isinstance(source, str)
+        or not source
+        or "\x00" in source
+        or type(start) is not int
+        or not 0 <= start <= 86_400_000
+        or type(audio) is not int
+        or not 0 <= audio < 256
+    ):
+        return jsonify(error="Invalid selection"), 400
+    mapped = os.path.realpath(map_path(source))
+    if not is_safe_path(mapped, settings.media_path):
+        return jsonify(error="Access denied"), 403
+    media = Path(mapped)
+    if (
+        media.suffix.lower() not in {".mkv", ".mp4", ".m4v", ".webm", ".avi", ".mov"}
+        or not media.is_file()
+    ):
+        return jsonify(error="Unsupported or missing video"), 404
+
+    from services.studio_preview import preview_slot, scene_clip
+
+    if not preview_slot.acquire(blocking=False):
+        return jsonify(error="Preview busy"), 429
+    try:
+        data = scene_clip(media, start, audio)
+        return data, 200, {"Content-Type": "video/webm", "Cache-Control": "private, no-store"}
+    except (OSError, SubprocessError, RuntimeError):
+        logger.warning("Studio preview failed", exc_info=True)
+        return jsonify(error="Unable to render scene"), 422
+    finally:
+        preview_slot.release()

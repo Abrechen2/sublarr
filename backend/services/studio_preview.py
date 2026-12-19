@@ -6,6 +6,7 @@ No HTTP handlers, automatic backend selection, library writes or job registratio
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
+from threading import BoundedSemaphore
 
 from whisper.audio import extract_audio_window_to_wav
 from whisper.base import TranscriptionResult, WhisperBackend
@@ -99,3 +100,67 @@ def reference_clip(video: Path, *, audio_index: int, ass_index: int, duration_ms
         if not data:
             raise RuntimeError("Empty preview")
         return data
+
+
+preview_slot = BoundedSemaphore(2)
+
+
+def scene_clip(media: Path, start_ms: int, audio: int) -> bytes:
+    """Decode only the requested window. The browser overlays the editable text."""
+    with TemporaryDirectory(prefix="studio-scene-") as directory:
+        output = Path(directory) / "scene.webm"
+        run(
+            [
+                "ffmpeg",
+                "-nostdin",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi",
+                "-ss",
+                f"{start_ms / 1000:.3f}",
+                "-threads",
+                "2",
+                "-i",
+                str(media),
+                "-t",
+                "10",
+                "-map",
+                "0:V:0",
+                "-map",
+                f"0:a:{audio}?",
+                "-map_metadata",
+                "-1",
+                "-map_chapters",
+                "-1",
+                "-vf",
+                "scale=854:480:force_original_aspect_ratio=decrease:force_divisible_by=2",
+                "-fps_mode",
+                "vfr",
+                "-c:v",
+                "libvpx",
+                "-deadline",
+                "realtime",
+                "-threads",
+                "2",
+                "-pix_fmt",
+                "yuv420p",
+                "-b:v",
+                "1100k",
+                "-c:a",
+                "libopus",
+                "-ac",
+                "2",
+                "-fs",
+                "8000000",
+                str(output),
+            ],
+            check=True,
+            timeout=45,
+            capture_output=True,
+        )
+        if output.stat().st_size < 1024:
+            raise RuntimeError("Empty scene")
+        return output.read_bytes()

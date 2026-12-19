@@ -37,6 +37,7 @@ export { NAV_GROUPS } from './settingsFields'
 export type { FieldConfig } from './settingsFields'
 
 // Lazy-load each settings category page
+const StudioSettings = lazy(() => import('./StudioSettings'))
 const GeneralSettings = lazy(() =>
   import('./GeneralSettings').then((m) => ({ default: m.GeneralSettings })),
 )
@@ -136,7 +137,8 @@ export function SettingsPage() {
             <Route path="subtitles" element={<Navigate to="/settings/subtitles/scoring" replace />} />
             <Route path="subtitles/languages" element={<SubtitlesLanguagesPage />} />
             <Route path="subtitles/scoring" element={<SubtitlesScoringPage />} />
-            <Route path="subtitles/format" element={<SubtitlesFormatPage />} />
+            <Route path="subtitles/studio" element={<StudioSettings />} />
+            <Route path="subtitles/format"  element={<SubtitlesFormatPage />} />
             <Route path="subtitles/stream-management" element={<SubtitlesStreamManagementPage />} />
             <Route path="providers" element={<ProvidersSettings />} />
             <Route path="providers/transcription" element={<ProvidersTranscriptionPage />} />

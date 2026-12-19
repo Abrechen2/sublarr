@@ -42,6 +42,7 @@ const SetupPage = lazy(() => import('@/pages/Setup').then(m => ({ default: m.Set
 const LoginPage = lazy(() => import('@/pages/Login').then(m => ({ default: m.LoginPage })))
 const MovieDetailPage = lazy(() => import('@/pages/MovieDetail').then(m => ({ default: m.MovieDetailPage })))
 const StatisticsPage = lazy(() => import('@/pages/StatisticsPage').then(m => ({ default: m.StatisticsPage })))
+const StudioPage = lazy(() => import('@/pages/Studio'))
 const RepairPage = lazy(() => import('@/pages/RepairPage').then(m => ({ default: m.RepairPage })))
 const HealthPage = lazy(() => import('@/pages/HealthPage').then(m => ({ default: m.HealthPage })))
 const ProvidersOverviewPage = lazy(() => import('@/pages/ProvidersOverview').then(m => ({ default: m.ProvidersOverviewPage })))
@@ -94,6 +95,7 @@ function AnimatedRoutes() {
           <Route path="/language-profiles" element={<Navigate to="/settings/subtitles/languages" replace />} />
           <Route path="/movies/:id" element={<Suspense fallback={<FormSkeleton />}><MovieDetailPage /></Suspense>} />
           <Route path="/statistics" element={<Suspense fallback={<PageSkeleton />}><StatisticsPage /></Suspense>} />
+          <Route path="/studio" element={<Suspense fallback={<PageSkeleton />}><StudioPage /></Suspense>} />
           <Route path="/repair/*" element={<Suspense fallback={<PageSkeleton />}><RepairPage /></Suspense>} />
           <Route path="/health" element={<Suspense fallback={<PageSkeleton />}><HealthPage /></Suspense>} />
           <Route path="/providers" element={<Suspense fallback={<PageSkeleton />}><ProvidersOverviewPage /></Suspense>} />
@@ -147,6 +149,12 @@ function GlobalWebSocketListener() {
   })
 
   return null
+}
+
+function StudioNavigation({ mobile = false }: { mobile?: boolean }) {
+  const { data } = useConfig()
+  const enabled = data?.studio_enabled === true
+  return mobile ? <BottomNav studio={enabled} /> : <IconSidebar studio={enabled} />
 }
 
 /** Applies the persisted interface_language setting to the i18n runtime once
@@ -268,7 +276,7 @@ function AppInner({
           <WhatsNewModal open={whatsNew.open && !wizardActive && setupLoaded} version={whatsNew.version} onDismiss={whatsNew.dismiss} />
           <UsageStatsConsentGate enabled={setupLoaded && !wizardActive && !whatsNew.open} />
           <div className="flex flex-1 min-h-0">
-            <IconSidebar />
+            <StudioNavigation />
             {/* min-h-screen kept intentionally: avoids content reflow when the banner is dismissed */}
             <main
               id="main-content"
@@ -279,7 +287,7 @@ function AppInner({
               <AnimatedRoutes />
             </main>
             <StatusBar />
-            <BottomNav />
+            <StudioNavigation mobile />
           </div>
         </div>
       )}
