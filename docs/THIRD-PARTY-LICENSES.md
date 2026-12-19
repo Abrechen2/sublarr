@@ -239,3 +239,13 @@ This file is regenerated and reviewed:
   Python env can leak unrelated packages from other projects).
 
 Last regenerated: 2026-05-02 (Plan B8 Pre-Flight).
+
+### Optional Studio preview probe
+
+The probe contains original code. No upstream editor sources, font files, browser binaries, model weights or sample recordings are bundled.
+
+| Tool used for verification | License and source | Use site |
+| --- | --- | --- |
+| FFmpeg 7.1.6 / 9.0.2 with libass | [FFmpeg build-dependent terms](https://ffmpeg.org/legal.html), [libass ISC](https://github.com/libass/libass/blob/master/COPYING) | External process in backend/scripts/studio_probe.py and backend/services/studio_preview.py |
+| faster-whisper 1.2.1 | [MIT](https://github.com/SYSTRAN/faster-whisper/blob/v1.2.1/LICENSE) | Optional local test through backend/whisper/faster_whisper_backend.py |
+| Playwright Test 1.63.0 | [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE) | Existing development dependency in frontend/scripts/studio-probe.mjs |
