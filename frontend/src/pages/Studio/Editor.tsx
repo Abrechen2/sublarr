@@ -52,7 +52,12 @@ export default function Editor({ project, close }: { project: Project; close: ()
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<'ass' | 'srt'>(project.doc.ass ? 'ass' : 'srt');
   const [audio, setAudio] = useState(0);
-  const [playing, setPlaying] = useState<{ url: string; offset: number; duration: number }>();
+  const [playing, setPlaying] = useState<{
+    url: string;
+    blob: Blob;
+    offset: number;
+    duration: number;
+  }>();
   const [now, setNow] = useState(0);
   const [busy, setBusy] = useState(false);
   const [loop, setLoop] = useState(false);
@@ -75,11 +80,12 @@ export default function Editor({ project, close }: { project: Project; close: ()
     },
     []
   );
+  const clipUrl = playing?.url;
   useEffect(
     () => () => {
-      if (playing) URL.revokeObjectURL(playing.url);
+      if (clipUrl) URL.revokeObjectURL(clipUrl);
     },
-    [playing]
+    [clipUrl]
   );
   useEffect(() => {
     if (!dirty) return;
@@ -144,7 +150,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
       );
       if (controller.signal.aborted) return;
       setNow(offset);
-      setPlaying({ url: URL.createObjectURL(data), offset, duration: 10000 });
+      setPlaying({ url: URL.createObjectURL(data), blob: data, offset, duration: 10000 });
     } catch {
       if (!controller.signal.aborted) setError(t('studio.previewError'));
     } finally {
@@ -287,9 +293,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
                     v.currentTime = Math.max(0, (cue.start - playing.offset) / 1000);
                     const target = canvas.current;
                     if (target && typeof AudioContext !== 'undefined')
-                      fetch(playing.url)
-                        .then(r => r.blob())
-                        .then(b => waveform(b, target))
+                      waveform(playing.blob, target)
                         .then(() => {
                           if (canvas.current === target) setWave(true);
                         })
