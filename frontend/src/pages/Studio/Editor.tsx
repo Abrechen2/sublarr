@@ -44,7 +44,7 @@ function waveform(blob: Blob, canvas: HTMLCanvasElement) {
     .finally(() => context.close());
 }
 export default function Editor({ project, close }: { project: Project; close: () => void }) {
-  const { t } = useTranslation('common', { keyPrefix: 'studio' });
+  const { t } = useTranslation('common');
   const [cues, setCues] = useState(project.doc.cues);
   const [index, setIndex] = useState(0);
   const [history, setHistory] = useState<{ cues: Cue[]; index: number }[]>([]);
@@ -90,7 +90,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
     function guardNavigation(event: MouseEvent) {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (link && !link.hasAttribute('download') && !confirm(t('discard'))) {
+      if (link && !link.hasAttribute('download') && !confirm(t('studio.discard'))) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -146,7 +146,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
       setNow(offset);
       setPlaying({ url: URL.createObjectURL(data), offset, duration: 10000 });
     } catch {
-      if (!controller.signal.aborted) setError(t('previewError'));
+      if (!controller.signal.aborted) setError(t('studio.previewError'));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -154,7 +154,8 @@ export default function Editor({ project, close }: { project: Project; close: ()
   function download() {
     try {
       const content = serialize({ ...project.doc, cues }, format);
-      if (Boolean(project.doc.ass) !== (format === 'ass') && !window.confirm(t('loss'))) return;
+      if (Boolean(project.doc.ass) !== (format === 'ass') && !window.confirm(t('studio.loss')))
+        return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
       link.download = project.name.replace(/\.(ass|srt)$/i, '') + '.studio.' + format;
@@ -166,7 +167,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
     } catch {
       const pos = cues.findIndex(invalid);
       if (pos !== -1) move(pos);
-      setError(t('invalid'));
+      setError(t('studio.invalid'));
     }
   }
   const active = playing
@@ -180,15 +181,15 @@ export default function Editor({ project, close }: { project: Project; close: ()
       <aside>
         <h2>
           <Clapperboard />
-          {t('title')}
+          {t('studio.title')}
         </h2>
         <button
           onClick={() => {
-            if (!dirty || confirm(t('discard'))) close();
+            if (!dirty || confirm(t('studio.discard'))) close();
           }}
         >
           <ArrowLeft />
-          {t('library')}
+          {t('studio.library')}
         </button>
         <button
           className="primary"
@@ -208,7 +209,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
           }}
         >
           <FilePlus2 />
-          {t('add')}
+          {t('studio.add')}
         </button>
         <button
           disabled={!history.length}
@@ -225,7 +226,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
           }}
         >
           <Undo2 />
-          {t('undo')}
+          {t('studio.undo')}
         </button>
         <button
           disabled={cues.length === 1}
@@ -238,20 +239,20 @@ export default function Editor({ project, close }: { project: Project; close: ()
           }}
         >
           <Trash2 />
-          {t('remove')}
+          {t('studio.remove')}
         </button>
       </aside>
       <section>
         <div className="st-head">
           <div>
             <small>
-              {t('title')} · {cues.length} {t('lines')}
+              {t('studio.title')} · {cues.length} {t('studio.lines')}
             </small>
             <h1>{project.name}</h1>
           </div>
           <div className="st-row">
             <select
-              aria-label={t('format')}
+              aria-label={t('studio.format')}
               value={format}
               onChange={e => setFormat(e.target.value as 'ass' | 'srt')}
             >
@@ -260,12 +261,12 @@ export default function Editor({ project, close }: { project: Project; close: ()
             </select>
             <button className="primary" onClick={download}>
               <Download />
-              {t('export')}
+              {t('studio.export')}
             </button>
           </div>
         </div>
         <p className="st-hint" role="status">
-          {saved ? t('saved') : dirty ? t('pending') : t('safe')}
+          {saved ? t('studio.saved') : dirty ? t('studio.pending') : t('studio.safe')}
         </p>
         {error && <p role="alert">{error}</p>}
         <div className="st-editor">
@@ -278,7 +279,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
                   controls
                   loop={loop}
                   src={playing.url}
-                  onError={() => setError(t('previewError'))}
+                  onError={() => setError(t('studio.previewError'))}
                   onLoadedMetadata={e => {
                     const v = e.currentTarget;
                     if (Number.isFinite(v.duration))
@@ -308,11 +309,11 @@ export default function Editor({ project, close }: { project: Project; close: ()
                 <div className="st-row">
                   <button disabled={busy || invalid({ ...cue, text: 'x' })} onClick={load}>
                     <Play />
-                    {busy ? t('loading') : t('scene')}
+                    {busy ? t('studio.loading') : t('studio.scene')}
                   </button>
                   {project.audio.length > 1 && (
                     <select
-                      aria-label={t('audio')}
+                      aria-label={t('studio.audio')}
                       value={audio}
                       onChange={e => {
                         setAudio(Number(e.target.value));
@@ -328,8 +329,8 @@ export default function Editor({ project, close }: { project: Project; close: ()
                     </select>
                   )}
                   <button
-                    title={t('loop')}
-                    aria-label={t('loop')}
+                    title={t('studio.loop')}
+                    aria-label={t('studio.loop')}
                     aria-pressed={loop}
                     className={loop ? 'selected' : ''}
                     onClick={() => setLoop(!loop)}
@@ -360,29 +361,29 @@ export default function Editor({ project, close }: { project: Project; close: ()
                 )}
                 <small>
                   {playing ? time(now) + ' · ' : ''}
-                  {t('cost')}
+                  {t('studio.cost')}
                 </small>
               </>
             ) : (
-              <small>{t('textOnly')}</small>
+              <small>{t('studio.textOnly')}</small>
             )}
           </div>
           <div className="st-box">
             <div className="st-head">
               <h2>
                 <Subtitles />
-                {t('line')} {index + 1}
+                {t('studio.line')} {index + 1}
               </h2>
               <div className="st-row">
                 <button
-                  aria-label={t('prev')}
+                  aria-label={t('studio.prev')}
                   disabled={!index || busy}
                   onClick={() => move(index - 1)}
                 >
                   <ChevronLeft />
                 </button>
                 <button
-                  aria-label={t('next')}
+                  aria-label={t('studio.next')}
                   disabled={index === cues.length - 1 || busy}
                   onClick={() => move(index + 1)}
                 >
@@ -393,7 +394,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
             <div className="st-times">
               {(['start', 'end'] as const).map(field => (
                 <label key={field}>
-                  {t(field)} · ms
+                  {t(field === 'start' ? 'studio.start' : 'studio.end')} · ms
                   <input
                     type="number"
                     step={10}
@@ -402,14 +403,16 @@ export default function Editor({ project, close }: { project: Project; close: ()
                     onChange={e => patch({ [field]: Number(e.target.value) })}
                   />
                   <small>{cue[field] >= 0 && time(cue[field])}</small>
-                  {playing && <button onClick={() => patch({ [field]: now })}>{t('mark')}</button>}
+                  {playing && (
+                    <button onClick={() => patch({ [field]: now })}>{t('studio.mark')}</button>
+                  )}
                 </label>
               ))}
             </div>
             <textarea
               rows={4}
-              aria-label={t('text')}
-              placeholder={t('text')}
+              aria-label={t('studio.text')}
+              placeholder={t('studio.text')}
               value={cue.text}
               onChange={e => patch({ text: e.target.value })}
             />
@@ -417,15 +420,15 @@ export default function Editor({ project, close }: { project: Project; close: ()
               <AudioLines />
               <small>
                 {invalid(cue)
-                  ? t('invalid')
+                  ? t('studio.invalid')
                   : Math.round(
                       (Array.from(visible(cue.text)).length * 1000) / (cue.end - cue.start)
                     ) +
                     ' ' +
-                    t('cps')}
+                    t('studio.cps')}
               </small>
             </div>
-            <small>{t('plain')}</small>
+            <small>{t('studio.plain')}</small>
           </div>
         </div>
         <div className="st-box">
@@ -433,8 +436,8 @@ export default function Editor({ project, close }: { project: Project; close: ()
             <input
               type="search"
               value={query}
-              placeholder={t('find')}
-              aria-label={t('find')}
+              placeholder={t('studio.find')}
+              aria-label={t('studio.find')}
               onChange={e => {
                 setQuery(e.target.value);
                 setPage(0);
@@ -443,7 +446,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
             <div className="st-row">
               <button
                 disabled={!current}
-                aria-label={t('prev')}
+                aria-label={t('studio.prev')}
                 onClick={() => setPage(current - 1)}
               >
                 <ChevronLeft />
@@ -451,7 +454,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
               {current + 1} / {pages}
               <button
                 disabled={current >= pages - 1}
-                aria-label={t('next')}
+                aria-label={t('studio.next')}
                 onClick={() => setPage(current + 1)}
               >
                 <ChevronRight />

@@ -42,7 +42,7 @@ export default function Studio() {
   return <Workspace />;
 }
 function Workspace() {
-  const { t } = useTranslation('common', { keyPrefix: 'studio' });
+  const { t } = useTranslation('common');
   const [project, setProject] = useState<Project>();
   const [title, setTitle] = useState<Title>();
   const [episode, setEpisode] = useState<number>();
@@ -114,7 +114,7 @@ function Workspace() {
       <aside>
         <h2>
           <Clapperboard />
-          {t('title')}
+          {t('studio.title')}
         </h2>
         <button
           className="selected"
@@ -125,11 +125,11 @@ function Workspace() {
           }}
         >
           <BookOpen />
-          {t('library')}
+          {t('studio.library')}
         </button>
         <button disabled={opening} onClick={() => input.current?.click()}>
           <FolderOpen />
-          {t('local')}
+          {t('studio.local')}
         </button>
         <input
           hidden
@@ -154,51 +154,51 @@ function Workspace() {
               video
                 ?.split('/')
                 .pop()
-                ?.replace(/\.[^.]+$/, '') || t('untitled')
+                ?.replace(/\.[^.]+$/, '') || t('studio.untitled')
             )
           }
         >
           <FilePlus2 />
-          {t('new')}
+          {t('studio.new')}
         </button>
         <Link to="/settings/subtitles/studio">
           <Settings />
-          {t('settings')}
+          {t('studio.settings')}
         </Link>
       </aside>
       <section>
         <div className="st-head">
           <div>
-            <small>{t('title')} · Beta</small>
-            <h1>{t('select')}</h1>
+            <small>{t('studio.title')} · Beta</small>
+            <h1>{t('studio.select')}</h1>
           </div>
-          <span className="st-pill">{t('safe')}</span>
+          <span className="st-pill">{t('studio.safe')}</span>
         </div>
-        <p className="st-hint">{t('intro')}</p>
-        {error && <p role="alert">{t('readError')}</p>}
-        {opening && <p role="status">{t('loading')}</p>}
+        <p className="st-hint">{t('studio.intro')}</p>
+        {error && <p role="alert">{t('studio.readError')}</p>}
+        {opening && <p role="status">{t('studio.loading')}</p>}
         <fieldset className="st-columns" disabled={opening}>
           <div className="st-box">
             <h2>
               <BookOpen />
-              {t('library')}
+              {t('studio.library')}
             </h2>
             <label className="st-search">
               <Search />
               <input
-                placeholder={t('search')}
-                aria-label={t('search')}
+                placeholder={t('studio.search')}
+                aria-label={t('studio.search')}
                 value={filter}
                 onChange={e => setFilter(e.target.value)}
               />
             </label>
             <div className="st-scroll">
               {library.isPending
-                ? t('loading')
+                ? t('studio.loading')
                 : library.isError
-                  ? t('failed')
+                  ? t('studio.failed')
                   : titles.length === 0
-                    ? t('none')
+                    ? t('studio.none')
                     : titles.map(x => (
                         <button
                           key={String(x.movie) + x.id}
@@ -220,16 +220,16 @@ function Workspace() {
           <div className="st-box">
             <h2>
               <Film />
-              {title?.title || t('episodes')}
+              {title?.title || t('studio.episodes')}
             </h2>
             {!title ? (
-              <p className="st-hint">{t('pickTitle')}</p>
+              <p className="st-hint">{t('studio.pickTitle')}</p>
             ) : title.movie ? (
-              <p>{t('movie')}</p>
+              <p>{t('studio.movie')}</p>
             ) : series.isPending ? (
-              t('loading')
+              t('studio.loading')
             ) : series.isError ? (
-              t('failed')
+              t('studio.failed')
             ) : (
               <div className="st-scroll">
                 {series.data.episodes
@@ -253,14 +253,14 @@ function Workspace() {
           <div className="st-box">
             <h2>
               <Subtitles />
-              {t('tracks')}
+              {t('studio.tracks')}
             </h2>
             {!title || (!title.movie && !selected) ? (
-              <p className="st-hint">{t('pickEpisode')}</p>
+              <p className="st-hint">{t('studio.pickEpisode')}</p>
             ) : files.isPending ? (
-              t('loading')
+              t('studio.loading')
             ) : files.isError ? (
-              t('failed')
+              t('studio.failed')
             ) : (
               <>
                 <p className="st-hint">{selected?.title || title.title}</p>
@@ -293,12 +293,12 @@ function Workspace() {
                   >
                     <b>{x.codec}</b>
                     <span>
-                      {x.language} · {x.title || t('embedded')}
+                      {x.language} · {x.title || t('studio.embedded')}
                     </span>
                     <ChevronRight />
                   </button>
                 ))}
-                {!entries.length && !embedded.length && <p>{t('empty')}</p>}
+                {!entries.length && !embedded.length && <p>{t('studio.empty')}</p>}
                 <button
                   className="primary"
                   onClick={() =>
@@ -311,7 +311,7 @@ function Workspace() {
                   }
                 >
                   <FilePlus2 />
-                  {t('new')}
+                  {t('studio.new')}
                 </button>
               </>
             )}
