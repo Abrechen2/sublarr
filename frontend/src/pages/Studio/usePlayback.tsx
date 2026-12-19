@@ -205,7 +205,7 @@ export function usePlayback(project: Project, cue: Cue) {
     <Clapperboard />
   );
   const button = (
-    key: string,
+    label: string,
     icon: React.ReactNode,
     action: () => void,
     disabled = false,
@@ -214,8 +214,8 @@ export function usePlayback(project: Project, cue: Cue) {
     <button
       type="button"
       disabled={busy || disabled}
-      aria-label={t('studio.' + key)}
-      title={t('studio.' + key)}
+      aria-label={label}
+      title={label}
       aria-pressed={pressed}
       className={pressed ? 'selected' : ''}
       onClick={action}
@@ -270,11 +270,16 @@ export function usePlayback(project: Project, cue: Cue) {
           {running ? <Pause /> : <Play />}
           {busy ? t('studio.loading') : running ? t('studio.pause') : t('studio.playScene')}
         </button>
-        {button('backSecond', <RotateCcw />, () => void seek(now - 1000, running), !clip)}
-        {button('forwardSecond', <RotateCw />, () => void seek(now + 1000, running), !clip)}
-        {button('jump', <Crosshair />, () => void seek(cue.start))}
+        {button(t('studio.backSecond'), <RotateCcw />, () => void seek(now - 1000, running), !clip)}
         {button(
-          'loop',
+          t('studio.forwardSecond'),
+          <RotateCw />,
+          () => void seek(now + 1000, running),
+          !clip
+        )}
+        {button(t('studio.jump'), <Crosshair />, () => void seek(cue.start))}
+        {button(
+          t('studio.loop'),
           <Repeat />,
           () => {
             setLoop(!loop);
@@ -283,7 +288,13 @@ export function usePlayback(project: Project, cue: Cue) {
           !canLoop,
           loop
         )}
-        {button('mute', muted ? <VolumeX /> : <Volume2 />, () => setMuted(!muted), false, muted)}
+        {button(
+          t('studio.mute'),
+          muted ? <VolumeX /> : <Volume2 />,
+          () => setMuted(!muted),
+          false,
+          muted
+        )}
         <input
           aria-label={t('studio.volume')}
           type="range"
