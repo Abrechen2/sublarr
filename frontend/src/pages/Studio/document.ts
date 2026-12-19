@@ -142,3 +142,43 @@ export function serialize(doc: TrackDoc, format: 'ass' | 'srt') {
   }
   return [...output, ...extra].join(newline);
 }
+
+// Keep override blocks anchored to the unchanged text on either side of an edit.
+const commands = /\{[^{}]*\}|<\/?(?:i|b|u|s|font)(?:\s[^>]*)?>/gi;
+export function dialogue(source: string) {
+  return source.replace(commands, '');
+}
+export function editDialogue(source: string, next: string) {
+  const before = dialogue(source);
+  if (before === next) return source;
+  let left = 0,
+    right = 0;
+  while (left < Math.min(before.length, next.length) && before[left] === next[left]) left++;
+  while (
+    right < Math.min(before.length, next.length) - left &&
+    before.at(-1 - right) === next.at(-1 - right)
+  )
+    right++;
+  let out = '',
+    sourcePos = 0,
+    displayPos = 0,
+    cursor = 0;
+  for (const match of source.matchAll(commands)) {
+    displayPos += match.index - sourcePos;
+    sourcePos = match.index + match[0].length;
+    const pos =
+      displayPos === 0
+        ? 0
+        : displayPos === before.length
+          ? next.length
+          : displayPos <= left
+            ? displayPos
+            : displayPos >= before.length - right
+              ? next.length - (before.length - displayPos)
+              : Math.min(displayPos, next.length - right);
+    const safePos = /[\uDC00-\uDFFF]/.test(next.charAt(pos)) ? pos - 1 : pos;
+    out += next.slice(cursor, safePos) + match[0];
+    cursor = safePos;
+  }
+  return out + next.slice(cursor);
+}

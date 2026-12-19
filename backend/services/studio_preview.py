@@ -164,3 +164,33 @@ def scene_clip(media: Path, start_ms: int, audio: int) -> bytes:
         if output.stat().st_size < 1024:
             raise RuntimeError("Empty scene")
         return output.read_bytes()
+
+
+def media_duration_ms(media: Path) -> int | None:
+    """Optional timeline metadata. A missing duration must not block scene editing."""
+    from subprocess import SubprocessError
+
+    try:
+        result = run(
+            [
+                "ffprobe",
+                "-v",
+                "error",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                str(media),
+            ],
+            capture_output=True,
+            check=True,
+            timeout=8,
+        )
+        duration = round(float(result.stdout) * 1000)
+        return duration if 0 < duration <= 86_400_000 else None
+    except (OSError, SubprocessError, ValueError, OverflowError):
+        return None

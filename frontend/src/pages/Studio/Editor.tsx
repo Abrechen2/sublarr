@@ -1,11 +1,9 @@
-import { useMemo, useEffect, useRef, useState } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  Move,
   ArrowLeft,
   Download,
   FilePlus2,
-  Play,
   Trash2,
   Undo2,
   Subtitles,
@@ -13,40 +11,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Clapperboard,
-  Repeat,
 } from 'lucide-react';
-import { api } from '@/api/core';
+import { usePlayback } from './usePlayback';
 import type { Project } from './index';
-import { invalid, serialize, time, visible, type Cue } from './document';
+import { dialogue, editDialogue, invalid, serialize, time, visible, type Cue } from './document';
 
 import { PositionLayer } from './PositionLayer';
 import { geometry } from './placement';
 
-function waveform(blob: Blob, canvas: HTMLCanvasElement) {
-  const context = new AudioContext();
-  return blob
-    .arrayBuffer()
-    .then(data => context.decodeAudioData(data))
-    .then(buffer => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#22bbd4';
-      const samples = buffer.getChannelData(0);
-      for (let i = 0; i < canvas.width; i += 3) {
-        let peak = 0;
-        for (
-          let j = Math.floor((i * samples.length) / canvas.width);
-          j < Math.min(samples.length, ((i + 3) * samples.length) / canvas.width);
-          j++
-        )
-          peak = Math.max(peak, Math.abs(samples[j]));
-        const h = Math.min(32, Math.max(1, Math.sqrt(peak) * 40));
-        ctx.fillRect(i, 32 - h, 2, h * 2);
-      }
-    })
-    .finally(() => context.close());
-}
 export default function Editor({ project, close }: { project: Project; close: () => void }) {
   const { t } = useTranslation('common');
   const [cues, setCues] = useState(project.doc.cues);
@@ -55,64 +27,33 @@ export default function Editor({ project, close }: { project: Project; close: ()
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<'ass' | 'srt'>(project.doc.ass ? 'ass' : 'srt');
-  const [audio, setAudio] = useState(0);
-  const [playing, setPlaying] = useState<{
-    url: string;
-    blob: Blob;
-    offset: number;
-    duration: number;
-  }>();
-  const [now, setNow] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [loop, setLoop] = useState(false);
-  const [wave, setWave] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
-  const video = useRef<HTMLVideoElement>(null);
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const request = useRef<AbortController | null>(null);
   const cue = cues[index];
   const layout = useMemo(() => geometry(project.doc.ass), [project.doc.ass]);
-  const [aspect, setAspect] = useState<number>();
-  const [showTags, setShowTags] = useState(false);
-  const [positionMode, setPositionMode] = useState(true);
-  // Preserve leading ASS overrides when replacing the whole dialogue in text mode.
-  const protectedPrefix =
-    (format === 'ass' || project.doc.ass || cue.positioned) && !showTags
-      ? (cue.text.match(/^(?:\{[^{}]*\})+/)?.[0] ?? '')
-      : '';
-  const positioning = format === 'ass' && (!playing || positionMode);
-  function startPositioning() {
-    const v = video.current;
-    if (v && playing) {
-      v.pause();
-      const instant = playing.offset + Math.round(v.currentTime * 1000);
-      if (instant < cue.start || instant >= cue.end) {
-        v.currentTime = Math.max(0, (cue.start - playing.offset) / 1000);
-        setNow(cue.start);
-      } else setNow(instant);
+  const player = usePlayback(project, cue);
+  const { loaded: playing, now, busy, aspect } = player;
+  const [raw, setRaw] = useState(false);
+  const [source, setSource] = useState(false);
+  const positioning =
+    format === 'ass' &&
+    !player.running &&
+    !busy &&
+    (!playing || (now >= cue.start && now < cue.end));
+  const output = useMemo(() => {
+    if (!source) return '';
+    try {
+      return serialize({ ...project.doc, cues }, format);
+    } catch {
+      return null;
     }
-    setPositionMode(true);
-  }
+  }, [source, project.doc, cues, format]);
   const [page, setPage] = useState(0);
   const filtered = cues
     .map((c, i) => ({ c, i }))
-    .filter(({ c }) => c.text.toLowerCase().includes(query.toLowerCase()));
+    .filter(({ c }) => dialogue(c.text).toLowerCase().includes(query.toLowerCase()));
   const pages = Math.max(1, Math.ceil(filtered.length / 50));
   const current = Math.min(page, pages - 1);
-  useEffect(
-    () => () => {
-      request.current?.abort();
-    },
-    []
-  );
-  const clipUrl = playing?.url;
-  useEffect(
-    () => () => {
-      if (clipUrl) URL.revokeObjectURL(clipUrl);
-    },
-    [clipUrl]
-  );
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -150,39 +91,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
     setError('');
     setQuery('');
     setPage(Math.floor(i / 50));
-    if (playing && video.current) {
-      const relative = cues[i].start - playing.offset;
-      video.current.pause();
-      if (relative >= 0 && relative < playing.duration) {
-        video.current.currentTime = relative / 1000;
-        setNow(cues[i].start);
-      } else setPlaying(undefined);
-    }
-  }
-  async function load() {
-    const controller = new AbortController();
-    request.current?.abort();
-    request.current = controller;
-    const offset = Math.max(0, cue.start - 1000);
-    setBusy(true);
-    setPlaying(undefined);
-    setError('');
-    setWave(false);
-    try {
-      const { data } = await api.post<Blob>(
-        '/studio/preview',
-        { path: project.video, start_ms: offset, audio },
-        { responseType: 'blob', timeout: 55000, signal: controller.signal }
-      );
-      if (controller.signal.aborted) return;
-      setPositionMode(true);
-      setNow(offset);
-      setPlaying({ url: URL.createObjectURL(data), blob: data, offset, duration: 10000 });
-    } catch {
-      if (!controller.signal.aborted) setError(t('studio.previewError'));
-    } finally {
-      if (!controller.signal.aborted) setBusy(false);
-    }
+    if (playing || busy) void player.seek(cues[i].start);
   }
   function download() {
     try {
@@ -207,6 +116,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
       setError(t('studio.invalid'));
     }
   }
+  const currentLine = playing ? cues.findIndex(c => c.start <= now && now < c.end) : -1;
   const active = playing
     ? cues
         .filter(c => c.start <= now && c.end > now)
@@ -242,7 +152,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
             );
             setPage(Math.floor((index + 1) / 50));
             setQuery('');
-            setPlaying(undefined);
+            if (playing) void player.seek(start);
           }}
         >
           <FilePlus2 />
@@ -259,7 +169,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
             setQuery('');
             setDirty(true);
             setSaved(false);
-            if (old.index !== index) setPlaying(undefined);
+            if (playing && old.index !== index) void player.seek(old.cues[old.index].start);
           }}
         >
           <Undo2 />
@@ -272,7 +182,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
               cues.filter((_, i) => i !== index),
               Math.min(index, cues.length - 2)
             );
-            setPlaying(undefined);
+            if (playing) void player.seek(cues[index + 1]?.start ?? cues[index - 1].start);
           }}
         >
           <Trash2 />
@@ -292,13 +202,15 @@ export default function Editor({ project, close }: { project: Project; close: ()
               aria-label={t('studio.format')}
               value={format}
               onChange={e => {
-                if (e.target.value === 'ass') startPositioning();
                 setFormat(e.target.value as 'ass' | 'srt');
               }}
             >
               <option value="ass">ASS</option>
               <option value="srt">SRT</option>
             </select>
+            <button aria-expanded={source} onClick={() => setSource(!source)}>
+              {t('studio.fileSource')}
+            </button>
             <button className="primary" onClick={download}>
               <Download />
               {t('studio.export')}
@@ -309,6 +221,15 @@ export default function Editor({ project, close }: { project: Project; close: ()
           {saved ? t('studio.saved') : dirty ? t('studio.pending') : t('studio.safe')}
         </p>
         {error && <p role="alert">{error}</p>}
+        {source && (
+          <div className="st-box st-raw">
+            {output === null ? (
+              <p role="alert">{t('studio.invalid')}</p>
+            ) : (
+              <textarea aria-label={t('studio.fileSource')} readOnly rows={9} value={output} />
+            )}
+          </div>
+        )}
         <div className="st-editor">
           <div className="st-box">
             <div className="st-stage">
@@ -316,36 +237,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
                 className="st-screen"
                 style={{ aspectRatio: playing && aspect ? aspect : layout.w / layout.h }}
               >
-                {playing ? (
-                  <video
-                    key={playing.url}
-                    ref={video}
-                    controls={!positioning}
-                    playsInline
-                    loop={loop}
-                    src={playing.url}
-                    onError={() => setError(t('studio.previewError'))}
-                    onLoadedMetadata={e => {
-                      const v = e.currentTarget;
-                      if (v.videoHeight) setAspect(v.videoWidth / v.videoHeight);
-                      if (Number.isFinite(v.duration))
-                        setPlaying({ ...playing, duration: v.duration * 1000 });
-                      v.currentTime = Math.max(0, (cue.start - playing.offset) / 1000);
-                      const target = canvas.current;
-                      if (target && typeof AudioContext !== 'undefined')
-                        waveform(playing.blob, target)
-                          .then(() => {
-                            if (canvas.current === target) setWave(true);
-                          })
-                          .catch(() => {});
-                    }}
-                    onTimeUpdate={e =>
-                      setNow(playing.offset + Math.round(e.currentTarget.currentTime * 1000))
-                    }
-                  />
-                ) : (
-                  <Clapperboard />
-                )}
+                {player.screen}
                 {format === 'srt' && <div className="st-sub">{active}</div>}
               </div>
               {format === 'ass' && (
@@ -359,90 +251,28 @@ export default function Editor({ project, close }: { project: Project; close: ()
                   change={text => patch({ text, positioned: true })}
                 />
               )}
+              {player.controls}
             </div>
-            {project.video ? (
-              <>
-                <div className="st-row">
-                  <button disabled={busy || invalid({ ...cue, text: 'x' })} onClick={load}>
-                    <Play />
-                    {busy ? t('studio.loading') : t('studio.scene')}
-                  </button>
-                  {playing &&
-                    format === 'ass' &&
-                    (positioning ? (
-                      <button
-                        onClick={() => {
-                          setPositionMode(false);
-                          void video.current
-                            ?.play()
-                            .catch(() => setError(t('studio.previewError')));
-                        }}
-                      >
-                        <Play />
-                        {t('studio.playScene')}
-                      </button>
-                    ) : (
-                      <button onClick={startPositioning}>
-                        <Move />
-                        {t('studio.adjust')}
-                      </button>
-                    ))}
-                  {project.audio.length > 1 && (
-                    <select
-                      aria-label={t('studio.audio')}
-                      value={audio}
-                      onChange={e => {
-                        setAudio(Number(e.target.value));
-                        setPlaying(undefined);
-                      }}
-                      disabled={busy}
-                    >
-                      {project.audio.map((s, i) => (
-                        <option key={i} value={i}>
-                          {s}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <button
-                    title={t('studio.loop')}
-                    aria-label={t('studio.loop')}
-                    aria-pressed={loop}
-                    className={loop ? 'selected' : ''}
-                    onClick={() => setLoop(!loop)}
-                  >
-                    <Repeat />
-                  </button>
-                </div>
-                {playing && (
-                  <div key={playing.url} className="st-wave" hidden={!wave}>
-                    <canvas
-                      ref={canvas}
-                      width="900"
-                      height="64"
-                      onClick={e => {
-                        const b = e.currentTarget.getBoundingClientRect();
-                        if (video.current)
-                          video.current.currentTime =
-                            (((e.clientX - b.left) / b.width) * playing.duration) / 1000;
-                      }}
-                    />
-                    <i
-                      style={{
-                        left:
-                          Math.min(100, ((now - playing.offset) / playing.duration) * 100) + '%',
-                      }}
-                    />
-                  </div>
-                )}
-                <small>
-                  {playing ? time(now) + ' · ' : ''}
-                  {t('studio.cost')}
-                </small>
-              </>
-            ) : (
-              <small>{t('studio.textOnly')}</small>
+            {currentLine >= 0 && currentLine !== index && !busy && (
+              <button
+                onClick={() => {
+                  setIndex(currentLine);
+                  setQuery('');
+                  setPage(Math.floor(currentLine / 50));
+                  void player.seek(now);
+                }}
+              >
+                {t('studio.useLine', { number: currentLine + 1 })}
+              </button>
             )}
+            {playing &&
+              currentLine < 0 &&
+              format === 'ass' &&
+              !positioning &&
+              !player.running &&
+              !busy && (
+                <button onClick={() => void player.seek(cue.start)}>{t('studio.adjust')}</button>
+              )}
           </div>
           <div className="st-box">
             <div className="st-head">
@@ -485,26 +315,36 @@ export default function Editor({ project, close }: { project: Project; close: ()
                 </label>
               ))}
             </div>
-            {(project.doc.ass || format === 'ass' || cue.positioned) && (
-              <div className="st-head">
-                <small>{t('studio.text')}</small>
-                <button
-                  type="button"
-                  className={showTags ? 'selected' : ''}
-                  aria-pressed={showTags}
-                  onClick={() => setShowTags(!showTags)}
-                >
-                  {t('studio.tags')}
-                </button>
-              </div>
-            )}
+            <div className="st-head">
+              <small>{t('studio.text')}</small>
+              <button type="button" aria-expanded={raw} onClick={() => setRaw(!raw)}>
+                {t('studio.tags')}
+              </button>
+            </div>
             <textarea
               rows={4}
               aria-label={t('studio.text')}
               placeholder={t('studio.text')}
-              value={cue.text.slice(protectedPrefix.length)}
-              onChange={e => patch({ text: protectedPrefix + e.target.value })}
+              value={dialogue(cue.text)}
+              onChange={e => patch({ text: editDialogue(cue.text, e.target.value) })}
             />
+            {raw && (
+              <label className="st-raw">
+                {t('studio.rawLine')}
+                <textarea
+                  spellCheck={false}
+                  rows={3}
+                  value={format === 'ass' ? cue.text.replace(/\n/g, '\\N') : cue.text}
+                  onChange={e =>
+                    patch({
+                      text:
+                        format === 'ass' ? e.target.value.replace(/\\N/g, '\n') : e.target.value,
+                      positioned: format === 'ass' || cue.positioned,
+                    })
+                  }
+                />
+              </label>
+            )}
             <div className="st-row">
               <AudioLines />
               <small>

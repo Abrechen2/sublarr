@@ -453,3 +453,50 @@
   padding: 3px;
   cursor: pointer;
 }
+.st-transport {
+  grid-area: 2/1;
+  padding-top: 10px;
+  min-width: 0;
+}
+.st-position-controls {
+  grid-area: 3/1;
+}
+.st-transport .st-row {
+  gap: 6px;
+}
+.st-transport select {
+  max-width: 100%;
+}
+.st-transport button {
+  padding: 8px;
+}
+.st-timeline {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 8px;
+}
+.studio .st-timeline input[type='range'] {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.studio .st-raw {
+  display: block;
+  margin: 10px 0;
+}
+.st-raw textarea {
+  font: 13px/1.5 monospace;
+}
+.studio button[aria-expanded='true'] {
+  color: var(--accent);
+}
+.studio .st-transport .st-row input[type='range'] {
+  width: 68px;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

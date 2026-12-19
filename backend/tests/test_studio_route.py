@@ -50,3 +50,19 @@ def test_studio_toggle(client):
     assert client.get(url).get_json()["studio_enabled"] is False
     assert client.put(url, json={"studio_enabled": True}).status_code == 200
     assert client.get(url).get_json()["studio_enabled"] is True
+
+
+def test_duration_only_for_authorized_media(client, scene, monkeypatch):
+    path, settings, _ = scene
+    probe = Mock(return_value=124500)
+    monkeypatch.setattr(studio_preview, "media_duration_ms", probe)
+    url = "/api/v1/studio/preview"
+    body = {"path": str(path), "start_ms": 0, "include_duration": True}
+    settings.studio_enabled = False
+    assert client.post(url, json=body).status_code == 403
+    probe.assert_not_called()
+    settings.studio_enabled = True
+    assert client.post(url, json=body).headers["X-Studio-Duration-Ms"] == "124500"
+    probe.assert_called_once_with(path)
+    probe.return_value = None
+    assert "X-Studio-Duration-Ms" not in client.post(url, json=body).headers

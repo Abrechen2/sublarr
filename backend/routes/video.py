@@ -458,13 +458,18 @@ def studio_preview():
     ):
         return jsonify(error="Unsupported or missing video"), 404
 
-    from services.studio_preview import preview_slot, scene_clip
+    from services.studio_preview import media_duration_ms, preview_slot, scene_clip
 
     if not preview_slot.acquire(blocking=False):
         return jsonify(error="Preview busy"), 429
     try:
         data = scene_clip(media, start, audio)
-        return data, 200, {"Content-Type": "video/webm", "Cache-Control": "private, no-store"}
+        headers = {"Content-Type": "video/webm", "Cache-Control": "private, no-store"}
+        if body.get("include_duration") is True:
+            duration = media_duration_ms(media)
+            if duration:
+                headers["X-Studio-Duration-Ms"] = str(duration)
+        return data, 200, headers
     except (OSError, SubprocessError, RuntimeError):
         logger.warning("Studio preview failed", exc_info=True)
         return jsonify(error="Unable to render scene"), 422
