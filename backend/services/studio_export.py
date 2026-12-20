@@ -68,6 +68,8 @@ def _digest(data):
 
 
 def export(media, config, body):
+    if has_studio_video(media):
+        raise ChangedError
     target = target_for(media, body.get("lang"), body.get("role"), body.get("format"))
     operation = body.get("operation")
     root = Path(config) / "studio-exports"
@@ -137,3 +139,35 @@ def export(media, config, body):
         )
         _write(target, data, lambda: unchanged(version), not exists)
         return {"name": target.name, "receipt": token}
+
+
+def has_studio_video(media):
+    # A real Film.studio.mkv owns Film.studio.en.ass. Do not mix the two.
+    stem = media.stem.casefold() + ".studio"
+    return any(
+        p.stem.casefold() == stem
+        and p.suffix.lower() in {".mkv", ".mp4", ".m4v", ".webm", ".avi", ".mov"}
+        for p in media.parent.iterdir()
+    )
+
+
+def list_exports(media):
+    from services.sidecar_scan import scan_subtitle_sidecars
+
+    if has_studio_video(media):
+        return []
+    matches = []
+    for entry in scan_subtitle_sidecars(str(media.with_name(media.stem + ".studio.mkv"))):
+        path = Path(entry["path"])
+        if entry.get("combined") or path.is_symlink() or not path.is_file():
+            continue
+        if entry["format"] not in ("ass", "srt") or entry.get("modifier") not in (
+            None,
+            "forced",
+            "sdh",
+            "song",
+            "sign",
+        ):
+            continue
+        matches.append(entry)
+    return matches

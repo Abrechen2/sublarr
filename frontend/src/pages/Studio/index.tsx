@@ -1,3 +1,4 @@
+import { api } from '@/api/core';
 import { encodings, decodeFile } from './language';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -90,6 +91,19 @@ function Workspace() {
   });
   const tracks = files.data?.tracks ?? [];
   const video = files.data?.video_path;
+  const exportsQuery = useQuery({
+    queryKey: ['studio', 'exports', video],
+    enabled: !!video && !project,
+    staleTime: 0,
+    retry: false,
+    queryFn: async () =>
+      (
+        await api.post<{ path: string; language: string; format: string; modifier?: string }[]>(
+          '/studio/exports',
+          { path: video, start_ms: 0 }
+        )
+      ).data,
+  });
   const audio = tracks
     .filter(x => x.codec_type === 'audio')
     .map((x, i) => [i + 1, x.language, x.title, x.codec].filter(Boolean).join(' · '));
@@ -176,6 +190,7 @@ function Workspace() {
     );
   const entries =
     files.data?.subtitles.filter(x => ['ass', 'srt'].includes(x.format.toLowerCase())) ?? [];
+  const savedFiles = exportsQuery.data?.filter(f => !entries.some(e => e.path === f.path)) ?? [];
   const embedded = tracks.filter(
     x =>
       x.codec_type === 'subtitle' &&
@@ -352,6 +367,24 @@ function Workspace() {
             ) : (
               <>
                 <p className="st-hint">{selected?.title || title.title}</p>
+                {savedFiles.map(x => (
+                  <button
+                    key={x.path}
+                    title={x.path.split('/').pop()}
+                    onClick={() =>
+                      open(
+                        x.path.split('/').pop()!,
+                        async () => (await getSubtitleContent(x.path)).content
+                      )
+                    }
+                  >
+                    <b>Studio · {x.format.toUpperCase()}</b>
+                    <span>
+                      {x.language} {x.modifier}
+                    </span>
+                    <ChevronRight />
+                  </button>
+                ))}
                 {entries.map(x => (
                   <button
                     key={x.path}
@@ -386,7 +419,9 @@ function Workspace() {
                     <ChevronRight />
                   </button>
                 ))}
-                {!entries.length && !embedded.length && <p>{t('studio.empty')}</p>}
+                {!savedFiles.length && !entries.length && !embedded.length && (
+                  <p>{t('studio.empty')}</p>
+                )}
                 <button
                   className="primary"
                   onClick={() =>

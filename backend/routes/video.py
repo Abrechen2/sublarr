@@ -747,3 +747,14 @@ def studio_sync():
         return jsonify(error="Could not estimate a safe offset"), 422
     finally:
         speech_slot.release()
+
+
+@bp.post("/studio/exports")
+@limiter.limit("60 per minute")
+def studio_exports():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_export import list_exports
+
+    return jsonify(list_exports(selection["media"]))

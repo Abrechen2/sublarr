@@ -87,3 +87,25 @@ def test_studio_alignment_uses_timing_and_selected_track(monkeypatch):
         studio_sync.estimate(Path("/media/video.mkv"), 2, rows, 100)
     with pytest.raises(ValueError):
         studio_sync.estimate(Path("/media/video.mkv"), 2, rows + [[1, True]], 1000)
+
+
+def test_studio_files_are_discoverable_without_stealing_another_video(tmp_path):
+    from services.studio_export import ChangedError, export, list_exports
+
+    media = tmp_path / "Film.mkv"
+    media.touch()
+    for lang in ("ar", "hi", "sr-Cyrl", "zh-Hant-TW"):
+        target_for(media, lang, "song", "ass").touch()
+    (tmp_path / "Film.studio.de.bak.ass").touch()
+    (tmp_path / "Film.studio.Extended.en.srt").touch()
+    (tmp_path / "Film.studio.ru.srt").symlink_to(media)
+    assert sorted(x["language"] for x in list_exports(media)) == [
+        "ar",
+        "hi",
+        "sr-cyrl",
+        "zh-hant-tw",
+    ]
+    (tmp_path / "Film.studio.mkv").touch()
+    assert not list_exports(media)
+    with pytest.raises(ChangedError):
+        export(media, tmp_path, dict(lang="ar", role="song", format="ass", operation="inspect"))
