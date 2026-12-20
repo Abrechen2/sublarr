@@ -102,7 +102,11 @@ def sign(media: Path, ms: int, box, language: str, end: int | None):
     if language not in {"jpn", "eng", "deu"}:
         raise ValueError("Unsupported OCR language")
     buf = BytesIO()
-    ImageOps.autocontrast(crop).resize((crop.width * 2, crop.height * 2)).save(buf, "PNG")
+    sample = ImageOps.autocontrast(crop)
+    # Enlarging already large characters can split one Japanese line into two.
+    if crop.height < 80:
+        sample = sample.resize((crop.width * 2, crop.height * 2))
+    sample.save(buf, "PNG")
     text = (
         run(
             ["tesseract", "stdin", "stdout", "-l", language, "--psm", "6"],
