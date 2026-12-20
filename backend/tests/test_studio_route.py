@@ -75,7 +75,9 @@ def test_studio_voice_only_authorized_window(client, scene, monkeypatch):
     path, settings, _ = scene
     url = "/api/v1/studio/transcribe"
     body = dict(path=str(path), start_ms=200, end_ms=2300, audio=1, backend="test", language="ja")
-    monkeypatch.setattr(studio_models, "options", lambda: {"speech": [{"id": "test"}]})
+    monkeypatch.setattr(
+        studio_models, "options", lambda: {"speech": [{"id": "test", "local": True}]}
+    )
     backend = Mock()
     monkeypatch.setattr(studio_models, "speech_backend", lambda *_: backend)
     fn = Mock(return_value=TranscriptionResult(srt_content="draft"))
@@ -111,7 +113,9 @@ def test_studio_translate_only_selected_backend(client, scene, monkeypatch):
         backend="test", source="en", target="de", lines=["Where are you?"], before=["Wait!"]
     )
     monkeypatch.setattr(
-        studio_models, "options", lambda: {"translation": [{"id": "test", "limit": 2}]}
+        studio_models,
+        "options",
+        lambda: {"translation": [{"id": "test", "limit": 2, "local": True}]},
     )
     manager = Mock()
     monkeypatch.setattr(studio_models, "get_translation_manager", lambda: manager)

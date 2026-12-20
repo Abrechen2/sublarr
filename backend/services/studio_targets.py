@@ -43,8 +43,12 @@ def translation_target(name, config):
 
 
 def approved(item, body):
-    if item.get("local", True):
+    if item.get("local") is True:
         return True
+    if item.get("local") is not False or not all(
+        isinstance(item.get(key), str) for key in ("id", "name", "destination", "host")
+    ):
+        return False
     return body.get("approved_target") == [
         item["id"],
         item["name"],

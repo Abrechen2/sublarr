@@ -37,14 +37,11 @@ def options():
     for item in get_whisper_manager().get_all_backends():
         if not item["configured"] or (item["name"] == "faster_whisper" and not HAS_FASTER_WHISPER):
             continue
+        config = get_whisper_manager().backend_config(item["name"])
         routing = (
-            dict(local=True)
+            dict(local=True, blocked=insufficient_memory(config.get("model_size") or "medium"))
             if item["name"] == "faster_whisper"
-            else destination(
-                get_whisper_manager()
-                ._load_backend_config(item["name"])
-                .get("endpoint", "http://subgen:9000")
-            )
+            else destination(config.get("endpoint", "http://subgen:9000"))
         )
         speech.append(dict(id=item["name"], name=item["display_name"], **routing))
     models = os.environ.get("STUDIO_OLLAMA_MODELS", "")
@@ -80,7 +77,7 @@ _active = None
 
 
 def insufficient_memory(name):
-    if name.startswith("tiny"):
+    if name in ("tiny", "tiny.en"):
         return False
     try:
         limit = int(Path("/sys/fs/cgroup/memory.max").read_text().strip())

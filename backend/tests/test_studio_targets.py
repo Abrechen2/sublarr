@@ -42,3 +42,27 @@ def test_small_host_and_vad(monkeypatch):
             models.speech_backend("local:small")
     with patch("pathlib.Path.read_text", return_value=str(2 * 1024**3)):
         assert models.speech_backend("local:small") is not tiny
+
+
+def test_missing_destination_is_not_local():
+    assert not approved({"id": "unconfigured"}, {})
+    assert not approved({"id": "unconfigured", "local": False}, {})
+    assert not approved({"local": "false"}, {})
+    assert approved({"local": True}, {})
+
+
+@pytest.mark.parametrize(("size", "blocked"), [("tiny", False), ("small", True), ("medium", True)])
+def test_configured_whisper_also_obeys_container_limit(monkeypatch, size, blocked):
+    from whisper import faster_whisper_backend
+
+    monkeypatch.setattr(faster_whisper_backend, "HAS_FASTER_WHISPER", True)
+    with (
+        patch.object(models, "get_whisper_manager") as speech,
+        patch.object(models, "get_translation_manager"),
+        patch("pathlib.Path.read_text", return_value=str(1024**3)),
+    ):
+        speech.return_value.get_all_backends.return_value = [
+            dict(name="faster_whisper", configured=True, display_name="Whisper")
+        ]
+        speech.return_value.backend_config.return_value = dict(model_size=size)
+        assert models.options()["speech"][-1]["blocked"] is blocked
