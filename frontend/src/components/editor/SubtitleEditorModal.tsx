@@ -6,6 +6,7 @@
  * and provides the shared content state needed by editor and diff views.
  */
 
+import { StudioLink } from '@/components/shared/StudioLink'
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, X, Eye, Pencil, GitCompare, RefreshCw, Activity, Maximize2, Minimize2 } from 'lucide-react'
@@ -531,6 +532,7 @@ export default function SubtitleEditorModal({
             >
               {truncateFilePath(filePath)}
             </span>
+            {!hasUnsavedChanges && <StudioLink path={filePath} video={videoPath} />}
             {hasUnsavedChanges && (
               <span
                 className="text-[10px] px-1.5 py-0.5 rounded font-medium"

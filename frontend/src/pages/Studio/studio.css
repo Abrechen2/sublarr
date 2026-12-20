@@ -568,3 +568,108 @@
 .st-review {
   border-left: 3px solid #eda43a;
 }
+.studio summary {
+  cursor: pointer;
+  line-height: 1.55;
+  font-weight: 600;
+  padding: 9px 0;
+}
+.studio details {
+  border-top: 1px solid var(--border);
+  margin-top: 10px;
+}
+.studio .st-track {
+  margin-top: 12px;
+  padding: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+}
+.st-track input {
+  width: 86px;
+}
+.studio .st-recent {
+  margin-bottom: 14px;
+}
+.st-recent .st-scroll {
+  max-height: 210px;
+}
+.st-recent .st-row {
+  margin-top: 7px;
+}
+.st-recent .st-row button:first-child {
+  flex: 1;
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+.studio .st-ref {
+  border-left: 3px solid var(--accent);
+  padding: 10px;
+  margin-top: 8px;
+  background: var(--bg-elevated);
+}
+.st-ref p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.st-alert {
+  color: #eda43a;
+  padding: 6px 0;
+}
+.st-design fieldset {
+  border: 0;
+  padding: 0;
+}
+.st-design .st-row,
+.st-design .st-effects {
+  margin: 8px 0;
+}
+.st-design .st-effects,
+.st-design .st-ai-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr));
+  gap: 7px;
+}
+.st-design input[type='number'] {
+  width: 90px;
+}
+.st-design .st-effects input {
+  width: 100%;
+}
+.st-design input:not([type='number']) {
+  width: 140px;
+}
+.st-design img {
+  max-width: 100%;
+}
+.studio .st-scroll label {
+  display: block;
+  overflow-wrap: anywhere;
+  margin: 6px;
+}
+.studio button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.studio.st-focus {
+  grid-template-columns: minmax(0, 1fr);
+}
+.st-focus aside,
+.st-focus section > .st-box:last-child {
+  display: none;
+}
+.studio :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 850px) {
+  .studio .st-track > * {
+    flex: 1 1 105px;
+  }
+  .studio .st-head {
+    flex-wrap: wrap;
+  }
+  .studio button {
+    min-height: 42px;
+  }
+}

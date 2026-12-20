@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Clapperboard,
   FilePlus2,
@@ -23,11 +23,19 @@ import {
 } from '@/api/library';
 import { getSubtitleContent } from '@/api/system/tools';
 import { fetchEmbeddedSubtitle } from '@/api/settings';
-import { readDoc, type TrackDoc } from './document';
+import { visible, readDoc, type TrackDoc } from './document';
+import { Recent } from './Recent';
+import type { Snapshot } from './workspace';
 import Editor from './Editor';
 import './studio.css';
 
-export type Project = { name: string; video?: string; doc: TrackDoc; audio: string[] };
+export type Project = {
+  startIndex?: number;
+  name: string;
+  video?: string;
+  doc: TrackDoc;
+  audio: string[];
+};
 type Title = { id: number; title: string; instance?: string | null; movie: boolean };
 export default function Studio() {
   const config = useConfig();
@@ -43,6 +51,10 @@ export default function Studio() {
 }
 function Workspace() {
   const { t } = useTranslation('common');
+  const location = useLocation();
+  const target = location.state?.studio as
+    import('@/components/shared/StudioLink').StudioTarget | undefined;
+  const [resume, setResume] = useState<Snapshot>();
   const [project, setProject] = useState<Project>();
   const [title, setTitle] = useState<Title>();
   const [episode, setEpisode] = useState<number>();
@@ -101,7 +113,65 @@ function Workspace() {
       setOpening(false);
     }
   }
-  if (project) return <Editor project={project} close={() => setProject(undefined)} />;
+  useEffect(() => {
+    if (!target?.path) return;
+    let cancelled = false;
+    const path = target.path;
+    setOpening(true);
+    getSubtitleContent(path)
+      .then(({ content }) => {
+        if (cancelled) return;
+        const doc = readDoc(content);
+        let startIndex = 0;
+        if (target.at !== undefined) {
+          const normalize = (s: string) => visible(s).replace(/\\s+/g, ' ').trim();
+          const matches = doc.cues.flatMap((c, i) =>
+            Math.abs(c.start - target.at!) <= 30 &&
+            (!target.text || normalize(c.text) === normalize(target.text))
+              ? [i]
+              : []
+          );
+          if (matches.length !== 1) {
+            if (!confirm(t('studio.mismatch'))) return;
+            startIndex = doc.cues.reduce(
+              (best, c, i) =>
+                Math.abs(c.start - target.at!) < Math.abs(doc.cues[best].start - target.at!)
+                  ? i
+                  : best,
+              0
+            );
+          } else startIndex = matches[0];
+          doc.cues[startIndex].review = true;
+        }
+        setProject({
+          doc,
+          name: path.split('/').pop()!,
+          audio: [],
+          video: target.video,
+          startIndex,
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setError(true);
+      })
+      .finally(() => {
+        if (!cancelled) setOpening(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [target, t]);
+  if (project)
+    return (
+      <Editor
+        project={project}
+        resume={resume}
+        close={() => {
+          setProject(undefined);
+          setResume(undefined);
+        }}
+      />
+    );
   const entries =
     files.data?.subtitles.filter(x => ['ass', 'srt'].includes(x.format.toLowerCase())) ?? [];
   const embedded = tracks.filter(
@@ -177,6 +247,12 @@ function Workspace() {
         <p className="st-hint">{t('studio.intro')}</p>
         {error && <p role="alert">{t('studio.readError')}</p>}
         {opening && <p role="status">{t('studio.loading')}</p>}
+        <Recent
+          open={s => {
+            setResume(s);
+            setProject(s.project);
+          }}
+        />
         <fieldset className="st-columns" disabled={opening}>
           <div className="st-box">
             <h2>

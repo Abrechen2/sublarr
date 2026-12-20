@@ -88,7 +88,11 @@ const legacyMap: Record<number, number> = {
 };
 
 export function placement(g: Geometry, c: Cue, ms: number) {
-  const fields = c.row !== undefined ? g.source?.[c.row].split(',', 9) : undefined;
+  const fields = c.meta
+    ? ['', '', '', ...c.meta]
+    : c.row !== undefined
+      ? g.source?.[c.row].split(',', 9)
+      : undefined;
   const style =
     g.styles.get(fields?.[3]?.trim() ?? 'Default') ?? g.styles.get('Default') ?? fallback;
   const tags = (c.text.match(blocks) ?? []).join('');

@@ -579,11 +579,24 @@ def studio_translate():
         )
     ):
         return jsonify(error="Invalid request"), 400
+    terms = body.get("glossary", [])
+    if (
+        not isinstance(terms, list)
+        or len(terms) > 80
+        or any(
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or not all(isinstance(s, str) and 0 < len(s) <= 100 and s.isprintable() for s in pair)
+            for pair in terms
+        )
+    ):
+        return jsonify(error="Invalid glossary"), 400
+    glossary = [dict(source_term=a, target_term=b) for a, b in terms]
     if not models.translation_slot.acquire(blocking=False):
         return jsonify(error="Busy"), 429
     try:
         return (
-            jsonify(lines=models.translate(name, lines, source, target, before, after)),
+            jsonify(lines=models.translate(name, lines, source, target, before, after, glossary)),
             200,
             {"Cache-Control": "no-store"},
         )
@@ -592,3 +605,88 @@ def studio_translate():
         return jsonify(error="Translation failed"), 422
     finally:
         models.translation_slot.release()
+
+
+@bp.post("/studio/frame")
+@limiter.limit("20 per minute")
+def studio_frame():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_frame import frame, sign
+    from services.studio_preview import preview_slot
+
+    body = selection["body"]
+    script = body.get("script", "")
+    if not isinstance(script, str) or len(script) > 250000:
+        return jsonify(error="Invalid script"), 400
+    if not preview_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        if "box" in body:
+            data = sign(
+                selection["media"],
+                selection["start"],
+                body["box"],
+                body.get("language", "eng"),
+                body.get("end_ms"),
+            )
+            return jsonify(data), 200, {"Cache-Control": "no-store"}
+        return (
+            frame(selection["media"], selection["start"], script),
+            200,
+            {"Content-Type": "image/png", "Cache-Control": "no-store"},
+        )
+    except Exception:
+        return jsonify(error="No reliable result"), 422
+    finally:
+        preview_slot.release()
+
+
+@bp.post("/studio/info")
+@limiter.limit("30 per minute")
+def studio_info():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_preview import media_duration_ms
+
+    media = selection["media"]
+    info = media.stat()
+    return jsonify(duration=media_duration_ms(media), version=f"{info.st_size}-{info.st_mtime_ns}")
+
+
+@bp.post("/studio/export")
+@limiter.limit("30 per minute")
+def studio_export():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_export import ChangedError, export
+
+    body = selection["body"]
+    media = selection["media"]
+    try:
+        result = export(media, get_settings().config_dir, body)
+    except ChangedError:
+        return jsonify(error="Destination changed"), 409
+    except (ValueError, TypeError):
+        return jsonify(error="Invalid subtitle or selection"), 400
+    except Exception:
+        logger.warning("Studio export failed")
+        return jsonify(error="Unable to write subtitle"), 422
+    if body.get("operation") != "inspect":
+        try:
+            from services.action_log_undo import record_sidecar_change
+
+            path = str(media.with_name(result["name"]))
+            record_sidecar_change(
+                "edited", path, details={"tool": "studio", "operation": body["operation"]}
+            )
+            if body["operation"] == "save":
+                from db.quality import mark_user_modified
+
+                mark_user_modified(path, source="editor")
+        except Exception:
+            logger.warning("Unable to record Studio export")
+    return jsonify(result)

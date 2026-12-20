@@ -55,7 +55,7 @@ function waveform(blob: Blob, canvas: HTMLCanvasElement) {
     })
     .finally(() => context.close());
 }
-export function usePlayback(project: Project, cue: Cue) {
+export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initialTime?: number) {
   const { t } = useTranslation('common');
   const [clip, setClip] = useState<Clip>();
   const [now, setNow] = useState(0);
@@ -63,8 +63,9 @@ export function usePlayback(project: Project, cue: Cue) {
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState(false);
-  const [audio, setAudio] = useState(0);
+  const [audio, setAudio] = useState(initialAudio);
   const [speed, setSpeed] = useState(1);
+  const [pad, setPad] = useState(0);
   const [loop, setLoop] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
@@ -150,7 +151,7 @@ export function usePlayback(project: Project, cue: Cue) {
     setClip({ blob, url: URL.createObjectURL(blob), offset, duration: windowMs, start, resume });
   }
   function toggle() {
-    if (!clip) void seek(cue.start, true);
+    if (!clip) void seek(initialTime ?? cue.start, true);
     else if (running) video.current?.pause();
     else if (video.current?.ended) void seek(0, true);
     else play();
@@ -188,15 +189,16 @@ export function usePlayback(project: Project, cue: Cue) {
         const instant = clip.offset + Math.round(v.currentTime * 1000);
         setNow(instant);
         if (v.paused || busy) return;
-        if (loop && canLoop && instant >= cue.end) {
-          void seek(cue.start, true);
+        if (loop && canLoop && instant >= cue.end + pad) {
+          void seek(Math.max(0, cue.start - pad), true);
           return;
         }
-        if (more && instant >= next - 6500 && (!loop || cue.end > next))
+        if (more && instant >= next - 6500 && (!loop || cue.end + pad > next))
           void fetchClip(next, audio);
       }}
       onEnded={() => {
-        if (loop && canLoop && cue.end <= next) void seek(cue.start, true);
+        if (loop && canLoop && (cue.end + pad <= next || !more))
+          void seek(Math.max(0, cue.start - pad), true);
         else if (more) void seek(next, true);
         else setRunning(false);
       }}
@@ -283,11 +285,22 @@ export function usePlayback(project: Project, cue: Cue) {
           <Repeat />,
           () => {
             setLoop(!loop);
-            if (!loop) void seek(cue.start, true);
+            if (!loop) void seek(Math.max(0, cue.start - pad), true);
           },
           !canLoop,
           loop
         )}
+        <select
+          value={pad}
+          aria-label={t('studio.padding')}
+          onChange={e => setPad(Number(e.target.value))}
+        >
+          {[0, 250, 500, 1000, 2000].map(n => (
+            <option key={n} value={n}>
+              ±{n} ms
+            </option>
+          ))}
+        </select>
         {button(
           t('studio.mute'),
           muted ? <VolumeX /> : <Volume2 />,

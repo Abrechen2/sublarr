@@ -138,3 +138,61 @@ def test_studio_translate_only_selected_backend(client, scene, monkeypatch):
         assert client.post(url, json=body).status_code == 422
     fn.return_value = TranslationResult(translated_lines=body["lines"])
     assert client.post(url, json=body).get_json()["lines"][0]["review"]
+
+
+def test_studio_export_conflict_restore_and_undo(client, scene, tmp_path):
+    path, settings, _ = scene
+    settings.config_dir = str(tmp_path / "private")
+    base = dict(path=str(path), start_ms=0, lang="de", format="srt", role="dialog")
+
+    def call(op, **extra):
+        return client.post("/api/v1/studio/export", json=base | dict(operation=op) | extra)
+
+    assert call("inspect", lang="../other").status_code == 400
+    target = path.with_name("test.studio.de.srt")
+    text = "1\n00:00:00,000 --> 00:00:01,000\nGuten Tag\n"
+    v = call("inspect").json["version"]
+    r = call("save", version=v, content=text).json
+    assert target.read_text() == text
+    assert call("save", version=v, content=text).status_code == 409
+    assert call("undo", receipt=r["receipt"]).status_code == 200
+    assert not target.exists()
+    target.write_bytes(b"old")
+    v = call("inspect").json["version"]
+    assert call("save", version=v, content=text).status_code == 409
+    r = call("save", version=v, content=text, replace=True).json
+    assert call("undo", receipt=r["receipt"]).status_code == 200
+    assert target.read_bytes() == b"old"
+    v = call("inspect").json["version"]
+    r = call("save", version=v, content=text, replace=True).json
+    target.write_bytes(b"foreign change")
+    assert call("undo", receipt=r["receipt"]).status_code == 409
+    assert target.read_bytes() == b"foreign change"
+    target.unlink()
+    target.symlink_to(path)
+    assert call("inspect").status_code == 409
+    assert path.read_bytes() == b""
+
+
+def test_studio_picture_routes(client, scene, monkeypatch):
+    from services import studio_frame
+
+    path, settings, _ = scene
+    url = "/api/v1/studio/frame"
+    data = dict(path=str(path), start_ms=30)
+    fake = Mock(return_value=b"PNG")
+    monkeypatch.setattr(studio_frame, "frame", fake)
+    settings.studio_enabled = False
+    assert client.post(url, json=data).status_code == 403
+    settings.studio_enabled = True
+    assert client.post(url, json=data | dict(script="x" * 250001)).status_code == 400
+    fake.assert_not_called()
+    assert client.post(url, json=data).data == b"PNG"
+    assert studio_frame.region(SimpleNamespace(width=100, height=100), [10, 20, 30, 40]) == (
+        10,
+        20,
+        40,
+        60,
+    )
+    with pytest.raises(ValueError):
+        studio_frame.region(SimpleNamespace(), [20, 10, 90, 30])

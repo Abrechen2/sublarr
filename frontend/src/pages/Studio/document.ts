@@ -1,5 +1,19 @@
 import { ASS_HEADER } from '@/lib/subtitleUtils';
-export type Cue = { start: number; end: number; text: string; row?: number; positioned?: boolean };
+export type Cue = {
+  id?: string;
+  locked?: boolean;
+  accepted?: boolean;
+  review?: boolean;
+  from?: string;
+  baseline?: string;
+  meta?: string[];
+  layer?: number;
+  start: number;
+  end: number;
+  text: string;
+  row?: number;
+  positioned?: boolean;
+};
 export type TrackDoc = { cues: Cue[]; ass?: string[]; newline: string };
 export function time(ms: number, ass = false) {
   const n = ass ? Math.floor(ms / 10) * 10 : ms;
@@ -101,46 +115,41 @@ export function serialize(doc: TrackDoc, format: 'ass' | 'srt') {
         .join(newline + newline) + newline
     );
   }
-  const rows = new Map<number, string>();
-  const extra: string[] = [];
-  for (const c of cues) {
+  const rows = cues.map(c => {
     const start = time(c.start, true),
       end = time(c.end, true);
     if (start === end) throw Error('duration');
-    if (ass && c.row !== undefined) {
-      const m = fields(ass[c.row]);
-      const edited =
-        m[1] +
-        m[2] +
-        ',' +
-        (parseTime(m[3]) === c.start ? m[3] : start) +
-        ',' +
-        (parseTime(m[4]) === c.end ? m[4] : end) +
-        ',' +
-        m[5] +
-        c.text.replace(/\n/g, '\\N');
-      rows.set(c.row, edited);
-    } else {
-      const body = ass ? c.text : c.text.replace(/<\/?(?:i|b|u|s|font)(?:\s[^>]*)?>/gi, '');
-      extra.push(
-        'Dialogue: 0,' + start + ',' + end + ',Default,,0,0,0,,' + body.replace(/\n/g, '\\N')
-      );
-    }
-  }
-  if (!ass) return (ASS_HEADER + extra.join('\n') + '\n').replace(/\n/g, newline);
+    const m = ass && c.row !== undefined ? fields(ass[c.row]) : undefined;
+    const body = ass ? c.text : c.text.replace(/<\/?(?:i|b|u|s|font)(?:\s[^>]*)?>/gi, '');
+    if (c.meta && (c.meta.length !== 6 || c.meta.some(x => /[,\n\r]/.test(x))))
+      throw Error('metadata');
+    const meta = c.meta ? c.meta.join(',') + ',' : (m?.[5] ?? 'Default,,0,0,0,,');
+    return (
+      (m?.[1] ?? 'Dialogue: ') +
+      (c.layer ?? m?.[2] ?? 0) +
+      ',' +
+      (m && parseTime(m[3]) === c.start ? m[3] : start) +
+      ',' +
+      (m && parseTime(m[4]) === c.end ? m[4] : end) +
+      ',' +
+      meta +
+      body.replace(/\n/g, '\\N')
+    );
+  });
+  if (!ass) return (ASS_HEADER + rows.join('\n') + '\n').replace(/\n/g, newline);
+  let events = false,
+    last = -1,
+    used = 0;
   const output: string[] = [];
-  let events = false;
-  for (const [i, s] of ass.entries()) {
-    if (/^\s*\[/.test(s)) {
-      if (events) output.push(...extra.splice(0));
-      events = s.trim().toLowerCase() === '[events]';
-    }
+  for (const s of ass) {
+    if (/^\s*\[/.test(s)) events = s.trim().toLowerCase() === '[events]';
     if (events && /^\s*Dialogue:/i.test(s)) {
-      const row = rows.get(i);
-      if (row !== undefined) output.push(row);
+      if (used < rows.length) output.push(rows[used++]);
+      last = output.length;
     } else output.push(s);
   }
-  return [...output, ...extra].join(newline);
+  if (used < rows.length) output.splice(last, 0, ...rows.slice(used));
+  return output.join(newline);
 }
 
 // Keep override blocks anchored to the unchanged text on either side of an edit.

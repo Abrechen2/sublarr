@@ -2,6 +2,7 @@
  * MovieDetailPage — Detail view for a standalone movie.
  * Shows poster, metadata, and subtitle wanted items.
  */
+import { StudioLink } from '@/components/shared/StudioLink'
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom'
 import { Loader2, FileVideo, ArrowLeft, Film, Search, SkipForward, RotateCcw, Copy } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -435,6 +436,7 @@ function MovieSubtitlesSection({ movieId, instance }: { movieId: number; instanc
               </span>
             </div>
             <SubtitleActionsMenu subtitlePath={sub.path} onRefresh={() => void refetch()} />
+            <StudioLink path={sub.path} video={data?.video_path} />
           </div>
         ))}
       </div>

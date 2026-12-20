@@ -71,7 +71,7 @@ def speech_backend(name, vad=True):
     return get_whisper_manager().get_backend(name)
 
 
-def translate(name, lines, source, target, before, after):
+def translate(name, lines, source, target, before, after, glossary=None):
     manager = get_translation_manager()
     if name.startswith("ollama:"):
         from translation.ollama import OllamaBackend
@@ -90,7 +90,14 @@ def translate(name, lines, source, target, before, after):
         backend = manager.get_backend(name)
     if backend is None:
         raise RuntimeError("Unavailable translator")
-    answer = backend.translate_batch(lines, source, target, lookback=before, lookahead=after)
+    answer = backend.translate_batch(
+        lines,
+        source,
+        target,
+        lookback=before,
+        lookahead=after,
+        **({"glossary_entries": glossary} if glossary else {}),
+    )
     if not answer.success or len(answer.translated_lines) != len(lines):
         raise RuntimeError("Incomplete response")
     draft = []

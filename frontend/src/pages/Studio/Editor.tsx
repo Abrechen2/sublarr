@@ -1,4 +1,5 @@
-import { useMemo, useEffect, useState } from 'react';
+import { ServerExport } from './ServerExport';
+import { useMemo, useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Languages,
@@ -7,12 +8,31 @@ import {
   FilePlus2,
   Trash2,
   Undo2,
+  Redo2,
+  Lock,
+  Unlock,
+  Copy,
+  Scissors,
+  Combine,
   Subtitles,
   AudioLines,
   ChevronLeft,
   ChevronRight,
   Clapperboard,
 } from 'lucide-react';
+import { useBook } from './useBook';
+import {
+  change,
+  addTrack,
+  findings,
+  splitLine,
+  uid,
+  roles,
+  replaceInTrack,
+  type Snapshot,
+  type Track,
+} from './workspace';
+import { Design } from './Design';
 import { Assistant } from './Assistant';
 import { usePlayback } from './usePlayback';
 import type { Project } from './index';
@@ -21,20 +41,61 @@ import { dialogue, editDialogue, invalid, serialize, time, visible, type Cue } f
 import { PositionLayer } from './PositionLayer';
 import { geometry } from './placement';
 
-export default function Editor({ project, close }: { project: Project; close: () => void }) {
+export default function Editor({
+  project,
+  close,
+  resume,
+}: {
+  project: Project;
+  close: () => void;
+  resume?: Snapshot;
+}) {
   const { t } = useTranslation('common');
-  const [cues, setCues] = useState(project.doc.cues);
-  const [index, setIndex] = useState(0);
-  const [history, setHistory] = useState<{ cues: Cue[]; index: number }[]>([]);
-  const [error, setError] = useState('');
-  const [query, setQuery] = useState('');
-  const [format, setFormat] = useState<'ass' | 'srt'>(project.doc.ass ? 'ass' : 'srt');
-  const [dirty, setDirty] = useState(false);
+  const {
+    book,
+    setBook,
+    commit,
+    history,
+    future,
+    query,
+    setQuery,
+    state,
+    id,
+    clockRef,
+    track,
+    index,
+    format,
+    doc,
+    cues,
+    page,
+    setPage,
+    edit,
+    update,
+    setIndex,
+    travel,
+    fork,
+  } = useBook(project, resume);
+  const [issuesOnly, showIssues] = useState(false);
+  const [focus, setFocus] = useState(false);
+  const [compare, setCompare] = useState('');
+  const [search, find] = useState('');
+  const [replacement, replace] = useState('');
+  const [excluded, exclude] = useState<number[]>([]);
+  const [shift, offset] = useState(0);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const parent = book.tracks.find(tr => tr.id === track.parent);
+  const problems = useMemo(() => findings(track, parent), [track, parent]);
+  const dirty = state !== 'stored';
   const [saved, setSaved] = useState(false);
+  useEffect(() => setSaved(false), [book]);
+  const [error, setError] = useState('');
   const cue = cues[index];
-  const layout = useMemo(() => geometry(project.doc.ass), [project.doc.ass]);
-  const player = usePlayback(project, cue);
+  const layout = useMemo(() => geometry(doc.ass), [doc.ass]);
+  const player = usePlayback(project, cue, resume?.audio, resume?.at);
   const { loaded: playing, now, busy, aspect } = player;
+  useEffect(() => {
+    clockRef.current = { at: playing ? now : cue.start, audio: player.audio };
+  }, [clockRef, playing, now, player.audio, cue.start]);
   const [assistant, setAssistant] = useState(false);
   const [raw, setRaw] = useState(false);
   const [source, setSource] = useState(false);
@@ -46,15 +107,19 @@ export default function Editor({ project, close }: { project: Project; close: ()
   const output = useMemo(() => {
     if (!source) return '';
     try {
-      return serialize({ ...project.doc, cues }, format);
+      return serialize({ ...doc, cues }, format);
     } catch {
       return null;
     }
-  }, [source, project.doc, cues, format]);
-  const [page, setPage] = useState(0);
+  }, [source, doc, cues, format]);
+
   const filtered = cues
     .map((c, i) => ({ c, i }))
-    .filter(({ c }) => dialogue(c.text).toLowerCase().includes(query.toLowerCase()));
+    .filter(
+      ({ c, i }) =>
+        (!issuesOnly || problems[i].length) &&
+        dialogue(c.text).toLowerCase().includes(query.toLowerCase())
+    );
   const pages = Math.max(1, Math.ceil(filtered.length / 50));
   const current = Math.min(page, pages - 1);
   useEffect(() => {
@@ -78,40 +143,90 @@ export default function Editor({ project, close }: { project: Project; close: ()
       window.removeEventListener('beforeunload', warn);
     };
   }, [dirty, t]);
-  function edit(next: Cue[], target = index) {
-    setHistory(h => [...h.slice(-39), { cues, index }]);
-    setDirty(true);
-    setSaved(false);
-    setCues(next);
-    setIndex(target);
-    setError('');
-  }
   function patch(changes: Partial<Cue>) {
-    edit(cues.map((c, i) => (i === index ? { ...c, ...changes } : c)));
+    if (cue.locked && changes.locked !== false) return;
+    edit(cues.map((c, i) => (i === index ? { ...c, accepted: false, ...changes } : c)));
   }
   function move(i: number) {
+    showIssues(false);
     setIndex(i);
     setError('');
     setQuery('');
     setPage(Math.floor(i / 50));
     if (playing || busy) void player.seek(cues[i].start);
   }
+  function resetView(i: number) {
+    showIssues(false);
+    setQuery('');
+    setPage(Math.floor(i / 50));
+    exclude([]);
+    find('');
+    setCompare('');
+    setError('');
+  }
+  function undo(redo = false) {
+    const tr = travel(redo);
+    if (!tr) return;
+    resetView(tr.index);
+    if (playing && tr.index !== index) void player.seek(tr.doc.cues[tr.index].start);
+  }
+  function switchTo(i: number) {
+    const tr = book.tracks[i];
+    const match = tr.doc.cues.findIndex(
+      c => c.id === cue.from || c.from === cue.id || (c.start <= cue.start && c.end > cue.start)
+    );
+    const next = match < 0 ? tr.index : match;
+    setBook(change({ ...book, active: i }, { index: next }));
+    resetView(next);
+  }
+  function insert(items: Cue[], count: number, focus: number) {
+    const target = index + focus;
+    edit([...cues.slice(0, index), ...items, ...cues.slice(index + count)], target);
+    resetView(target);
+    if (playing) void player.seek(items[focus].start);
+  }
+  function step() {
+    const next = problems.findIndex((p, i) => i > index && p.length);
+    const target = next < 0 ? problems.findIndex(p => p.length) : next;
+    if (target >= 0) move(target);
+  }
+  const refTrack = book.tracks.find(x => x.id === compare) ?? parent;
+  const refLine =
+    refTrack?.doc.cues.find(c => c.id === cue.from || c.from === cue.id) ??
+    refTrack?.doc.cues.find(c => c.start <= cue.start && c.end > cue.start);
+  function label(tr: Track, i: number) {
+    return (
+      i +
+      1 +
+      ' · ' +
+      (tr.lang || '—') +
+      ' · ' +
+      t(`studio.${tr.role}`) +
+      ' · ' +
+      tr.format.toUpperCase()
+    );
+  }
   function download() {
     try {
-      const content = serialize({ ...project.doc, cues }, format);
+      const content = serialize({ ...doc, cues }, format);
       if (
-        (Boolean(project.doc.ass) !== (format === 'ass') ||
+        (Boolean(doc.ass) !== (format === 'ass') ||
           (format === 'srt' && cues.some(c => c.positioned))) &&
         !window.confirm(t('studio.loss'))
       )
         return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
-      link.download = project.name.replace(/\.(ass|srt)$/i, '') + '.studio.' + format;
+      link.download =
+        project.name.replace(/\.(ass|srt)$/i, '') +
+        '.studio.' +
+        (track.lang ? track.lang + '.' : '') +
+        (track.role === 'dialog' ? '' : track.role + '.') +
+        format;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
       setSaved(true);
-      setDirty(false);
+
       setError('');
     } catch {
       const pos = cues.findIndex(invalid);
@@ -127,7 +242,32 @@ export default function Editor({ project, close }: { project: Project; close: ()
         .join('\n')
     : visible(cue.text);
   return (
-    <div className="studio editing">
+    <div
+      className={'studio editing' + (focus ? ' st-focus' : '')}
+      onKeyDown={e => {
+        if (e.nativeEvent.isComposing || assistant || e.target instanceof HTMLDialogElement) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          undo(e.shiftKey);
+        }
+        if (e.altKey && e.key === 'ArrowDown' && index + 1 < cues.length) {
+          e.preventDefault();
+          move(index + 1);
+        }
+        if (e.altKey && e.key === 'ArrowUp' && index > 0) {
+          e.preventDefault();
+          move(index - 1);
+        }
+        if (e.altKey && e.key === 'Enter') {
+          e.preventDefault();
+          step();
+        }
+        if (e.altKey && playing && !cue.locked && ['i', 'o'].includes(e.key)) {
+          e.preventDefault();
+          patch({ [e.key === 'i' ? 'start' : 'end']: now });
+        }
+      }}
+    >
       <aside>
         <h2>
           <Clapperboard />
@@ -148,7 +288,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
             edit(
               [
                 ...cues.slice(0, index + 1),
-                { start, end: start + 2500, text: '' },
+                { id: uid(), start, end: start + 2500, text: '' },
                 ...cues.slice(index + 1),
               ],
               index + 1
@@ -171,25 +311,67 @@ export default function Editor({ project, close }: { project: Project; close: ()
           <Languages />
           {t('studio.assist')}
         </button>
-        <button
-          disabled={!history.length}
-          onClick={() => {
-            const old = history.at(-1)!;
-            setCues(old.cues);
-            setIndex(old.index);
-            setHistory(history.slice(0, -1));
-            setPage(Math.floor(old.index / 50));
-            setQuery('');
-            setDirty(true);
-            setSaved(false);
-            if (playing && old.index !== index) void player.seek(old.cues[old.index].start);
-          }}
-        >
+        <button disabled={!history.length} onClick={() => undo()}>
           <Undo2 />
           {t('studio.undo')}
         </button>
+        <button disabled={!future.length} onClick={() => undo(true)}>
+          <Redo2 />
+          {t('studio.redo')}
+        </button>
         <button
-          disabled={cues.length === 1}
+          disabled={cue.locked}
+          onClick={() =>
+            insert([cue, { ...cue, id: uid(), from: undefined, accepted: false }], 1, 1)
+          }
+        >
+          <Copy />
+          {t('studio.duplicate')}
+        </button>
+        <button
+          disabled={cue.locked}
+          onClick={() => {
+            const parts = splitLine(
+              cue,
+              input.current?.selectionStart || Math.floor(dialogue(cue.text).length / 2),
+              playing ? now : 0
+            );
+            if (parts) insert(parts, 1, 1);
+            else setError(t('studio.cannotSplit'));
+          }}
+        >
+          <Scissors />
+          {t('studio.split')}
+        </button>
+        <button
+          disabled={cue.locked || !cues[index + 1] || cues[index + 1].locked}
+          onClick={() => {
+            const next = cues[index + 1];
+            if (
+              (/[{}]/.test(next.text) || next.meta || cue.row !== undefined) &&
+              !confirm(t('studio.joinHint'))
+            )
+              return;
+            insert(
+              [
+                {
+                  ...cue,
+                  start: Math.min(cue.start, next.start),
+                  end: Math.max(cue.end, next.end),
+                  text: cue.text + '\n' + visible(next.text),
+                  accepted: false,
+                },
+              ],
+              2,
+              0
+            );
+          }}
+        >
+          <Combine />
+          {t('studio.join')}
+        </button>
+        <button
+          disabled={cue.locked || cues.length === 1}
           onClick={() => {
             edit(
               cues.filter((_, i) => i !== index),
@@ -205,12 +387,32 @@ export default function Editor({ project, close }: { project: Project; close: ()
       {assistant && (
         <Assistant
           project={project}
+          projectId={id}
+          lang={track.lang}
+          glossary={book.glossary}
           index={index}
           cues={cues}
           audio={player.audio}
           close={() => setAssistant(false)}
           apply={draft => {
-            edit(draft.rows, draft.focus);
+            if (draft.newLang) {
+              const next = addTrack(
+                book,
+                { ...doc, cues: draft.rows },
+                draft.newLang,
+                !draft.replace,
+                draft.model,
+                draft.review
+              );
+              commit(next);
+            } else
+              edit(
+                draft.rows.map((c, i) =>
+                  cues[i]?.locked ? cues[i] : draft.review.includes(i) ? { ...c, review: true } : c
+                ),
+                draft.focus
+              );
+            resetView(draft.focus);
             setQuery('');
             setPage(Math.floor(draft.focus / 50));
             setAssistant(false);
@@ -231,7 +433,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
               aria-label={t('studio.format')}
               value={format}
               onChange={e => {
-                setFormat(e.target.value as 'ass' | 'srt');
+                update({ format: e.target.value as 'ass' | 'srt' });
               }}
             >
               <option value="ass">ASS</option>
@@ -240,15 +442,93 @@ export default function Editor({ project, close }: { project: Project; close: ()
             <button aria-expanded={source} onClick={() => setSource(!source)}>
               {t('studio.fileSource')}
             </button>
+            {project.video && (
+              <ServerExport
+                key={JSON.stringify([track.id, track.lang, format, track.role])}
+                video={project.video}
+                track={track}
+              />
+            )}
             <button className="primary" onClick={download}>
               <Download />
               {t('studio.export')}
             </button>
           </div>
         </div>
+        <div className="st-track st-row">
+          <select
+            aria-label={t('studio.track')}
+            value={book.active}
+            onChange={e => switchTo(Number(e.target.value))}
+          >
+            {book.tracks.map((tr, i) => (
+              <option key={tr.id} value={i}>
+                {label(tr, i)}
+              </option>
+            ))}
+          </select>
+          <input
+            aria-label={t('studio.language')}
+            placeholder="de-AT"
+            value={track.lang}
+            maxLength={14}
+            onChange={e => update({ lang: e.target.value.replace(/[^A-Za-z0-9-]/g, '') })}
+          />
+          <select
+            aria-label={t('studio.role')}
+            value={track.role}
+            onChange={e => update({ role: e.target.value as Track['role'] })}
+          >
+            {roles.map(r => (
+              <option key={r} value={r}>
+                {t(`studio.${r}`)}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={() => {
+              commit(addTrack(book, doc, track.lang, true));
+              resetView(0);
+            }}
+          >
+            {t('studio.clone')}
+          </button>
+          <button
+            onClick={() => {
+              commit(
+                addTrack(
+                  book,
+                  { ...doc, cues: [{ start: cue.start, end: cue.end, text: '' }] },
+                  '',
+                  false
+                )
+              );
+              resetView(0);
+            }}
+          >
+            {t('studio.blank')}
+          </button>
+          <button
+            disabled={book.tracks.length === 1}
+            onClick={() => {
+              if (!confirm(t('studio.removeTrack'))) return;
+              const tracks = book.tracks.filter(tr => tr.id !== track.id);
+              commit({ ...book, tracks, active: 0 });
+              resetView(tracks[0].index);
+            }}
+          >
+            {t('studio.removeTrack')}
+          </button>
+          <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
+            {t('studio.focus')}
+          </button>
+        </div>
         <p className="st-hint" role="status">
-          {saved ? t('studio.saved') : dirty ? t('studio.pending') : t('studio.safe')}
+          {t(`studio.${state}`)} {saved && t('studio.saved')}
         </p>
+        {(state === 'conflict' || state === 'storeFailed') && (
+          <button onClick={fork}>{t('studio.fork')}</button>
+        )}
         {error && <p role="alert">{error}</p>}
         {source && (
           <div className="st-box st-raw">
@@ -276,7 +556,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
                   cues={cues}
                   index={index}
                   ms={playing ? now : cue.start}
-                  editing={positioning}
+                  editing={positioning && !cue.locked}
                   change={text => patch({ text, positioned: true })}
                 />
               )}
@@ -326,11 +606,59 @@ export default function Editor({ project, close }: { project: Project; close: ()
                 </button>
               </div>
             </div>
+            <div className="st-row">
+              <button
+                aria-pressed={!!cue.locked}
+                onClick={() => patch({ locked: !cue.locked, accepted: cue.accepted })}
+              >
+                {cue.locked ? <Lock /> : <Unlock />}
+                {t(cue.locked ? 'studio.unlock' : 'studio.lock')}
+              </button>
+              <button
+                disabled={cue.locked}
+                onClick={() =>
+                  patch({
+                    accepted: !cue.accepted,
+                    review: false,
+                    baseline: parent?.doc.cues.find(x => x.id === cue.from)?.text ?? cue.baseline,
+                  })
+                }
+              >
+                {t(cue.accepted ? 'studio.reopen' : 'studio.accept')}
+              </button>
+              <button disabled={!problems.some(x => x.length)} onClick={step}>
+                {t('studio.checkNext')}
+              </button>
+            </div>
+            {problems[index].length > 0 && (
+              <p className="st-alert">{problems[index].map(x => t(`studio.${x}`)).join(' · ')}</p>
+            )}
+            {book.tracks.length > 1 && (
+              <div className="st-ref">
+                <select
+                  aria-label={t('studio.compare')}
+                  value={refTrack?.id ?? ''}
+                  onChange={e => setCompare(e.target.value)}
+                >
+                  <option value="">{t('studio.compare')}</option>
+                  {book.tracks.map(
+                    (x, i) =>
+                      x.id !== track.id && (
+                        <option key={x.id} value={x.id}>
+                          {label(x, i)}
+                        </option>
+                      )
+                  )}
+                </select>
+                {refLine && <p dir="auto">{visible(refLine.text)}</p>}
+              </div>
+            )}
             <div className="st-times">
               {(['start', 'end'] as const).map(field => (
                 <label key={field}>
                   {t(field === 'start' ? 'studio.start' : 'studio.end')} · ms
                   <input
+                    disabled={cue.locked}
                     type="number"
                     step={10}
                     min={0}
@@ -351,6 +679,9 @@ export default function Editor({ project, close }: { project: Project; close: ()
               </button>
             </div>
             <textarea
+              ref={input}
+              dir="auto"
+              disabled={cue.locked}
               rows={4}
               aria-label={t('studio.text')}
               placeholder={t('studio.text')}
@@ -361,6 +692,7 @@ export default function Editor({ project, close }: { project: Project; close: ()
               <label className="st-raw">
                 {t('studio.rawLine')}
                 <textarea
+                  disabled={cue.locked}
                   spellCheck={false}
                   rows={3}
                   value={format === 'ass' ? cue.text.replace(/\n/g, '\\N') : cue.text}
@@ -387,6 +719,35 @@ export default function Editor({ project, close }: { project: Project; close: ()
               </small>
             </div>
             <small>{t('studio.plain')}</small>
+            {format === 'ass' && (
+              <Design
+                key={track.id + '-' + index}
+                cue={cue}
+                doc={doc}
+                patch={patch}
+                update={update}
+                project={project}
+              />
+            )}
+            <details>
+              <summary>{t('studio.context')}</summary>
+              {[index - 1, index + 1].map(
+                i =>
+                  cues[i] && (
+                    <button key={i} onClick={() => move(i)}>
+                      {i + 1} · {visible(cues[i].text)}
+                    </button>
+                  )
+              )}
+            </details>
+            <details>
+              <summary>{t('studio.glossary')}</summary>
+              <textarea
+                value={book.glossary}
+                placeholder="Senpai = Senpai"
+                onChange={e => commit({ ...book, glossary: e.target.value })}
+              />
+            </details>
           </div>
         </div>
         <div className="st-box">
@@ -419,6 +780,82 @@ export default function Editor({ project, close }: { project: Project; close: ()
               </button>
             </div>
           </div>
+          <details>
+            <summary>{t('studio.batch')}</summary>
+            <div className="st-row">
+              <input
+                placeholder={t('studio.find')}
+                value={search}
+                onChange={e => {
+                  find(e.target.value);
+                  exclude([]);
+                }}
+              />
+              <input
+                placeholder={t('studio.replace')}
+                value={replacement}
+                onChange={e => replace(e.target.value)}
+              />
+              <button
+                disabled={!search || /[{}]/.test(replacement)}
+                onClick={() => {
+                  edit(replaceInTrack(track, search, replacement, excluded));
+                  find('');
+                  exclude([]);
+                }}
+              >
+                {t('studio.applyDraft')}
+              </button>
+              <input
+                type="number"
+                aria-label={t('studio.shift')}
+                value={shift}
+                onChange={e => offset(Number(e.target.value))}
+              />
+              <button
+                disabled={
+                  !Number.isInteger(shift) ||
+                  !shift ||
+                  cues.some(c => !c.locked && c.start + shift < 0)
+                }
+                onClick={() => {
+                  edit(
+                    cues.map(c =>
+                      c.locked ? c : { ...c, start: c.start + shift, end: c.end + shift }
+                    )
+                  );
+                  offset(0);
+                }}
+              >
+                {t('studio.shift')}
+              </button>
+            </div>
+            {search && (
+              <div className="st-scroll">
+                {replaceInTrack(track, search, replacement, []).map(
+                  (c, i) =>
+                    c !== cues[i] && (
+                      <label key={i}>
+                        <input
+                          type="checkbox"
+                          checked={!excluded.includes(i)}
+                          onChange={e =>
+                            exclude(
+                              e.target.checked ? excluded.filter(x => x !== i) : [...excluded, i]
+                            )
+                          }
+                        />
+                        {i + 1} · {visible(cues[i].text)} → {visible(c.text)}
+                      </label>
+                    )
+                )}
+              </div>
+            )}
+          </details>
+          <details>
+            <summary>{t('studio.shortcuts')}</summary>
+            <p>{t('studio.keys')}</p>
+          </details>
           <div className="st-list" key={current}>
             {filtered.slice(current * 50, current * 50 + 50).map(({ c, i }) => (
               <button
@@ -427,9 +864,12 @@ export default function Editor({ project, close }: { project: Project; close: ()
                 className={index === i ? 'selected' : ''}
                 onClick={() => move(i)}
               >
-                <b>{i + 1}</b>
+                <b>
+                  {i + 1}
+                  {c.locked ? ' 🔒' : problems[i].length ? ' ⚠' : ''}
+                </b>
                 <small>{time(c.start)}</small>
-                <span>{visible(c.text) || '…'}</span>
+                <span dir="auto">{visible(c.text) || '…'}</span>
               </button>
             ))}
           </div>

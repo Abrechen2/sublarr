@@ -1,3 +1,4 @@
+import { loadJob } from './storage';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -9,23 +10,40 @@ import type { Project } from './index';
 
 type Props = {
   project: Project;
+  projectId: string;
+  lang: string;
+  glossary: string;
   index: number;
   cues: Cue[];
   audio: number;
   close: () => void;
   apply: (draft: Draft) => void;
 };
-export function Assistant({ project, index, cues, audio, close, apply }: Props) {
+export function Assistant({
+  project,
+  projectId,
+  lang: trackLang,
+  glossary,
+  index,
+  cues,
+  audio,
+  close,
+  apply,
+}: Props) {
   const { t } = useTranslation('common');
   const dialog = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
   const [speech, setSpeech] = useState(!!project.video && !visible(cues[index].text).trim());
   const [track, setTrack] = useState(audio);
+  const [reuse, setReuse] = useState(true);
+  const [newTrack, setNewTrack] = useState(true);
   const [vad, setVad] = useState(true);
   const [scope, setScope] = useState(speech ? 'minute' : 'line');
   const [backend, setBackend] = useState('');
   const [spoken, setSpoken] = useState('ja');
-  const [source, setSource] = useState(/[ぁ-んァ-ン]/.test(cues[index].text) ? 'ja' : 'en');
+  const [source, setSource] = useState(
+    trackLang.split('-')[0] || (/[ぁ-んァ-ン]/.test(cues[index].text) ? 'ja' : 'en')
+  );
   const [target, setTarget] = useState('de');
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
@@ -41,7 +59,9 @@ export function Assistant({ project, index, cues, audio, close, apply }: Props) 
   const model = models.find(m => m.id === backend) ?? models[0];
   const language = speech ? spoken : source;
   const valid =
-    /^[a-z]{2,3}$/.test(language) && (speech || (/^[a-z]{2,3}$/.test(target) && source !== target));
+    !(scope === 'line' && cues[index].locked) &&
+    /^[a-z]{2,3}$/.test(language) &&
+    (speech || (/^[a-z]{2,3}$/.test(target) && source !== target));
   const running = progress !== undefined;
   useEffect(() => {
     const el = dialog.current!;
@@ -62,6 +82,18 @@ export function Assistant({ project, index, cues, audio, close, apply }: Props) 
     setError('');
     setScope(value ? 'minute' : 'line');
   }
+  const info = useQuery({
+    queryKey: ['studio', 'info', project.video],
+    enabled: !!project.video && speech,
+    queryFn: async () =>
+      (
+        await api.post<{ duration?: number; version: string }>('/studio/info', {
+          path: project.video,
+          start_ms: 0,
+        })
+      ).data,
+    retry: false,
+  });
   async function start() {
     if (!model || !valid) return;
     const job = new AbortController();
@@ -81,10 +113,45 @@ export function Assistant({ project, index, cues, audio, close, apply }: Props) 
       },
     };
     try {
+      const whole = scope === 'all';
+      const version =
+        speech && whole ? (await info.refetch({ throwOnError: true })).data?.version : undefined;
+      const key = JSON.stringify([
+        model.id,
+        model.limit,
+        speech,
+        source,
+        language,
+        target,
+        track,
+        vad,
+        glossary,
+        project.video,
+        version,
+        cues,
+      ]);
+      const old = whole && reuse ? await loadJob(projectId) : undefined;
+      const config = {
+        ...params,
+        glossary,
+        projectId,
+        cache: whole ? (old?.key === key ? old : { key, parts: {} }) : undefined,
+      };
+      job.signal.throwIfAborted();
       const result = speech
-        ? await speechDraft(params, project.video!, track, vad, scope === 'minute')
-        : await translateDraft(params, target);
-      if (!job.signal.aborted) setDraft(result);
+        ? await speechDraft(config, project.video!, track, vad, scope === 'minute')
+        : await translateDraft(config, target);
+      if (!job.signal.aborted)
+        setDraft({
+          ...result,
+          newLang:
+            result.replace || (!speech && (newTrack || whole))
+              ? speech
+                ? spoken
+                : target
+              : undefined,
+          model: model.name,
+        });
     } catch (e) {
       if (!job.signal.aborted)
         setError(
@@ -243,6 +310,39 @@ export function Assistant({ project, index, cues, audio, close, apply }: Props) 
                     {t('studio.vad')}
                   </label>
                 )}
+                {!speech && scope === 'line' && (
+                  <label className="st-row">
+                    <input
+                      type="checkbox"
+                      checked={newTrack}
+                      onChange={e => setNewTrack(e.target.checked)}
+                    />
+                    {t('studio.newTarget')}
+                  </label>
+                )}
+                {scope === 'all' && (
+                  <>
+                    <label className="st-row">
+                      <input
+                        type="checkbox"
+                        checked={reuse}
+                        onChange={e => setReuse(e.target.checked)}
+                      />
+                      {t('studio.resume')}
+                    </label>
+                    <small>
+                      {speech && info.data?.duration && model.id.startsWith('local:')
+                        ? t('studio.estimate', {
+                            minutes: Math.ceil(
+                              ((info.data.duration / 60000) *
+                                (model.id === 'local:tiny' ? 4.5 : vad ? 9 : 16)) /
+                                60
+                            ),
+                          })
+                        : t('studio.expensive')}
+                    </small>
+                  </>
+                )}
                 <small>{speech ? t('studio.speechInfo') : t('studio.translateInfo')}</small>
                 {!model.local && <p role="alert">{t('studio.external')}</p>}
                 {!valid && <p role="alert">{t('studio.languages')}</p>}
@@ -275,7 +375,7 @@ export function Assistant({ project, index, cues, audio, close, apply }: Props) 
             )}
           </div>
           <div className="st-drafts">{rows}</div>
-          <small>{draft.replace ? t('studio.replaceInfo') : t('studio.applyInfo')}</small>
+          <small>{draft.newLang ? t('studio.keepSource') : t('studio.applyInfo')}</small>
           <div className="st-row">
             <button onClick={() => setDraft(undefined)}>{t('studio.backOptions')}</button>
             <button
@@ -284,7 +384,7 @@ export function Assistant({ project, index, cues, audio, close, apply }: Props) 
               onClick={() => apply(draft)}
             >
               <Check />
-              {draft.replace ? t('studio.replaceTrack') : t('studio.applyDraft')}
+              {draft.newLang ? t('studio.addTarget') : t('studio.applyDraft')}
             </button>
           </div>
         </>

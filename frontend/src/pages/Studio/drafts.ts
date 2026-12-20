@@ -1,11 +1,34 @@
+import { saveJob, type Cache } from './storage';
+async function part<T>(settings: Settings, key: string, load: () => Promise<{ data: T }>) {
+  const { signal, cache, projectId } = settings;
+  signal.throwIfAborted();
+  if (cache?.parts[key]) return { data: cache.parts[key] as T, cached: true };
+  const { data } = await load();
+  signal.throwIfAborted();
+  if (cache && projectId) {
+    cache.parts[key] = data;
+    await saveJob(projectId, cache);
+  }
+  return { data, cached: false };
+}
 import { isAxiosError } from 'axios';
 import { api } from '@/api/core';
 import { readDoc, visible, editDialogue, invalid, type Cue } from './document';
 
 export type Model = { id: string; name: string; local: boolean; limit?: number };
-export type Draft = { rows: Cue[]; review: number[]; focus: number; replace: boolean };
+export type Draft = {
+  newLang?: string;
+  model?: string;
+  rows: Cue[];
+  review: number[];
+  focus: number;
+  replace: boolean;
+};
 export type Settings = {
   model: Model;
+  glossary?: string;
+  cache?: Cache;
+  projectId?: string;
   cues: Cue[];
   index: number;
   whole: boolean;
@@ -41,15 +64,13 @@ async function wait(start: number, ms: number, signal: AbortSignal) {
   if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
   signal.throwIfAborted();
 }
-export async function translateDraft(
-  { model, cues, index, source, whole, progress, signal }: Settings,
-  target: string
-): Promise<Draft> {
+export async function translateDraft(settings: Settings, target: string): Promise<Draft> {
+  const { model, cues, index, source, whole, progress, signal } = settings;
   const rows = cues.slice();
   const review: number[] = [];
   const ids = cues.flatMap((c, i) => {
     if (!whole && index !== i) return [];
-    if (!plain(c) || plain(c).length > 1500 || complex(c)) {
+    if (c.locked || !plain(c) || plain(c).length > 1500 || complex(c)) {
       review.push(i);
       return [];
     }
@@ -63,25 +84,34 @@ export async function translateDraft(
     const group = ids.slice(pos, pos + batch);
     const from = group[0],
       to = group[group.length - 1];
+    let reused = false;
     try {
-      const { data } = await api.post<{ lines: { text: string; review: boolean }[] }>(
-        '/studio/translate',
-        {
-          backend: model.id,
-          source,
-          target,
-          lines: group.map(i => plain(cues[i])),
-          before: cues
-            .slice(Math.max(0, from - 2), from)
-            .map(plain)
-            .filter(value => value.length > 0 && value.length <= 1500),
-          after: cues
-            .slice(to + 1, to + 3)
-            .map(plain)
-            .filter(value => value.length > 0 && value.length <= 1500),
-        },
-        { signal, timeout: 180000 }
+      const { data, cached } = await part(settings, String(pos), () =>
+        api.post<{ lines: { text: string; review: boolean }[] }>(
+          '/studio/translate',
+          {
+            backend: model.id,
+            glossary: settings.glossary
+              ?.split('\n')
+              .map(s => s.split('=').map(term => term.trim()))
+              .filter(pair => pair.length === 2 && pair.every(Boolean))
+              .slice(0, 80),
+            source,
+            target,
+            lines: group.map(i => plain(cues[i])),
+            before: cues
+              .slice(Math.max(0, from - 2), from)
+              .map(plain)
+              .filter(value => value.length > 0 && value.length <= 1500),
+            after: cues
+              .slice(to + 1, to + 3)
+              .map(plain)
+              .filter(value => value.length > 0 && value.length <= 1500),
+          },
+          { signal, timeout: 180000 }
+        )
       );
+      reused = cached;
       if (data.lines.length !== group.length) throw Error('missing lines');
       group.forEach((i, j) => {
         const line = data.lines[j];
@@ -99,17 +129,18 @@ export async function translateDraft(
       review.push(...group);
     }
     progress(Math.round((100 * (pos + group.length)) / ids.length));
-    if (pos + batch < ids.length) await wait(start, 1050, signal);
+    if (!reused && pos + batch < ids.length) await wait(start, 1050, signal);
   }
   return { rows, review, focus: whole ? 0 : index, replace: false };
 }
 export async function speechDraft(
-  { model, cues, index, whole, source, signal, progress }: Settings,
+  settings: Settings,
   path: string,
   audio: number,
   vad: boolean,
   minute: boolean
 ): Promise<Draft> {
+  const { model, cues, index, source, whole, progress, signal } = settings;
   const cue = cues[index];
   const replace = whole || minute;
   const rows: Cue[] = [];
@@ -119,32 +150,47 @@ export async function speechDraft(
   for (let start = first; start < end; start += 60000) {
     const at = Date.now();
     const last = replace ? Math.min(end, start + 60000) : end;
-    const { data } = await api.post<{ srt: string; duration: number | null }>(
-      '/studio/transcribe',
-      {
-        backend: model.id,
-        path,
-        audio,
-        language: source,
-        vad,
-        start_ms: start,
-        end_ms: last,
-        include_duration: whole && start === 0,
-      },
-      { signal, timeout: 300000 }
+    const { data, cached } = await part(settings, String(start), () =>
+      api.post<{ srt: string; duration: number | null }>(
+        '/studio/transcribe',
+        {
+          backend: model.id,
+          path,
+          audio,
+          language: source,
+          vad,
+          start_ms: start,
+          end_ms: last,
+          include_duration: whole && start === 0,
+        },
+        { signal, timeout: 300000 }
+      )
     );
     if (whole && start === 0) {
       if (!data.duration) throw Error('unknown duration');
       end = data.duration;
     }
-    rows.push(...segments(data.srt, start, Math.min(end, last)));
+    const incoming = segments(data.srt, start, Math.min(end, last));
+    const prev = rows.at(-1),
+      firstCue = incoming[0];
+    if (
+      prev &&
+      firstCue &&
+      prev.end >= firstCue.start - 100 &&
+      plain(prev).length > 8 &&
+      plain(prev) === plain(firstCue)
+    ) {
+      prev.end = firstCue.end;
+      incoming.shift();
+    }
+    rows.push(...incoming);
     progress(Math.min(100, Math.round((100 * (last - first)) / (end - first))));
     if (last >= end || end - last < 100) break;
-    await wait(at, 4100, signal);
+    if (!cached) await wait(at, 4100, signal);
   }
   if (!rows.length) throw Error('silent');
   if (replace) return { rows, review: [], focus: 0, replace };
-  if (complex(cue)) throw Error('complex');
+  if (cue.locked || complex(cue)) throw Error('complex');
   const text = editDialogue(cue.text, rows.map(plain).join(' '));
   return {
     rows: cues.map((c, i) => (i === index ? { ...c, text } : c)),

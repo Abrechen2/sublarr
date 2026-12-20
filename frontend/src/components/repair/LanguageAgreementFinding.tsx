@@ -2,6 +2,7 @@
  * One sidecar the language-agreement audit names: the file, what kind of fault
  * it is, what it was held against and the evidence that names it.
  */
+import { StudioLink } from '@/components/shared/StudioLink'
 import { useTranslation } from 'react-i18next'
 import type { AgreementFinding } from '@/api/system/repair'
 
@@ -35,6 +36,7 @@ export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) 
           {finding.language_a}
         </span>
         <span className="text-foreground">{name}</span>
+        <StudioLink path={finding.culprit} video={finding.video} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5 pl-6">
         <span
