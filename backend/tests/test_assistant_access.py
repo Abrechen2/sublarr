@@ -154,13 +154,21 @@ def test_downloaded_mcp_stdio(client, tmp_path):
 
 
 def test_sidecar_inspection_real_files(client, tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
     _, headers = grant(client, "reviewer")
     monkeypatch.setattr(access, "get_settings", lambda: SimpleNamespace(media_path=str(tmp_path)))
     video = tmp_path / "Title.mkv"
     video.touch()
     sidecar = tmp_path / "Title.ar.srt"
     sidecar.write_text("مرحبا", encoding="utf-8")
-    row = access.WantedItem(item_type="movie", file_path=str(video), target_language="ar")
+    row = access.WantedItem(
+        item_type="movie",
+        file_path=str(video),
+        target_language="ar",
+        added_at=datetime.now(UTC),
+        updated_at=datetime.now(UTC),
+    )
     db.session.add(row)
     db.session.commit()
     response = client.post(BASE + "inspect_subtitles", json={"item_id": row.id}, headers=headers)
