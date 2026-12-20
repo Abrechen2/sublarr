@@ -42,7 +42,7 @@
     }
   },
   "studio": {
-    "compare": "Zweite Übersetzung vergleichen",
+    "compareTranslation": "Zweite Übersetzung vergleichen",
     "compareOff": "Nur ein Modell",
     "unknownPrice": "Kosten beim Anbieter prüfen. Sublarr kennt deinen Tarif nicht.",
     "requestCount": "Bis zu {{count}} Anfragen mit Kontext und Glossar",

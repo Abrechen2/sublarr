@@ -42,7 +42,7 @@
     }
   },
   "studio": {
-    "compare": "Compare a second translation",
+    "compareTranslation": "Compare a second translation",
     "compareOff": "One model only",
     "unknownPrice": "Check pricing with the service. Sublarr does not know your plan.",
     "requestCount": "Up to {{count}} requests including context and glossary",

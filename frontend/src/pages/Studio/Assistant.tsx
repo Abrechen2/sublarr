@@ -499,7 +499,7 @@ export function Assistant({
                   {scope === 'line' && models.length > 1 && (
                     <>
                       <label>
-                        {t('studio.compare')}
+                        {t('studio.compareTranslation')}
                         <select
                           value={other?.id ?? ''}
                           onChange={event => {
