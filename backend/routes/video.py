@@ -690,3 +690,21 @@ def studio_export():
         except Exception:
             logger.warning("Unable to record Studio export")
     return jsonify(result)
+
+
+@bp.post("/studio/font")
+@limiter.limit("30 per minute")
+def studio_font():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services.studio_frame import font_coverage
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Invalid input"), 400
+    try:
+        return jsonify(font_coverage(body.get("family"), body.get("text")))
+    except ValueError:
+        return jsonify(error="Invalid font or text"), 400
+    except Exception:
+        return jsonify(error="Font information unavailable"), 422

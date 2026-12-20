@@ -1,3 +1,4 @@
+import { transferKaraoke } from './effects';
 import { ServerExport } from './ServerExport';
 import { useMemo, useEffect, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -172,9 +173,9 @@ export default function Editor({
   }
   function switchTo(i: number) {
     const tr = book.tracks[i];
-    const match = tr.doc.cues.findIndex(
-      c => c.id === cue.from || c.from === cue.id || (c.start <= cue.start && c.end > cue.start)
-    );
+    const linked = tr.doc.cues.findIndex(c => c.id === cue.from || c.from === cue.id);
+    const match =
+      linked >= 0 ? linked : tr.doc.cues.findIndex(c => c.start <= cue.start && c.end > cue.start);
     const next = match < 0 ? tr.index : match;
     setBook(change({ ...book, active: i }, { index: next }));
     resetView(next);
@@ -205,6 +206,21 @@ export default function Editor({
       ' · ' +
       tr.format.toUpperCase()
     );
+  }
+  async function archive() {
+    if (!confirm(t('studio.archiveWarn'))) return;
+    try {
+      const { pack } = await import('./archive');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(
+        new Blob([new Uint8Array(pack(book.tracks))], { type: 'application/zip' })
+      );
+      link.download = project.name.replace(/\.(ass|srt)$/i, '') + '.studio.zip';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    } catch {
+      setError(t('studio.invalid'));
+    }
   }
   function download() {
     try {
@@ -404,7 +420,7 @@ export default function Editor({
                 draft.model,
                 draft.review
               );
-              commit(next);
+              commit(change(next, { index: draft.focus }));
             } else
               edit(
                 draft.rows.map((c, i) =>
@@ -449,6 +465,7 @@ export default function Editor({
                 track={track}
               />
             )}
+            {book.tracks.length > 1 && <button onClick={archive}>{t('studio.archive')}</button>}
             <button className="primary" onClick={download}>
               <Download />
               {t('studio.export')}
@@ -650,7 +667,33 @@ export default function Editor({
                       )
                   )}
                 </select>
-                {refLine && <p dir="auto">{visible(refLine.text)}</p>}
+                {refLine && (
+                  <>
+                    <p dir="auto">{visible(refLine.text)}</p>
+                    <div className="st-row">
+                      <button
+                        disabled={cue.locked}
+                        onClick={() => patch({ start: refLine.start, end: refLine.end })}
+                      >
+                        {t('studio.alignCue')}
+                      </button>
+                      {format === 'ass' && /\\[kK]/.test(refLine.text) && (
+                        <button
+                          disabled={cue.locked}
+                          onClick={() => {
+                            try {
+                              patch({ text: transferKaraoke(refLine, cue), positioned: true });
+                            } catch {
+                              setError(t('studio.kMismatch'));
+                            }
+                          }}
+                        >
+                          {t('studio.copyK')}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             )}
             <div className="st-times">
@@ -721,7 +764,7 @@ export default function Editor({
             <small>{t('studio.plain')}</small>
             {format === 'ass' && (
               <Design
-                key={track.id + '-' + index}
+                key={track.id + '-' + cue.id}
                 cue={cue}
                 doc={doc}
                 patch={patch}

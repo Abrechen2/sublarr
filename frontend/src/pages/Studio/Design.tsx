@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/core';
 import { ASS_HEADER } from '@/lib/subtitleUtils';
-import { editDialogue, serialize, type Cue, type TrackDoc } from './document';
+import { dialogue, editDialogue, serialize, type Cue, type TrackDoc } from './document';
 import { geometry, placement } from './placement';
 import { properties, override, motion, syllables, karaoke } from './effects';
 import type { Track } from './workspace';
@@ -42,6 +42,22 @@ export function Design({
   const [fade, setFade] = useState(180);
   const [refTime, setTime] = useState(0);
   const at = cue.start + Math.round(((cue.end - cue.start - 1) * refTime) / 100);
+  useEffect(() => {
+    setImg('');
+    setWords(syllables(cue));
+    setScan('');
+  }, [cue]);
+  async function checkFont() {
+    setBusy(true);
+    try {
+      const { data } = await api.post('/studio/font', { family: font, text: dialogue(cue.text) });
+      setMessage(t('studio.glyphs', { name: data.family, missing: data.missing || '—' }));
+    } catch {
+      setMessage(t('studio.noResult'));
+    } finally {
+      setBusy(false);
+    }
+  }
   const setText = (text: string) => {
     if (cue.text === text) {
       setMessage(t('studio.unchanged'));
@@ -189,6 +205,9 @@ export function Design({
           />
           <button disabled={!fontOk} onClick={() => setText(override(cue.text, 'fn', font))}>
             {t('studio.setFont')}
+          </button>
+          <button disabled={!fontOk || busy} onClick={checkFont}>
+            {t('studio.fontTest')}
           </button>
           <input
             placeholder={t('studio.styleName')}

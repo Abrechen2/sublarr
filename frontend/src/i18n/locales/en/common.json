@@ -212,7 +212,14 @@
     "seasonUndo": "Undo last batch edit",
     "seasonSearch": "Find text in drafts",
     "seasonReplace": "Replace with",
-    "seasonApply": "Apply selection"
+    "seasonApply": "Apply selection",
+    "archive": "All tracks as ZIP",
+    "archiveWarn": "Export all tracks locally? Includes drafts and unreviewed lines. SRT drops ASS styles, effects and positions.",
+    "fontTest": "Check characters",
+    "glyphs": "Server font {{name}} · missing before fallback {{missing}}",
+    "alignCue": "Use reference cue timing",
+    "copyK": "Use reference syllable timing",
+    "kMismatch": "Requires matching syllable count and sufficient duration."
   },
   "nav": {
     "studio": "Studio",

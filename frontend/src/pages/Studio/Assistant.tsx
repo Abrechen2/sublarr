@@ -144,6 +144,10 @@ export function Assistant({
       if (!job.signal.aborted)
         setDraft({
           ...result,
+          review:
+            !speech && scope === 'line' && newTrack
+              ? [...result.review, ...cues.flatMap((_, i) => (i === index ? [] : [i]))]
+              : result.review,
           newLang:
             result.replace || (!speech && (newTrack || whole))
               ? speech

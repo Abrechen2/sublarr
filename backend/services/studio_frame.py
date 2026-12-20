@@ -115,3 +115,32 @@ def sign(media: Path, ms: int, box, language: str, end: int | None):
         .strip()
     )
     return dict(text=text[:2000])
+
+
+def font_coverage(family, text):
+    """Report the resolved server font and missing codepoints before fallback."""
+    if (
+        not isinstance(family, str)
+        or not re.fullmatch(r"[\w .-]{1,120}", family)
+        or not family.strip()
+        or not isinstance(text, str)
+        or len(text) > 5000
+    ):
+        raise ValueError("Invalid font or sample")
+    result = run(
+        ["fc-match", "-f", "%{family}\\n%{charset}", "--", family],
+        capture_output=True,
+        check=True,
+        timeout=5,
+    ).stdout.decode()
+    name, ranges = result.split("\n", 1)
+    covered = []
+    for item in ranges.split():
+        span = item.split("-")
+        covered.append((int(span[0], 16), int(span[-1], 16)))
+    missing = [
+        c
+        for c in dict.fromkeys(text)
+        if not c.isspace() and not any(a <= ord(c) <= b for a, b in covered)
+    ]
+    return {"family": name, "missing": "".join(missing)}

@@ -212,7 +212,14 @@
     "seasonUndo": "Letzte Sammeländerung zurücknehmen",
     "seasonSearch": "Text in Entwürfen suchen",
     "seasonReplace": "Ersetzen durch",
-    "seasonApply": "Auswahl anwenden"
+    "seasonApply": "Auswahl anwenden",
+    "archive": "Alle Spuren als ZIP",
+    "archiveWarn": "Alle Spuren lokal exportieren? Auch Entwürfe und ungeprüfte Zeilen werden aufgenommen. Bei SRT gehen ASS-Stile, Effekte und Positionen verloren.",
+    "fontTest": "Zeichen prüfen",
+    "glyphs": "Serverschrift {{name}} · fehlende Zeichen vor Ersatzschrift {{missing}}",
+    "alignCue": "Zeiten der Vergleichszeile übernehmen",
+    "copyK": "Silbenzeiten übernehmen",
+    "kMismatch": "Gleiche Silbenzahl und passende Dauer erforderlich."
   },
   "nav": {
     "studio": "Studio",

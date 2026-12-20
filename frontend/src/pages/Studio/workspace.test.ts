@@ -1,3 +1,6 @@
+import { pack } from './archive';
+import { unzipSync, strFromU8 } from 'fflate';
+import { transferKaraoke } from './effects';
 import { describe, expect, it } from 'vitest';
 import { initial, current, addTrack, findings, replaceInTrack, splitLine } from './workspace';
 import { karaoke, syllables } from './effects';
@@ -46,4 +49,15 @@ describe('Studio editing', () => {
     expect(karaoke(cue, words)).toContain('{\\pos(100,50)}{\\kf');
     expect(() => karaoke(cue, [{ ...words[0], time: 201 }])).toThrow();
   });
+});
+it('archives duplicate tracks separately without a path', () => {
+  const tr = current(example());
+  const files = unzipSync(pack([tr, tr]));
+  expect(Object.keys(files)).toEqual(['01.en.dialog.srt', '02.en.dialog.srt']);
+  expect(strFromU8(files['02.en.dialog.srt'])).toContain('What are you');
+});
+it('transfers durations without overwriting target lyrics', () => {
+  const source = { ...cue, text: '{\\k20}yes {\\kf45}indeed' };
+  expect(transferKaraoke(source, { ...cue, text: 'ja genau' })).toBe('{\\k20}ja {\\kf45}genau');
+  expect(() => transferKaraoke(source, { ...cue, text: 'nein' })).toThrow();
 });

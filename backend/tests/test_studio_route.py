@@ -196,3 +196,21 @@ def test_studio_picture_routes(client, scene, monkeypatch):
     )
     with pytest.raises(ValueError):
         studio_frame.region(SimpleNamespace(), [20, 10, 90, 30])
+
+
+def test_studio_font_coverage(monkeypatch):
+    from types import SimpleNamespace
+
+    from services import studio_frame
+
+    monkeypatch.setattr(
+        studio_frame, "run", lambda *a, **kw: SimpleNamespace(stdout=b"Example\n20-7e 65e5")
+    )
+    assert studio_frame.font_coverage("Test", "ABC 日本本") == {
+        "family": "Example",
+        "missing": "本",
+    }
+    import pytest
+
+    with pytest.raises(ValueError):
+        studio_frame.font_coverage("invalid:family", "ABC")

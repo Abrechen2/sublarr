@@ -66,3 +66,14 @@ export function karaoke(c: Cue, words: ReturnType<typeof syllables>) {
     throw Error('duration');
   return prefix + words.map(w => '{\\' + w.type + w.time + '}' + w.text).join('');
 }
+
+export function transferKaraoke(source: Cue, target: Cue) {
+  if (target.locked || !/\{\\(?:k|K|kf|ko)\d+\}/.test(source.text)) throw Error('timing');
+  const from = syllables(source),
+    to = syllables(target);
+  if (from.length !== to.length) throw Error('count');
+  return karaoke(
+    target,
+    to.map((w, i) => ({ ...w, time: from[i].time, type: from[i].type }))
+  );
+}
