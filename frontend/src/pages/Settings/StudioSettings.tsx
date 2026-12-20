@@ -1,3 +1,4 @@
+import { AssistantAccess } from './AssistantAccess';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout';
@@ -30,6 +31,7 @@ export default function StudioSettings() {
           </Link>
         )}
       </div>
+      <AssistantAccess />
     </SettingsDetailLayout>
   );
 }

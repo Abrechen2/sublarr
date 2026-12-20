@@ -28,7 +28,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     enabled: false,
   });
 
-  const picked = (scan?.findings ?? []).filter(f => !unticked.has(f.sidecar)).map(f => f.sidecar);
+  const picked = (scan?.findings ?? []).filter(f => !f.format_changed && !unticked.has(f.sidecar)).map(f => f.sidecar);
 
   const requeue = useMutation({
     mutationFn: () => requeueWrongEpisodes(language || undefined, picked),
@@ -105,7 +105,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                       <input
                         type="checkbox"
                         className="mt-0.5"
-                        checked={!unticked.has(f.sidecar)}
+                        disabled={f.format_changed} checked={!f.format_changed && !unticked.has(f.sidecar)}
                         onChange={() => toggle(f.sidecar)}
                         aria-label={f.sidecar.split('/').pop()}
                       />
@@ -114,6 +114,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                         <span className="text-muted">
                           {' '}
                           — {f.provider}: {f.release}
+                          {f.format_changed && <span className="block text-warning">{t('studio.converted')}</span>}
                         </span>
                       </span>
                     </label>

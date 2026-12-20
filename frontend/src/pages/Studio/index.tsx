@@ -32,6 +32,7 @@ import Editor from './Editor';
 import './studio.css';
 
 export type Project = {
+  seriesId?: number;
   startIndex?: number;
   name: string;
   video?: string;
@@ -122,7 +123,13 @@ function Workspace() {
       const doc = read
         ? readDoc(await read())
         : { newline: '\n', cues: [{ start: 0, end: 2500, text: '' }] };
-      setProject({ name, doc, video, audio });
+      setProject({
+        name,
+        doc,
+        video,
+        audio,
+        seriesId: video && title && !title.movie ? title.id : undefined,
+      });
     } catch {
       setError(true);
     } finally {

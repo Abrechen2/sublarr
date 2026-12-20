@@ -9,6 +9,7 @@
 FROM --platform=$BUILDPLATFORM python:3.12-slim AS backend-source
 WORKDIR /source
 COPY backend/ .
+COPY integrations/mcp/server.py integrations/mcp/smoke.py integrations/mcp/README.md ./mcp_bundle/
 COPY docker/verify-source.py /verify-source.py
 RUN python /verify-source.py /source
 

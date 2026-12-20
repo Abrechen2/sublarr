@@ -213,7 +213,7 @@ export function Delivery({
         )}
       </details>
       <details className="st-box" onToggle={e => expand(e.currentTarget.open)}>
-        <summary>{t('studio.prepareShare')}</summary>
+        <summary>{t('studio.fileTools')}</summary>
         {open && (
           <>
             <details>
@@ -269,65 +269,68 @@ export function Delivery({
             ) : (
               <p role="alert">{t('studio.cannotPlain')}</p>
             )}
-            <div className="st-row">
-              <input
-                placeholder={t('studio.releaseName')}
-                aria-label={t('studio.releaseName')}
-                value={release}
-                onChange={e => setRelease(e.target.value)}
+            <details>
+              <summary>{t('studio.publishOptions')}</summary>
+              <div className="st-row">
+                <input
+                  placeholder={t('studio.releaseName')}
+                  aria-label={t('studio.releaseName')}
+                  value={release}
+                  onChange={e => setRelease(e.target.value)}
+                />
+                <input
+                  placeholder={t('studio.credit')}
+                  aria-label={t('studio.credit')}
+                  value={credit}
+                  onChange={e => setCredit(e.target.value)}
+                />
+                <select
+                  aria-label={t('studio.origin')}
+                  value={origin}
+                  onChange={e => {
+                    source(e.target.value);
+                    allow(false);
+                  }}
+                >
+                  {['unknown', 'manual', 'machine', 'assisted'].map(o => (
+                    <option key={o} value={o}>
+                      {t(`studio.${o}`)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <textarea
+                readOnly
+                aria-label={t('studio.infoCopy')}
+                rows={2}
+                value={[release, lang, t(`studio.${role}`), credit, t(`studio.${origin}`)]
+                  .filter(Boolean)
+                  .join(' · ')}
               />
-              <input
-                placeholder={t('studio.credit')}
-                aria-label={t('studio.credit')}
-                value={credit}
-                onChange={e => setCredit(e.target.value)}
-              />
-              <select
-                aria-label={t('studio.origin')}
-                value={origin}
-                onChange={e => {
-                  source(e.target.value);
-                  allow(false);
-                }}
-              >
-                {['unknown', 'manual', 'machine', 'assisted'].map(o => (
-                  <option key={o} value={o}>
-                    {t(`studio.${o}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <textarea
-              readOnly
-              aria-label={t('studio.infoCopy')}
-              rows={2}
-              value={[release, lang, t(`studio.${role}`), credit, t(`studio.${origin}`)]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-            {issues > 0 && (
-              <p className="st-alert">
-                {t('studio.issues')} · {issues}
-              </p>
-            )}
-            {site === 'subsource' && (
-              <a href="https://subsource.net/terms" rel="noopener noreferrer" target="_blank">
-                {t('studio.siteRules')}
-              </a>
-            )}
-            <div className="st-row">
-              <label>
-                <input type="checkbox" checked={rights} onChange={e => allow(e.target.checked)} />{' '}
-                {t('studio.rights')}
-              </label>
-              {rights && origin !== 'unknown' && isTag(lang) && preview ? (
-                <a target="_blank" rel="noopener noreferrer" href={destinations[site]}>
-                  {t('studio.openWebsite')} ↗
-                </a>
-              ) : (
-                <small>{t('studio.needShare')}</small>
+              {issues > 0 && (
+                <p className="st-alert">
+                  {t('studio.issues')} · {issues}
+                </p>
               )}
-            </div>
+              {site === 'subsource' && (
+                <a href="https://subsource.net/terms" rel="noopener noreferrer" target="_blank">
+                  {t('studio.siteRules')}
+                </a>
+              )}
+              <div className="st-row">
+                <label>
+                  <input type="checkbox" checked={rights} onChange={e => allow(e.target.checked)} />{' '}
+                  {t('studio.rights')}
+                </label>
+                {rights && origin !== 'unknown' && isTag(lang) && preview ? (
+                  <a target="_blank" rel="noopener noreferrer" href={destinations[site]}>
+                    {t('studio.openWebsite')} ↗
+                  </a>
+                ) : (
+                  <small>{t('studio.needShare')}</small>
+                )}
+              </div>
+            </details>
           </>
         )}
       </details>

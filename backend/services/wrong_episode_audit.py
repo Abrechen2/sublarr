@@ -44,6 +44,7 @@ class WrongEpisodeFinding:
     subtitle_id: str
     release: str
     reason: str
+    format_changed: bool = False
 
     def as_dict(self) -> dict:
         return dict(self.__dict__)
@@ -408,6 +409,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     return WrongEpisodeFinding(
         video=row.file_path,
         sidecar=sidecar,
+        format_changed=(row.format or "").lower() != os.path.splitext(sidecar)[1][1:].lower(),
         language=row.language,
         provider=row.provider_name,
         subtitle_id=str(row.subtitle_id),
@@ -439,6 +441,8 @@ def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
     quarantined = []
     for finding in findings:
         reason = f"release {finding.release!r} {finding.reason}"
+        if finding.format_changed:
+            continue
         if quarantine_wrong_sidecar(finding.sidecar, finding.video, reason, requeue=False):
             quarantined.append((finding.video, finding.language))
     # One rescan per series, not one per episode.

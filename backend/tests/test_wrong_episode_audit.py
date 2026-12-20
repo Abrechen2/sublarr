@@ -356,3 +356,15 @@ def test_a_sidecar_extracted_from_the_video_after_the_download_is_not_flagged(li
     db.session.commit()
 
     assert scan_wrong_episodes() == []
+
+
+def test_changed_format_preserved_and_explained(library):
+    from pathlib import Path
+
+    video = _download(library, "Clevatess - S02E12", "Clevatess - S01E12", fmt="srt")
+    video = Path(video)
+    saved = video.with_suffix(".de.ass")
+    video.with_suffix(".de.srt").rename(saved)
+    hits = scan_wrong_episodes()
+    assert len(hits) == 1 and hits[0].format_changed
+    assert requeue_findings(hits) == 0 and saved.is_file()

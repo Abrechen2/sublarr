@@ -58,6 +58,39 @@ export function Assistant({
   });
   const models = (speech ? data?.speech : data?.translation) ?? [];
   const model = models.find(m => m.id === backend) ?? models[0];
+  const [otherId, compare] = useState('');
+  const [otherApproval, approveOther] = useState('');
+  const [alternative, setAlternative] = useState<Draft>();
+  const [choices, choose] = useState<Record<number, number>>({});
+  const other =
+    !speech && scope === 'line' ? models.find(m => m.id === otherId && m.id !== model?.id) : undefined;
+  const otherAddress = other && JSON.stringify(targetAddress(other));
+  const [termsFor, setTermsFor] = useState('');
+  const [useTerms, setUseTerms] = useState(false);
+  const terms = useQuery({
+    queryKey: ['studio', 'terms', project.seriesId, target],
+    enabled: !speech && !!project.seriesId && isTag(target) && termsFor === target,
+    queryFn: async () =>
+      (
+        await api.get<{ terms: string[][] }>('/studio/glossary', {
+          params: { target, series_id: project.seriesId },
+        })
+      ).data.terms,
+  });
+  const existing = new Set(glossary.split('\n').map(line => line.split('=')[0].trim().toLowerCase()));
+  const additions = (!speech && termsFor === target ? (terms.data ?? []) : [])
+    .filter(
+      ([a, b]) =>
+        !!a &&
+        !!b &&
+        !/[=\r\n]/.test(a + b) &&
+        a.length <= 200 &&
+        b.length <= 200 &&
+        !existing.has(a.toLowerCase())
+    )
+    .slice(0, Math.max(0, 60 - existing.size))
+    .map(([a, b]) => a + ' = ' + b);
+  const effectiveGlossary = useTerms ? [glossary, ...additions].filter(Boolean).join('\n') : glossary;
   const [approval, approve] = useState('');
   const address = model && JSON.stringify(targetAddress(model));
   const language = speech ? spoken : source;
@@ -65,7 +98,12 @@ export function Assistant({
     !(scope === 'line' && cues[index].locked) &&
     (speech ? /^[a-z]{2,3}$/.test(language) : isTag(language)) &&
     (speech || (isTag(target) && source.toLowerCase() !== target.toLowerCase()));
-  const valid = validLanguages && !!model && !model.blocked && (model.local || approval === address);
+  const valid =
+    (!other || other.local || otherApproval === otherAddress) &&
+    validLanguages &&
+    !!model &&
+    !model.blocked &&
+    (model.local || approval === address);
   const running = progress !== undefined;
   useEffect(() => {
     const el = dialog.current!;
@@ -82,6 +120,8 @@ export function Assistant({
   function switchMode(value: boolean) {
     if (value === speech) return;
     setSpeech(value);
+    compare('');
+    approveOther('');
     setBackend('');
     approve('');
     setError('');
@@ -105,6 +145,8 @@ export function Assistant({
     controller.current = job;
     setProgress(0);
     setError('');
+    setAlternative(undefined);
+    choose({});
     setReviewOnly(false);
     const params = {
       model,
@@ -133,7 +175,7 @@ export function Assistant({
         target,
         track,
         vad,
-        glossary,
+        effectiveGlossary,
         project.video,
         version,
         cues,
@@ -141,7 +183,7 @@ export function Assistant({
       const old = whole && reuse ? await loadJob(projectId) : undefined;
       const config = {
         ...params,
-        glossary,
+        glossary: effectiveGlossary,
         projectId,
         cache: whole ? (old?.key === key ? old : { key, parts: {} }) : undefined,
       };
@@ -149,6 +191,17 @@ export function Assistant({
       const result = speech
         ? await speechDraft(config, project.video!, track, vad, scope === 'minute')
         : await translateDraft(config, target);
+      if (other && !job.signal.aborted) {
+        try {
+          const second = await translateDraft(
+            { ...params, model: other, glossary: effectiveGlossary },
+            target
+          );
+          if (!job.signal.aborted) setAlternative(second);
+        } catch {
+          if (!job.signal.aborted) setError(t('studio.modelError'));
+        }
+      }
       if (!job.signal.aborted)
         setDraft({
           ...result,
@@ -178,7 +231,10 @@ export function Assistant({
           maxLength={speech ? 3 : 63}
           value={value}
           onFocus={e => e.target.select()}
-          onChange={e => set(e.target.value.toLowerCase().trim())}
+          onChange={e => {
+            setUseTerms(false);
+            set(e.target.value.toLowerCase().trim());
+          }}
         />
       </label>
     );
@@ -192,7 +248,30 @@ export function Assistant({
           {i + 1} · {time(c.start)} {flagged && t('studio.review')}
         </small>
         {!draft.replace && <small dir={direction(source)}>{visible(cues[i].text)}</small>}
+        {alternative && <strong>{model?.name}</strong>}
         <p dir={direction(speech ? spoken : target)}>{visible(c.text)}</p>
+        {alternative && (
+          <>
+            <button aria-pressed={!choices[i]} onClick={() => choose({ [i]: 0 })}>
+              {t('studio.useVersion')}
+            </button>
+            <strong>
+              {other?.name} {alternative.review.includes(i) && t('studio.review')}
+            </strong>
+            <p dir={direction(target)}>{visible(alternative.rows[i].text)}</p>
+            <button aria-pressed={choices[i] === 1} onClick={() => choose({ [i]: 1 })}>
+              {t('studio.useVersion')}
+            </button>
+          </>
+        )}
+        {!speech && scope === 'all' && !cues[i].locked && (
+          <button
+            aria-pressed={choices[i] === 2}
+            onClick={() => choose(prev => ({ ...prev, [i]: prev[i] === 2 ? 0 : 2 }))}
+          >
+            {t('studio.originalLine')}
+          </button>
+        )}
       </div>,
     ];
   });
@@ -250,6 +329,8 @@ export function Assistant({
                       value={model.id}
                       onChange={e => {
                         approve('');
+                        compare('');
+                        approveOther('');
                         setBackend(e.target.value);
                       }}
                     >
@@ -369,14 +450,107 @@ export function Assistant({
               <button onClick={stop}>{t('studio.stop')}</button>
             </div>
           ) : (
-            <button className="primary" disabled={!valid || !model} onClick={start}>
-              {t('studio.generate')}
-            </button>
+            <>
+              {!speech && model && (
+                <>
+                  {project.seriesId && isTag(target) && (
+                    <details>
+                      <summary>{t('studio.useSeries')}</summary>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTermsFor(target);
+                          setUseTerms(false);
+                        }}
+                      >
+                        {t('studio.useSeries')}
+                      </button>
+                      {termsFor === target &&
+                        (terms.isError ? (
+                          <small>{t('studio.termFail')}</small>
+                        ) : (
+                          terms.data &&
+                          (additions.length ? (
+                            <>
+                              <ul>
+                                {additions.map(line => (
+                                  <li dir="auto" key={line}>
+                                    {line}
+                                  </li>
+                                ))}
+                              </ul>
+                            </>
+                          ) : (
+                            <small>{t('studio.noTerms')}</small>
+                          ))
+                        ))}
+                    </details>
+                  )}
+                  {!!additions.length && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={useTerms}
+                        onChange={e => setUseTerms(e.target.checked)}
+                      />
+                      {t('studio.seriesTerms', { count: additions.length })}
+                    </label>
+                  )}
+                  {scope === 'line' && models.length > 1 && (
+                    <>
+                      <label>
+                        {t('studio.compare')}
+                        <select
+                          value={other?.id ?? ''}
+                          onChange={event => {
+                            compare(event.target.value);
+                            approveOther('');
+                          }}
+                        >
+                          <option value="">{t('studio.compareOff')}</option>
+                          {models
+                            .filter(m => m.id !== model.id)
+                            .map(m => (
+                              <option key={m.id} value={m.id}>
+                                {m.name}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      {other && !other.local && (
+                        <label>
+                          {other.host || other.name} · {t('studio.external')}
+                          <input
+                            type="checkbox"
+                            checked={otherApproval === otherAddress}
+                            onChange={e => approveOther(e.target.checked ? (otherAddress ?? '') : '')}
+                          />
+                          {t('studio.approveTarget')}
+                        </label>
+                      )}
+                    </>
+                  )}
+                  <small>
+                    {t('studio.requestCount', {
+                      count:
+                        scope === 'line' ? (other ? 2 : 1) : Math.ceil(cues.length / (model.limit || 1)),
+                    })}
+                  </small>
+                  {(!model.local || (other && !other.local)) && (
+                    <small>{t('studio.unknownPrice')}</small>
+                  )}
+                </>
+              )}
+              <button className="primary" disabled={!valid || !model} onClick={start}>
+                {t('studio.generate')}
+              </button>
+            </>
           )}
         </>
       ) : (
         <>
           <div className="st-head">
+            {error && <p role="alert">{error}</p>}
             <h2>
               {model?.name} · {speech ? spoken : source + ' → ' + target}
             </h2>
@@ -392,8 +566,29 @@ export function Assistant({
             <button onClick={() => setDraft(undefined)}>{t('studio.backOptions')}</button>
             <button
               className="primary"
-              disabled={!draft.rows.some((c, i) => c !== cues[i])}
-              onClick={() => apply(draft)}
+              disabled={
+                !(choices[index] === 1 && alternative ? alternative : draft).rows.some(
+                  (c, i) => choices[i] !== 2 && c !== cues[i]
+                )
+              }
+              onClick={() => {
+                const second = alternative && choices[index] === 1 ? alternative : undefined;
+                const kept = Object.keys(choices)
+                  .map(Number)
+                  .filter(i => choices[i] === 2);
+                apply({
+                  ...draft,
+                  model: second ? other?.name : draft.model,
+                  rows: (second ?? draft).rows.map((row, i) => (kept.includes(i) ? cues[i] : row)),
+                  review: [
+                    ...new Set([
+                      ...draft.review.filter(i => !second || i !== index),
+                      ...(second?.review ?? []),
+                      ...kept,
+                    ]),
+                  ],
+                });
+              }}
             >
               <Check />
               {draft.newLang ? t('studio.addTarget') : t('studio.applyDraft')}

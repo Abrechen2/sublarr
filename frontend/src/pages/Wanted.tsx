@@ -521,7 +521,7 @@ export function WantedPage() {
             <thead className="bg-elevated" style={{ position: 'sticky', top: 0, zIndex: 1 }}>
               <tr style={{ borderBottom: '1px solid var(--border)' }}>
                 <th scope="col" className="text-left px-3 py-2.5 w-8">
-                  <button onClick={toggleSelectAll} className="p-0.5 text-muted">
+                  <button onClick={toggleSelectAll} aria-label={t('common:studio.pickAll')} aria-pressed={allSelected} className="p-0.5 text-muted">
                     {allSelected ? (
                       <CheckSquare size={14} className="text-accent" />
                     ) : someSelected ? (

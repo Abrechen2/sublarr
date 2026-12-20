@@ -61,6 +61,7 @@ export async function getRepairStatus(): Promise<RepairStatus> {
 
 /** A saved subtitle whose winning release names another episode than its video. */
 export interface WrongEpisodeFinding {
+  format_changed?: boolean
   video: string
   sidecar: string
   language: string

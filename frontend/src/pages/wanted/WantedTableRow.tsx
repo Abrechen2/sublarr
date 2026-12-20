@@ -441,7 +441,7 @@ export function WantedTableRow({
               const idx = visibleIds.indexOf(item.id)
               onToggleItem(scope, item.id, idx, e.shiftKey, visibleIds)
             }}
-            className="p-0.5"
+            aria-label={t('common:studio.pickOne', { name: item.title || item.file_path })} aria-pressed={isSelected} className="p-0.5"
             style={{ color: 'var(--text-muted)' }}
           >
             {isSelected ? (

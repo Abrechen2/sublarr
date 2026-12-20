@@ -567,6 +567,21 @@ def studio_transcribe():
         models.speech_slot.release()
 
 
+@bp.get("/studio/glossary")
+def studio_glossary():
+    from subtitle_tags import valid_tag
+    from translator.manager import _load_glossary_entries
+
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    target = request.args.get("target", "")
+    series_id = request.args.get("series_id", type=int)
+    if not valid_tag(target) or not series_id:
+        return jsonify(error="Invalid language or series"), 400
+    entries = _load_glossary_entries(series_id, target) or []
+    return jsonify(terms=[[x["source_term"], x["target_term"]] for x in entries])
+
+
 @bp.post("/studio/translate")
 @limiter.limit("60 per minute")
 def studio_translate():
