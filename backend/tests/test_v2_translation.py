@@ -38,3 +38,48 @@ def test_model_and_glossary_isolate_exact_and_fuzzy_memory(app_ctx):
     manager.backend_config.return_value = {"model": "second"}
     with memory_scope(manager, ["ollama"], [], 1):
         assert lookup() is None
+
+
+@pytest.mark.parametrize("tag", ["und", "", None])
+def test_untagged_audio_needs_specific_series_language(tag, monkeypatch):
+    context = {"sonarr_series_id": 17}
+    probe = {"streams": [{"codec_type": "audio", "tags": {"language": tag}}]}
+    monkeypatch.setattr("db.profiles.get_series_profile_assignments", lambda instance: {17: 2})
+    monkeypatch.setattr(
+        "db.profiles.get_series_profile", lambda key, instance: {"source_language": "de"}
+    )
+    assert _only_target_audio(probe, "de", "file.mkv", context)
+    assert not _only_target_audio(probe, "de", "file.mkv", dict(context, original_language="en"))
+    assert not _only_target_audio(probe, "de", "file.mkv", {"sonarr_series_id": 1})
+    probe["streams"].append({"codec_type": "audio", "tags": {"language": "eng"}})
+    assert not _only_target_audio(probe, "de", "file.mkv", context)
+
+
+def test_translation_recovery_preserves_live_and_interrupted_jobs(monkeypatch):
+    from unittest.mock import Mock, call
+
+    from services import translation_recovery as recovery
+
+    queue = Mock()
+    queue.get_backend_info.return_value = {"type": "rq"}
+    queue.get_job.side_effect = lambda key: True if key == "live" else None
+    update = Mock()
+    monkeypatch.setattr(recovery, "update_job", update)
+    monkeypatch.setattr(
+        recovery,
+        "get_jobs",
+        lambda status, per_page: {
+            "data": [{"id": "live"}, {"id": "running"}]
+            if status == "running"
+            else [{"id": "force", "force": True}, {"id": "waiting"}]
+        },
+    )
+    recovery.recover(queue, True)
+    update.assert_not_called()
+    queue.enqueue.assert_not_called()
+    queue.get_backend_info.return_value = {"type": "memory"}
+    recovery.recover(queue, True)
+    assert update.call_args_list == [
+        call(k, "failed", error=recovery.INTERRUPTED) for k in ("running", "force")
+    ]
+    assert queue.enqueue.call_count == 1 and queue.enqueue.call_args.kwargs["job_id"] == "waiting"

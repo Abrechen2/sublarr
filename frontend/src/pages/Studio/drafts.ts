@@ -17,6 +17,7 @@ import { api } from '@/api/core';
 import { readDoc, visible, editDialogue, invalid, type Cue } from './document';
 
 export type Model = {
+  reviewer?: boolean;
   id: string;
   name: string;
   local: boolean;

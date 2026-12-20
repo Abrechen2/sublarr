@@ -783,3 +783,65 @@ def studio_exports():
     from services.studio_export import list_exports
 
     return jsonify(list_exports(selection["media"]))
+
+
+@bp.route("/studio/profiles", methods=["GET", "PUT"])
+def studio_profiles():
+    import json
+
+    from db.config import save_config_entry
+    from services import studio_profiles as presets
+
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    if request.method == "PUT":
+        try:
+            data = presets.validate(request.get_json(silent=True))
+        except ValueError:
+            return jsonify(error="Invalid profiles"), 400
+        save_config_entry(presets.KEY, json.dumps(data))
+    else:
+        data = presets.settings()
+    return jsonify(**data, recommended=presets.recommended(), providers=sorted(presets.PROVIDERS))
+
+
+@bp.post("/studio/review")
+@limiter.limit("30 per minute")
+def studio_review():
+    from services import studio_models as models
+    from services import studio_review as review
+    from services.studio_targets import approved
+    from subtitle_tags import valid_tag
+
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Invalid input"), 400
+    data = {
+        key: body.get(key)
+        for key in ("source", "target", "sourceLine", "draft", "before", "after", "ui")
+    }
+    if (
+        not all(isinstance(v, str) and len(v) <= 1200 for v in data.values())
+        or not all(valid_tag(data[k]) for k in ("source", "target"))
+        or not data["sourceLine"].strip()
+        or data["ui"] not in ("de", "en")
+    ):
+        return jsonify(error="Invalid lines"), 400
+    entry = next(
+        (x for x in models.options()["translation"] if x["id"] == body.get("backend")), None
+    )
+    if not entry or not review.supported(entry["id"]):
+        return jsonify(error="Unavailable model"), 400
+    if not approved(entry, body):
+        return jsonify(error="Confirm destination"), 409
+    if not models.translation_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        return jsonify(review.review(entry["id"], data))
+    except Exception:
+        logger.warning("Studio proofreader returned no usable assessment")
+        return jsonify(error="Review unavailable"), 422
+    finally:
+        models.translation_slot.release()

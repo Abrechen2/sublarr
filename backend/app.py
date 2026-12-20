@@ -642,17 +642,13 @@ def create_app(testing=False):
         except Exception as _e:
             logger.warning("wanted_items dedup failed (non-fatal): %s", _e)
 
-        # Mark any jobs stuck in "running" state as failed (zombie cleanup after crash/restart)
         if not testing:
             try:
-                from db.jobs import get_jobs, update_job
+                from services.translation_recovery import recover
 
-                zombie_page = get_jobs(status="running", per_page=200)
-                for zombie in zombie_page.get("data", []):
-                    update_job(zombie["id"], "failed", error="Server restarted — job interrupted")
-                    logger.info("Cleaned up zombie job %s", zombie["id"])
-            except Exception as e:
-                logger.warning("Zombie job cleanup failed: %s", e)
+                recover(app.job_queue, settings.translation_enabled)
+            except Exception:
+                logger.exception("Translation queue recovery failed")
 
         # Initialize event system (SocketIO bridge + hook/webhook subscribers)
         from events import init_event_system

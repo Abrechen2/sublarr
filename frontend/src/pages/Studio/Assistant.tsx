@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import { Languages, Mic, X, Check } from 'lucide-react';
 import { api } from '@/api/core';
 import { targetAddress, speechDraft, translateDraft, type Model, type Draft } from './drafts';
-import { visible, time, type Cue } from './document';
+import { Proofread } from './Proofread';
+import { editDialogue, visible, time, type Cue } from './document';
 import type { Project } from './index';
 
 type Props = {
@@ -46,6 +47,7 @@ export function Assistant({
     trackLang || (/[ぁ-んァ-ン]/.test(cues[index].text) ? 'ja' : 'en')
   );
   const [target, setTarget] = useState('de');
+  const [corrections, correct] = useState<Record<number, string>>({});
   const [draft, setDraft] = useState<Draft>();
   const [error, setError] = useState('');
   const [progress, setProgress] = useState<number>();
@@ -63,7 +65,9 @@ export function Assistant({
   const [alternative, setAlternative] = useState<Draft>();
   const [choices, choose] = useState<Record<number, number>>({});
   const other =
-    !speech && scope === 'line' ? models.find(m => m.id === otherId && m.id !== model?.id) : undefined;
+    !speech && scope === 'line'
+      ? models.find(m => m.id === otherId && m.id !== model?.id)
+      : undefined;
   const otherAddress = other && JSON.stringify(targetAddress(other));
   const [termsFor, setTermsFor] = useState('');
   const [useTerms, setUseTerms] = useState(false);
@@ -77,7 +81,9 @@ export function Assistant({
         })
       ).data.terms,
   });
-  const existing = new Set(glossary.split('\n').map(line => line.split('=')[0].trim().toLowerCase()));
+  const existing = new Set(
+    glossary.split('\n').map(line => line.split('=')[0].trim().toLowerCase())
+  );
   const additions = (!speech && termsFor === target ? (terms.data ?? []) : [])
     .filter(
       ([a, b]) =>
@@ -90,7 +96,9 @@ export function Assistant({
     )
     .slice(0, Math.max(0, 60 - existing.size))
     .map(([a, b]) => a + ' = ' + b);
-  const effectiveGlossary = useTerms ? [glossary, ...additions].filter(Boolean).join('\n') : glossary;
+  const effectiveGlossary = useTerms
+    ? [glossary, ...additions].filter(Boolean).join('\n')
+    : glossary;
   const [approval, approve] = useState('');
   const address = model && JSON.stringify(targetAddress(model));
   const language = speech ? spoken : source;
@@ -202,17 +210,21 @@ export function Assistant({
           if (!job.signal.aborted) setError(t('studio.modelError'));
         }
       }
-      if (!job.signal.aborted)
-        setDraft({
-          ...result,
-          review:
-            !speech && scope === 'line' && newTrack
-              ? [...result.review, ...cues.flatMap((_, i) => (i === index ? [] : [i]))]
-              : result.review,
-          newLang:
-            result.replace || (!speech && (newTrack || whole)) ? (speech ? spoken : target) : undefined,
-          model: model.name,
-        });
+      if (!job.signal.aborted) correct({});
+      setDraft({
+        ...result,
+        review:
+          !speech && scope === 'line' && newTrack
+            ? [...result.review, ...cues.flatMap((_, i) => (i === index ? [] : [i]))]
+            : result.review,
+        newLang:
+          result.replace || (!speech && (newTrack || whole))
+            ? speech
+              ? spoken
+              : target
+            : undefined,
+        model: model.name,
+      });
     } catch (e) {
       if (!job.signal.aborted)
         setError(
@@ -239,6 +251,7 @@ export function Assistant({
       </label>
     );
   }
+  const reviewers = models.filter(m => m.reviewer);
   const rows = draft?.rows.flatMap((c, i) => {
     const flagged = draft.review.includes(i);
     if (reviewOnly ? !flagged : scope === 'line' && index !== i) return [];
@@ -252,18 +265,62 @@ export function Assistant({
         <p dir={direction(speech ? spoken : target)}>{visible(c.text)}</p>
         {alternative && (
           <>
-            <button aria-pressed={!choices[i]} onClick={() => choose({ [i]: 0 })}>
+            <button
+              aria-pressed={!choices[i]}
+              onClick={() => {
+                correct({});
+                choose({ [i]: 0 });
+              }}
+            >
               {t('studio.useVersion')}
             </button>
             <strong>
               {other?.name} {alternative.review.includes(i) && t('studio.review')}
             </strong>
             <p dir={direction(target)}>{visible(alternative.rows[i].text)}</p>
-            <button aria-pressed={choices[i] === 1} onClick={() => choose({ [i]: 1 })}>
+            <button
+              aria-pressed={choices[i] === 1}
+              onClick={() => {
+                correct({});
+                choose({ [i]: 1 });
+              }}
+            >
               {t('studio.useVersion')}
             </button>
           </>
         )}
+        {!speech &&
+          reviewers.length > 0 &&
+          !cues[i].locked &&
+          !cues[i].accepted &&
+          choices[i] !== 2 &&
+          (corrections[i] ? (
+            <div>
+              <p dir="auto">{corrections[i]}</p>
+              <button
+                onClick={() =>
+                  correct(old => {
+                    const next = { ...old };
+                    delete next[i];
+                    return next;
+                  })
+                }
+              >
+                {t('studio.undoCorrection')}
+              </button>
+            </div>
+          ) : (
+            <Proofread
+              key={choices[i] ?? 0}
+              models={reviewers}
+              source={source}
+              target={target}
+              cues={cues}
+              i={i}
+              draft={visible((choices[i] === 1 && alternative ? alternative.rows[i] : c).text)}
+              use={text => correct(old => ({ ...old, [i]: text }))}
+            />
+          ))}
         {!speech && scope === 'all' && !cues[i].locked && (
           <button
             aria-pressed={choices[i] === 2}
@@ -349,7 +406,9 @@ export function Assistant({
                       </option>
                       {speech && <option value="minute">{t('studio.minute')}</option>}
                       <option value="all">
-                        {speech ? t('studio.videoAll') : t('studio.trackAll', { count: cues.length })}
+                        {speech
+                          ? t('studio.videoAll')
+                          : t('studio.trackAll', { count: cues.length })}
                       </option>
                     </select>
                   </label>
@@ -523,7 +582,9 @@ export function Assistant({
                           <input
                             type="checkbox"
                             checked={otherApproval === otherAddress}
-                            onChange={e => approveOther(e.target.checked ? (otherAddress ?? '') : '')}
+                            onChange={e =>
+                              approveOther(e.target.checked ? (otherAddress ?? '') : '')
+                            }
                           />
                           {t('studio.approveTarget')}
                         </label>
@@ -533,7 +594,11 @@ export function Assistant({
                   <small>
                     {t('studio.requestCount', {
                       count:
-                        scope === 'line' ? (other ? 2 : 1) : Math.ceil(cues.length / (model.limit || 1)),
+                        scope === 'line'
+                          ? other
+                            ? 2
+                            : 1
+                          : Math.ceil(cues.length / (model.limit || 1)),
                     })}
                   </small>
                   {(!model.local || (other && !other.local)) && (
@@ -568,7 +633,7 @@ export function Assistant({
               className="primary"
               disabled={
                 !(choices[index] === 1 && alternative ? alternative : draft).rows.some(
-                  (c, i) => choices[i] !== 2 && c !== cues[i]
+                  (c, i) => choices[i] !== 2 && (c !== cues[i] || !!corrections[i])
                 )
               }
               onClick={() => {
@@ -579,7 +644,13 @@ export function Assistant({
                 apply({
                   ...draft,
                   model: second ? other?.name : draft.model,
-                  rows: (second ?? draft).rows.map((row, i) => (kept.includes(i) ? cues[i] : row)),
+                  rows: (second ?? draft).rows.map((row, i) =>
+                    kept.includes(i)
+                      ? cues[i]
+                      : corrections[i]
+                        ? { ...row, text: editDialogue(row.text, corrections[i]) }
+                        : row
+                  ),
                   review: [
                     ...new Set([
                       ...draft.review.filter(i => !second || i !== index),

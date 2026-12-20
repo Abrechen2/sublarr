@@ -80,6 +80,10 @@ class TranslationManager:
                 logger.error("Failed to create backend %s: %s", name, e)
                 return None
 
+    def for_model(self, name: str, model: str):
+        """Create an independent instance without changing automatic translation."""
+        return self._backend_classes[name](**(self.backend_config(name) | {"model": model}))
+
     def get_all_backends(self) -> list[dict]:
         """Return info about all registered backends.
 

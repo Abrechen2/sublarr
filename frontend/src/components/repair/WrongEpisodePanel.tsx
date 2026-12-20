@@ -28,7 +28,11 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     enabled: false,
   });
 
-  const picked = (scan?.findings ?? []).filter(f => !f.format_changed && !unticked.has(f.sidecar)).map(f => f.sidecar);
+  const picked = (scan?.findings ?? [])
+    .filter(f =>
+      f.format_changed ? !!f.converted && unticked.has(f.sidecar) : !unticked.has(f.sidecar)
+    )
+    .map(f => f.sidecar);
 
   const requeue = useMutation({
     mutationFn: () => requeueWrongEpisodes(language || undefined, picked),
@@ -60,8 +64,13 @@ export function WrongEpisodePanel({ language }: { language: string }) {
       <div className="flex items-start gap-2">
         <SearchX size={16} className="mt-0.5 shrink-0 text-warning" />
         <div>
-          <h3 className="text-sm font-semibold text-foreground">{t('repair.wrong_episode.title')}</h3>
-          <details className="text-xs text-muted mt-1"><summary className="cursor-pointer">{t('studio.roleDetails')}</summary><p className="text-xs text-muted mt-1">{t('repair.wrong_episode.intro')}</p></details>
+          <h3 className="text-sm font-semibold text-foreground">
+            {t('repair.wrong_episode.title')}
+          </h3>
+          <details className="text-xs text-muted mt-1">
+            <summary className="cursor-pointer">{t('studio.roleDetails')}</summary>
+            <p className="text-xs text-muted mt-1">{t('repair.wrong_episode.intro')}</p>
+          </details>
         </div>
       </div>
 
@@ -105,7 +114,12 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                       <input
                         type="checkbox"
                         className="mt-0.5"
-                        disabled={f.format_changed} checked={!f.format_changed && !unticked.has(f.sidecar)}
+                        disabled={f.format_changed && !f.converted}
+                        checked={
+                          f.format_changed
+                            ? !!f.converted && unticked.has(f.sidecar)
+                            : !unticked.has(f.sidecar)
+                        }
                         onChange={() => toggle(f.sidecar)}
                         aria-label={f.sidecar.split('/').pop()}
                       />
@@ -114,7 +128,11 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                         <span className="text-muted">
                           {' '}
                           — {f.provider}: {f.release}
-                          {f.format_changed && <span className="block text-warning">{t('studio.converted')}</span>}
+                          {f.format_changed && (
+                            <span className="block text-warning">
+                              {f.converted ? t('studio.convertedOptIn') : t('studio.converted')}
+                            </span>
+                          )}
                         </span>
                       </span>
                     </label>

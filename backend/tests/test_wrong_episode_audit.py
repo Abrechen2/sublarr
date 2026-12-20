@@ -365,6 +365,23 @@ def test_changed_format_preserved_and_explained(library):
     video = Path(video)
     saved = video.with_suffix(".de.ass")
     video.with_suffix(".de.srt").rename(saved)
+    saved.write_text("1\n00:00:00,000 --> 00:00:01,000\nNot an ASS file")
     hits = scan_wrong_episodes()
     assert len(hits) == 1 and hits[0].format_changed
     assert requeue_findings(hits) == 0 and saved.is_file()
+
+
+def test_srt_conversion_requeue_requires_original_identity(library):
+    from dataclasses import replace
+    from pathlib import Path
+
+    video = Path(_download(library, "Clevatess - S02E12", "Clevatess - S01E12", fmt="srt"))
+    sidecar = video.with_suffix(".de.ass")
+    video.with_suffix(".de.srt").rename(sidecar)
+    (hit,) = scan_wrong_episodes()
+    assert hit.as_dict()["converted"]
+    assert requeue_findings([replace(hit, subtitle_id="other")]) == 0
+    assert requeue_findings([replace(hit, provider="other")]) == 0
+    assert sidecar.is_file()
+    assert requeue_findings([hit]) == 1
+    assert not sidecar.exists()

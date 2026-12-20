@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { StudioProfiles } from './StudioProfiles';
 import { AssistantAccess } from './AssistantAccess';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -8,6 +10,9 @@ import { boolVal } from '@/lib/configUtils';
 
 export default function StudioSettings() {
   const { t } = useTranslation('common');
+  const [publishing, setPublishing] = useState(
+    () => localStorage.getItem('studio.publishing') === 'yes'
+  );
   const config = useConfig();
   const update = useUpdateConfig();
   const enabled = boolVal(config.data, 'studio_enabled');
@@ -31,6 +36,23 @@ export default function StudioSettings() {
           </Link>
         )}
       </div>
+      {enabled && <StudioProfiles />}
+      {enabled && (
+        <div className="rounded-xl border border-border p-5 bg-surface flex items-center justify-between gap-6">
+          <label htmlFor="studio-publishing" className="text-sm">
+            {t('studio.showPublishing')}
+          </label>
+          <input
+            id="studio-publishing"
+            type="checkbox"
+            checked={publishing}
+            onChange={event => {
+              localStorage.setItem('studio.publishing', event.target.checked ? 'yes' : 'no');
+              setPublishing(event.target.checked);
+            }}
+          />
+        </div>
+      )}
       <AssistantAccess />
     </SettingsDetailLayout>
   );

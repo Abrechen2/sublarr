@@ -6,18 +6,21 @@ import re
 from pathlib import Path
 from threading import BoundedSemaphore
 
+from services import studio_profiles as presets
 from services.studio_targets import destination, translation_target
 from translation import get_translation_manager
 from translation.dialogue import copied_dialogue
 from whisper import get_whisper_manager
 
 speech_slot = BoundedSemaphore(1)
-translation_slot = BoundedSemaphore(2)
+translation_slot = presets.Capacity()
 
 
 def options():
     from whisper.faster_whisper_backend import HAS_FASTER_WHISPER
 
+    settings = presets.settings()
+    threads, batch, _ = presets.limits(settings)
     speech = []
     manager = get_translation_manager()
     translators = []
@@ -50,24 +53,47 @@ def options():
     )
     for model in dict.fromkeys(m.strip() for m in models.split(",") if m.strip()):
         translators.append(
-            dict(id="ollama:" + model, name="Ollama · " + model, limit=8, **destination(ollama_url))
+            dict(
+                id="ollama:" + model,
+                name="Ollama · " + model,
+                limit=min(8, batch),
+                **destination(ollama_url),
+            )
         )
     for item in get_translation_manager().get_all_backends():
-        if not item["configured"] or (item["name"] == "ollama" and models):
+        if not item["configured"]:
             continue
         config = manager.backend_config(item["name"])
         model_name = config.get("model") or (
             "mistral-large-latest" if item["name"] == "mistral" else ""
         )
         limit = (item["max_batch_size"] or 8) if item["supports_batch"] else 1
+        routing = translation_target(item["name"], config)
+        for row in settings["profiles"]:
+            if row["provider"] == item["name"]:
+                translators.append(
+                    dict(
+                        id=presets.identifier(row),
+                        name=f"{row['label']} · {row['provider']} · {row['model']}",
+                        limit=min(batch, limit),
+                        **routing,
+                    )
+                )
+        if item["name"] == "ollama" and models:
+            continue
         translators.append(
             dict(
                 id=item["name"],
                 name=item["display_name"] + (f" · {model_name}" if model_name else ""),
                 **translation_target(item["name"], config),
-                limit=min(8, limit),
+                limit=min(batch, limit),
             )
         )
+    speech.sort(key=lambda x: (x.get("blocked", False), threads == 1 and x["id"] != "local:tiny"))
+    from services.studio_review import supported
+
+    for translator in translators:
+        translator["reviewer"] = supported(translator["id"])
     return {"speech": speech, "translation": translators}
 
 
@@ -93,11 +119,16 @@ def _local(name, vad):
     if insufficient_memory(name):
         raise MemoryError("Not enough memory for this Whisper model")
     path = str(Path("/opt/studio/models") / name)
-    if _active is not None and _active.config["model_size"] != path:
+    threads = presets.limits()[0]
+    if _active is not None and (
+        _active.config["model_size"] != path or _active.config.get("cpu_threads") != str(threads)
+    ):
         _active = None
         gc.collect()
     if _active is None:
-        _active = FasterWhisperBackend(model_size=path, device="cpu", compute_type="int8")
+        _active = FasterWhisperBackend(
+            model_size=path, cpu_threads=str(threads), device="cpu", compute_type="int8"
+        )
     _active.config["vad_filter"] = str(vad).lower()
     return _active
 
@@ -108,9 +139,12 @@ def speech_backend(name, vad=True):
     return get_whisper_manager().get_backend(name)
 
 
-def translate(name, lines, source, target, before, after, glossary=None):
+def translator(name, source=None, target=None):
     manager = get_translation_manager()
-    if name.startswith("ollama:"):
+    name, model = presets.resolve(name)
+    if model:
+        backend = manager.for_model(name, model)
+    elif name.startswith("ollama:"):
         from translation.ollama import OllamaBackend
 
         config = manager.backend_config("ollama").copy()
@@ -127,6 +161,11 @@ def translate(name, lines, source, target, before, after, glossary=None):
         backend = manager.get_backend(name)
     if backend is None:
         raise RuntimeError("Unavailable translator")
+    return backend
+
+
+def translate(name, lines, source, target, before, after, glossary=None):
+    backend = translator(name, source, target)
     answer = backend.translate_batch(
         lines,
         source,

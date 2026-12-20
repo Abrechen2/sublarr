@@ -46,8 +46,22 @@ class WrongEpisodeFinding:
     reason: str
     format_changed: bool = False
 
+    @property
+    def identity(self):
+        from services.suspect_sidecars import _norm
+
+        return _norm(self.video), self.language, self.provider, str(self.subtitle_id)
+
     def as_dict(self) -> dict:
-        return dict(self.__dict__)
+        from services.suspect_sidecars import _download_vouching_for
+
+        converted = False
+        if self.format_changed:
+            try:
+                converted = bool(_download_vouching_for(self.sidecar, self.identity))
+            except (OSError, ValueError):
+                pass
+        return dict(self.__dict__, converted=converted)
 
 
 def _video_numbering(video: str) -> tuple[int, list[int]] | None:
@@ -441,9 +455,9 @@ def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
     quarantined = []
     for finding in findings:
         reason = f"release {finding.release!r} {finding.reason}"
-        if finding.format_changed:
-            continue
-        if quarantine_wrong_sidecar(finding.sidecar, finding.video, reason, requeue=False):
+        if quarantine_wrong_sidecar(
+            finding.sidecar, finding.video, reason, requeue=False, expected=finding.identity
+        ):
             quarantined.append((finding.video, finding.language))
     # One rescan per series, not one per episode.
     requeue_videos(quarantined)

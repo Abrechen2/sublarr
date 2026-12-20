@@ -461,19 +461,58 @@ def _translate_file(
 
     if refused:
         return refused
-    if not force and _only_target_audio(probe_data, tgt_lang):
+    if not force and _only_target_audio(probe_data, tgt_lang, mkv_path, arr_context):
         return _skip_result("Only target-language audio and no subtitle source")
     return _fail_result("No source subtitle found to translate from")
 
 
-def _only_target_audio(probe, language):
+def _only_target_audio(probe, language, path=None, context=None):
     from config import _get_language_tags
 
     tags = _get_language_tags(language)
     streams = [s for s in (probe or {}).get("streams", []) if s.get("codec_type") == "audio"]
-    return bool(streams) and all(
-        ((s.get("tags") or {}).get("language") or "").lower() in tags for s in streams
-    )
+    if not streams:
+        return False
+    languages = {str((s.get("tags") or {}).get("language") or "").lower().strip() for s in streams}
+    if languages - {"", "und"} - set(tags):
+        return False
+    if not languages.intersection({"", "und"}):
+        return True
+    if not path and not context:
+        return False
+    from config_language_data import normalize_language_code
+    from db.profiles import get_series_profile, get_series_profile_assignments
+    from db.wanted import get_wanted_items_by_path
+    from services.media_ids import series_key_for_item
+
+    def matches(code):
+        return isinstance(code, str) and (
+            code.lower() in tags
+            or normalize_language_code(code) == normalize_language_code(language)
+        )
+
+    try:
+        item = context or {}
+        if series_key_for_item(item) is None and path:
+            items = get_wanted_items_by_path(path)
+            if items:
+                item = {**items[0], **item}
+        series = series_key_for_item(item)
+        if series is None:
+            return False
+        original = item.get("original_language") or item.get("originalLanguage")
+        if isinstance(original, dict):
+            original = original.get("iso6391") or original.get("code")
+        if original and original != "und":
+            return matches(original)
+        instance = item.get("instance_name") or None
+        assignments = get_series_profile_assignments(instance)
+        if series not in assignments and str(series) not in assignments:
+            return False
+        return matches(get_series_profile(series, instance).get("source_language"))
+    except Exception:
+        logger.debug("Missing series language for untagged audio", exc_info=True)
+        return False
 
 
 class Translator:
