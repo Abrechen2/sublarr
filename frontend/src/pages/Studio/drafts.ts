@@ -1,3 +1,4 @@
+import { mixedScriptWord } from './language';
 import { saveJob, type Cache } from './storage';
 async function part<T>(settings: Settings, key: string, load: () => Promise<{ data: T }>) {
   const { signal, cache, projectId } = settings;
@@ -120,6 +121,7 @@ export async function translateDraft(settings: Settings, target: string): Promis
           return;
         }
         const c = cues[i];
+        if (mixedScriptWord(line.text)) review.push(i);
         rows[i] = { ...c, text: editDialogue(c.text, wrap(c.text, line.text)) };
       });
       failures = 0;

@@ -140,6 +140,7 @@
     "check": "Manuell prüfen",
     "fast": "Über 20 Zeichen/s",
     "long": "Zeilenumbruch prüfen",
+    "mixedScript": "Ungewöhnlicher Schriftwechsel im Wort",
     "english": "Möglicher englischer Rest",
     "unsafe": "Komplexe ASS-Befehle prüfen",
     "bounds": "Position außerhalb des Bilds",

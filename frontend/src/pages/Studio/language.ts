@@ -67,3 +67,14 @@ export function decodeFile(data: ArrayBuffer, encoding: string) {
   if (b[0] === 239 && b[1] === 187 && b[2] === 191) encoding = 'utf-8';
   return new TextDecoder(encoding, { fatal: true }).decode(data);
 }
+
+// Flag likely model artefacts without rejecting names or normal CJK script combinations.
+export function mixedScriptWord(text: string): boolean {
+  for (const word of text.match(/[\p{L}\p{M}]+/gu) ?? []) {
+    if (!/\p{L}/u.test(word)) continue;
+    const letters = word.replace(/\p{M}/gu, '');
+    if (/\p{Script=Arabic}/u.test(letters) && /\p{Script=Hebrew}/u.test(letters)) return true;
+    if (/\p{Script=Cyrillic}/u.test(letters) && /\p{Script=Latin}/u.test(letters)) return true;
+  }
+  return false;
+}

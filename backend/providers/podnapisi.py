@@ -261,8 +261,7 @@ class PodnapisiProvider(SubtitleProvider):
                 raise ProviderRateLimitError("Podnapisi rate limit exceeded")
 
             if resp.status_code != 200:
-                logger.warning("Podnapisi search failed: HTTP %d", resp.status_code)
-                return []
+                raise ProviderError(f"Podnapisi search failed: HTTP {resp.status_code}")
 
             if not resp.content:
                 logger.debug("Podnapisi: empty response")
@@ -272,8 +271,7 @@ class PodnapisiProvider(SubtitleProvider):
             try:
                 root = _parse_xml(resp.content)
             except Exception as e:
-                logger.error("Podnapisi: failed to parse XML response: %s", e)
-                return []
+                raise ProviderError("Podnapisi returned invalid XML") from e
 
             # Find subtitle entries
             # Podnapisi XML structure: <results><subtitle>...</subtitle></results>
@@ -293,10 +291,11 @@ class PodnapisiProvider(SubtitleProvider):
                 except Exception as e:
                     logger.debug("Podnapisi: error parsing subtitle element: %s", e)
 
-        except ProviderRateLimitError:
+        except ProviderError:
             raise
         except Exception as e:
-            logger.error("Podnapisi search error: %s", e, exc_info=True)
+            # Let the manager classify DNS failures instead of recording a successful miss.
+            raise ProviderError("Podnapisi search failed") from e
 
         logger.info("Podnapisi: found %d subtitle results", len(results))
         if results:

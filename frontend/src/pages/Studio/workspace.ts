@@ -1,5 +1,5 @@
 import { profiles, type Profile } from './delivery';
-import { isTag, boundary, countText, type Direction } from './language';
+import { mixedScriptWord, isTag, boundary, countText, type Direction } from './language';
 import { dialogue, editDialogue, invalid, visible, type Cue, type TrackDoc } from './document';
 import { geometry, placement } from './placement';
 import type { Project } from './index';
@@ -124,6 +124,7 @@ export function findings(track: Track, parent?: Track) {
     if (c.from && origins.get(c.from)?.text !== c.baseline) result.push('changed');
     if (c.review) result.push('check');
     if (c.accepted) return result;
+    if (mixedScriptWord(text)) result.push('mixedScript');
     if (track.role === 'dialog' && countText(text) * 1000 > speed * (c.end - c.start))
       result.push('fast');
     if (text.split('\n').length > 2 || text.split('\n').some(x => countText(x) > width))

@@ -652,3 +652,12 @@ class TestHealthCheck:
         healthy, msg = backend.health_check()
         assert healthy is False
         assert "unexpected error" in msg
+
+
+@pytest.mark.parametrize(("target", "phrase"), [("de", "spoken German"), ("ar", "Arabic script")])
+def test_gemma_guidance_for_japanese_dialogue(target, phrase):
+    from translation.ollama import OllamaBackend
+
+    model = OllamaBackend(model="gemma3:12b")
+    messages = model._assemble_messages(["可愛く撮ってください"], "ja", target, None)
+    assert phrase in messages[-1]["content"]

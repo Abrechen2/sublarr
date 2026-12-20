@@ -140,6 +140,7 @@
     "check": "Check manually",
     "fast": "Over 20 characters/s",
     "long": "Check line breaks",
+    "mixedScript": "Unexpected script change within a word",
     "english": "Possible English text",
     "unsafe": "Check complex ASS commands",
     "bounds": "Position outside the frame",

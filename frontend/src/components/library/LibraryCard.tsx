@@ -15,7 +15,7 @@ interface LibraryCardProps {
 }
 
 function isSeries(item: SeriesInfo | MovieInfo): item is SeriesInfo {
-  return 'missing_count' in item
+  return 'episodes' in item
 }
 
 function computeScore(item: SeriesInfo | MovieInfo): number | null {
@@ -29,7 +29,7 @@ function computeScore(item: SeriesInfo | MovieInfo): number | null {
 export function LibraryCard({ item, onClick, style, className, selected, onToggleSelected }: LibraryCardProps) {
   const { t } = useTranslation('library')
   const series = isSeries(item) ? item : null
-  const missingCount = series?.missing_count ?? 0
+  const missingCount = item.missing_count ?? 0
   const score = computeScore(item)
 
   const isComplete = series
@@ -37,7 +37,7 @@ export function LibraryCard({ item, onClick, style, className, selected, onToggl
     : false
 
   const episodeInfo = series
-    ? `S${series.seasons} · ${series.episodes_with_files}/${series.episodes} eps`
+    ? t('card_episodes', { available: series.episodes_with_files, total: series.episodes })
     : null
 
   return (

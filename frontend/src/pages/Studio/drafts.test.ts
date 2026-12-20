@@ -45,3 +45,9 @@ it('transcribes the selected track without altering the input', async () => {
   );
   expect(result.rows[1].text).toBe('{\\pos(3,4)}こんにちは');
 });
+it('retains a mixed-script suggestion for manual review', async () => {
+  vi.mocked(api.post).mockResolvedValueOnce({ data: { lines: [{ text: 'يקסם', review: false }] } });
+  const result = await translateDraft(params, 'ar');
+  expect(result.review).toEqual([1]);
+  expect(result.rows[1].text).toContain('يקסם');
+});

@@ -17,6 +17,17 @@ function example() {
   });
 }
 describe('Studio editing', () => {
+  it('flags mixed words without rejecting multilingual dialogue', () => {
+    const track = current(example());
+    for (const text of ['يקסם', 'Привiт']) {
+      track.doc.cues[0].text = text;
+      expect(findings(track)[0]).toContain('mixedScript');
+    }
+    for (const text of ['العربية שלום', '日本語とカナ', 'Привіт Anna', 'مَرْحَبًا']) {
+      track.doc.cues[0].text = text;
+      expect(findings(track)[0]).not.toContain('mixedScript');
+    }
+  });
   it('isolates translations and reports source drift', () => {
     const book = example(),
       source = current(book);

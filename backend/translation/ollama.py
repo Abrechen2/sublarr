@@ -283,10 +283,15 @@ class OllamaBackend(LLMBackend):
         user_content = build_translation_prompt(
             lines, source_lang, target_lang, glossary_entries, strict=strict
         )
-        if gemma and source_lang == "en" and target_lang == "de":
+        if gemma and target_lang == "de":
             user_content = (
                 "Write natural, concise spoken German. Keep names, pronouns and forms of "
                 "address consistent across the scene. Do not invent line breaks.\n" + user_content
+            )
+        if gemma and target_lang == "ar":
+            user_content = (
+                "Use natural Arabic dialogue. Spell Arabic words entirely in Arabic script. "
+                "Keep foreign names consistent across lines.\n" + user_content
             )
         if gemma and (lookback or lookahead):
             context = [
