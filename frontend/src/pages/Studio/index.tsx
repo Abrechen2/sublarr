@@ -1,3 +1,4 @@
+import { encodings, decodeFile } from './language';
 import { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -61,6 +62,7 @@ function Workspace() {
   const [filter, setFilter] = useState('');
   const [opening, setOpening] = useState(false);
   const [error, setError] = useState(false);
+  const [encoding, chooseEncoding] = useState('utf-8');
   const input = useRef<HTMLInputElement>(null);
   const library = useQuery({
     queryKey: ['studio', 'titles'],
@@ -201,6 +203,16 @@ function Workspace() {
           <FolderOpen />
           {t('studio.local')}
         </button>
+        <label>
+          {t('studio.encoding')}
+          <select value={encoding} onChange={e => chooseEncoding(e.target.value)}>
+            {encodings.map(e => (
+              <option key={e} value={e}>
+                {e.toUpperCase()}
+              </option>
+            ))}
+          </select>
+        </label>
         <input
           hidden
           ref={input}
@@ -214,7 +226,7 @@ function Workspace() {
               setError(true);
               return;
             }
-            void open(f.name, () => f.text());
+            void open(f.name, async () => decodeFile(await f.arrayBuffer(), encoding));
           }}
         />
         <button

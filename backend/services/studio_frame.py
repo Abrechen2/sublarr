@@ -1,8 +1,9 @@
 """Bounded reference frames and sign tools. All generated files are short-lived."""
 
 import re
+from functools import lru_cache
 from pathlib import Path
-from subprocess import run
+from subprocess import SubprocessError, run
 from tempfile import TemporaryDirectory
 
 
@@ -99,7 +100,7 @@ def sign(media: Path, ms: int, box, language: str, end: int | None):
             dy=(y - bounds[1]) / image.height,
             score=round(score, 3),
         )
-    if language not in {"jpn", "eng", "deu"}:
+    if language not in ocr_languages():
         raise ValueError("Unsupported OCR language")
     buf = BytesIO()
     sample = ImageOps.autocontrast(crop)
@@ -148,3 +149,19 @@ def font_coverage(family, text):
         if not c.isspace() and not any(a <= ord(c) <= b for a, b in covered)
     ]
     return {"family": name, "missing": "".join(missing)}
+
+
+@lru_cache(maxsize=1)
+def ocr_languages():
+    """Only enable language packs locally available to Tesseract."""
+    try:
+        lines = (
+            run(["tesseract", "--list-langs"], capture_output=True, check=True, timeout=5)
+            .stdout.decode()
+            .splitlines()
+        )
+    except (OSError, SubprocessError):
+        return []
+    return sorted(
+        {v for v in lines if re.fullmatch(r"[a-z]{3}(?:_[a-z]+)?", v) and v not in {"osd", "equ"}}
+    )

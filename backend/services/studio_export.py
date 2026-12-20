@@ -11,6 +11,8 @@ from threading import Lock
 
 import pysubs2
 
+from subtitle_tags import valid_tag
+
 _guard = Lock()
 
 
@@ -20,8 +22,7 @@ class ChangedError(Exception):
 
 def target_for(media, language, role, fmt):
     if (
-        not isinstance(language, str)
-        or not re.fullmatch(r"[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})?", language)
+        not valid_tag(language)
         or role not in ("dialog", "sign", "forced", "sdh", "song")
         or fmt not in ("srt", "ass")
     ):

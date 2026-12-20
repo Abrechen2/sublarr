@@ -72,6 +72,10 @@ RUN apt-get update && \
         hunspell-de-de \
         hunspell-en-us \
         libenchant-2-2 \
+        fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
+        tesseract-ocr-jpn tesseract-ocr-ara tesseract-ocr-rus tesseract-ocr-ukr \
+        tesseract-ocr-srp tesseract-ocr-fas tesseract-ocr-heb tesseract-ocr-hin \
+        tesseract-ocr-kor tesseract-ocr-chi-sim tesseract-ocr-chi-tra \
         fonts-liberation && \
     rm -rf /var/lib/apt/lists/*
 

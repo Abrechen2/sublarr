@@ -1,3 +1,4 @@
+import { isTag } from './language';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/core';
@@ -52,7 +53,7 @@ export function ServerExport({ video, track }: { video: string; track: Track }) 
   }
   return (
     <>
-      <button disabled={busy || !lang} onClick={() => run()}>
+      <button disabled={busy || !isTag(lang)} onClick={() => run()}>
         {t('studio.serverSave')}
       </button>
       {last && (

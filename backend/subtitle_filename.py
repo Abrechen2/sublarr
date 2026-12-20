@@ -49,6 +49,8 @@ import os
 import re
 from dataclasses import dataclass
 
+from subtitle_tags import valid_tag
+
 # Hidden subdir layout for backup sidecars. Lives directly inside each
 # series/movie folder so a backup stays adjacent to the file it protects
 # without being visible to media servers. ``.sublarr/`` is also used by
@@ -76,7 +78,7 @@ SUBTITLE_EXTS: frozenset[str] = frozenset({"srt", "ass", "ssa", "vtt"})
 # NOTE: deliberately diverges from remux._SIDECAR_MODIFIERS (has bak, lacks
 # sign/signs; stacks unbounded vs. single trailing token there). The remux
 # table's divergences all err toward NOT parsing = never trashing.
-MODIFIERS: frozenset[str] = frozenset({"hi", "bak", "forced", "sdh", "cc", "sign", "signs"})
+MODIFIERS: frozenset[str] = frozenset({"hi", "bak", "forced", "sdh", "cc", "sign", "signs", "song"})
 
 # Lowercase ISO-639-1 (2 letters) and ISO-639-2 (3 letters). The lookup
 # table in config_language_data is the authoritative list, but for
@@ -169,13 +171,23 @@ def parse_subtitle_filename(path: str) -> ParsedFilename | None:
     # 2. Peel modifiers right-to-left (stack like ``.hi.bak``)
     modifiers: list[str] = []
     while parts and parts[-1].lower() in MODIFIERS:
+        # A standalone .hi denotes Hindi. .en.hi is a hearing-impaired variant.
+        if parts[-1].lower() == "hi" and (
+            len(parts) < 3
+            or not (
+                valid_tag(parts[-2])
+                or parts[-2].lower() in MODIFIERS
+                or _is_known_language_tag(parts[-2].lower())
+            )
+        ):
+            break
         modifiers.append(parts.pop().lower())
 
     # 3. The next-rightmost token must be a language code
     if not parts:
         return None
     lang_candidate = parts[-1].lower()
-    if not (_LANG_RE.match(lang_candidate) or _is_known_language_tag(lang_candidate)):
+    if not (valid_tag(lang_candidate) or _is_known_language_tag(lang_candidate)):
         return None
 
     parts.pop()

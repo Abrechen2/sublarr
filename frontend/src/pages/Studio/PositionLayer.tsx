@@ -14,6 +14,7 @@ import {
 } from './placement';
 
 type LayerProps = {
+  dir?: 'rtl' | 'ltr' | 'auto';
   geometry: Geometry;
   cues: Cue[];
   index: number;
@@ -30,7 +31,15 @@ type Drag = {
   height: number;
 };
 const limit = (n: number, max: number) => Math.min(max, Math.max(0, Math.round(n)));
-export function PositionLayer({ geometry: g, cues, index, ms, editing, change }: LayerProps) {
+export function PositionLayer({
+  dir = 'auto',
+  geometry: g,
+  cues,
+  index,
+  ms,
+  editing,
+  change,
+}: LayerProps) {
   const { t } = useTranslation('common');
   const gesture = useRef<Drag | null>(null);
   const [temporary, setTemporary] = useState<Point>();
@@ -98,6 +107,7 @@ export function PositionLayer({ geometry: g, cues, index, ms, editing, change }:
             <div
               key={i}
               style={style}
+              dir={dir}
               className={'st-caption' + (draggable ? ' st-grab' : '')}
               {...(draggable
                 ? {

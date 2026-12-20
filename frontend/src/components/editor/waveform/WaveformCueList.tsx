@@ -347,7 +347,7 @@ export function WaveformCueList({
                 title={onTextChange ? t('cue_list.dblclick_edit') : undefined}
               >
                 {isEditingThisRow ? (
-                  <textarea
+                  <textarea dir="auto"
                     ref={textareaRef}
                     value={editingDraft}
                     onChange={(ev) => setEditingDraft(ev.target.value)}

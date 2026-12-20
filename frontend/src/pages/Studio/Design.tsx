@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/core';
@@ -31,7 +32,14 @@ export function Design({
     Number(p.values[3] ?? p.point.y),
   ]);
   const [box, setBox] = useState([20, 20, 60, 30]);
-  const [lang, setLang] = useState('jpn');
+  const { data: ocr = [] } = useQuery({
+    queryKey: ['studio', 'ocr-languages'],
+    queryFn: async () => (await api.get<string[]>('/studio/ocr-languages')).data,
+    enabled: !!project.video,
+    staleTime: Infinity,
+  });
+  const [chosen, setLang] = useState('');
+  const lang = ocr.includes(chosen) ? chosen : ocr.includes('jpn') ? 'jpn' : (ocr[0] ?? '');
   const [img, setImg] = useState('');
   const [message, setMessage] = useState('');
   const [scan, setScan] = useState('');
@@ -299,12 +307,14 @@ export function Design({
             {project.video && (
               <>
                 <select aria-label="OCR" value={lang} onChange={e => setLang(e.target.value)}>
-                  <option>jpn</option>
-                  <option>eng</option>
-                  <option>deu</option>
+                  {ocr.map(code => (
+                    <option key={code}>{code}</option>
+                  ))}
                 </select>
                 <button onClick={() => frame('raw')}>{t('studio.rawFrame')}</button>
-                <button onClick={() => frame('scan')}>OCR</button>
+                <button disabled={!lang} onClick={() => frame('scan')}>
+                  OCR
+                </button>
                 <button onClick={() => frame('track')}>{t('studio.trackSign')}</button>
               </>
             )}

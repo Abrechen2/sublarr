@@ -83,10 +83,10 @@ def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=s
                 finding_id=finding_id,
             )
         elif action == "metadata_correction":
-            import re
+            from subtitle_tags import valid_tag
 
             new_lang = opts.get("new_lang") or ""
-            if not re.fullmatch(r"[a-z]{2,3}", new_lang):
+            if not valid_tag(new_lang):
                 return {"changed": False, "reason": "valid new_lang required"}
             from services.subtitle_health.fixers import metadata_correction
 

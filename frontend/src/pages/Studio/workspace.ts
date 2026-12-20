@@ -1,3 +1,5 @@
+import { profiles, type Profile } from './delivery';
+import { isTag, boundary, countText, type Direction } from './language';
 import { dialogue, editDialogue, invalid, visible, type Cue, type TrackDoc } from './document';
 import { geometry, placement } from './placement';
 import type { Project } from './index';
@@ -11,6 +13,8 @@ export type Track = {
   id: string;
   doc: TrackDoc;
   lang: string;
+  direction?: Direction;
+  profile?: Profile;
   role: (typeof roles)[number];
   format: 'ass' | 'srt';
   index: number;
@@ -29,10 +33,17 @@ export type Snapshot = {
   audio: number;
 };
 export function initial(project: Project): Book {
-  const lang =
-    project.name.match(
-      /\.([a-z]{2,3}(?:-[a-z]{2})?)(?:\.(?:forced|sdh))?(?:\.(?:ass|srt))?$/i
-    )?.[1] ?? '';
+  const parts = project.name.replace(/\.(ass|srt)$/i, '').split('.');
+  const last = parts.at(-1)?.toLowerCase() ?? '';
+  const role =
+    roles.find(x => x === last) ??
+    (last === 'signs'
+      ? 'sign'
+      : last === 'hi' && parts.length >= 3 && isTag(parts.at(-2) ?? '')
+        ? 'sdh'
+        : 'dialog');
+  if (role !== 'dialog') parts.pop();
+  const lang = parts.length > 1 && isTag(parts.at(-1)!) ? parts.at(-1)! : '';
   const cues = project.doc.cues.map(c => ({ ...c, id: uid() }));
   return {
     active: 0,
@@ -42,7 +53,7 @@ export function initial(project: Project): Book {
         id: uid(),
         index: project.startIndex ?? 0,
         lang: /^(ass|srt|mkv|mp4)$/i.test(lang) ? '' : lang,
-        role: 'dialog',
+        role,
         format: project.doc.ass ? 'ass' : 'srt',
         doc: { ...project.doc, cues },
       },
@@ -85,6 +96,7 @@ export function addTrack(
       ...book.tracks,
       {
         ...tr,
+        direction: lang === tr.lang ? tr.direction : undefined,
         parent: source ? tr.id : undefined,
         model,
         id: uid(),
@@ -97,6 +109,7 @@ export function addTrack(
 }
 export function findings(track: Track, parent?: Track) {
   const layout = geometry(track.doc.ass);
+  const [speed, width] = profiles[track.profile ?? 'standard'];
   const origins = new Map(parent?.doc.cues.map(c => [c.id, c]));
   const rows = track.doc.cues;
   const problems = rows.map(c => {
@@ -111,9 +124,9 @@ export function findings(track: Track, parent?: Track) {
     if (c.from && origins.get(c.from)?.text !== c.baseline) result.push('changed');
     if (c.review) result.push('check');
     if (c.accepted) return result;
-    if (track.role === 'dialog' && Array.from(text).length * 1000 > 20 * (c.end - c.start))
+    if (track.role === 'dialog' && countText(text) * 1000 > speed * (c.end - c.start))
       result.push('fast');
-    if (text.split('\n').length > 2 || text.split('\n').some(x => Array.from(x).length > 45))
+    if (text.split('\n').length > 2 || text.split('\n').some(x => countText(x) > width))
       result.push('long');
     if (
       track.role === 'dialog' &&
@@ -153,7 +166,7 @@ export function splitLine(c: Cue, pos: number, at: number): Cue[] | undefined {
     !txt.slice(pos).trim() ||
     /[{}]/.test(c.text.replace(/^(?:\{[^{}]*\})+/, '')) ||
     /\\(?:k|move|t\(|p1)/i.test(c.text) ||
-    /[\uDC00-\uDFFF]/.test(txt.charAt(pos))
+    !boundary(txt, pos)
   )
     return;
   const middle =

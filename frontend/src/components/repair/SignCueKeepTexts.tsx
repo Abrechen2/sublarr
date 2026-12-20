@@ -15,7 +15,7 @@ export function SignCueKeepTexts() {
   const [keep, setKeep] = useState<string | null>(null)
 
   return (
-    <textarea
+    <textarea dir="auto"
       rows={3}
       value={keep ?? stored}
       onChange={(e) => setKeep(e.target.value)}

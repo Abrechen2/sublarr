@@ -1,3 +1,4 @@
+import { isTag, direction } from './language';
 import { loadJob } from './storage';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -42,7 +43,7 @@ export function Assistant({
   const [backend, setBackend] = useState('');
   const [spoken, setSpoken] = useState('ja');
   const [source, setSource] = useState(
-    trackLang.split('-')[0] || (/[ぁ-んァ-ン]/.test(cues[index].text) ? 'ja' : 'en')
+    trackLang || (/[ぁ-んァ-ン]/.test(cues[index].text) ? 'ja' : 'en')
   );
   const [target, setTarget] = useState('de');
   const [draft, setDraft] = useState<Draft>();
@@ -60,8 +61,8 @@ export function Assistant({
   const language = speech ? spoken : source;
   const valid =
     !(scope === 'line' && cues[index].locked) &&
-    /^[a-z]{2,3}$/.test(language) &&
-    (speech || (/^[a-z]{2,3}$/.test(target) && source !== target));
+    (speech ? /^[a-z]{2,3}$/.test(language) : isTag(language)) &&
+    (speech || (isTag(target) && source.toLowerCase() !== target.toLowerCase()));
   const running = progress !== undefined;
   useEffect(() => {
     const el = dialog.current!;
@@ -171,7 +172,7 @@ export function Assistant({
         {label}
         <input
           list="studio-languages"
-          maxLength={3}
+          maxLength={speech ? 3 : 63}
           value={value}
           onFocus={e => e.target.select()}
           onChange={e => set(e.target.value.toLowerCase().trim())}
@@ -187,8 +188,8 @@ export function Assistant({
         <small>
           {i + 1} · {time(c.start)} {flagged && t('studio.review')}
         </small>
-        {!draft.replace && <small>{visible(cues[i].text)}</small>}
-        <p>{visible(c.text)}</p>
+        {!draft.replace && <small dir={direction(source)}>{visible(cues[i].text)}</small>}
+        <p dir={direction(speech ? spoken : target)}>{visible(c.text)}</p>
       </div>,
     ];
   });
@@ -284,30 +285,7 @@ export function Assistant({
                     lang(t('studio.to'), target, setTarget)
                   )}
                 </div>
-                <datalist id="studio-languages">
-                  {[
-                    'de',
-                    'en',
-                    'ja',
-                    'fr',
-                    'it',
-                    'es',
-                    'zh',
-                    'ko',
-                    'ru',
-                    'pt',
-                    'ar',
-                    'nl',
-                    'pl',
-                    'tr',
-                  ].map(x => (
-                    <option key={x} value={x}>
-                      {new Intl.DisplayNames([document.documentElement.lang || 'en'], {
-                        type: 'language',
-                      }).of(x)}
-                    </option>
-                  ))}
-                </datalist>
+
                 {speech && model.id.startsWith('local:') && (
                   <label className="st-row">
                     <input type="checkbox" checked={vad} onChange={e => setVad(e.target.checked)} />

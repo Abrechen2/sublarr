@@ -1,3 +1,6 @@
+import { Delivery } from './Delivery';
+import { countText, direction, isTag, type Direction } from './language';
+import { useSupportedLanguages } from '@/hooks/system/core';
 import { transferKaraoke } from './effects';
 import { ServerExport } from './ServerExport';
 import { useMemo, useEffect, useState, useRef } from 'react';
@@ -84,6 +87,8 @@ export default function Editor({
   const [excluded, exclude] = useState<number[]>([]);
   const [shift, offset] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
+  const { data: languages = [] } = useSupportedLanguages();
+  const dir = direction(track.lang, track.direction);
   const parent = book.tracks.find(tr => tr.id === track.parent);
   const problems = useMemo(() => findings(track, parent), [track, parent]);
   const dirty = state !== 'stored';
@@ -488,9 +493,30 @@ export default function Editor({
             aria-label={t('studio.language')}
             placeholder="de-AT"
             value={track.lang}
-            maxLength={14}
-            onChange={e => update({ lang: e.target.value.replace(/[^A-Za-z0-9-]/g, '') })}
+            maxLength={63}
+            list="studio-languages"
+            aria-invalid={!!track.lang && !isTag(track.lang)}
+            onChange={e =>
+              update({ direction: 'auto', lang: e.target.value.replace(/[^A-Za-z0-9-]/g, '') })
+            }
           />
+          <datalist id="studio-languages">
+            {languages.map(l => (
+              <option key={l.code} value={l.code}>
+                {l.name}
+              </option>
+            ))}
+          </datalist>
+          {track.lang && !isTag(track.lang) && <small role="alert">{t('studio.invalidTag')}</small>}
+          <select
+            aria-label={t('studio.direction')}
+            value={track.direction ?? 'auto'}
+            onChange={e => update({ direction: e.target.value as Direction })}
+          >
+            <option value="auto">{t('studio.autoDir')}</option>
+            <option value="rtl">{t('studio.rtl')}</option>
+            <option value="ltr">{t('studio.ltr')}</option>
+          </select>
           <select
             aria-label={t('studio.role')}
             value={track.role}
@@ -556,6 +582,19 @@ export default function Editor({
             )}
           </div>
         )}
+        <Delivery
+          video={project.video}
+          audio={player.audio}
+          key={track.id + '-' + cues.length}
+          track={track}
+          parent={parent}
+          issues={problems.filter(p => p.length).length}
+          now={now}
+          loaded={playing}
+          edit={edit}
+          update={update}
+          move={move}
+        />
         <div className="st-editor">
           <div className="st-box">
             <div className="st-stage">
@@ -564,10 +603,15 @@ export default function Editor({
                 style={{ aspectRatio: playing && aspect ? aspect : layout.w / layout.h }}
               >
                 {player.screen}
-                {format === 'srt' && <div className="st-sub">{active}</div>}
+                {format === 'srt' && (
+                  <div dir={dir} className="st-sub">
+                    {active}
+                  </div>
+                )}
               </div>
               {format === 'ass' && (
                 <PositionLayer
+                  dir={dir}
                   key={index}
                   geometry={layout}
                   cues={cues}
@@ -669,7 +713,9 @@ export default function Editor({
                 </select>
                 {refLine && (
                   <>
-                    <p dir="auto">{visible(refLine.text)}</p>
+                    <p dir={direction(refTrack?.lang ?? '', refTrack?.direction)}>
+                      {visible(refLine.text)}
+                    </p>
                     <div className="st-row">
                       <button
                         disabled={cue.locked}
@@ -723,7 +769,9 @@ export default function Editor({
             </div>
             <textarea
               ref={input}
-              dir="auto"
+              lang={track.lang || undefined}
+              spellCheck={true}
+              dir={dir}
               disabled={cue.locked}
               rows={4}
               aria-label={t('studio.text')}
@@ -754,9 +802,7 @@ export default function Editor({
               <small>
                 {invalid(cue)
                   ? t('studio.invalid')
-                  : Math.round(
-                      (Array.from(visible(cue.text)).length * 1000) / (cue.end - cue.start)
-                    ) +
+                  : Math.round((countText(visible(cue.text)) * 1000) / (cue.end - cue.start)) +
                     ' ' +
                     t('studio.cps')}
               </small>
@@ -778,7 +824,7 @@ export default function Editor({
                 i =>
                   cues[i] && (
                     <button key={i} onClick={() => move(i)}>
-                      {i + 1} · {visible(cues[i].text)}
+                      {i + 1} · <bdi dir={dir}>{visible(cues[i].text)}</bdi>
                     </button>
                   )
               )}
@@ -888,7 +934,7 @@ export default function Editor({
                             )
                           }
                         />
-                        {i + 1} · {visible(cues[i].text)} → {visible(c.text)}
+                        {i + 1} · <bdi dir={dir}>{visible(cues[i].text)}</bdi> → {visible(c.text)}
                       </label>
                     )
                 )}
@@ -912,7 +958,7 @@ export default function Editor({
                   {c.locked ? ' 🔒' : problems[i].length ? ' ⚠' : ''}
                 </b>
                 <small>{time(c.start)}</small>
-                <span dir="auto">{visible(c.text) || '…'}</span>
+                <span dir={dir}>{visible(c.text) || '…'}</span>
               </button>
             ))}
           </div>

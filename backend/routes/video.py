@@ -496,6 +496,15 @@ def studio_models():
     return jsonify(options())
 
 
+@bp.get("/studio/ocr-languages")
+def studio_ocr_languages():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services.studio_frame import ocr_languages
+
+    return jsonify(ocr_languages())
+
+
 def _studio_language(value):
     return isinstance(value, str) and re.fullmatch("[a-z]{2,3}", value)
 
@@ -563,14 +572,16 @@ def studio_translate():
     if not isinstance(body, dict):
         return jsonify(error="Invalid request"), 400
     name = body.get("backend")
+    from subtitle_tags import valid_tag
+
     source, target = body.get("source"), body.get("target")
     lines, before, after = body.get("lines"), body.get("before", []), body.get("after", [])
     entry = next((x for x in models.options()["translation"] if x["id"] == name), None)
     if (
         not entry
-        or not _studio_language(source)
-        or not _studio_language(target)
-        or source == target
+        or not valid_tag(source)
+        or not valid_tag(target)
+        or source.lower() == target.lower()
         or not all(isinstance(x, list) for x in (lines, before, after))
         or not 1 <= len(lines) <= entry["limit"]
         or max(len(before), len(after)) > 2
@@ -708,3 +719,31 @@ def studio_font():
         return jsonify(error="Invalid font or text"), 400
     except Exception:
         return jsonify(error="Font information unavailable"), 422
+
+
+@bp.post("/studio/sync")
+@limiter.limit("4 per minute")
+def studio_sync():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_models import speech_slot
+    from services.studio_sync import estimate
+
+    if not speech_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        offset = estimate(
+            selection["media"],
+            selection["audio"],
+            selection["body"].get("rows"),
+            getattr(get_settings(), "sync_sanity_threshold_ms", 45000),
+        )
+        return jsonify(offset_ms=offset)
+    except ValueError:
+        return jsonify(error="Invalid cue timings"), 400
+    except Exception:
+        logger.warning("Studio alignment unavailable")
+        return jsonify(error="Could not estimate a safe offset"), 422
+    finally:
+        speech_slot.release()

@@ -100,6 +100,8 @@ def translate(name, lines, source, target, before, after, glossary=None):
     )
     if not answer.success or len(answer.translated_lines) != len(lines):
         raise RuntimeError("Incomplete response")
+    from subtitle_script import script_mismatch
+
     draft = []
     for original, value in zip(lines, answer.translated_lines, strict=True):
         if (
@@ -113,5 +115,6 @@ def translate(name, lines, source, target, before, after, glossary=None):
         review = text.casefold() == original.strip().casefold() or copied_dialogue(
             original, text, source, target
         )
+        review = review or script_mismatch(text, target, min_letters=20) is not None
         draft.append({"text": text, "review": review})
     return draft
