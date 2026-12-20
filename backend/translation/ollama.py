@@ -27,9 +27,7 @@ from translation.prompt_safety import escape_for_prompt
 logger = logging.getLogger(__name__)
 
 
-# The German prompt stays byte-identical for German targets. Any other target gets the same
-# instruction naming the requested direction — the German one hard-coded
-# "englische ... ins Deutsche" for every request (prod 2026-09-16).
+# Preserve the trained English-to-German prompt for that direction.
 _GERMAN_SYSTEM_PROMPT = (
     "Du bist ein spezialisierter Anime-Untertitel-Übersetzer. "
     "Übersetze englische Anime-Untertitel präzise und natürlich ins Deutsche. "
@@ -42,6 +40,8 @@ def _default_system_prompt(source_lang: str | None, target_lang: str | None) -> 
     from config_language_data import language_name, normalize_language_code
 
     if not target_lang or normalize_language_code(target_lang) == "de":
+        if source_lang and normalize_language_code(source_lang) != "en":
+            return _GERMAN_SYSTEM_PROMPT.replace("englische Anime-Untertitel", "Anime-Untertitel")
         return _GERMAN_SYSTEM_PROMPT
     source = language_name(source_lang) if source_lang else "the source language"
     return (
@@ -283,6 +283,12 @@ class OllamaBackend(LLMBackend):
         user_content = build_translation_prompt(
             lines, source_lang, target_lang, glossary_entries, strict=strict
         )
+        if gemma and source_lang == "ja":
+            user_content = (
+                "Use the scene to resolve ambiguous kana and omitted subjects. "
+                "Convey the intended meaning of idioms instead of translating them literally. "
+                "Preserve the speaker's request and the object it refers to.\n" + user_content
+            )
         if gemma and target_lang == "de":
             user_content = (
                 "Write natural, concise spoken German. Keep names, pronouns and forms of "

@@ -11,7 +11,24 @@ vi.mock('../core', () => ({ api: { get } }))
 import { getUpdateInfo } from '../health'
 
 describe('getUpdateInfo', () => {
-  beforeEach(() => get.mockReset())
+  beforeEach(() => {
+    sessionStorage.clear()
+    get.mockReset()
+  })
+
+  it('reuses release metadata across page loads for two minutes', async () => {
+    const info = { available: false, latest: null, current: '2', url: null }
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000)
+    try {
+      get.mockResolvedValue({ status: 200, data: info })
+      await getUpdateInfo()
+      await expect(getUpdateInfo()).resolves.toEqual(info)
+      expect(get).toHaveBeenCalledTimes(1)
+      now.mockReturnValue(121000)
+      await getUpdateInfo()
+      expect(get).toHaveBeenCalledTimes(2)
+    } finally { now.mockRestore() }
+  })
 
   it('returns the payload on 200', async () => {
     const info = { available: true, latest: '1.2.3', current: '1.2.2', url: 'https://x' }
@@ -22,6 +39,8 @@ describe('getUpdateInfo', () => {
   it('returns null on 429 without throwing', async () => {
     get.mockResolvedValue({ status: 429, data: { error: 'rate limited' } })
     await expect(getUpdateInfo()).resolves.toBeNull()
+    await expect(getUpdateInfo()).resolves.toBeNull()
+    expect(get).toHaveBeenCalledTimes(1)
   })
 
   it('accepts 429 as a non-error status', async () => {
