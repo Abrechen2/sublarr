@@ -173,9 +173,16 @@ def _build_arr_context(data):
     }
     series_id = data.get("sonarr_series_id")
     episode_id = data.get("sonarr_episode_id")
-    if series_id and episode_id:
+    if series_id:
         context["sonarr_series_id"] = series_id
-        context["sonarr_episode_id"] = episode_id
+        if episode_id:
+            context["sonarr_episode_id"] = episode_id
+        for key in ("instance_name", "original_language", "originalLanguage"):
+            value = data.get(key)
+            if isinstance(value, dict) and key == "originalLanguage":
+                value = value.get("iso6391") or value.get("code")
+            if isinstance(value, str) and 0 < len(value) <= 120:
+                context[key] = value
     return context
 
 

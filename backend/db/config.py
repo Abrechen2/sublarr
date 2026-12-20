@@ -1,8 +1,22 @@
 """Config entries database operations -- delegating to SQLAlchemy repository."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 from db.repositories.config import ConfigRepository
 
 _repo = None
+_snapshot = ContextVar("config_read_snapshot", default=None)
+
+
+@contextmanager
+def read_snapshot():
+    """Share one configuration read within a synchronous, read-only operation."""
+    token = _snapshot.set({})
+    try:
+        yield
+    finally:
+        _snapshot.reset(token)
 
 
 def _get_repo():
@@ -29,4 +43,9 @@ def get_config_entry(key: str):
 
 def get_all_config_entries() -> dict:
     """Get all config entries."""
-    return _get_repo().get_all_config_entries()
+    cache = _snapshot.get()
+    if cache is None:
+        return _get_repo().get_all_config_entries()
+    if "values" not in cache:
+        cache["values"] = _get_repo().get_all_config_entries()
+    return dict(cache["values"])

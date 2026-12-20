@@ -104,3 +104,42 @@ def test_review_no_copy_or_tags(line):
                 dict(category="context", reason="Check", suggestion=suggestion)
             )
             assert review("ollama", dict(sourceLine=line, ui="en"))["suggestion"] == ""
+
+
+def test_settings_are_read_once_per_catalog_and_never_across_calls(studio):
+    from db import config
+
+    repo = config._get_repo()
+    with patch.object(repo, "get_all_config_entries", wraps=repo.get_all_config_entries) as read:
+        for i in [1, 2]:
+            assert studio.get("/api/v1/studio/models").status_code == 200
+            assert read.call_count == i
+
+
+@pytest.mark.parametrize(
+    "provider", ["claude", "mistral", "chatgpt", "gemini", "deepseek", "openai_compat"]
+)
+def test_profile_uses_provider_payload_and_parser_without_network(provider):
+    import json
+
+    from translation import get_translation_manager
+
+    manager = get_translation_manager()
+    with patch.object(
+        manager,
+        "backend_config",
+        return_value=dict(api_key="mock", base_url="https://example.test/v1"),
+    ):
+        backend = manager.for_model(provider, "model-test")
+    result = json.dumps(dict(category="meaning", reason="Negation", suggestion="Ich gehe nicht."))
+    response = {
+        "claude": {"content": [{"type": "text", "text": result}], "usage": {}},
+        "gemini": {"candidates": [{"content": {"parts": [{"text": result}]}}]},
+    }.get(provider, {"choices": [{"message": {"content": result}}]})
+    with (
+        patch.object(models, "translator", return_value=backend),
+        patch.object(backend, "_call_api", return_value=response) as call,
+    ):
+        answer = review(provider, dict(sourceLine="私は行かない。", draft="Ich gehe.", ui="de"))
+        assert answer["suggestion"] == "Ich gehe nicht."
+        call.assert_called_once()

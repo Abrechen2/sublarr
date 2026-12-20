@@ -642,14 +642,6 @@ def create_app(testing=False):
         except Exception as _e:
             logger.warning("wanted_items dedup failed (non-fatal): %s", _e)
 
-        if not testing:
-            try:
-                from services.translation_recovery import recover
-
-                recover(app.job_queue, settings.translation_enabled)
-            except Exception:
-                logger.exception("Translation queue recovery failed")
-
         # Initialize event system (SocketIO bridge + hook/webhook subscribers)
         from events import init_event_system
         from events.hooks import HookEngine, init_hook_subscribers
@@ -850,6 +842,14 @@ def create_app(testing=False):
 
         # Register UI auth blueprint
         app.register_blueprint(auth_ui_bp)
+
+        if not testing:
+            try:
+                from services.translation_recovery import recover
+
+                recover(app.job_queue, settings.translation_enabled)
+            except Exception:
+                logger.exception("Translation queue recovery failed")
 
         # Start schedulers (skip during testing)
         if not testing:

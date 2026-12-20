@@ -1369,6 +1369,9 @@ def _fallback_translate_file(ctx: dict) -> dict:
 
 
 ARR_CONTEXT_KEYS = (
+    "instance_name",
+    "original_language",
+    "originalLanguage",
     "sonarr_series_id",
     "sonarr_episode_id",
     "radarr_movie_id",

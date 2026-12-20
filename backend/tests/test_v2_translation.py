@@ -83,3 +83,28 @@ def test_translation_recovery_preserves_live_and_interrupted_jobs(monkeypatch):
         call(k, "failed", error=recovery.INTERRUPTED) for k in ("running", "force")
     ]
     assert queue.enqueue.call_count == 1 and queue.enqueue.call_args.kwargs["job_id"] == "waiting"
+
+
+def test_series_language_survives_queue_context():
+    from unittest.mock import patch
+
+    from routes.translate._helpers import _build_arr_context
+
+    with patch("config.get_settings"):
+        context = _build_arr_context(
+            dict(
+                sonarr_series_id=21,
+                sonarr_episode_id=19,
+                originalLanguage={"iso6391": "de"},
+                instance_name="test",
+            )
+        )
+    assert context["instance_name"] == "test"
+    assert _only_target_audio({"streams": [{"codec_type": "audio"}]}, "de", "file.mkv", context)
+
+
+def test_wanted_supplies_instance_and_language():
+    from wanted_search.process import _build_arr_context
+
+    item = dict(sonarr_series_id=4, instance_name="second", original_language="de")
+    assert _build_arr_context(item) == item

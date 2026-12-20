@@ -17,6 +17,13 @@ translation_slot = presets.Capacity()
 
 
 def options():
+    from db.config import read_snapshot
+
+    with read_snapshot():
+        return _options()
+
+
+def _options():
     from whisper.faster_whisper_backend import HAS_FASTER_WHISPER
 
     settings = presets.settings()

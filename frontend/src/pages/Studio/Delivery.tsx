@@ -220,35 +220,7 @@ export function Delivery({
         <summary>{t('studio.fileTools')}</summary>
         {open && (
           <>
-            <details>
-              <summary>{t('studio.roleDetails')}</summary>
-              <p>{t('studio.shareInfo')}</p>
-            </details>
             <div className="st-row">
-              <select
-                aria-label={t('studio.website')}
-                value={site}
-                onChange={e => {
-                  select(e.target.value as typeof site);
-                  allow(false);
-                }}
-              >
-                {Object.keys(destinations).map(key => (
-                  <option key={key} value={key}>
-                    {
-                      (
-                        {
-                          opensubtitles: 'OpenSubtitles',
-                          subdl: 'SubDL',
-                          subsource: 'SubSource',
-                          youtube: 'YouTube Studio',
-                          amara: 'Amara',
-                        } as Record<string, string>
-                      )[key]
-                    }
-                  </option>
-                ))}
-              </select>
               <select
                 aria-label={t('studio.plainFormat')}
                 value={format}
@@ -276,6 +248,34 @@ export function Delivery({
             {localStorage.getItem('studio.publishing') === 'yes' && (
               <details>
                 <summary>{t('studio.publishOptions')}</summary>
+                <details>
+                  <summary>{t('studio.roleDetails')}</summary>
+                  <p>{t('studio.shareInfo')}</p>
+                </details>
+                <select
+                  aria-label={t('studio.website')}
+                  value={site}
+                  onChange={e => {
+                    select(e.target.value as typeof site);
+                    allow(false);
+                  }}
+                >
+                  {Object.keys(destinations).map(key => (
+                    <option key={key} value={key}>
+                      {
+                        (
+                          {
+                            opensubtitles: 'OpenSubtitles',
+                            subdl: 'SubDL',
+                            subsource: 'SubSource',
+                            youtube: 'YouTube Studio',
+                            amara: 'Amara',
+                          } as Record<string, string>
+                        )[key]
+                      }
+                    </option>
+                  ))}
+                </select>
                 <div className="st-row">
                   <input
                     placeholder={t('studio.releaseName')}

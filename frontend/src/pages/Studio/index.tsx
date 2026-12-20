@@ -273,7 +273,7 @@ function Workspace() {
       <section>
         <div className="st-head">
           <div>
-            <small>{t('studio.title')} · Beta</small>
+            <small>{t('studio.title')}</small>
             <h1>{t('studio.select')}</h1>
           </div>
           <span className="st-pill">{t('studio.safe')}</span>
