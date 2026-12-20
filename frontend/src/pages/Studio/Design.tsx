@@ -66,12 +66,6 @@ export function Design({
     setMessage('');
     patch({ text, positioned: true });
   };
-  useEffect(
-    () => () => {
-      if (img) URL.revokeObjectURL(img);
-    },
-    [img]
-  );
   useEffect(() => {
     setImg('');
     setScan('');
@@ -135,7 +129,15 @@ export function Design({
           { ...base, script },
           { responseType: 'blob', timeout: 45000 }
         );
-        setImg(URL.createObjectURL(result.data));
+        // The application permits inline image data but blocks blob image URLs.
+        if (result.data.type !== 'image/png') throw Error('frame');
+        const url = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(result.data);
+        });
+        setImg(url);
       } else {
         const { data } = await api.post(
           '/studio/frame',

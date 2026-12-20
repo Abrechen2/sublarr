@@ -249,3 +249,31 @@ The probe contains original code. No upstream editor sources, font files, browse
 | FFmpeg 7.1.6 / 9.0.2 with libass | [FFmpeg build-dependent terms](https://ffmpeg.org/legal.html), [libass ISC](https://github.com/libass/libass/blob/master/COPYING) | External process in backend/scripts/studio_probe.py and backend/services/studio_preview.py |
 | faster-whisper 1.2.1 | [MIT](https://github.com/SYSTRAN/faster-whisper/blob/v1.2.1/LICENSE) | Optional local test through backend/whisper/faster_whisper_backend.py |
 | Playwright Test 1.63.0 | [Apache-2.0](https://github.com/microsoft/playwright/blob/main/LICENSE) | Existing development dependency in frontend/scripts/studio-probe.mjs |
+| [fflate 0.8.2](https://github.com/101arrowz/fflate/tree/v0.8.2) | MIT, GPL-compatible | Browser ZIP export in frontend/src/pages/Studio/archive.ts |
+| [Tesseract 5](https://github.com/tesseract-ocr/tesseract) | Apache-2.0, GPLv3-compatible | Text recognition in backend/services/studio_frame.py |
+| [OpenCV 5](https://opencv.org/license/) | Apache-2.0, GPLv3-compatible | Template matching in backend/services/studio_frame.py |
+| [Fontconfig](https://gitlab.freedesktop.org/fontconfig/fontconfig) | MIT-style, GPL-compatible | Server font matching in backend/services/studio_frame.py |
+
+### fflate license
+
+MIT License
+
+Copyright (c) 2023 Arjun Barrett
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
