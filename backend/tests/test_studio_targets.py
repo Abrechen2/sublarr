@@ -66,3 +66,23 @@ def test_configured_whisper_also_obeys_container_limit(monkeypatch, size, blocke
         ]
         speech.return_value.backend_config.return_value = dict(model_size=size)
         assert models.options()["speech"][-1]["blocked"] is blocked
+
+
+def test_empty_ollama_overrides_show_real_fallback_host_and_model():
+    from translation import TranslationManager
+    from translation.ollama import OllamaBackend
+
+    with (
+        patch("config.get_settings") as settings,
+        patch(
+            "db.config.get_all_config_entries",
+            return_value={"backend.ollama.url": "", "backend.ollama.model": ""},
+        ),
+    ):
+        settings.return_value.ollama_url = "https://my-model.example:11434"
+        settings.return_value.ollama_model = "configured-model"
+        effective = TranslationManager().backend_config("ollama")
+        real = OllamaBackend(url="", model="")
+        assert effective["model"] == real.config["model"] == "configured-model"
+        assert effective["url"] == real.config["url"]
+        assert translation_target("ollama", effective)["host"] == "my-model.example:11434"
