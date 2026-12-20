@@ -102,7 +102,7 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
           <h3 className="text-sm font-semibold text-foreground">
             {t('repair.language_agreement.title')}
           </h3>
-          <p className="text-xs text-muted mt-1">{t('repair.language_agreement.intro')}</p>
+          <details className="text-xs text-muted mt-1"><summary className="cursor-pointer">{t('studio.roleDetails')}</summary><p className="text-xs text-muted mt-1">{t('repair.language_agreement.intro')}</p></details>
         </div>
       </div>
 

@@ -28,6 +28,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -173,8 +174,7 @@ class TurkcealtyaziProvider(SubtitleProvider):
                 f"{_SEARCH_URL}/{search_title}",
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
-                return []
+            check_search_status(resp)
             soup = BeautifulSoup(resp.text, "html.parser")
             results = []
             # Result rows: links to subtitle pages
@@ -201,6 +201,8 @@ class TurkcealtyaziProvider(SubtitleProvider):
 
             logger.info("Turkcealtyazi: found %d results", len(results))
             return results
+        except ProviderError:
+            raise
         except Exception as e:
             logger.debug("Turkcealtyazi: search error: %s", e)
             return []

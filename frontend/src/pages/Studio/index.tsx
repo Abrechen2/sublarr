@@ -151,9 +151,7 @@ function Workspace() {
             if (!confirm(t('studio.mismatch'))) return;
             startIndex = doc.cues.reduce(
               (best, c, i) =>
-                Math.abs(c.start - target.at!) < Math.abs(doc.cues[best].start - target.at!)
-                  ? i
-                  : best,
+                Math.abs(c.start - target.at!) < Math.abs(doc.cues[best].start - target.at!) ? i : best,
               0
             );
           } else startIndex = matches[0];
@@ -193,8 +191,7 @@ function Workspace() {
   const savedFiles = exportsQuery.data?.filter(f => !entries.some(e => e.path === f.path)) ?? [];
   const embedded = tracks.filter(
     x =>
-      x.codec_type === 'subtitle' &&
-      ['ass', 'subrip', 'srt', 'mov_text'].includes(x.codec.toLowerCase())
+      x.codec_type === 'subtitle' && ['ass', 'subrip', 'srt', 'mov_text'].includes(x.codec.toLowerCase())
   );
   return (
     <div className="studio">
@@ -218,16 +215,19 @@ function Workspace() {
           <FolderOpen />
           {t('studio.local')}
         </button>
-        <label>
-          {t('studio.encoding')}
-          <select value={encoding} onChange={e => chooseEncoding(e.target.value)}>
-            {encodings.map(e => (
-              <option key={e} value={e}>
-                {e.toUpperCase()}
-              </option>
-            ))}
-          </select>
-        </label>
+        <details>
+          <summary>{t('studio.encoding')}</summary>
+          <label>
+            {t('studio.encoding')}
+            <select value={encoding} onChange={e => chooseEncoding(e.target.value)}>
+              {encodings.map(e => (
+                <option key={e} value={e}>
+                  {e.toUpperCase()}
+                </option>
+              ))}
+            </select>
+          </label>
+        </details>
         <input
           hidden
           ref={input}
@@ -305,9 +305,7 @@ function Workspace() {
                     : titles.map(x => (
                         <button
                           key={String(x.movie) + x.id}
-                          className={
-                            title?.id === x.id && title.movie === x.movie ? 'selected' : ''
-                          }
+                          className={title?.id === x.id && title.movie === x.movie ? 'selected' : ''}
                           onClick={() => {
                             setTitle(x);
                             setEpisode(undefined);
@@ -419,9 +417,7 @@ function Workspace() {
                     <ChevronRight />
                   </button>
                 ))}
-                {!savedFiles.length && !entries.length && !embedded.length && (
-                  <p>{t('studio.empty')}</p>
-                )}
+                {!savedFiles.length && !entries.length && !embedded.length && <p>{t('studio.empty')}</p>}
                 <button
                   className="primary"
                   onClick={() =>

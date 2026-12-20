@@ -461,7 +461,19 @@ def _translate_file(
 
     if refused:
         return refused
+    if not force and _only_target_audio(probe_data, tgt_lang):
+        return _skip_result("Only target-language audio and no subtitle source")
     return _fail_result("No source subtitle found to translate from")
+
+
+def _only_target_audio(probe, language):
+    from config import _get_language_tags
+
+    tags = _get_language_tags(language)
+    streams = [s for s in (probe or {}).get("streams", []) if s.get("codec_type") == "audio"]
+    return bool(streams) and all(
+        ((s.get("tags") or {}).get("language") or "").lower() in tags for s in streams
+    )
 
 
 class Translator:

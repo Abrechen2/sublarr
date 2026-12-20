@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Languages, Mic, X, Check } from 'lucide-react';
 import { api } from '@/api/core';
-import { speechDraft, translateDraft, type Model, type Draft } from './drafts';
+import { targetAddress, speechDraft, translateDraft, type Model, type Draft } from './drafts';
 import { visible, time, type Cue } from './document';
 import type { Project } from './index';
 
@@ -58,11 +58,14 @@ export function Assistant({
   });
   const models = (speech ? data?.speech : data?.translation) ?? [];
   const model = models.find(m => m.id === backend) ?? models[0];
+  const [approval, approve] = useState('');
+  const address = model && JSON.stringify(targetAddress(model));
   const language = speech ? spoken : source;
-  const valid =
+  const validLanguages =
     !(scope === 'line' && cues[index].locked) &&
     (speech ? /^[a-z]{2,3}$/.test(language) : isTag(language)) &&
     (speech || (isTag(target) && source.toLowerCase() !== target.toLowerCase()));
+  const valid = validLanguages && !!model && !model.blocked && (model.local || approval === address);
   const running = progress !== undefined;
   useEffect(() => {
     const el = dialog.current!;
@@ -80,6 +83,7 @@ export function Assistant({
     if (value === speech) return;
     setSpeech(value);
     setBackend('');
+    approve('');
     setError('');
     setScope(value ? 'minute' : 'line');
   }
@@ -119,6 +123,9 @@ export function Assistant({
         speech && whole ? (await info.refetch({ throwOnError: true })).data?.version : undefined;
       const key = JSON.stringify([
         model.id,
+        model.name,
+        model.host,
+        model.destination,
         model.limit,
         speech,
         source,
@@ -150,11 +157,7 @@ export function Assistant({
               ? [...result.review, ...cues.flatMap((_, i) => (i === index ? [] : [i]))]
               : result.review,
           newLang:
-            result.replace || (!speech && (newTrack || whole))
-              ? speech
-                ? spoken
-                : target
-              : undefined,
+            result.replace || (!speech && (newTrack || whole)) ? (speech ? spoken : target) : undefined,
           model: model.name,
         });
     } catch (e) {
@@ -243,7 +246,13 @@ export function Assistant({
                 <div className="st-ai-fields">
                   <label>
                     {t('studio.model')}
-                    <select value={model.id} onChange={e => setBackend(e.target.value)}>
+                    <select
+                      value={model.id}
+                      onChange={e => {
+                        approve('');
+                        setBackend(e.target.value);
+                      }}
+                    >
                       {models.map(m => (
                         <option key={m.id} value={m.id}>
                           {m.name}
@@ -259,9 +268,7 @@ export function Assistant({
                       </option>
                       {speech && <option value="minute">{t('studio.minute')}</option>}
                       <option value="all">
-                        {speech
-                          ? t('studio.videoAll')
-                          : t('studio.trackAll', { count: cues.length })}
+                        {speech ? t('studio.videoAll') : t('studio.trackAll', { count: cues.length })}
                       </option>
                     </select>
                   </label>
@@ -325,9 +332,32 @@ export function Assistant({
                     </small>
                   </>
                 )}
-                <small>{speech ? t('studio.speechInfo') : t('studio.translateInfo')}</small>
-                {!model.local && <p role="alert">{t('studio.external')}</p>}
-                {!valid && <p role="alert">{t('studio.languages')}</p>}
+                <details>
+                  <summary>{t('studio.roleDetails')}</summary>
+                  <small>{speech ? t('studio.speechInfo') : t('studio.translateInfo')}</small>
+                </details>
+                <small>
+                  {t(`studio.${model.destination ?? (model.local ? 'localHost' : 'unknownHost')}`)}
+                  {model.host && ' · ' + model.host}
+                </small>
+                {model.blocked && <p role="alert">{t('studio.smallMemory')}</p>}
+                {!model.local && (
+                  <>
+                    <p role="alert">
+                      {t('studio.external')}{' '}
+                      {speech ? t('studio.speechInfo') : t('studio.translateInfo')}
+                    </p>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={approval === address}
+                        onChange={e => approve(e.target.checked ? (address ?? '') : '')}
+                      />
+                      {t('studio.approveTarget')}
+                    </label>
+                  </>
+                )}
+                {!validLanguages && <p role="alert">{t('studio.languages')}</p>}
               </>
             )}
           </fieldset>

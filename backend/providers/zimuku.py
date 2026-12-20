@@ -28,6 +28,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -121,9 +122,7 @@ class ZimukuProvider(SubtitleProvider):
                 params={"q": title},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
-                logger.debug("Zimuku: search returned HTTP %d", resp.status_code)
-                return []
+            check_search_status(resp)
             soup = BeautifulSoup(resp.text, "html.parser")
             results = []
             # Result items: <div class="item"> with <a href="/subs/{id}">
@@ -134,15 +133,17 @@ class ZimukuProvider(SubtitleProvider):
                     url = f"{_BASE_URL}{href}" if href.startswith("/") else href
                     results.append({"url": url, "name": name})
             return results
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("Zimuku: search error: %s", e)
-            return []
+            raise ProviderError("zimuku search failed") from e
 
     def _get_download_links(self, detail_url: str) -> list[dict]:
         """Scrape a subtitle detail page for download links."""
         try:
             resp = self.session.get(detail_url, timeout=self.timeout)
-            if resp.status_code != 200:
+            check_search_status(resp, allow_missing=True)
+            if resp.status_code == 404:
                 return []
             soup = BeautifulSoup(resp.text, "html.parser")
             links = []
@@ -153,9 +154,10 @@ class ZimukuProvider(SubtitleProvider):
                     url = f"{_BASE_URL}{href}" if href.startswith("/") else href
                     links.append({"url": url, "name": name})
             return links
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("Zimuku: detail page error: %s", e)
-            return []
+            raise ProviderError("zimuku search failed") from e
 
     def search(self, query: VideoQuery) -> list[SubtitleResult]:
         if not self.session:

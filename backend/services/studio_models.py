@@ -1,11 +1,12 @@
 """Explicit, single-provider drafts. No library writes or implicit provider fallback."""
 
+import gc
 import os
 import re
-from functools import lru_cache
 from pathlib import Path
 from threading import BoundedSemaphore
 
+from services.studio_targets import destination, translation_target
 from translation import get_translation_manager
 from translation.dialogue import copied_dialogue
 from whisper import get_whisper_manager
@@ -18,6 +19,7 @@ def options():
     from whisper.faster_whisper_backend import HAS_FASTER_WHISPER
 
     speech = []
+    manager = get_translation_manager()
     translators = []
     if HAS_FASTER_WHISPER:
         root = Path("/opt/studio/models")
@@ -25,44 +27,82 @@ def options():
             for path in sorted(root.iterdir()):
                 if (path / "model.bin").is_file() and (path / "tokenizer.json").is_file():
                     speech.append(
-                        dict(id="local:" + path.name, name="Whisper · " + path.name, local=True)
+                        dict(
+                            id="local:" + path.name,
+                            name="Whisper · " + path.name,
+                            local=True,
+                            blocked=insufficient_memory(path.name),
+                        )
                     )
     for item in get_whisper_manager().get_all_backends():
         if not item["configured"] or (item["name"] == "faster_whisper" and not HAS_FASTER_WHISPER):
             continue
-        speech.append(
-            dict(id=item["name"], name=item["display_name"], local=item["name"] == "faster_whisper")
+        routing = (
+            dict(local=True)
+            if item["name"] == "faster_whisper"
+            else destination(
+                get_whisper_manager()
+                ._load_backend_config(item["name"])
+                .get("endpoint", "http://subgen:9000")
+            )
         )
+        speech.append(dict(id=item["name"], name=item["display_name"], **routing))
     models = os.environ.get("STUDIO_OLLAMA_MODELS", "")
+    ollama_url = os.environ.get("STUDIO_OLLAMA_URL") or manager.backend_config("ollama").get(
+        "url", "http://localhost:11434"
+    )
     for model in dict.fromkeys(m.strip() for m in models.split(",") if m.strip()):
         translators.append(
-            dict(id="ollama:" + model, name="Ollama · " + model, local=True, limit=8)
+            dict(id="ollama:" + model, name="Ollama · " + model, limit=8, **destination(ollama_url))
         )
     for item in get_translation_manager().get_all_backends():
         if not item["configured"] or (item["name"] == "ollama" and models):
             continue
+        config = manager.backend_config(item["name"])
+        model_name = config.get("model") or (
+            "mistral-large-latest" if item["name"] == "mistral" else ""
+        )
         limit = (item["max_batch_size"] or 8) if item["supports_batch"] else 1
         translators.append(
             dict(
                 id=item["name"],
-                name=item["display_name"],
-                local=item["is_local"],
+                name=item["display_name"] + (f" · {model_name}" if model_name else ""),
+                **translation_target(item["name"], config),
                 limit=min(8, limit),
             )
         )
     return {"speech": speech, "translation": translators}
 
 
-@lru_cache(maxsize=1)
+# The Studio speech semaphore serializes selection and inference. Releasing
+# the previous backend before loading the next avoids a double memory peak.
+_active = None
+
+
+def insufficient_memory(name):
+    if name.startswith("tiny"):
+        return False
+    try:
+        limit = int(Path("/sys/fs/cgroup/memory.max").read_text().strip())
+    except (ValueError, OSError):
+        return False
+    return limit < 1536 * 1024**2
+
+
 def _local(name, vad):
+    global _active
     from whisper.faster_whisper_backend import FasterWhisperBackend
 
-    return FasterWhisperBackend(
-        model_size=str(Path("/opt/studio/models") / name),
-        device="cpu",
-        compute_type="int8",
-        vad_filter=str(vad),
-    )
+    if insufficient_memory(name):
+        raise MemoryError("Not enough memory for this Whisper model")
+    path = str(Path("/opt/studio/models") / name)
+    if _active is not None and _active.config["model_size"] != path:
+        _active = None
+        gc.collect()
+    if _active is None:
+        _active = FasterWhisperBackend(model_size=path, device="cpu", compute_type="int8")
+    _active.config["vad_filter"] = str(vad).lower()
+    return _active
 
 
 def speech_backend(name, vad=True):

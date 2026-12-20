@@ -22,6 +22,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from providers.jimaku_matching import (
@@ -331,21 +332,17 @@ class JimakuProvider(SubtitleProvider):
                 logger.warning(error_msg)
                 raise ProviderRateLimitError(error_msg)
 
-            if resp.status_code == 200:
-                data = resp.json()
-                entries = data if isinstance(data, list) else [data]
-                logger.debug("Jimaku: found %d entries by AniList ID", len(entries))
-                return entries
-            else:
-                logger.warning(
-                    "Jimaku AniList search failed: HTTP %d, response: %s",
-                    resp.status_code,
-                    resp.text[:200],
-                )
+            check_search_status(resp)
+            data = resp.json()
+            entries = data if isinstance(data, list) else [data]
+            logger.debug("Jimaku: found %d entries by AniList ID", len(entries))
+            return entries
         except (ProviderAuthError, ProviderRateLimitError):
             raise
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.warning("Jimaku AniList search failed: %s", e, exc_info=True)
+            raise ProviderError("jimaku search failed") from e
         return []
 
     def _search_by_name(self, name: str) -> list[dict]:
@@ -369,21 +366,17 @@ class JimakuProvider(SubtitleProvider):
                 logger.warning(error_msg)
                 raise ProviderRateLimitError(error_msg)
 
-            if resp.status_code == 200:
-                data = resp.json()
-                entries = data if isinstance(data, list) else [data]
-                logger.debug("Jimaku: found %d entries by name", len(entries))
-                return entries
-            else:
-                logger.warning(
-                    "Jimaku name search failed: HTTP %d, response: %s",
-                    resp.status_code,
-                    resp.text[:200],
-                )
+            check_search_status(resp)
+            data = resp.json()
+            entries = data if isinstance(data, list) else [data]
+            logger.debug("Jimaku: found %d entries by name", len(entries))
+            return entries
         except (ProviderAuthError, ProviderRateLimitError):
             raise
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.warning("Jimaku name search failed: %s", e, exc_info=True)
+            raise ProviderError("jimaku search failed") from e
         return []
 
     def _get_entry_files(self, entry_id: int, query: VideoQuery) -> list[tuple[str, str, bool]]:
@@ -393,7 +386,8 @@ class JimakuProvider(SubtitleProvider):
         """
         try:
             resp = self.session.get(f"{API_BASE}/entries/{entry_id}/files")
-            if resp.status_code != 200:
+            check_search_status(resp, allow_missing=True)
+            if resp.status_code == 404:
                 return []
 
             files = resp.json() if isinstance(resp.json(), list) else []
@@ -410,9 +404,10 @@ class JimakuProvider(SubtitleProvider):
                 # Skip .7z and other unsupported archives
 
             return result
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.warning("Jimaku get files failed: %s", e)
-            return []
+            raise ProviderError("jimaku search failed") from e
 
     def _detect_language(self, filename: str) -> str | None:
         """The language a file name's tags state, or ``None`` if unmarked.

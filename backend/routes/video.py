@@ -528,9 +528,15 @@ def studio_transcribe():
         or not 100 <= end - start <= 90000
         or end > 86400000
         or not _studio_language(language)
-        or not any(x["id"] == name for x in models.options()["speech"])
+        or not (choice := next((x for x in models.options()["speech"] if x["id"] == name), None))
     ):
         return jsonify(error="Invalid selection"), 400
+    from services.studio_targets import approved
+
+    if not approved(choice, body):
+        return jsonify(error="Confirm destination"), 409
+    if choice.get("blocked"):
+        return jsonify(error="Insufficient memory"), 409
     if not models.speech_slot.acquire(blocking=False):
         return jsonify(error="Busy"), 429
     try:
@@ -603,6 +609,10 @@ def studio_translate():
     ):
         return jsonify(error="Invalid glossary"), 400
     glossary = [dict(source_term=a, target_term=b) for a, b in terms]
+    from services.studio_targets import approved
+
+    if not approved(entry, body):
+        return jsonify(error="Confirm destination"), 409
     if not models.translation_slot.acquire(blocking=False):
         return jsonify(error="Busy"), 429
     try:

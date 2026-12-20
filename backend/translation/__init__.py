@@ -367,7 +367,7 @@ class TranslationManager:
             logger.debug("Could not load config_entries for backend %s: %s", name, e)
 
         # For Ollama: fall back to Pydantic Settings if no config_entries found
-        if name == "ollama" and not config:
+        if name == "ollama":
             try:
                 from config import get_settings
 
@@ -380,6 +380,7 @@ class TranslationManager:
                     "max_retries": str(settings.max_retries),
                     "backoff_base": str(settings.backoff_base),
                     "batch_size": str(settings.batch_size),
+                    **config,
                 }
             except Exception:
                 logger.debug("Could not read the translation settings", exc_info=True)

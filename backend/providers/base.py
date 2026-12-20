@@ -684,3 +684,22 @@ class SubtitleProvider(ABC):
             (is_healthy, message)
         """
         return True, "OK"
+
+
+def check_search_status(response, *, allow_missing: bool = False) -> None:
+    """Only resource lookups may explicitly opt into a 404 meaning no match."""
+    code = response.status_code
+    if code == 200 or (allow_missing and code == 404):
+        return
+    message = f"Subtitle search returned HTTP {code}"
+    if code in (401, 403):
+        raise ProviderAuthError(message, status_code=code)
+    if code == 429:
+        delay = getattr(response, "headers", {}).get("Retry-After")
+        seconds = (
+            int(delay)
+            if isinstance(delay, str) and delay.isascii() and delay.isdigit() and len(delay) <= 8
+            else 60
+        )
+        raise ProviderRateLimitError(message, retry_after=seconds)
+    raise ProviderError(message)

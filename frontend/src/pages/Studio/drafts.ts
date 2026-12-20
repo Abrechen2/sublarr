@@ -16,7 +16,18 @@ import { isAxiosError } from 'axios';
 import { api } from '@/api/core';
 import { readDoc, visible, editDialogue, invalid, type Cue } from './document';
 
-export type Model = { id: string; name: string; local: boolean; limit?: number };
+export type Model = {
+  id: string;
+  name: string;
+  local: boolean;
+  limit?: number;
+  host?: string;
+  destination?: string;
+  blocked?: boolean;
+};
+export function targetAddress(model: Model) {
+  return model.local ? undefined : [model.id, model.name, model.destination, model.host];
+}
 export type Draft = {
   newLang?: string;
   model?: string;
@@ -92,6 +103,7 @@ export async function translateDraft(settings: Settings, target: string): Promis
           '/studio/translate',
           {
             backend: model.id,
+            approved_target: targetAddress(model),
             glossary: settings.glossary
               ?.split('\n')
               .map(s => s.split('=').map(term => term.trim()))
@@ -157,6 +169,7 @@ export async function speechDraft(
         '/studio/transcribe',
         {
           backend: model.id,
+          approved_target: targetAddress(model),
           path,
           audio,
           language: source,

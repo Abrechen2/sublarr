@@ -113,16 +113,16 @@ export function TranslationSettings() {
 
   return (
     <SettingsDetailLayout
-      title={t('settings.categories.translation.title', 'Translation')}
+      title={t('translation_page.intro_title', 'Translation')}
       subtitle={t(
-        'settings.categories.translation.description',
+        'translation_page.summary',
         'Backends, prompts, glossary, quality, and sync settings',
       )}
     >
       {/* Intro banner */}
       <div
         data-testid="translation-intro-banner"
-        className="flex gap-3 px-4 py-3 mb-2 rounded-lg bg-accent-bg border border-accent-dim"
+        className="flex flex-col sm:flex-row gap-3 px-4 py-3 mb-2 rounded-lg bg-accent-bg border border-accent-dim"
       >
         <Info size={18} className="text-accent shrink-0 mt-px" />
         <div className="flex flex-col gap-1">
@@ -137,7 +137,7 @@ export function TranslationSettings() {
           <button
             onClick={handleEnable}
             data-testid="enable-translation-btn"
-            className="shrink-0 self-center ml-auto px-3 py-1.5 rounded-md text-sm font-semibold bg-accent text-white border-none"
+            className="shrink-0 self-start sm:self-center sm:ml-auto px-3 py-1.5 rounded-md text-sm font-semibold bg-accent text-white border-none"
           >
             {t('translation_page.enable_button', 'Enable translation')}
           </button>

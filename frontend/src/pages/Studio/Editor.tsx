@@ -1,6 +1,7 @@
+import { TrackBar } from './TrackBar';
+import { CueList } from './CueList';
 import { Delivery } from './Delivery';
-import { countText, direction, isTag, type Direction } from './language';
-import { useSupportedLanguages } from '@/hooks/system/core';
+import { countText, direction } from './language';
 import { transferKaraoke } from './effects';
 import { ServerExport } from './ServerExport';
 import { useMemo, useEffect, useState, useRef } from 'react';
@@ -25,17 +26,7 @@ import {
   Clapperboard,
 } from 'lucide-react';
 import { useBook } from './useBook';
-import {
-  change,
-  addTrack,
-  findings,
-  splitLine,
-  uid,
-  roles,
-  replaceInTrack,
-  type Snapshot,
-  type Track,
-} from './workspace';
+import { change, addTrack, findings, splitLine, uid, type Snapshot, type Track } from './workspace';
 import { Design } from './Design';
 import { Assistant } from './Assistant';
 import { usePlayback } from './usePlayback';
@@ -82,12 +73,7 @@ export default function Editor({
   const [issuesOnly, showIssues] = useState(false);
   const [focus, setFocus] = useState(false);
   const [compare, setCompare] = useState('');
-  const [search, find] = useState('');
-  const [replacement, replace] = useState('');
-  const [excluded, exclude] = useState<number[]>([]);
-  const [shift, offset] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
-  const { data: languages = [] } = useSupportedLanguages();
   const dir = direction(track.lang, track.direction);
   const parent = book.tracks.find(tr => tr.id === track.parent);
   const problems = useMemo(() => findings(track, parent), [track, parent]);
@@ -106,10 +92,7 @@ export default function Editor({
   const [raw, setRaw] = useState(false);
   const [source, setSource] = useState(false);
   const positioning =
-    format === 'ass' &&
-    !player.running &&
-    !busy &&
-    (!playing || (now >= cue.start && now < cue.end));
+    format === 'ass' && !player.running && !busy && (!playing || (now >= cue.start && now < cue.end));
   const output = useMemo(() => {
     if (!source) return '';
     try {
@@ -119,15 +102,6 @@ export default function Editor({
     }
   }, [source, doc, cues, format]);
 
-  const filtered = cues
-    .map((c, i) => ({ c, i }))
-    .filter(
-      ({ c, i }) =>
-        (!issuesOnly || problems[i].length) &&
-        dialogue(c.text).toLowerCase().includes(query.toLowerCase())
-    );
-  const pages = Math.max(1, Math.ceil(filtered.length / 50));
-  const current = Math.min(page, pages - 1);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -165,8 +139,6 @@ export default function Editor({
     showIssues(false);
     setQuery('');
     setPage(Math.floor(i / 50));
-    exclude([]);
-    find('');
     setCompare('');
     setError('');
   }
@@ -202,14 +174,7 @@ export default function Editor({
     refTrack?.doc.cues.find(c => c.start <= cue.start && c.end > cue.start);
   function label(tr: Track, i: number) {
     return (
-      i +
-      1 +
-      ' · ' +
-      (tr.lang || '—') +
-      ' · ' +
-      t(`studio.${tr.role}`) +
-      ' · ' +
-      tr.format.toUpperCase()
+      i + 1 + ' · ' + (tr.lang || '—') + ' · ' + t(`studio.${tr.role}`) + ' · ' + tr.format.toUpperCase()
     );
   }
   async function archive() {
@@ -342,9 +307,7 @@ export default function Editor({
         </button>
         <button
           disabled={cue.locked}
-          onClick={() =>
-            insert([cue, { ...cue, id: uid(), from: undefined, accepted: false }], 1, 1)
-          }
+          onClick={() => insert([cue, { ...cue, id: uid(), from: undefined, accepted: false }], 1, 1)}
         >
           <Copy />
           {t('studio.duplicate')}
@@ -477,95 +440,17 @@ export default function Editor({
             </button>
           </div>
         </div>
-        <div className="st-track st-row">
-          <select
-            aria-label={t('studio.track')}
-            value={book.active}
-            onChange={e => switchTo(Number(e.target.value))}
-          >
-            {book.tracks.map((tr, i) => (
-              <option key={tr.id} value={i}>
-                {label(tr, i)}
-              </option>
-            ))}
-          </select>
-          <input
-            aria-label={t('studio.language')}
-            placeholder="de-AT"
-            value={track.lang}
-            maxLength={63}
-            list="studio-languages"
-            aria-invalid={!!track.lang && !isTag(track.lang)}
-            onChange={e =>
-              update({ direction: 'auto', lang: e.target.value.replace(/[^A-Za-z0-9-]/g, '') })
-            }
-          />
-          <datalist id="studio-languages">
-            {languages.map(l => (
-              <option key={l.code} value={l.code}>
-                {l.name}
-              </option>
-            ))}
-          </datalist>
-          {track.lang && !isTag(track.lang) && <small role="alert">{t('studio.invalidTag')}</small>}
-          <select
-            aria-label={t('studio.direction')}
-            value={track.direction ?? 'auto'}
-            onChange={e => update({ direction: e.target.value as Direction })}
-          >
-            <option value="auto">{t('studio.autoDir')}</option>
-            <option value="rtl">{t('studio.rtl')}</option>
-            <option value="ltr">{t('studio.ltr')}</option>
-          </select>
-          <select
-            aria-label={t('studio.role')}
-            value={track.role}
-            onChange={e => update({ role: e.target.value as Track['role'] })}
-          >
-            {roles.map(r => (
-              <option key={r} value={r}>
-                {t(`studio.${r}`)}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() => {
-              commit(addTrack(book, doc, track.lang, true));
-              resetView(0);
-            }}
-          >
-            {t('studio.clone')}
-          </button>
-          <button
-            onClick={() => {
-              commit(
-                addTrack(
-                  book,
-                  { ...doc, cues: [{ start: cue.start, end: cue.end, text: '' }] },
-                  '',
-                  false
-                )
-              );
-              resetView(0);
-            }}
-          >
-            {t('studio.blank')}
-          </button>
-          <button
-            disabled={book.tracks.length === 1}
-            onClick={() => {
-              if (!confirm(t('studio.removeTrack'))) return;
-              const tracks = book.tracks.filter(tr => tr.id !== track.id);
-              commit({ ...book, tracks, active: 0 });
-              resetView(tracks[0].index);
-            }}
-          >
-            {t('studio.removeTrack')}
-          </button>
-          <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
-            {t('studio.focus')}
-          </button>
-        </div>
+        <TrackBar
+          book={book}
+          cue={cue}
+          switchTo={switchTo}
+          update={update}
+          label={label}
+          commit={commit}
+          resetView={resetView}
+          focus={focus}
+          setFocus={setFocus}
+        />
         <p className="st-hint" role="status">
           {t(`studio.${state}`)} {saved && t('studio.saved')}
         </p>
@@ -640,9 +525,7 @@ export default function Editor({
               format === 'ass' &&
               !positioning &&
               !player.running &&
-              !busy && (
-                <button onClick={() => void player.seek(cue.start)}>{t('studio.adjust')}</button>
-              )}
+              !busy && <button onClick={() => void player.seek(cue.start)}>{t('studio.adjust')}</button>}
           </div>
           <div className="st-box">
             <div className="st-head">
@@ -789,8 +672,7 @@ export default function Editor({
                   value={format === 'ass' ? cue.text.replace(/\n/g, '\\N') : cue.text}
                   onChange={e =>
                     patch({
-                      text:
-                        format === 'ass' ? e.target.value.replace(/\\N/g, '\n') : e.target.value,
+                      text: format === 'ass' ? e.target.value.replace(/\\N/g, '\n') : e.target.value,
                       positioned: format === 'ass' || cue.positioned,
                     })
                   }
@@ -833,136 +715,27 @@ export default function Editor({
               <summary>{t('studio.glossary')}</summary>
               <textarea
                 value={book.glossary}
-                placeholder="Senpai = Senpai"
+                placeholder={t('studio.termExample')}
                 onChange={e => commit({ ...book, glossary: e.target.value })}
               />
             </details>
           </div>
         </div>
-        <div className="st-box">
-          <div className="st-head">
-            <input
-              type="search"
-              value={query}
-              placeholder={t('studio.find')}
-              aria-label={t('studio.find')}
-              onChange={e => {
-                setQuery(e.target.value);
-                setPage(0);
-              }}
-            />
-            <div className="st-row">
-              <button
-                disabled={!current}
-                aria-label={t('studio.prev')}
-                onClick={() => setPage(current - 1)}
-              >
-                <ChevronLeft />
-              </button>
-              {current + 1} / {pages}
-              <button
-                disabled={current >= pages - 1}
-                aria-label={t('studio.next')}
-                onClick={() => setPage(current + 1)}
-              >
-                <ChevronRight />
-              </button>
-            </div>
-          </div>
-          <details>
-            <summary>{t('studio.batch')}</summary>
-            <div className="st-row">
-              <input
-                placeholder={t('studio.find')}
-                value={search}
-                onChange={e => {
-                  find(e.target.value);
-                  exclude([]);
-                }}
-              />
-              <input
-                placeholder={t('studio.replace')}
-                value={replacement}
-                onChange={e => replace(e.target.value)}
-              />
-              <button
-                disabled={!search || /[{}]/.test(replacement)}
-                onClick={() => {
-                  edit(replaceInTrack(track, search, replacement, excluded));
-                  find('');
-                  exclude([]);
-                }}
-              >
-                {t('studio.applyDraft')}
-              </button>
-              <input
-                type="number"
-                aria-label={t('studio.shift')}
-                value={shift}
-                onChange={e => offset(Number(e.target.value))}
-              />
-              <button
-                disabled={
-                  !Number.isInteger(shift) ||
-                  !shift ||
-                  cues.some(c => !c.locked && c.start + shift < 0)
-                }
-                onClick={() => {
-                  edit(
-                    cues.map(c =>
-                      c.locked ? c : { ...c, start: c.start + shift, end: c.end + shift }
-                    )
-                  );
-                  offset(0);
-                }}
-              >
-                {t('studio.shift')}
-              </button>
-            </div>
-            {search && (
-              <div className="st-scroll">
-                {replaceInTrack(track, search, replacement, []).map(
-                  (c, i) =>
-                    c !== cues[i] && (
-                      <label key={i}>
-                        <input
-                          type="checkbox"
-                          checked={!excluded.includes(i)}
-                          onChange={e =>
-                            exclude(
-                              e.target.checked ? excluded.filter(x => x !== i) : [...excluded, i]
-                            )
-                          }
-                        />
-                        {i + 1} · <bdi dir={dir}>{visible(cues[i].text)}</bdi> → {visible(c.text)}
-                      </label>
-                    )
-                )}
-              </div>
-            )}
-          </details>
-          <details>
-            <summary>{t('studio.shortcuts')}</summary>
-            <p>{t('studio.keys')}</p>
-          </details>
-          <div className="st-list" key={current}>
-            {filtered.slice(current * 50, current * 50 + 50).map(({ c, i }) => (
-              <button
-                key={i}
-                disabled={busy}
-                className={index === i ? 'selected' : ''}
-                onClick={() => move(i)}
-              >
-                <b>
-                  {i + 1}
-                  {c.locked ? ' 🔒' : problems[i].length ? ' ⚠' : ''}
-                </b>
-                <small>{time(c.start)}</small>
-                <span dir={dir}>{visible(c.text) || '…'}</span>
-              </button>
-            ))}
-          </div>
-        </div>
+        <CueList
+          key={track.id}
+          track={track}
+          problems={problems}
+          query={query}
+          setQuery={setQuery}
+          page={page}
+          setPage={setPage}
+          move={move}
+          index={index}
+          dir={dir}
+          busy={busy}
+          issuesOnly={issuesOnly}
+          edit={edit}
+        />
       </section>
     </div>
   );

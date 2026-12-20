@@ -100,11 +100,7 @@ export function Delivery({
     if (!preview) return;
     const a = document.createElement('a');
     a.download =
-      'subtitle.' +
-      (isTag(lang) ? lang : 'und') +
-      (role === 'dialog' ? '' : '.' + role) +
-      '.' +
-      format;
+      'subtitle.' + (isTag(lang) ? lang : 'und') + (role === 'dialog' ? '' : '.' + role) + '.' + format;
     a.href = URL.createObjectURL(new Blob([preview], { type: 'text/plain;charset=utf-8' }));
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
@@ -161,7 +157,10 @@ export function Delivery({
         )}
         {mode === 'manual' && (
           <>
-            <p>{t('studio.syncHow')}</p>
+            <details>
+              <summary>{t('studio.roleDetails')}</summary>
+              <p>{t('studio.syncHow')}</p>
+            </details>
             {[first, last].map((n, i) => (
               <div className="st-row" key={i}>
                 <strong>{i ? 'B' : 'A'}</strong>
@@ -194,8 +193,8 @@ export function Delivery({
             <div className="st-scroll">
               {diff.map(i => (
                 <div key={i}>
-                  #{i + 1} · {time(cues[i].start)} → {time(adjusted[i].start)} /{' '}
-                  {time(adjusted[i].end)} · <bdi>{visible(cues[i].text)}</bdi>
+                  #{i + 1} · {time(cues[i].start)} → {time(adjusted[i].start)} / {time(adjusted[i].end)}{' '}
+                  · <bdi>{visible(cues[i].text)}</bdi>
                 </div>
               ))}
             </div>
@@ -217,7 +216,10 @@ export function Delivery({
         <summary>{t('studio.prepareShare')}</summary>
         {open && (
           <>
-            <p>{t('studio.shareInfo')}</p>
+            <details>
+              <summary>{t('studio.roleDetails')}</summary>
+              <p>{t('studio.shareInfo')}</p>
+            </details>
             <div className="st-row">
               <select
                 aria-label={t('studio.website')}

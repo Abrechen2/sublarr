@@ -190,7 +190,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
           <summary className="cursor-pointer select-none">
             {t('repair.duplicate_dialogue.intro_summary')}
           </summary>
-          <p className="m-0 mt-1">{t('repair.duplicate_dialogue.intro')}</p>
+          <details className="text-xs text-muted mt-1"><summary className="cursor-pointer">{t('studio.roleDetails')}</summary><p className="m-0 mt-1">{t('repair.duplicate_dialogue.intro')}</p></details>
         </details>
       </div>
 

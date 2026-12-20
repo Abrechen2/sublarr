@@ -193,6 +193,10 @@ def _check_existing_sidecar(item: dict, item_id: int, item_lang: str, settings) 
         if subtitle_type == "full":
             # A quarantined (suspect) sidecar is what this search is to replace.
             _existing = existing_ignoring_suspects(item["file_path"], item_lang, _existing)
+        if _existing != "ass":
+            from services.studio_export import wanted_export
+
+            _existing = wanted_export(item["file_path"], item_lang, subtitle_type) or _existing
     except Exception as _dex:
         logger.debug("existing-sidecar probe failed (non-fatal): %s", _dex)
         _existing = None

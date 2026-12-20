@@ -73,6 +73,16 @@ def _translate_with_manager(lines, source_lang, target_lang, arr_context=None, s
 
     glossary_entries = _load_glossary_entries(series_id, target_lang)
 
+    from translation.memory_scope import memory_scope
+
+    manager = get_translation_manager()
+    with memory_scope(manager, fallback_chain, glossary_entries, series_id):
+        return _translate_scoped(
+            manager, lines, source_lang, target_lang, fallback_chain, glossary_entries
+        )
+
+
+def _translate_scoped(manager, lines, source_lang, target_lang, fallback_chain, glossary_entries):
     # --- Translation memory cache lookup ---
     cache_enabled, similarity_threshold = _get_cache_config()
 
@@ -106,7 +116,6 @@ def _translate_with_manager(lines, source_lang, target_lang, arr_context=None, s
         return cached_results, synthetic
 
     # Translate only the uncached lines via LLM, in batch_size chunks
-    manager = get_translation_manager()
     _get_settings = _pkg().get_settings
     batch_size = getattr(_get_settings(), "batch_size", 15) or 15
 

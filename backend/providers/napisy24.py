@@ -28,6 +28,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from providers.opensubtitles_helpers import _compute_opensubtitles_hash
@@ -193,9 +194,10 @@ class Napisy24Provider(SubtitleProvider):
         request = {"fs": str(file_size), "fh": file_hash, "md": md5.lower(), "fn": filename}
         try:
             return self._check_sub(request)
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.warning("Napisy24: search failed: %s", e)
-            return []
+            raise ProviderError("napisy24 search failed") from e
 
     def _check_sub(self, request: dict) -> list[SubtitleResult]:
         """POST one CheckSub request; the answer carries the subtitle itself."""
@@ -210,9 +212,7 @@ class Napisy24Provider(SubtitleProvider):
             },
             timeout=self.timeout,
         )
-        if resp.status_code != 200:
-            logger.warning("Napisy24: API returned HTTP %d", resp.status_code)
-            return []
+        check_search_status(resp)
         results = self._parse_response(resp.content, request["fh"])
         for result in results:
             result.provider_data["request"] = request  # a cached result has no content

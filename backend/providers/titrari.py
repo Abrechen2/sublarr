@@ -24,6 +24,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -223,10 +224,8 @@ class TitrariProvider(SubtitleProvider):
             )
 
             if resp.status_code == 403:
-                raise ProviderError("Titrari: access blocked (HTTP 403) — IP may be banned")
-            if resp.status_code != 200:
-                logger.warning("Titrari: search failed with HTTP %d", resp.status_code)
-                return []
+                raise ProviderAuthError("Titrari: access blocked (HTTP 403) — IP may be banned")
+            check_search_status(resp)
 
             return self._parse_search_results(resp.text, query)
 

@@ -715,3 +715,33 @@
 .studio textarea[dir='rtl'] {
   text-align: right;
 }
+
+/* Keep the timeline within reach while editing on wide screens. */
+@media (min-width: 1280px) and (min-height: 720px) {
+  .studio:not(.st-focus) section:has(> .st-cues) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 26vw, 430px);
+    column-gap: 14px;
+    align-items: start;
+  }
+  .studio:not(.st-focus) section:has(> .st-cues) > * {
+    grid-column: 1 / -1;
+  }
+  .studio:not(.st-focus) section:has(> .st-cues) > .st-editor {
+    grid-column: 1;
+    grid-template-columns: minmax(0, 1.15fr) minmax(280px, 1fr);
+  }
+  .studio:not(.st-focus) section:has(> .st-cues) > .st-cues {
+    grid-column: 2;
+    position: sticky;
+    top: 8px;
+    max-height: calc(100dvh - 90px);
+    overflow: auto;
+  }
+  .st-cues .st-head {
+    flex-wrap: wrap;
+  }
+  .st-cues .st-list {
+    max-height: 50dvh;
+  }
+}

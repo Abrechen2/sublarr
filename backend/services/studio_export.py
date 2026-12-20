@@ -171,3 +171,30 @@ def list_exports(media):
             continue
         matches.append(entry)
     return matches
+
+
+def wanted_export(video_path, language, subtitle_type):
+    """Recognise only complete, unambiguous Studio exports without granting cleanup rights."""
+    from providers.format_validator import _validate_subtitle_content, detect_format_from_content
+    from services.foreign_tracks.sidecars import _usable
+    from subtitle_tags import valid_tag
+
+    if not valid_tag(language) or subtitle_type not in {"full", "forced"}:
+        return None
+    media = Path(video_path)
+    role = "forced" if subtitle_type == "forced" else "dialog"
+    for fmt in ("ass", "srt"):
+        path = target_for(media, language, role, fmt)
+        if path.is_symlink() or not path.is_file() or has_studio_video(media):
+            continue
+        if role == "dialog":
+            if _usable(str(path), fmt):
+                return fmt
+        else:
+            data = path.read_bytes()
+            if (
+                _validate_subtitle_content(data, fmt)[0]
+                and detect_format_from_content(data).value == fmt
+            ):
+                return fmt
+    return None

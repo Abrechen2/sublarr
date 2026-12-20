@@ -141,7 +141,7 @@ export function QuickActionsFAB() {
         />
       )}
 
-      <div ref={fabRef} className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-2">
+      <div ref={fabRef} className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-6 right-6 z-50 flex flex-col items-end gap-2">
         {/* Action items (shown when open) */}
         {open && actions.map((action, index) => {
           const Icon = action.icon

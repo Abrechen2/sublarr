@@ -1378,6 +1378,7 @@
     "quiet_hours_section": "Ruhezeiten"
   },
   "translation_page": {
+    "summary": "Dienste, Glossar, Qualität und Synchronisierung",
     "backends_section": "Übersetzungs-Backends",
     "prompts_section": "Prompt-Vorlagen",
     "glossary_section": "Globales Glossar",

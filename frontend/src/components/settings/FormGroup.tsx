@@ -1,3 +1,4 @@
+import { FieldLabel } from '@/components/shared/FieldLabel'
 import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
@@ -234,7 +235,7 @@ export function FormGroup({
         className="flex items-center gap-2 min-w-0 md:min-w-[260px]"
         style={{ justifyContent: 'flex-end' }}
       >
-        {children}
+        <FieldLabel value={label}>{children}</FieldLabel>
       </div>
     </div>
   )

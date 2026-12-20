@@ -1378,6 +1378,7 @@
     "quiet_hours_section": "Quiet Hours"
   },
   "translation_page": {
+    "summary": "Services, glossary, quality and sync",
     "backends_section": "Translation Backends",
     "prompts_section": "Prompt Presets",
     "glossary_section": "Global Glossary",
