@@ -7,6 +7,7 @@ both Jellyfin and Emby since they share the same API (X-MediaBrowser-Token).
 
 import logging
 import os
+import re
 import time
 
 import requests
@@ -19,6 +20,21 @@ logger = logging.getLogger(__name__)
 REQUEST_TIMEOUT = 15
 MAX_RETRIES = 2
 BACKOFF_BASE = 2
+
+
+# A common episode title ("Pilot") can match many items; the path check picks the right one.
+TITLE_SEARCH_LIMIT = 50
+_EPISODE_TITLE = re.compile(
+    r"S\d+E\d+(?:-?E\d+)*\s+-\s+(?P<title>.+?)"
+    r"(?:\s+(?:WEB|HDTV|Bluray|BDRip|DVD|Remux|Proper)[\w.-]*)*\s*$",
+    re.IGNORECASE,
+)
+
+
+def _episode_title(stem: str) -> str:
+    """Episode title from a Sonarr-style stem ``Show - S01E02 - Title WEBDL-1080p``."""
+    match = _EPISODE_TITLE.search(stem)
+    return match.group("title").strip() if match else ""
 
 
 class JellyfinEmbyServer(MediaServer):
@@ -260,8 +276,11 @@ class JellyfinEmbyServer(MediaServer):
     def _search_item_by_path(self, file_path: str):
         """Search for a Jellyfin/Emby item by file path.
 
-        Best-effort search: Jellyfin doesn't have a direct path-to-item
-        lookup. We search by filename and match by path.
+        Jellyfin/Emby have no path-to-item lookup, and ``searchTerm`` matches the
+        item *name*. A movie is usually named like its file; an episode is named
+        by its title only ("Two Exceptional Talents"), so the file stem finds
+        nothing. Try the file stem first, then the episode title, and accept a
+        title hit only when its path is this very file.
 
         Returns:
             str or None: Item ID if found
@@ -286,6 +305,22 @@ class JellyfinEmbyServer(MediaServer):
                     return item["Id"]
             # Fallback: return first result
             return result["Items"][0].get("Id")
+
+        title = _episode_title(name)
+        if title and title != name:
+            result = self._get(
+                "/Items",
+                params={
+                    "searchTerm": title,
+                    "Recursive": True,
+                    "IncludeItemTypes": "Episode",
+                    "Fields": "Path",
+                    "Limit": TITLE_SEARCH_LIMIT,
+                },
+            )
+            for item in (result or {}).get("Items", []):
+                if filename in item.get("Path", ""):
+                    return item["Id"]
 
         return None
 
