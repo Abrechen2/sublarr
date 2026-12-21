@@ -419,6 +419,17 @@ class SubtitleAutomationRunner:
                     logger.info("auto-sync: keeping subtitle aligned with existing dialogue")
                     return
 
+            from services.reference_sync import ReviewRequiredError, rescue
+
+            try:
+                if rescue(subtitle_path, video_path):
+                    logger.info("auto-sync: applied verified embedded dialogue offset")
+                    return
+            except ReviewRequiredError as problem:
+                raise SyncSanityThresholdError(f"Manual timing review required: {problem}") from exc
+            except Exception:
+                logger.warning("auto-sync: reference check failed; keeping subtitle", exc_info=True)
+                raise exc from None
             from services.suspect_sidecars import quarantine_wrong_sidecar
 
             quarantine_wrong_sidecar(subtitle_path, video_path, str(exc))
