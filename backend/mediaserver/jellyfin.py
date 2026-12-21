@@ -24,11 +24,22 @@ BACKOFF_BASE = 2
 
 # A common episode title ("Pilot") can match many items; the path check picks the right one.
 TITLE_SEARCH_LIMIT = 50
+FOLDER_SEARCH_LIMIT = 10
+SERIES_EPISODE_LIMIT = 2000
+_SEASON_DIR = re.compile(r"(?:season|staffel|specials?|s)\s*\d*$", re.IGNORECASE)
 _EPISODE_TITLE = re.compile(
     r"S\d+E\d+(?:-?E\d+)*\s+-\s+(?P<title>.+?)"
     r"(?:\s+(?:WEB|HDTV|Bluray|BDRip|DVD|Remux|Proper)[\w.-]*)*\s*$",
     re.IGNORECASE,
 )
+
+
+def _title_folder(file_path: str) -> str:
+    """Name of the series/movie folder without year and tags, e.g. ``Show (2024)`` -> ``Show``."""
+    parent = os.path.dirname(file_path)
+    if _SEASON_DIR.fullmatch(os.path.basename(parent)):
+        parent = os.path.dirname(parent)
+    return re.split(r"\s*[(\[]", os.path.basename(parent), maxsplit=1)[0].strip()
 
 
 def _episode_title(stem: str) -> str:
@@ -322,6 +333,47 @@ class JellyfinEmbyServer(MediaServer):
                 if filename in item.get("Path", ""):
                     return item["Id"]
 
+        return self._search_by_folder(file_path)
+
+    def _search_by_folder(self, file_path: str):
+        """Find the series or movie by its folder name, then match the file inside it.
+
+        Episode titles can be empty, translated or full of punctuation the server
+        matches differently, and movie names drop the tags in the file name. The
+        title folder ("Show (2024)", not "Season 3") is the one name both sides share.
+        """
+        folder = _title_folder(file_path)
+        if not folder:
+            return None
+        filename = os.path.basename(file_path)
+        result = self._get(
+            "/Items",
+            params={
+                "searchTerm": folder,
+                "Recursive": True,
+                "IncludeItemTypes": "Series,Movie",
+                "Fields": "Path",
+                "Limit": FOLDER_SEARCH_LIMIT,
+            },
+        )
+        for item in (result or {}).get("Items", []):
+            if item.get("Type") == "Movie":
+                if filename in item.get("Path", ""):
+                    return item["Id"]
+                continue
+            episodes = self._get(
+                "/Items",
+                params={
+                    "ParentId": item["Id"],
+                    "Recursive": True,
+                    "IncludeItemTypes": "Episode",
+                    "Fields": "Path",
+                    "Limit": SERIES_EPISODE_LIMIT,
+                },
+            )
+            for episode in (episodes or {}).get("Items", []):
+                if filename in episode.get("Path", ""):
+                    return episode["Id"]
         return None
 
     def get_item_path_by_id(self, item_id: str) -> str | None:
