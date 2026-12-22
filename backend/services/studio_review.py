@@ -41,8 +41,12 @@ def review(name, data):
         result = backend._call_ollama_chat(system, prompt)
     else:
         messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
-        raw = backend._call_api(backend._build_request(messages, 512), 90)
-        result = "\n".join(backend._parse_response(raw).translations)
+        # Paid backends go through the shared base path: concurrency slot,
+        # cost tracking and the translation event row.
+        response = backend.complete(
+            messages, 512, source_lang=data.get("source", ""), target_lang=data.get("target", "")
+        )
+        result = "\n".join(response.translations)
     output = json.loads(result.strip().removeprefix("```json").removesuffix("```").strip())
     if not isinstance(output, dict) or output.get("category") not in CATEGORIES:
         raise ValueError

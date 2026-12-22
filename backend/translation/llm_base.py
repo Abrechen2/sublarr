@@ -148,12 +148,6 @@ class LLMBackend(TranslationBackend):
         and narrative coherence across batch boundaries. They are forwarded
         to :meth:`_attempt` → :meth:`_assemble_messages`.
         """
-        started_at = datetime.now(UTC)
-        started_mono = time.monotonic()
-        status = "ok"
-        error_type: str | None = None
-        error_msg: str | None = None
-        resp: LLMResponse | None = None
         chars_in = sum(len(line) for line in lines)
 
         # P3: cap batch size before any cost is incurred. A compromised
@@ -161,6 +155,117 @@ class LLMBackend(TranslationBackend):
         # is rejected here, surfaces as PromptBatchTooLargeError, and
         # never reaches the model.
         enforce_batch_size(lines)
+
+        def work(seen) -> LLMResponse:
+            # ``seen`` keeps the response billed when a later check raises.
+            resp = seen(
+                self._attempt(
+                    lines,
+                    source_lang,
+                    target_lang,
+                    glossary_entries,
+                    series_context,
+                    lookback=lookback,
+                    lookahead=lookahead,
+                )
+            )
+            resp = seen(
+                self._verify_line_count(
+                    resp,
+                    lines,
+                    source_lang,
+                    target_lang,
+                    glossary_entries,
+                    series_context,
+                    lookback=lookback,
+                    lookahead=lookahead,
+                )
+            )
+            return self._verify_line_alignment(
+                resp,
+                lines,
+                source_lang,
+                target_lang,
+                glossary_entries,
+                series_context,
+                lookback=lookback,
+                lookahead=lookahead,
+            )
+
+        resp = self._run_tracked(
+            work,
+            source_lang=source_lang,
+            target_lang=target_lang,
+            lines_count=len(lines),
+            chars_in=chars_in,
+            job_id=job_id,
+        )
+        latency_ms_mono = self._last_latency_ms
+
+        return TranslationResult(
+            # Models like to append a hard line break the source never had.
+            # The line count still matches, so nothing downstream would catch
+            # it — but the subtitle renders differently from the original.
+            translated_lines=strip_invented_hard_breaks(lines, list(resp.translations)),
+            backend_name=self.name,
+            response_time_ms=float(latency_ms_mono),
+            characters_used=chars_in,
+            success=True,
+        )
+
+    def complete(
+        self,
+        messages: list[dict],
+        max_tokens: int,
+        *,
+        source_lang: str,
+        target_lang: str,
+        job_id: str | None = None,
+    ) -> LLMResponse:
+        """Send one pre-built conversation through the shared paid-call path.
+
+        For callers that need a free-form answer instead of a translated
+        batch (Studio proofreading). The call holds the backend's concurrency
+        slot, honours a job's cancel flag and writes a translation event with
+        its cost, exactly like :meth:`translate_batch`.
+        """
+        chars_in = sum(len(str(m.get("content", ""))) for m in messages)
+        return self._run_tracked(
+            lambda seen: self._call_once(messages, max_tokens),
+            source_lang=source_lang,
+            target_lang=target_lang,
+            lines_count=1,
+            chars_in=chars_in,
+            job_id=job_id,
+        )
+
+    def _run_tracked(
+        self,
+        work,
+        *,
+        source_lang: str,
+        target_lang: str,
+        lines_count: int,
+        chars_in: int,
+        job_id: str | None,
+    ) -> LLMResponse:
+        """Run ``work`` inside the concurrency slot and record its cost and event.
+
+        ``work`` receives a ``seen(resp)`` callback that returns its argument.
+        A response passed through it is billed even when ``work`` raises
+        afterwards (a rejected retry still cost two calls).
+        """
+        started_at = datetime.now(UTC)
+        started_mono = time.monotonic()
+        status = "ok"
+        error_type: str | None = None
+        error_msg: str | None = None
+        resp: LLMResponse | None = None
+
+        def seen(value: LLMResponse) -> LLMResponse:
+            nonlocal resp
+            resp = value
+            return value
 
         try:
             with get_concurrency().slot(self.name, timeout_s=self.timeout_s):
@@ -170,53 +275,10 @@ class LLMBackend(TranslationBackend):
 
                     if get_queue_state().is_cancelled(job_id):
                         raise JobCancelledError(f"Job {job_id} was cancelled")
-                resp = self._attempt(
-                    lines,
-                    source_lang,
-                    target_lang,
-                    glossary_entries,
-                    series_context,
-                    lookback=lookback,
-                    lookahead=lookahead,
-                )
-                resp = self._verify_line_count(
-                    resp,
-                    lines,
-                    source_lang,
-                    target_lang,
-                    glossary_entries,
-                    series_context,
-                    lookback=lookback,
-                    lookahead=lookahead,
-                )
-                resp = self._verify_line_alignment(
-                    resp,
-                    lines,
-                    source_lang,
-                    target_lang,
-                    glossary_entries,
-                    series_context,
-                    lookback=lookback,
-                    lookahead=lookahead,
-                )
+                resp = work(seen)
         except ConcurrencyTimeoutError as exc:
             status = "timeout"
             error_type = "ConcurrencyTimeout"
-            error_msg = str(exc)
-            raise
-        except ContentFilterError as exc:
-            status = "error"
-            error_type = "ContentFilterError"
-            error_msg = str(exc)
-            raise
-        except LineCountMismatchError as exc:
-            status = "error"
-            error_type = "LineCountMismatchError"
-            error_msg = str(exc)
-            raise
-        except LineMisalignmentError as exc:
-            status = "error"
-            error_type = "LineMisalignmentError"
             error_msg = str(exc)
             raise
         except JobCancelledError as exc:
@@ -256,7 +318,7 @@ class LLMBackend(TranslationBackend):
                 backend=self.name,
                 source_lang=source_lang,
                 target_lang=target_lang,
-                lines_count=len(lines),
+                lines_count=lines_count,
                 chars_in=chars_in,
                 chars_out=chars_out_val,
                 tokens_in=resp.tokens_in if resp else None,
@@ -276,16 +338,7 @@ class LLMBackend(TranslationBackend):
 
         # resp is guaranteed non-None here — any exception path raised above
         assert resp is not None
-        return TranslationResult(
-            # Models like to append a hard line break the source never had.
-            # The line count still matches, so nothing downstream would catch
-            # it — but the subtitle renders differently from the original.
-            translated_lines=strip_invented_hard_breaks(lines, list(resp.translations)),
-            backend_name=self.name,
-            response_time_ms=float(latency_ms_mono),
-            characters_used=chars_in,
-            success=True,
-        )
+        return resp
 
     def _attempt(
         self,
