@@ -159,7 +159,8 @@ class TranslationBackend(ABC):
 
     def _redact(self, error) -> str:
         """Error text with this backend's own credentials removed (see redact_error)."""
-        secrets = [getattr(self, "api_key", None)]
+        # A contact email sent as a query parameter (MyMemory ``de=``) is echoed in HTTP errors.
+        secrets = [getattr(self, "api_key", None), getattr(self, "email", None)]
         config = getattr(self, "config", None)
         if isinstance(config, dict):
             secrets += [v for k, v in config.items() if _SECRET_FIELD_RE.search(str(k))]
