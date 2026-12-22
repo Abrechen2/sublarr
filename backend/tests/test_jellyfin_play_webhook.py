@@ -23,12 +23,16 @@ class TestGetItemPathById:
 
     def test_returns_path_on_success(self):
         server = self._make_server()
-        server._get = MagicMock(return_value={"Id": "abc", "Path": "/media/show/ep01.mkv"})
+        server._get = MagicMock(
+            return_value={"Items": [{"Id": "abc", "Path": "/media/show/ep01.mkv"}]}
+        )
 
         result = server.get_item_path_by_id("abc")
 
         assert result == "/media/show/ep01.mkv"
-        server._get.assert_called_once_with("/Items/abc", params={"Fields": "Path"})
+        server._get.assert_called_once_with(
+            "/Items", params={"Ids": "abc", "Fields": "Path", "Recursive": True, "Limit": 2}
+        )
 
     def test_returns_none_when_api_fails(self):
         server = self._make_server()

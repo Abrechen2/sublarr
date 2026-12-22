@@ -553,24 +553,25 @@ _VIDEO_EXTS_FOR_SIDECAR = (".mkv", ".mp4", ".m4v", ".webm", ".mov", ".avi", ".ts
 
 
 def _video_for_sidecar(sidecar_path: str) -> str | None:
-    """Best-effort: resolve the video file a sidecar belongs to.
+    """Resolve a single video, stripping only recognised subtitle suffixes.
 
-    Sidecars are ``<video_base>.<lang>[.<modifier>].<ext>``. Strip the
-    subtitle extension, then progressively strip trailing language/modifier
-    tokens, probing for a sibling video file at each step. Returns the first
-    match, or None when no companion video is found (caller skips the hook).
+    Never walk up arbitrary dotted names (e.g. Show.S01E02 -> Show).
+    Ambiguous companions are unsafe for foreign-track removal and sync.
     """
-    base = os.path.splitext(sidecar_path)[0]
-    for _ in range(3):
-        for ext in _VIDEO_EXTS_FOR_SIDECAR:
-            candidate = base + ext
-            if os.path.isfile(candidate):
-                return candidate
-        new_base = base.rsplit(".", 1)[0]
-        if new_base == base:
-            break
-        base = new_base
-    return None
+    from subtitle_filename import parse_subtitle_filename
+
+    parsed = parse_subtitle_filename(sidecar_path)
+    stem = os.path.splitext(sidecar_path)[0]
+    stems = {stem}
+    if parsed:
+        stems.add(os.path.join(os.path.dirname(sidecar_path), parsed.base))
+    hits = [
+        base + ext
+        for base in stems
+        for ext in _VIDEO_EXTS_FOR_SIDECAR
+        if os.path.isfile(base + ext)
+    ]
+    return hits[0] if len(hits) == 1 else None
 
 
 def _is_same_media_file(existing_path: str, attempted_path: str) -> bool:
@@ -927,6 +928,15 @@ def save_subtitle(
         _run_pipeline_for_path(output_path, series_id=series_id, instance_name=instance_name)
     except Exception as _exc:
         logger.warning("[pipeline] hook error: %s", _exc)
+
+    # Remember the exact normalized input *and* the exact processed file.
+    # A later quarantine must reject the input from other providers too.
+    try:
+        from services.suspect_sidecars import record_processed_download
+
+        record_processed_download(output_path, result.content)
+    except Exception:
+        logger.warning("Could not record processed subtitle provenance", exc_info=True)
 
     # Foreign-track cleanup hook (additive, best-effort). Strips embedded
     # non-target subtitle tracks from the video container now that a

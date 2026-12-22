@@ -101,6 +101,7 @@ class _Flag(NamedTuple):
     at: datetime
     #: SHA-256 of the flagged file; None for a flag written before 1.17.0.
     digest: str | None
+    download_input: str | None = None
 
 
 def _flagged_paths(file_path: str, added_at: datetime) -> list[tuple[str, _Flag]]:
@@ -122,12 +123,46 @@ def _flagged_paths(file_path: str, added_at: datetime) -> list[tuple[str, _Flag]
             at = _aware(datetime.fromisoformat(stamp)) if stamp else _aware(added_at)
         except ValueError:
             at = _aware(added_at)
-        flagged.append((path, _Flag(at, digest or None)))
+        digest, _, source = digest.partition("\t")
+        flagged.append((path, _Flag(at, digest or None, source or None)))
     return flagged
 
 
+def record_processed_download(path: str, original: bytes) -> None:
+    """Retain the input only when immediate postprocessing changed the bytes."""
+    from sqlalchemy import update
+
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    before = hashlib.sha256(original).hexdigest()
+    after = _file_digest(path)
+    if not after or before == after:
+        return
+    # Keep save bookkeeping isolated from the calling writer's session.
+    with db.engine.begin() as conn:
+        conn.execute(
+            update(SubtitleHash)
+            .where(SubtitleHash.file_path == path)
+            .values(download_input_sha=before, download_output_sha=after)
+        )
+
+
 def _flag_line(sidecar: str) -> str:
-    return f"{sidecar}\t{datetime.now(UTC).isoformat()}\t{_file_digest(sidecar) or ''}"
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    digest = _file_digest(sidecar)
+    line = f"{sidecar}\t{datetime.now(UTC).isoformat()}\t{digest or ''}"
+    if digest:
+        source = (
+            db.session.query(SubtitleHash.download_input_sha)
+            .filter_by(file_path=sidecar, download_output_sha=digest)
+            .scalar()
+        )
+        if source:
+            line += "\t" + source
+    return line
 
 
 def _load() -> tuple[dict[str, list[_Flag]], dict[tuple[str, str], set[str]], set[tuple[str, str]]]:
@@ -323,7 +358,7 @@ def is_quarantined_content(path: str, content: bytes) -> bool:
     stem = _video_stem_of(path)
     digest = hashlib.sha256(content).hexdigest()
     return any(
-        flag.digest == digest
+        digest in (flag.digest, flag.download_input)
         for flagged, flags in suspects.items()
         if _video_stem_of(flagged) == stem
         for flag in flags

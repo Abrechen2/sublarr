@@ -95,7 +95,7 @@ def test_path_filter_and_mapping_select_exact_item_once():
     assert server._get.call_count == 1
     assert server._get.call_args.kwargs["params"]["Path"] == mapped
     assert server._post.call_args.args[0] == "/Items/correct/Refresh"
-    server._get.return_value = {"Path": mapped}
+    server._get.return_value = {"Items": [{"Id": "correct", "Path": mapped}]}
     assert server.get_item_path_by_id("correct") == FILE
 
 
@@ -129,9 +129,16 @@ def test_playback_rejects_ambiguous_mapping_and_colliding_server_ids():
     manager = MediaServerManager()
     a, b = _server({}), _server({})
     a.config["path_mapping"] = "/media:/mnt;/backup:/mnt"
-    a._get = Mock(return_value={"Path": "/mnt/one.mkv"})
+    a._get = Mock(return_value={"Items": [{"Id": "1", "Path": "/mnt/one.mkv"}]})
     assert a.get_item_path_by_id("1") is None
     a.config["path_mapping"] = "/media:/mnt"
-    b._get = Mock(return_value={"Path": "/media/two.mkv"})
+    b._get = Mock(return_value={"Items": [{"Id": "1", "Path": "/media/two.mkv"}]})
     manager._instances = {"a": a, "b": b}
     assert manager.get_item_path_from_jellyfin("1") is None
+
+
+def test_reverse_lookup_rejects_unrelated_or_duplicate_ids():
+    server = _server({})
+    for ids in (["other"], ["1", "1"]):
+        server._get = lambda *a, **kw: {"Items": [{"Id": key, "Path": FILE} for key in ids]}
+        assert server.get_item_path_by_id("1") is None

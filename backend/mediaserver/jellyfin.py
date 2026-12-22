@@ -365,10 +365,22 @@ class JellyfinEmbyServer(MediaServer):
         """
         if not isinstance(item_id, (str, int)) or not re.fullmatch(r"[a-zA-Z0-9_-]+", str(item_id)):
             return None
-        result = self._get(f"/Items/{item_id}", params={"Fields": "Path"})
-        if result and result.get("Path"):
-            return self.reverse_path_mapping(result["Path"])
-        return None
+        # Some server versions do not expose a user-independent /Items/{id}.
+        # The list endpoint supports Ids on both; verify the ID even if the
+        # server ignores the filter, just as we verify the Path filter.
+        result = self._get(
+            "/Items", params={"Ids": str(item_id), "Fields": "Path", "Recursive": True, "Limit": 2}
+        )
+        if not isinstance(result, dict):
+            return None
+        matches = [
+            row
+            for row in result.get("Items") or []
+            if isinstance(row, dict) and str(row.get("Id")) == str(item_id)
+        ]
+        if len(matches) != 1 or not _canonical(matches[0].get("Path")):
+            return None
+        return self.reverse_path_mapping(matches[0]["Path"])
 
     def get_library_roots(self) -> list[str]:
         """Library root folders from ``/Library/VirtualFolders``."""

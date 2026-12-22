@@ -732,6 +732,13 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
 
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{source_lang}.ass"
+        from wanted_search.source_retention import (
+            disposable_source,
+            existing_sources,
+            remove_temporary_source,
+        )
+
+        preexisting = existing_sources(tmp_source_path)
         try:
             # Use the returned path — save_subtitle may adjust the extension
             # (e.g. if the downloaded file turns out to be SRT, not ASS)
@@ -742,7 +749,9 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            source_created_this_run = True
+            temporary = disposable_source(
+                actual_source_path, source_lang, settings, preexisting=preexisting
+            )
             record_subtitle_download(
                 result.provider_name,
                 result.subtitle_id,
@@ -761,7 +770,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             # existing_path is a PRE-EXISTING file on disk (often the user's
             # own sidecar) — it must never be deleted as "temp cleanup".
             actual_source_path = dup_err.existing_path
-            source_created_this_run = False
+            temporary = None
         except (OSError, RuntimeError) as save_error:
             logger.error(
                 "Wanted %d: Failed to save source ASS from %s: %s",
@@ -801,8 +810,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             update_job(job["id"], "failed", error=str(trans_error))
             record_stat(success=False)
             try:
-                if source_created_this_run and os.path.exists(actual_source_path):
-                    os.remove(actual_source_path)
+                remove_temporary_source(actual_source_path, temporary)
             except OSError as e:
                 logger.debug("Temp file cleanup failed: %s", e)
             raise  # skip to next step
@@ -811,8 +819,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
         # it. The DuplicateSubtitleError branch rebinds actual_source_path to
         # a pre-existing user file which must survive.
         try:
-            if source_created_this_run and os.path.exists(actual_source_path):
-                os.remove(actual_source_path)
+            remove_temporary_source(actual_source_path, temporary)
         except OSError as e:
             logger.debug("Temp file cleanup failed: %s", e)
 
@@ -1036,6 +1043,13 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
 
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{source_lang}.srt"
+        from wanted_search.source_retention import (
+            disposable_source,
+            existing_sources,
+            remove_temporary_source,
+        )
+
+        preexisting = existing_sources(tmp_source_path)
         try:
             actual_source_path = manager.save_subtitle(
                 result,
@@ -1044,7 +1058,9 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            source_created_this_run = True
+            temporary = disposable_source(
+                actual_source_path, source_lang, settings, preexisting=preexisting
+            )
             record_subtitle_download(
                 result.provider_name,
                 result.subtitle_id,
@@ -1063,7 +1079,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             # existing_path is a PRE-EXISTING file on disk (often the user's
             # own sidecar) — it must never be deleted as "temp cleanup".
             actual_source_path = dup_err.existing_path
-            source_created_this_run = False
+            temporary = None
         except (OSError, RuntimeError) as save_error:
             logger.error(
                 "Wanted %d: Failed to save source SRT from %s: %s",
@@ -1103,8 +1119,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             update_job(job["id"], "failed", error=str(trans_error))
             record_stat(success=False)
             try:
-                if source_created_this_run and os.path.exists(actual_source_path):
-                    os.remove(actual_source_path)
+                remove_temporary_source(actual_source_path, temporary)
             except OSError as e:
                 logger.debug("Temp file cleanup failed: %s", e)
             raise  # skip to next step
@@ -1113,8 +1128,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
         # it. The DuplicateSubtitleError branch rebinds actual_source_path to
         # a pre-existing user file which must survive.
         try:
-            if source_created_this_run and os.path.exists(actual_source_path):
-                os.remove(actual_source_path)
+            remove_temporary_source(actual_source_path, temporary)
         except OSError as e:
             logger.debug("Temp file cleanup failed: %s", e)
 

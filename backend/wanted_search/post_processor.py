@@ -458,6 +458,13 @@ def _download_specific_for_item(
     if translate and language != item_lang:
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{language}.{fmt_ext}"
+        from wanted_search.source_retention import (
+            disposable_source,
+            existing_sources,
+            remove_temporary_source,
+        )
+
+        preexisting = existing_sources(tmp_source_path)
 
         try:
             actual_source_path = manager.save_subtitle(
@@ -467,7 +474,9 @@ def _download_specific_for_item(
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            source_created_this_run = True
+            temporary = disposable_source(
+                actual_source_path, language, settings, preexisting=preexisting
+            )
             record_subtitle_download(
                 provider_name,
                 subtitle_id,
@@ -481,7 +490,7 @@ def _download_specific_for_item(
             # existing_path is a PRE-EXISTING file on disk (often the user's
             # own sidecar) — it must never be deleted as "temp cleanup".
             actual_source_path = dup_err.existing_path
-            source_created_this_run = False
+            temporary = None
         except (OSError, RuntimeError) as e:
             return {"success": False, "error": f"Failed to save subtitle: {e}"}
 
@@ -528,8 +537,7 @@ def _download_specific_for_item(
             update_job(job["id"], "failed", error=error_msg)
             record_stat(success=False)
             try:
-                if source_created_this_run and os.path.exists(actual_source_path):
-                    os.remove(actual_source_path)
+                remove_temporary_source(actual_source_path, temporary)
             except OSError as cleanup_err:
                 logger.debug("Temp file cleanup failed: %s", cleanup_err)
             return {"success": False, "error": f"Translation failed: {error_msg}"}
@@ -537,8 +545,7 @@ def _download_specific_for_item(
         # Only delete the source file if this run created it — the duplicate
         # branch above rebinds actual_source_path to a pre-existing user file.
         try:
-            if source_created_this_run and os.path.exists(actual_source_path):
-                os.remove(actual_source_path)
+            remove_temporary_source(actual_source_path, temporary)
         except OSError as e:
             logger.debug("Temp file cleanup failed: %s", e)
 

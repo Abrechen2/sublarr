@@ -534,3 +534,41 @@ def test_an_embedded_ass_still_serves_while_something_is_suspect(quarantined, tm
     assert (
         _check_language_for_item(str(other), "de", probe, MagicMock(upgrade_enabled=True)) is None
     )
+
+
+def test_quarantine_covers_pipeline_input_only_for_exact_output(app_ctx, tmp_path):
+    from datetime import UTC, datetime
+
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    path = tmp_path / "Episode.de.srt"
+    path.write_bytes(b"edited")
+    db.session.add(
+        SubtitleHash(
+            file_path=str(path),
+            content_hash="test",
+            language="de",
+            format="srt",
+            file_size=6,
+            last_scanned=datetime.now(UTC),
+        )
+    )
+    db.session.commit()
+    suspect_sidecars.record_processed_download(str(path), b"original")
+
+    def flagged():
+        return suspect_sidecars._flagged_paths(
+            suspect_sidecars._flag_line(str(path)), datetime.now(UTC)
+        )[0][1]
+
+    flag = flagged()
+    with patch.object(suspect_sidecars, "_suspects", return_value={str(path): [flag]}):
+        assert suspect_sidecars.is_quarantined_content(str(path), b"original")
+        assert suspect_sidecars.is_quarantined_content(str(path), b"edited")
+        assert not suspect_sidecars.is_quarantined_content(str(path), b"new")
+        assert not suspect_sidecars.is_quarantined_content(
+            str(tmp_path / "Other.de.srt"), b"original"
+        )
+    path.write_bytes(b"later edit")
+    assert flagged().download_input is None

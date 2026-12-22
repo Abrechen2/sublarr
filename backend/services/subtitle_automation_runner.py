@@ -646,7 +646,13 @@ class SubtitleAutomationRunner:
                     processed,
                 )
                 return processed
-            if not self.process_one(task_types=task_types):
+            eligible = task_types
+            if processed and deadline - time.monotonic() < 900:
+                # A local translation can occupy the worker for 15 minutes or
+                # longer. Leave it unclaimed until a fresh tick. Always allow
+                # the first job so that small configured budgets cannot starve.
+                eligible = task_types - {SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE}
+            if not eligible or not self.process_one(task_types=eligible):
                 break
             processed += 1
         return processed

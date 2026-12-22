@@ -168,3 +168,35 @@ class TestDuplicateSourceNeverDeleted:
 
         manager.save_subtitle.assert_called_once()
         assert not downloaded.exists(), "self-created temp source must still be cleaned up"
+
+
+def test_source_retention_during_concurrent_cleanup_and_after_replacement(tmp_path):
+    from types import SimpleNamespace
+
+    from wanted_search.source_retention import (
+        disposable_source,
+        existing_sources,
+        remove_temporary_source,
+    )
+
+    path = str(tmp_path / "Episode.en.ass")
+    before = existing_sources(path)
+    p = tmp_path / "Episode.en.ass"
+    p.write_text("source")
+    for settings in (
+        SimpleNamespace(cleanup_sidecar_policy="drop_if_real_sidecar"),
+        SimpleNamespace(cleanup_foreign_tracks_keep_languages=["eng"]),
+    ):
+        assert disposable_source(path, "en", settings, preexisting=before) is None
+    settings = SimpleNamespace()
+    assert (
+        disposable_source(
+            path, "en", settings, preexisting=existing_sources(str(tmp_path / "Episode.en.srt"))
+        )
+        is None
+    )
+    identity = disposable_source(path, "en", settings, preexisting=before)
+    assert identity
+    p.write_text("replacement")
+    remove_temporary_source(path, identity)
+    assert p.read_text() == "replacement"

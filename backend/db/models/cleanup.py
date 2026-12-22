@@ -17,6 +17,10 @@ class SubtitleHash(db.Model):
 
     __tablename__ = "subtitle_hashes"
 
+    # Digests before and after the synchronous download pipeline.
+    download_input_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    download_output_sha: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     file_path: Mapped[str] = mapped_column(Text, unique=True, nullable=False)
     content_hash: Mapped[str] = mapped_column(String(64), nullable=False)
