@@ -1,5 +1,7 @@
 {
   "mcp": {
+    "used": "Last used",
+    "never": "Never",
     "download": "Download MCP server and instructions (ZIP)",
     "title": "AI access via MCP",
     "intro": "Connect an AI client to this instance. Access is blocked until you issue a credential.",

@@ -78,6 +78,9 @@ export function TranslationMemorySection() {
         )}
       </div>
 
+      <p className="text-sm text-[var(--text-secondary)]">
+        {t('translation_memory_section.scope')}
+      </p>
       <SettingRow
         label={t('translation_memory_section.enable')}
         helpText={t('translation_memory_section.enable_help')}

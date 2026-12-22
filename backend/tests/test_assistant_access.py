@@ -56,12 +56,31 @@ def test_verify_before_local_restore(change, client, tmp_path, monkeypatch):
     key, headers = grant(client, "operator")
     monkeypatch.setattr(access, "get_settings", lambda: SimpleNamespace(media_path=str(tmp_path)))
     path = tmp_path / "Title.de.srt"
+    from datetime import UTC, datetime
+
     path.write_text("test")
+    db.session.add(
+        access.SubtitleHash(
+            file_path=str(path),
+            language="de",
+            format="srt",
+            file_size=4,
+            content_hash="hash",
+            last_scanned=datetime.now(UTC),
+        )
+    )
+    db.session.commit()
     candidate = access.scanner.RepairCandidate(str(path), "de", "srt", "hash", "test", "id")
     report = access.scanner.ScanReport(
         candidates=[candidate], untouched=0, missing_from_disk=0, unresolvable=0, already_repaired=0
     )
-    monkeypatch.setattr(access.scanner, "scan", lambda **kw: report)
+
+    def scan(**kw):
+        assert kw["paths"] == [str(path)]
+        assert not access.job._lock.locked()
+        return report
+
+    monkeypatch.setattr(access.scanner, "scan", scan)
     monkeypatch.setattr(access, "find_existing_bak", lambda file: str(path))
     monkeypatch.setattr(access.runner, "_pristine_bak", lambda c: b"original")
     repair = Mock(return_value=access.runner.RepairOutcome(str(path), "repaired"))
@@ -175,3 +194,62 @@ def test_sidecar_inspection_real_files(client, tmp_path, monkeypatch):
     assert response.status_code == 200
     assert response.json["items"][0]["size"] == sidecar.stat().st_size
     assert str(tmp_path) not in response.text
+
+
+def test_mcp_page_and_last_use(client, tmp_path, monkeypatch):
+    from datetime import UTC, datetime
+
+    key, headers = grant(client, "reviewer")
+    monkeypatch.setattr(access, "get_settings", lambda: SimpleNamespace(media_path=str(tmp_path)))
+    paths = []
+    for n in range(3):
+        path = tmp_path / f"{n}.de.srt"
+        path.write_text("test")
+        paths.append(str(path))
+        db.session.add(
+            access.SubtitleHash(
+                file_path=str(path),
+                language="de",
+                format="srt",
+                file_size=4,
+                content_hash="hash",
+                last_scanned=datetime.now(UTC),
+            )
+        )
+    db.session.commit()
+    mock = Mock(return_value="hash")
+    monkeypatch.setattr(access.scanner, "content_hash", mock)
+    first = client.post(BASE + "repair_preview", headers=headers, json={"limit": 2}).json
+    assert first["scanned"] == 2 and first["next_cursor"]
+    assert [a.args[0] for a in mock.call_args_list] == paths[:2]
+    second = client.post(
+        BASE + "repair_preview", headers=headers, json={"limit": 2, "cursor": first["next_cursor"]}
+    ).json
+    assert second["scanned"] == 1 and second["next_cursor"] is None
+    assert mock.call_args.args == (paths[-1],)
+    assert db.session.get(Connector, key).last_used
+
+
+def test_lookup_filters_unrelated_downloads(client, tmp_path):
+    with client.application.app_context():
+        _assert_filtered_lookup(tmp_path)
+
+
+def _assert_filtered_lookup(tmp_path):
+    from datetime import UTC, datetime
+
+    from db.models.providers import SubtitleDownload
+
+    base = tmp_path / "a_!%b"
+    for path in (base, tmp_path / "axyb"):
+        db.session.add(
+            SubtitleDownload(
+                file_path=f"{path}.mkv",
+                language="de",
+                provider_name="source",
+                subtitle_id="123",
+                downloaded_at=datetime.now(UTC),
+            )
+        )
+    db.session.commit()
+    assert list(access.scanner._download_index("de", [f"{base}.de.srt"])) == [(str(base), "de")]

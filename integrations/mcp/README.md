@@ -4,7 +4,7 @@ Run the server on the computer running your MCP client. It uses stdio and opens 
 
 ## Einrichtung
 
-1. In Sublarr mit Passwort oder über den vertrauenswürdigen Proxy anmelden. Unter Einstellungen → Untertitel → Studio → KI-Zugriff über MCP einen eigenen Zugang pro Client anlegen. Mit „Lesen“ starten.
+1. In Sublarr mit Passwort oder über den vertrauenswürdigen Proxy anmelden. Unter Einstellungen → System → KI-Zugriff über MCP einen eigenen Zugang pro Client anlegen. Mit „Lesen“ starten.
 2. ZIP lokal entpacken. Den einmal angezeigten Schlüssel als SUBLARR_MCP_TOKEN und die Basisadresse als SUBLARR_URL in der geschützten Umgebung des Clients hinterlegen. Niemals den Schlüssel im Chat posten. Für einen entfernten Server ist HTTPS erforderlich.
 3. Den absoluten Pfad in einem der Beispiele unten einsetzen und den Client neu starten. Zum Test die KI nach der Sublarr-Version fragen.
 4. Zugänge laufen nach 30 Tagen ab und lassen sich sofort widerrufen. Vor einer Wiederherstellung Datei, Sprache und Sicherung prüfen. Erst die Freigabe in Sublarr ersetzt die Datei. Die KI kann keine Freigabe erteilen.
@@ -13,7 +13,7 @@ Je nach Client können Titel, Dateinamen und Ergebnisse an ein externes KI-Model
 
 ## Setup
 
-Sign in with a password or trusted proxy. In Settings → Subtitles → Studio → MCP, create a separate reader credential for each client. Unzip the bundle and store the one-time token in the client's protected environment. Never paste it into a chat. Set SUBLARR_URL to the instance root including any base path, without /api/v1. Use HTTPS for remote instances or HTTP on localhost. A reverse proxy must pass Authorization to /connector/v1/ without redirecting it to a login page.
+Sign in with a password or trusted proxy. In Settings → System → AI access via MCP, create a separate reader credential for each client. Unzip the bundle and store the one-time token in the client's protected environment. Never paste it into a chat. Set SUBLARR_URL to the instance root including any base path, without /api/v1. Use HTTPS for remote instances or HTTP on localhost. A reverse proxy must pass Authorization to /connector/v1/ without redirecting it to a login page.
 
 ### Claude Desktop
 

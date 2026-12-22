@@ -2016,6 +2016,7 @@
     "allowed_ip_ranges_hint": "Comma-separated CIDR ranges. Empty = allow all."
   },
   "translation_memory_section": {
+    "scope": "In 2.0 the cache starts empty for each series, model configuration, prompt and glossary. Older entries still count towards the total. Retranslation may incur charges.",
     "enable": "Enable translation memory",
     "similarity_threshold": "Similarity threshold",
     "clear": "Clear Translation Memory",

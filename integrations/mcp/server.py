@@ -35,10 +35,7 @@ def connect():
         or not url.hostname
         or not (
             url.scheme == "https"
-            or (
-                url.scheme == "http"
-                and url.hostname in ("localhost", "127.0.0.1", "::1")
-            )
+            or (url.scheme == "http" and url.hostname in ("localhost", "127.0.0.1", "::1"))
         )
     ):
         raise ValueError(
@@ -57,9 +54,7 @@ def call(tool, **params):
     try:
         response = client.post(tool, json=params)
     except httpx.RequestError:
-        raise RuntimeError(
-            "Cannot reach Sublarr. Check the URL and TLS configuration."
-        ) from None
+        raise RuntimeError("Cannot reach Sublarr. Check the URL and TLS configuration.") from None
     if response.status_code != 200:
         raise RuntimeError(
             {
@@ -115,14 +110,14 @@ def check_text(language: str, text: str) -> dict[str, Any]:
     return call("check_text", language=language, text=text)
 
 
-def wrong_episodes(language: str = "", limit: Limit = 20) -> dict[str, Any]:
-    """Show possible mismatches. Relay warnings. Never quarantine or delete."""
-    return call("wrong_episodes", language=language, limit=limit)
+def wrong_episodes(language: str = "", limit: Limit = 20, cursor: str = "0") -> dict[str, Any]:
+    """Check a page for mismatches. Follow next_cursor even on empty pages. Relay warnings. Never quarantine or delete."""
+    return call("wrong_episodes", language=language, limit=limit, cursor=cursor)
 
 
-def repair_preview(language: str = "", limit: Limit = 20) -> dict[str, Any]:
-    """Read-only damage scan. Show file, language, warning, backup and quota impact to user."""
-    return call("repair_preview", language=language, limit=limit)
+def repair_preview(language: str = "", limit: Limit = 20, cursor: str = "0") -> dict[str, Any]:
+    """Check a page for damage. Follow next_cursor even on empty pages. Show file, language, warning, backup and quota impact to user."""
+    return call("repair_preview", language=language, limit=limit, cursor=cursor)
 
 
 def request_restore(language: str, file_ref: str) -> dict[str, Any]:

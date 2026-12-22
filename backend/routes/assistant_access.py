@@ -13,6 +13,7 @@ from flask import Blueprint, abort, jsonify, request, send_file, session
 import ui_auth
 from config import get_settings
 from db.models.assistant_access import Connector, Proposal
+from db.models.cleanup import SubtitleHash
 from db.models.core import Job, WantedItem
 from extensions import db, limiter
 from security_utils import is_safe_path
@@ -84,7 +85,10 @@ def grants():
     clients = Connector.query.filter_by(revoked=False).order_by(Connector.expires.desc()).all()
     requests = Proposal.query.order_by(Proposal.expires.desc()).limit(100).all()
     return jsonify(
-        clients=[dict(id=g.id, label=g.label, role=g.role, expires=g.expires) for g in clients],
+        clients=[
+            dict(id=g.id, label=g.label, role=g.role, expires=g.expires, last_used=g.last_used)
+            for g in clients
+        ],
         requests=[
             dict(
                 id=p.id,
@@ -151,6 +155,13 @@ def _safe(path):
 
 
 def _version(c):
+    try:
+        return _read_version(c)
+    except OSError:
+        return None
+
+
+def _read_version(c):
     path = c.file_path
     if not _safe(path) or c.kind == "encoding":
         return None
@@ -176,9 +187,11 @@ def _version(c):
     )
 
 
-def _get_candidate(language, ref):
-    for c in scanner.scan(language=language).candidates:
-        if _safe(c.file_path) and _version(c) == ref:
+def _get_candidate(language, ref, path):
+    if not _safe(path):
+        return None
+    for c in scanner.scan(language=language, paths=[path]).candidates:
+        if c.file_path == path and c.language == language and _version(c) == ref:
             return c
     return None
 
@@ -193,8 +206,13 @@ def decide(identifier):
     p = db.session.get(Proposal, identifier)
     if not p or not _active(db.session.get(Connector, p.owner)):
         abort(409)
+    if p.status != "pending" or p.expires <= _now():
+        abort(409)
     if action == "approve" and body.get("confirm") is not True:
         abort(400)
+    # Targeted validation outside the global repair lock, then a short
+    # fingerprint recheck immediately before the local-only write.
+    c = _get_candidate(p.language, p.fingerprint, p.path) if action == "approve" else None
     with job._lock:
         if action == "approve" and job.is_running():
             abort(409)
@@ -210,10 +228,10 @@ def decide(identifier):
         db.session.commit()
         if status == "running":
             try:
-                c = _get_candidate(p.language, p.fingerprint)
                 if (
                     not c
                     or c.file_path != p.path
+                    or _version(c) != p.fingerprint
                     or not _active(db.session.get(Connector, p.owner, populate_existing=True))
                 ):
                     status = "stale"
@@ -227,13 +245,20 @@ def decide(identifier):
     return jsonify(status=status)
 
 
-def _preview(language, limit):
-    report = scanner.scan(language=language)
+def _preview(language, limit, cursor):
+    query = db.session.query(SubtitleHash.id, SubtitleHash.file_path).filter(
+        SubtitleHash.id > cursor
+    )
+    if language:
+        query = query.filter(SubtitleHash.language == language)
+    rows = query.order_by(SubtitleHash.id).limit(limit + 1).all()
+    paths = {path: i for i, path in rows[:limit] if _safe(path)}
+    report = scanner.scan(language=language, paths=list(paths))
     result = []
     for c in report.candidates:
         if len(result) >= limit:
             break
-        if not _safe(c.file_path):
+        if c.file_path not in paths or not _safe(c.file_path):
             continue
         ref = _version(c)
         result.append(
@@ -242,7 +267,7 @@ def _preview(language, limit):
                 language=c.language,
                 reason=c.kind,
                 provider=c.provider,
-                file_ref=ref,
+                file_ref=f"{paths[c.file_path]}:{ref}" if ref else None,
                 can_request_restore=ref is not None,
                 verified_local_backup=ref is not None,
             )
@@ -250,7 +275,9 @@ def _preview(language, limit):
     return dict(
         warning=WARNING,
         files=result,
-        total=len(report.candidates),
+        next_cursor=str(rows[limit - 1][0]) if len(rows) > limit else None,
+        scanned=len(paths),
+        page_candidates=len(report.candidates),
         quarantined=report.quarantined,
         unavailable=report.unresolvable,
         downloads=0,
@@ -353,10 +380,28 @@ def _call(g, tool, args):
             characters=len(text),
             lines=len(text.splitlines()),
         )
+    cursor = args.get("cursor", "0")
+    if (
+        not isinstance(cursor, str)
+        or not cursor.isascii()
+        or not cursor.isdecimal()
+        or len(cursor) > 18
+    ):
+        abort(400)
     if tool == "wrong_episodes":
+        from db.models.providers import SubtitleDownload
         from services.wrong_episode_audit import scan_wrong_episodes
 
+        query = db.session.query(SubtitleDownload.id, SubtitleDownload.file_path).filter(
+            SubtitleDownload.id > int(cursor)
+        )
+        if language:
+            query = query.filter(SubtitleDownload.language == language)
+        rows = query.order_by(SubtitleDownload.id).limit(limit + 1).all()
+        paths = [p for _, p in rows[:limit] if _safe(p)]
+
         return dict(
+            next_cursor=str(rows[limit - 1][0]) if len(rows) > limit else None,
             warning="Possible episode mismatches only. Inspect manually. No quarantine, search or deletion performed.",
             findings=[
                 dict(
@@ -365,15 +410,19 @@ def _call(g, tool, args):
                     reason=x.reason,
                     manual=x.format_changed,
                 )
-                for x in scan_wrong_episodes(language or None)[:limit]
+                for x in scan_wrong_episodes(language or None, paths=paths)[:limit]
             ],
         )
     if tool == "repair_preview":
-        return _preview(language or None, limit)
+        return _preview(language or None, limit, int(cursor))
     if tool == "request_restore":
         if not language or not args.get("file_ref"):
             abort(400)
-        c = _get_candidate(language, args["file_ref"])
+        key, _, fingerprint = args["file_ref"].partition(":")
+        if not key.isascii() or not key.isdecimal() or len(key) > 18 or len(fingerprint) != 64:
+            abort(409)
+        row = db.session.get(SubtitleHash, int(key))
+        c = _get_candidate(language, fingerprint, row.file_path) if row else None
         if not c:
             abort(409)
         if (
@@ -388,7 +437,7 @@ def _call(g, tool, args):
             owner=g.id,
             path=c.file_path,
             language=c.language,
-            fingerprint=args["file_ref"],
+            fingerprint=fingerprint,
             expires=_now() + 600,
         )
         db.session.add(p)
@@ -439,4 +488,7 @@ def invoke(tool):
         abort(400)
     if "item_id" in args and type(args["item_id"]) is not int:
         abort(400)
-    return jsonify(_call(grant, tool, args))
+    result = _call(grant, tool, args)
+    grant.last_used = _now()
+    db.session.commit()
+    return jsonify(result)

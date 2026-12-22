@@ -275,7 +275,7 @@ class ShokoClient:
             return None
         files = self._get(
             "/api/v3/File/PathEndsWith",
-            params={"path": "/".join(parts[-2:]), "include": "XRefs", "limit": 2},
+            params={"path": "/".join(parts[-3:]).lstrip("/"), "include": "XRefs", "limit": 2},
         )
         if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], dict):
             return None

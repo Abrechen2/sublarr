@@ -117,7 +117,7 @@ def _breakdown_keys(score_breakdown: str | None) -> set[str]:
         return set()
 
 
-def _newest_provider_downloads(language: str | None) -> list:
+def _newest_provider_downloads(language: str | None, paths=None) -> list:
     from db.models.providers import SubtitleDownload
     from extensions import db
 
@@ -130,6 +130,8 @@ def _newest_provider_downloads(language: str | None) -> list:
         SubtitleDownload.language,
         SubtitleDownload.source,
     )
+    if paths is not None:
+        keys = keys.filter(SubtitleDownload.file_path.in_(paths))
     if language:
         keys = keys.filter(SubtitleDownload.language == language)
     newest: dict[tuple[str, str], tuple[int, str | None]] = {}
@@ -432,11 +434,15 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     )
 
 
-def scan_wrong_episodes(language: str | None = None) -> list[WrongEpisodeFinding]:
+def scan_wrong_episodes(language: str | None = None, *, paths=None) -> list[WrongEpisodeFinding]:
     """Saved automatic downloads whose winning release names another episode."""
     findings = []
     sonarr = _EpisodeMetadata()
-    for row in _newest_provider_downloads(language):
+    for row in (
+        _newest_provider_downloads(language)
+        if paths is None
+        else _newest_provider_downloads(language, paths)
+    ):
         try:
             finding = _finding_for(row, sonarr)
         except Exception as exc:  # noqa: BLE001 — one odd row must not stop the audit

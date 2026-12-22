@@ -1,5 +1,7 @@
 {
   "mcp": {
+    "used": "Zuletzt genutzt",
+    "never": "Noch nie",
     "title": "KI-Zugriff über MCP",
     "download": "MCP-Server mit Anleitung herunterladen (ZIP)",
     "intro": "Verbinde einen KI-Client mit dieser Instanz. Ohne Zugang bleibt die Verbindung gesperrt.",

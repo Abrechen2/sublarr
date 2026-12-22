@@ -5,6 +5,14 @@ All notable changes to Sublarr are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Upgrading to 2.0
+
+- Translation memory keeps older entries, but automatic translation starts with a new cache per series, model configuration, prompt and glossary. The counter includes older entries. A glossary change can cause the entire episode to be translated again. Check hosted provider costs before starting a batch.
+- Manage MCP clients in Settings → System → AI access via MCP, even with Studio disabled. Update the downloaded MCP client for paged repair previews. Follow each next_cursor until it is null, including after an empty page. Refresh earlier previews before requesting a restore.
+- Configure the media server path mapping when Sublarr and Jellyfin or Emby use different mount points. Targeted refresh requires a matching full path.
+
 ## [1.24.2] - 2026-12-18
 
 ### Fixed

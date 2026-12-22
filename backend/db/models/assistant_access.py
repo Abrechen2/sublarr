@@ -10,6 +10,7 @@ class Connector(db.Model):
     role = db.Column(db.String(16), nullable=False)
     digest = db.Column(db.String(64), nullable=False, unique=True)
     expires = db.Column(db.BigInteger, nullable=False)
+    last_used = db.Column(db.BigInteger, nullable=True)
     revoked = db.Column(db.Boolean, nullable=False, default=False)
 
 

@@ -37,6 +37,7 @@ export { NAV_GROUPS } from './settingsFields'
 export type { FieldConfig } from './settingsFields'
 
 // Lazy-load each settings category page
+const AssistantAccess = lazy(() => import('./AssistantAccess'))
 const StudioSettings = lazy(() => import('./StudioSettings'))
 const GeneralSettings = lazy(() =>
   import('./GeneralSettings').then((m) => ({ default: m.GeneralSettings })),
@@ -164,6 +165,7 @@ export function SettingsPage() {
               }
             />
             <Route path="notifications" element={<NotificationsSettings />} />
+            <Route path="system/assistant-access" element={<AssistantAccess />} />
             <Route path="system" element={<SystemSettings />} />
             <Route path="system/diagnostics" element={<SystemDiagnosticsPage />} />
             <Route path="system/hooks" element={<SystemHooksPage />} />

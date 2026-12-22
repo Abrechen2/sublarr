@@ -82,6 +82,7 @@ function useNavGroups(): readonly NavGroup[] {
       label: t('settings.categories.system.title', 'System'),
       pages: [
         { label: t('settings.nav.security_backup', 'Sicherheit, Backup & Logs'), href: '/settings/system' },
+        { label: t('mcp.title'), href: '/settings/system/assistant-access' },
         { label: t('settings.nav.hooks_webhooks', 'Hooks & Webhooks'), href: '/settings/system/hooks' },
         { label: t('settings.nav.scheduler', 'Scheduler'), href: '/settings/system/scheduler' },
         { label: t('settings.nav.subtitle_health', 'Untertitel-Gesundheit'), href: '/settings/system/subtitle-health' },

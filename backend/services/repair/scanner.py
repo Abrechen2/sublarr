@@ -34,6 +34,7 @@ import os
 import re
 from dataclasses import dataclass, field
 
+from sqlalchemy import bindparam
 from sqlalchemy import text as sql
 
 from extensions import db
@@ -121,7 +122,9 @@ def _saved_download_ref(decision_log_json: str | None) -> str:
     return json.dumps(ref) if isinstance(ref, dict) and ref else ""
 
 
-def _download_index(language: str | None) -> dict[tuple[str, str], tuple[str, str, str]]:
+def _download_index(
+    language: str | None, paths=None
+) -> dict[tuple[str, str], tuple[str, str, str]]:
     """(video stem, language) -> (provider, subtitle_id, download_ref), newest wins."""
     where = "WHERE subtitle_id IS NOT NULL AND subtitle_id <> ''"
     params: dict = {}
@@ -129,6 +132,22 @@ def _download_index(language: str | None) -> dict[tuple[str, str], tuple[str, st
         where += " AND language = :lang"
         params["lang"] = language
 
+    if paths is not None:
+        stems = set()
+        for path in paths:
+            match = _SIDECAR_RE.match(os.path.basename(path))
+            if match:
+                stems.add(os.path.join(os.path.dirname(path), match.group("stem")))
+        if not stems:
+            return {}
+        # A local backup never needs provider metadata from unrelated videos.
+        clauses = []
+        for i, stem in enumerate(sorted(stems)):
+            clauses.append(f"file_path LIKE :stem{i} ESCAPE '!'")
+            params[f"stem{i}"] = (
+                stem.replace("!", "!!").replace("%", "!%").replace("_", "!_") + ".%"
+            )
+        where += " AND (" + " OR ".join(clauses) + ")"
     # Newest first, first one per (video, language) wins. Ordered here and
     # deduplicated below rather than with DISTINCT ON, which SQLite lacks —
     # the scan failed on every SQLite install.
@@ -150,23 +169,28 @@ def _download_index(language: str | None) -> dict[tuple[str, str], tuple[str, st
     return index
 
 
-def _repaired_paths() -> dict[str, tuple[str, str]]:
+def _repaired_paths(paths=None) -> dict[str, tuple[str, str]]:
     """file_path -> (hash of the file as repair left it, status), so a repair is done once."""
     try:
         # 'undamaged' counts too: the pipeline moved the file's hash but never harmed
         # its text. Re-checking it would cost a download to learn the same thing again.
-        rows = db.session.execute(
-            sql(
-                "SELECT file_path, repaired_hash, status FROM subtitle_repairs "
-                "WHERE status IN ('repaired', 'undamaged', 'partial', 'unprovable')"
+        query = (
+            "SELECT file_path, repaired_hash, status FROM subtitle_repairs "
+            "WHERE status IN ('repaired', 'undamaged', 'partial', 'unprovable')"
+        )
+        if paths is not None:
+            statement = sql(query + " AND file_path IN :paths").bindparams(
+                bindparam("paths", expanding=True)
             )
-        ).fetchall()
+            rows = db.session.execute(statement, {"paths": list(paths)}).fetchall()
+        else:
+            rows = db.session.execute(sql(query)).fetchall()
     except Exception:  # noqa: BLE001 — table may not exist yet on an old DB
         return {}
     return {p: (h, st) for p, h, st in rows}
 
 
-def scan(language: str | None = None, limit: int | None = None) -> ScanReport:
+def scan(language: str | None = None, limit: int | None = None, *, paths=None) -> ScanReport:
     """Report which sidecars the old pipeline rewrote and can be re-fetched."""
     where = ""
     params: dict = {}
@@ -174,14 +198,15 @@ def scan(language: str | None = None, limit: int | None = None) -> ScanReport:
         where = "WHERE language = :lang"
         params["lang"] = language
 
-    rows = db.session.execute(
-        sql(f"SELECT file_path, content_hash, language, format FROM subtitle_hashes {where}"),
-        params,
-    ).fetchall()
-
-    index = _download_index(language)
-    repaired = _repaired_paths()
-
+    if paths is not None:
+        where += (" AND " if where else "WHERE ") + "file_path IN :paths"
+        params["paths"] = list(paths)
+    query = sql(f"SELECT file_path, content_hash, language, format FROM subtitle_hashes {where}")
+    if paths is not None:
+        query = query.bindparams(bindparam("paths", expanding=True))
+    rows = db.session.execute(query, params).fetchall()
+    index = None
+    repaired = _repaired_paths(paths)
     candidates: list[RepairCandidate] = []
     partial: list[str] = []
     untouched = missing = unresolvable = already = quarantined = unprovable = 0
@@ -228,6 +253,8 @@ def scan(language: str | None = None, limit: int | None = None) -> ScanReport:
             continue
 
         stem = os.path.join(os.path.dirname(path), match.group("stem"))
+        if index is None:
+            index = _download_index(language, paths)
         hit = index.get((stem, lang))
         if hit is None:
             unresolvable += 1

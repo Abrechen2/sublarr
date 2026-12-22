@@ -1,10 +1,17 @@
+import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/api/core';
 import { ConfirmModal } from '@/components/shared/ConfirmModal';
 
-type Client = { id: string; label: string; role: string; expires: number };
+type Client = {
+  id: string;
+  label: string;
+  role: string;
+  expires: number;
+  last_used: number | null;
+};
 type Proposal = {
   id: string;
   owner: string;
@@ -18,9 +25,8 @@ const button =
   'rounded-md border border-border px-3 py-2 text-sm hover:bg-elevated disabled:opacity-50';
 const date = (t: number) => new Date(t * 1000).toLocaleString();
 
-export function AssistantAccess() {
+export default function AssistantAccess() {
   const { t } = useTranslation('common');
-  const [open, expand] = useState(false);
   const [label, setLabel] = useState('');
   const [role, setRole] = useState('reader');
   const [secret, show] = useState('');
@@ -29,10 +35,9 @@ export function AssistantAccess() {
   const [busy, working] = useState(false);
   const access = useQuery({
     queryKey: ['assistant-access'],
-    enabled: open,
     retry: false,
     queryFn: async () => (await api.get<Access>('/assistant-access')).data,
-    refetchInterval: open ? 15000 : false,
+    refetchInterval: 15000,
     gcTime: 0,
   });
   async function download() {
@@ -69,20 +74,10 @@ export function AssistantAccess() {
     }
   }
   return (
-    <details
-      onToggle={e => {
-        expand(e.currentTarget.open);
-        if (!e.currentTarget.open) {
-          show('');
-          select(undefined);
-        }
-      }}
-      className="rounded-xl border border-border p-5 bg-surface"
-    >
-      <summary className="cursor-pointer font-semibold">{t('mcp.title')}</summary>
+    <SettingsDetailLayout title={t('mcp.title')}>
       <p className="my-3 text-sm text-muted">{t('mcp.intro')}</p>
       {access.isError && <p role="alert">{t('mcp.auth')}</p>}
-      {open && !access.isError && access.data && (
+      {!access.isError && access.data && (
         <div className="space-y-4">
           <p className="text-sm">{t('mcp.setup')}</p>
           <button type="button" className={button} onClick={download}>
@@ -147,6 +142,8 @@ export function AssistantAccess() {
             >
               <span className="break-all">
                 {c.label} · {t(`mcp.${c.role}`)} · {t('mcp.until')} {date(c.expires)}
+                {' · '}
+                {t('mcp.used')} {c.last_used ? date(c.last_used) : t('mcp.never')}
               </span>
               <button
                 className={button}
@@ -218,6 +215,6 @@ export function AssistantAccess() {
           />
         </div>
       )}
-    </details>
+    </SettingsDetailLayout>
   );
 }

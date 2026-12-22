@@ -2016,6 +2016,7 @@
     "allowed_ip_ranges_hint": "Kommagetrennte CIDR-Bereiche. Leer = alle erlauben."
   },
   "translation_memory_section": {
+    "scope": "Ab Version 2.0 startet der Speicher je Serie, Modellkonfiguration, Prompt und Glossar leer. Ältere Einträge zählen weiterhin mit. Erneute Übersetzungen können Kosten verursachen.",
     "enable": "Translation Memory aktivieren",
     "similarity_threshold": "Ähnlichkeits-Schwelle",
     "clear": "Translation Memory leeren",
