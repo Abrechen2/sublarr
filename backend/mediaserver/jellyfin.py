@@ -34,6 +34,16 @@ _EPISODE_TITLE = re.compile(
 )
 
 
+def _canonical(path: str | None) -> str:
+    """Compare complete paths, preserving case on case-sensitive servers."""
+    if not isinstance(path, str) or not path:
+        return ""
+    normalized = path.replace("\\", "/")
+    if ".." in normalized.split("/"):
+        return ""
+    return normalized.rstrip("/")
+
+
 def _title_folder(file_path: str) -> str:
     """Name of the series/movie folder without year and tags, e.g. ``Show (2024)`` -> ``Show``."""
     parent = os.path.dirname(file_path)
@@ -285,95 +295,66 @@ class JellyfinEmbyServer(MediaServer):
         )
 
     def _search_item_by_path(self, file_path: str):
-        """Search for a Jellyfin/Emby item by file path.
+        """Use the server's Path filter first. Older servers may ignore it.
 
-        Jellyfin/Emby have no path-to-item lookup, and ``searchTerm`` matches the
-        item *name*. A movie is usually named like its file; an episode is named
-        by its title only ("Two Exceptional Talents"), so the file stem finds
-        nothing. Try the file stem first, then the episode title, and accept a
-        title hit only when its path is this very file.
-
-        Returns:
-            str or None: Item ID if found
+        Search terms only narrow the candidates. Never identify an item by
+        title, basename, or a partial path, even when only one result exists.
         """
-        filename = os.path.basename(file_path)
-        name = os.path.splitext(filename)[0]
-
-        result = self._get(
-            "/Items",
-            params={
-                "searchTerm": name,
-                "Recursive": True,
-                "IncludeItemTypes": "Episode,Movie",
-                "Limit": 5,
-            },
-        )
-
-        if result and result.get("Items"):
-            for item in result["Items"]:
-                item_path = item.get("Path", "")
-                if file_path in item_path or filename in item_path:
-                    return item["Id"]
-            # Fallback: return first result
-            return result["Items"][0].get("Id")
-
-        title = _episode_title(name)
-        if title and title != name:
+        target = _canonical(file_path)
+        if not target:
+            return None
+        stem = os.path.splitext(os.path.basename(target))[0]
+        title = _episode_title(stem)
+        folder = _title_folder(target)
+        queries = [{"Path": file_path, "Limit": 2}]
+        for term in dict.fromkeys((title, stem)):
+            if term:
+                queries.append({"searchTerm": term, "Limit": TITLE_SEARCH_LIMIT})
+        if folder:
+            queries.append(
+                {
+                    "searchTerm": folder,
+                    "IncludeItemTypes": "Series,Movie",
+                    "Limit": FOLDER_SEARCH_LIMIT,
+                }
+            )
+        # At most one parent can own this file. Never enumerate every series
+        # named like it, or pick an arbitrary ID from duplicate exact matches.
+        for query in queries:
             result = self._get(
                 "/Items",
                 params={
-                    "searchTerm": title,
                     "Recursive": True,
-                    "IncludeItemTypes": "Episode",
+                    "IncludeItemTypes": "Movie,Episode",
                     "Fields": "Path",
-                    "Limit": TITLE_SEARCH_LIMIT,
+                    **query,
                 },
             )
-            for item in (result or {}).get("Items", []):
-                if filename in item.get("Path", ""):
-                    return item["Id"]
-
-        return self._search_by_folder(file_path)
-
-    def _search_by_folder(self, file_path: str):
-        """Find the series or movie by its folder name, then match the file inside it.
-
-        Episode titles can be empty, translated or full of punctuation the server
-        matches differently, and movie names drop the tags in the file name. The
-        title folder ("Show (2024)", not "Season 3") is the one name both sides share.
-        """
-        folder = _title_folder(file_path)
-        if not folder:
-            return None
-        filename = os.path.basename(file_path)
-        result = self._get(
-            "/Items",
-            params={
-                "searchTerm": folder,
-                "Recursive": True,
-                "IncludeItemTypes": "Series,Movie",
-                "Fields": "Path",
-                "Limit": FOLDER_SEARCH_LIMIT,
-            },
-        )
-        for item in (result or {}).get("Items", []):
-            if item.get("Type") == "Movie":
-                if filename in item.get("Path", ""):
-                    return item["Id"]
+            if not isinstance(result, dict):
+                return None
+            items = [i for i in (result.get("Items") or []) if isinstance(i, dict) and i.get("Id")]
+            matches = {i["Id"] for i in items if _canonical(i.get("Path")) == target}
+            if matches:
+                return matches.pop() if len(matches) == 1 else None
+            if query.get("IncludeItemTypes") != "Series,Movie":
                 continue
-            episodes = self._get(
-                "/Items",
-                params={
-                    "ParentId": item["Id"],
-                    "Recursive": True,
-                    "IncludeItemTypes": "Episode",
-                    "Fields": "Path",
-                    "Limit": SERIES_EPISODE_LIMIT,
-                },
-            )
-            for episode in (episodes or {}).get("Items", []):
-                if filename in episode.get("Path", ""):
-                    return episode["Id"]
+            series = [i for i in items if i.get("Type") == "Series"]
+            parents = {
+                i["Id"]
+                for i in series
+                if _canonical(i.get("Path"))
+                and target.startswith(_canonical(i["Path"]).rstrip("/") + "/")
+            }
+            if not parents and len(series) == 1 and not series[0].get("Path"):
+                parents.add(series[0]["Id"])
+            if len(parents) == 1:
+                queries.append(
+                    {
+                        "ParentId": parents.pop(),
+                        "IncludeItemTypes": "Episode",
+                        "Limit": SERIES_EPISODE_LIMIT,
+                    }
+                )
         return None
 
     def get_item_path_by_id(self, item_id: str) -> str | None:
@@ -382,9 +363,11 @@ class JellyfinEmbyServer(MediaServer):
         Used by the play-start webhook to resolve ItemId → file path.
         Returns None if the item is not found or has no Path field.
         """
+        if not isinstance(item_id, (str, int)) or not re.fullmatch(r"[a-zA-Z0-9_-]+", str(item_id)):
+            return None
         result = self._get(f"/Items/{item_id}", params={"Fields": "Path"})
         if result and result.get("Path"):
-            return result["Path"]
+            return self.reverse_path_mapping(result["Path"])
         return None
 
     def get_library_roots(self) -> list[str]:

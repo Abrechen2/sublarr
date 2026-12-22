@@ -274,7 +274,7 @@ class MediaServerManager:
         """Resolve a Jellyfin ItemId to a filesystem path.
 
         Queries all enabled Jellyfin/Emby instances in order; returns the
-        first non-None path found. Lazily loads instances if none cached.
+        unique resolved path. Lazily loads instances if none cached.
 
         Args:
             item_id: Jellyfin item ID from a webhook payload.
@@ -287,6 +287,7 @@ class MediaServerManager:
         if not self._instances:
             self.load_instances()
 
+        paths = set()
         for instance_key, instance in self._instances.items():
             if not isinstance(instance, JellyfinEmbyServer):
                 continue
@@ -300,9 +301,9 @@ class MediaServerManager:
                     path,
                     instance_key,
                 )
-                return path
+                paths.add(path)
 
-        return None
+        return paths.pop() if len(paths) == 1 else None
 
     def invalidate_instances(self) -> None:
         """Clear cached instances (for config reload)."""

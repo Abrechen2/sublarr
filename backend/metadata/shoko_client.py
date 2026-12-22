@@ -36,7 +36,6 @@ License: GPL-3.0
 from __future__ import annotations
 
 import logging
-import os
 import time
 from dataclasses import dataclass
 
@@ -269,25 +268,17 @@ class ShokoClient:
             # Credentials were given but login failed — treat as unavailable.
             return None
 
-        # Match on filename + parent dir: specific enough to avoid collisions,
-        # short enough to survive path-root differences.
-        basename = os.path.basename(file_path)
-        parent = os.path.basename(os.path.dirname(file_path))
-        needle = f"{parent}/{basename}" if parent else basename
-
+        # Request two candidates to detect collisions. Never retry a missed
+        # parent as a bare filename: this lookup can trigger a file rescan.
+        parts = file_path.replace("\\", "/").rstrip("/").split("/")
+        if len(parts) < 2 or not parts[-2] or ".." in parts:
+            return None
         files = self._get(
             "/api/v3/File/PathEndsWith",
-            params={"path": needle, "include": "XRefs", "limit": 1},
+            params={"path": "/".join(parts[-2:]), "include": "XRefs", "limit": 2},
         )
-        if not files:
-            # Retry with just the filename in case the parent dir differs.
-            files = self._get(
-                "/api/v3/File/PathEndsWith",
-                params={"path": basename, "include": "XRefs", "limit": 1},
-            )
-        if not files or not isinstance(files, list):
+        if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], dict):
             return None
-
         file_obj = files[0]
         ids = ShokoFileIDs(file_id=_as_int(file_obj.get("ID")))
         xref = _first_cross_reference(file_obj)

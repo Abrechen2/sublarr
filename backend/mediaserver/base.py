@@ -124,17 +124,35 @@ class MediaServer(ABC):
         Returns:
             Mapped file path
         """
+        return self._map_path(file_path, reverse=False) or file_path
+
+    def reverse_path_mapping(self, file_path: str) -> str | None:
+        """Resolve remote playback paths only when the mapping round-trips."""
+        local = self._map_path(file_path, reverse=True)
+        if local and self.apply_path_mapping(local) == file_path:
+            return local
+        return None
+
+    def _map_path(self, file_path: str, *, reverse: bool) -> str | None:
         path_mapping = self.config.get("path_mapping", "") or ""
         best = None
+        ambiguous = False
         for pair in path_mapping.split(";"):
             pair = pair.strip()
             if ":" not in pair:
                 continue
             from_path, to_path = pair.split(":", 1)
+            if reverse:
+                from_path, to_path = to_path, from_path
             if not _is_under(file_path, from_path):
                 continue
             if best is None or len(from_path) > len(best[0]):
                 best = (from_path, to_path)
+                ambiguous = False
+            elif reverse and best[0] == from_path and best[1] != to_path:
+                ambiguous = True
+        if ambiguous:
+            return None
 
         if best is None:
             return file_path

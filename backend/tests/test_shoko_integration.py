@@ -91,6 +91,15 @@ class TestShokoClientParsing:
         assert ids.anidb_anime_id == 1
         assert ids.absolute_episode is None  # specials excluded
 
+    def test_no_rescan_on_collision_or_missing_parent(self):
+        for items in ([], [{"ID": 1}, {"ID": 2}]):
+            client = self._client()
+            client._get = MagicMock(return_value=items)
+            client._post = MagicMock()
+            assert not client.rescan_file_by_path("/media/show/ep.mkv")
+            client._get.assert_called_once()
+            client._post.assert_not_called()
+
     def test_rescan_file_by_path(self):
         client = self._client()
         client.get_file_ids_by_path = MagicMock(return_value=_ids(file_id=42, anime=1, episode=2))

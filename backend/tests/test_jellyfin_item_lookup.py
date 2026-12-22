@@ -11,6 +11,8 @@ def _server(items_by_term):
     calls = []
 
     def get(path, params=None, timeout=None):
+        if "Path" in params:
+            return {"Items": []}
         calls.append(params["searchTerm"])
         return {"Items": items_by_term.get(params["searchTerm"], [])}
 
@@ -42,6 +44,8 @@ def _folder_server(series_items, episodes):
     seen = []
 
     def get(path, params=None, timeout=None):
+        if "Path" in params:
+            return {"Items": []}
         seen.append(params)
         if "ParentId" in params:
             return {"Items": episodes.get(params["ParentId"], [])}
@@ -76,3 +80,58 @@ def test_folder_lookup_does_not_return_another_file():
         {"s1": [{"Id": "e9", "Path": file.replace("E03", "E09")}]},
     )
     assert server._search_item_by_path(file) is None
+
+
+def test_path_filter_and_mapping_select_exact_item_once():
+    from unittest.mock import Mock
+
+    server = JellyfinEmbyServer(url="http://test", api_key="test", path_mapping="/media:/mnt")
+    mapped = FILE.replace("/media/", "/mnt/")
+    server._get = Mock(
+        return_value={"Items": [{"Id": "other", "Path": FILE}, {"Id": "correct", "Path": mapped}]}
+    )
+    server._post = Mock(return_value={})
+    assert server.refresh_item(FILE, library_fallback=False).success
+    assert server._get.call_count == 1
+    assert server._get.call_args.kwargs["params"]["Path"] == mapped
+    assert server._post.call_args.args[0] == "/Items/correct/Refresh"
+    server._get.return_value = {"Path": mapped}
+    assert server.get_item_path_by_id("correct") == FILE
+
+
+def test_never_refresh_a_partial_path_wrong_folder_or_ambiguous_match():
+    from unittest.mock import Mock
+
+    for paths in [[FILE + ".bak"], [FILE.replace("/media/", "/archive/")], [None], [FILE, FILE]]:
+        server = _server({})
+        server._get = Mock(
+            return_value={"Items": [{"Id": str(i), "Path": p} for i, p in enumerate(paths)]}
+        )
+        server._post = Mock()
+        assert server.refresh_item(FILE, library_fallback=False).needs_library_refresh
+        server._post.assert_not_called()
+
+
+def test_folder_search_only_enumerates_owning_series():
+    root = SERIES.rsplit("/", 1)[0]
+    series = [{"Id": str(i), "Type": "Series", "Path": root + str(i)} for i in range(9)]
+    series.append({"Id": "right", "Type": "Series", "Path": root})
+    server = _folder_server({"Show": series}, {"right": [{"Id": "episode", "Path": FILE}]})
+    assert server._search_item_by_path(FILE) == "episode"
+    assert [q["ParentId"] for q in server.seen if "ParentId" in q] == ["right"]
+
+
+def test_playback_rejects_ambiguous_mapping_and_colliding_server_ids():
+    from unittest.mock import Mock
+
+    from mediaserver import MediaServerManager
+
+    manager = MediaServerManager()
+    a, b = _server({}), _server({})
+    a.config["path_mapping"] = "/media:/mnt;/backup:/mnt"
+    a._get = Mock(return_value={"Path": "/mnt/one.mkv"})
+    assert a.get_item_path_by_id("1") is None
+    a.config["path_mapping"] = "/media:/mnt"
+    b._get = Mock(return_value={"Path": "/media/two.mkv"})
+    manager._instances = {"a": a, "b": b}
+    assert manager.get_item_path_from_jellyfin("1") is None
