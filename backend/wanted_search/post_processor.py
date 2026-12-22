@@ -82,7 +82,8 @@ def _try_auto_sync(
             SubtitleAutomationQueueRepository,
         )
 
-        SubtitleAutomationQueueRepository().enqueue(
+        queued = SubtitleAutomationQueueRepository().enqueue(
+            only_new=True,
             wanted_item_id=item_id,
             file_path=subtitle_path,
             video_path=video_path,
@@ -91,6 +92,8 @@ def _try_auto_sync(
             series_key=series_key_for_item(item),
             radarr_movie_id=movie_key_for_item(item),
         )
+        if queued is None:
+            return
         logger.info("Auto-sync: queued %s against %s", subtitle_path, video_path)
     except Exception as e:
         # A queue that is unavailable must not cost us the download that just

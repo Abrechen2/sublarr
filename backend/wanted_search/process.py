@@ -613,12 +613,14 @@ def _defer_source_translation(ctx: dict, source_path: str, fmt: str) -> dict | N
             SubtitleAutomationQueueRepository,
         )
 
-        SubtitleAutomationQueueRepository().enqueue(
+        queued = SubtitleAutomationQueueRepository().enqueue(
+            only_new=True,
             wanted_item_id=item_id,
             file_path=file_path,
             target_language=target_lang,
             task_type=SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE,
             source_language=_ctx_source_language(ctx) or None,
+            source_path=source_path,
         )
     except Exception as exc:  # noqa: BLE001 — a queue fault must not lose the item
         logger.warning(
@@ -643,6 +645,15 @@ def _defer_source_translation(ctx: dict, source_path: str, fmt: str) -> dict | N
     # never re-enters this step and the idempotent enqueue makes a repeat a
     # no-op.
     update_wanted_status(item_id, "wanted")
+    if queued is None:
+        reason = "source already scheduled or previously rejected"
+        decision_log.step_skipped(f"source_{fmt}_translation", reason)
+        return {
+            "wanted_id": item_id,
+            "status": "skipped",
+            "source_path": source_path,
+            "reason": reason,
+        }
     decision_log.step_skipped(
         f"source_{fmt}_translation",
         "source subtitle downloaded; translation queued for the automation drain",
@@ -1958,7 +1969,8 @@ def _queue_embedded_source(ctx: dict) -> None:
     from db.repositories.subtitle_automation_queue import SubtitleAutomationQueueRepository
 
     try:
-        SubtitleAutomationQueueRepository().enqueue(
+        queued = SubtitleAutomationQueueRepository().enqueue(
+            only_new=True,
             wanted_item_id=ctx["item_id"],
             file_path=ctx["file_path"],
             target_language=ctx["item_lang"],
@@ -1969,6 +1981,8 @@ def _queue_embedded_source(ctx: dict) -> None:
         logger.warning(
             "Wanted %d: could not queue the embedded translation: %s", ctx["item_id"], exc
         )
+        return
+    if queued is None:
         return
     decision_log.step_skipped("translate_fallback", "embedded source track queued for translation")
 

@@ -586,6 +586,7 @@ class SubtitleAutomationQueueEntry(db.Model):
     """
 
     __tablename__ = "subtitle_automation_queue"
+    input_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
 
     TASK_EMBEDDED_EXTRACT = "embedded_extract"
     TASK_SIDECAR_TRANSLATE = "sidecar_translate"

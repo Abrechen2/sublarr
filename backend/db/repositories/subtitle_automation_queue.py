@@ -22,6 +22,9 @@ The drain worker uses this repo to:
 
 from __future__ import annotations
 
+import hashlib
+import os
+import stat
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import case, func, or_, select
@@ -41,6 +44,29 @@ _TASK_PRIORITY = case(
     (SubtitleAutomationQueueEntry.task_type == SubtitleAutomationQueueEntry.TASK_AUTO_SYNC, 0),
     else_=1,
 )
+
+
+def input_digest(path: str | None, *, video: bool = False) -> str | None:
+    """Hash a bounded, regular sidecar. Never stream a video for queue deduplication."""
+    if not path:
+        return None
+    try:
+        info = os.stat(path, follow_symlinks=False)
+        if not stat.S_ISREG(info.st_mode):
+            return None
+        if video:
+            return hashlib.sha256(
+                f"{info.st_ino}:{info.st_size}:{info.st_mtime_ns}".encode()
+            ).hexdigest()
+        if info.st_size > 16 * 1024 * 1024 or not info.st_size:
+            return None
+        with open(path, "rb") as f:
+            data = f.read(info.st_size + 1)
+        if len(data) == info.st_size:
+            return hashlib.sha256(data).hexdigest()
+    except OSError:
+        pass
+    return None
 
 
 class SubtitleAutomationQueueRepository(BaseRepository):
@@ -127,13 +153,19 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         radarr_movie_id: int | None = None,
         series_key: int | None = None,
         instance_name: str | None = None,
-    ) -> int:
+        only_new: bool = False,
+        source_path: str | None = None,
+    ) -> int | None:
         """Idempotent enqueue by `(wanted_item_id, task_type, file_path)`.
+
+        With only_new=True return None for an unchanged row, including a
+        lost insert race. Existing callers still receive a stable id by default.
+        A terminal extraction/translation can reopen for changed input only.
 
         - No existing row → insert `pending` and return new id.
         - Existing `done` row → reset to `pending`, attempt_count=0, clear
           error/next_retry_at, return existing id.
-        - Existing `pending`/`running`/`failed` row → return existing id
+        - Existing pending/running/unchanged failed row → return existing id
           unchanged.
 
         The key is not the item alone: an item with an embedded track to
@@ -155,33 +187,71 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         its owner folder.
         """
         now = self._now()
+        model = SubtitleAutomationQueueEntry
+        digest = None
+        if task_type == model.TASK_EMBEDDED_EXTRACT:
+            digest = input_digest(file_path, video=True)
+        elif task_type == model.TASK_SIDECAR_TRANSLATE:
+            digest = (
+                input_digest(source_path) if source_path else input_digest(file_path, video=True)
+            )
         existing = self._find_existing(wanted_item_id, task_type, file_path)
         if existing is not None:
-            # A terminal cleanup failure is reopened too: a new download means
-            # the video it failed on exists again. Only for this type — the
-            # scanner re-enqueues extraction on every scan, and reopening those
-            # would undo the attempt cap and the no-dialogue verdict.
-            reopen_terminal = (
-                task_type == SubtitleAutomationQueueEntry.TASK_FOREIGN_TRACK_CLEANUP
-                and existing.state == "failed"
-                and existing.next_retry_at is None
+            terminal = existing.state == "failed" and existing.next_retry_at is None
+            changed = bool(digest and existing.input_digest and existing.input_digest != digest)
+            reopen_terminal = terminal and (
+                task_type == model.TASK_FOREIGN_TRACK_CLEANUP or changed
             )
-            if existing.state == "done" or reopen_terminal:
-                existing.state = "pending"
-                existing.attempt_count = 0
-                existing.last_error = None
-                existing.next_retry_at = None
-                existing.file_path = file_path
-                existing.video_path = video_path
-                existing.target_language = target_language
-                existing.source_language = source_language
-                existing.radarr_movie_id = radarr_movie_id
-                existing.series_key = series_key
-                existing.instance_name = instance_name
-                existing.updated_at = now
+            if terminal and digest and not existing.input_digest:
+                # Legacy rows have no evidence of a change. Establish a baseline
+                # without resetting attempts, changing timestamps or retrying them.
+                self.session.query(model).filter(
+                    model.id == existing.id,
+                    model.state == "failed",
+                    model.next_retry_at.is_(None),
+                    model.input_digest.is_(None),
+                ).update(
+                    {"input_digest": digest, "updated_at": model.updated_at},
+                    synchronize_session=False,
+                )
                 self._commit()
-            return existing.id
+                return None if only_new else existing.id
+            if existing.state == "done" or reopen_terminal:
+                # Compare-and-set: concurrent schedulers must not both count a
+                # reopened task or overwrite a claim by the worker.
+                row_id = existing.id
+                updated = (
+                    self.session.query(model)
+                    .filter(
+                        model.id == row_id,
+                        model.state == existing.state,
+                        model.updated_at == existing.updated_at,
+                        model.next_retry_at.is_(None),
+                    )
+                    .update(
+                        dict(
+                            state="pending",
+                            attempt_count=0,
+                            last_error=None,
+                            next_retry_at=None,
+                            video_path=video_path,
+                            target_language=target_language,
+                            source_language=source_language,
+                            radarr_movie_id=radarr_movie_id,
+                            series_key=series_key,
+                            instance_name=instance_name,
+                            updated_at=now,
+                            input_digest=digest,
+                        ),
+                        synchronize_session="fetch",
+                    )
+                )
+                self._commit()
+                return row_id if updated or not only_new else None
+            return None if only_new else existing.id
+
         entry = SubtitleAutomationQueueEntry(
+            input_digest=digest,
             wanted_item_id=wanted_item_id,
             task_type=task_type,
             file_path=file_path,
@@ -208,7 +278,7 @@ class SubtitleAutomationQueueRepository(BaseRepository):
             winner = self._find_existing(wanted_item_id, task_type, file_path)
             if winner is None:
                 raise
-            return winner.id
+            return None if only_new else winner.id
         self._commit()
         return entry.id
 
@@ -316,7 +386,6 @@ class SubtitleAutomationQueueRepository(BaseRepository):
 
         Returns the number of rows reclaimed.
         """
-        from datetime import timedelta
 
         now = self._now()
         cutoff = now - timedelta(minutes=grace_minutes)

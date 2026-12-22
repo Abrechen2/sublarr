@@ -90,6 +90,7 @@ class TestWantedSearchEmbeddedGating:
         class _FakeRepo:
             def enqueue(self, **kwargs):
                 enqueue_calls.append(kwargs)
+                return len(enqueue_calls)
 
         with (
             patch("services.wanted_search_filters.extract_embedded_sub") as mock_extract,
@@ -166,6 +167,7 @@ class TestEnqueueEmbeddedItems:
         class _FakeRepo:
             def enqueue(self, **kwargs):
                 calls.append(kwargs)
+                return len(calls)
 
         settings = MagicMock()
         settings.target_language = "en"
@@ -188,6 +190,7 @@ class TestEnqueueEmbeddedItems:
         class _FakeRepo:
             def enqueue(self, **kwargs):
                 calls.append(kwargs)
+                return len(calls)
 
         item = _item(1)
         item["target_language"] = None

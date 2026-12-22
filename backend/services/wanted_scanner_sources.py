@@ -43,14 +43,15 @@ def _lookup_target_language(item_id: int) -> str | None:
         return None
 
 
-def _enqueue_automation(*, wanted_item_id: int, file_path: str, target_language: str) -> None:
+def _enqueue_automation(*, wanted_item_id: int, file_path: str, target_language: str) -> int | None:
     """Wrapper around the queue repository so tests can stub it cheaply."""
     from db.repositories.subtitle_automation_queue import (
         SubtitleAutomationQueueRepository,
     )
 
     repo = SubtitleAutomationQueueRepository()
-    repo.enqueue(
+    return repo.enqueue(
+        only_new=True,
         wanted_item_id=wanted_item_id,
         file_path=file_path,
         target_language=target_language,
@@ -363,11 +364,13 @@ class _WantedScanSourcesMixin:
             target_lang = _lookup_target_language(item_id)
             if target_lang:
                 try:
-                    _enqueue_automation(
+                    queued = _enqueue_automation(
                         wanted_item_id=item_id,
                         file_path=file_path,
                         target_language=target_lang,
                     )
+                    if queued is None:
+                        return
                     logger.info(
                         "[Auto-Extract] enqueued item %d (%s) for lang=%s",
                         item_id,

@@ -51,6 +51,11 @@ class TestEnqueueRace:
 
         assert repo.enqueue(video_path="/media/show/S01E09.mkv", **_KEY) == winner
 
+    def test_lost_race_is_not_counted_as_a_new_enqueue(self, app_ctx, monkeypatch):
+        repo = _repo()
+        _lose_the_race(repo, monkeypatch)
+        assert repo.enqueue(only_new=True, video_path="/media/show/S01E09.mkv", **_KEY) is None
+
     def test_session_stays_usable_after_a_lost_race(self, app_ctx, monkeypatch):
         repo = _repo()
         _lose_the_race(repo, monkeypatch)
