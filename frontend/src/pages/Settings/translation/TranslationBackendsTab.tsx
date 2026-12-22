@@ -129,6 +129,16 @@ export function AutoSyncSection() {
         />
       </SettingRow>
       {enabled && (
+        <SettingRow label={t('settings:translation_backends.reference_repair')}
+          helpText={t('settings:translation_backends.reference_repair_help')}>
+          <DangerToggle settingKey="auto_sync_reference_repair"
+            label={t('settings:translation_backends.reference_repair')}
+            checked={String(config?.['auto_sync_reference_repair']) === 'true'}
+            onChange={(v) => updateConfig.mutate({auto_sync_reference_repair:v})}
+            disabled={updateConfig.isPending} />
+        </SettingRow>
+      )}
+      {enabled && (
         <SettingRow
           label={t('settings:translation_backends.auto_sync_engine')}
           helpText={t('settings:translation_backends.auto_sync_engine_help')}

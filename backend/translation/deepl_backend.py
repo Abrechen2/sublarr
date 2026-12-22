@@ -211,11 +211,11 @@ class DeepLBackend(TranslationBackend):
                 characters_used=sum(len(line) for line in lines),
             )
         except Exception as e:
-            logger.error("DeepL translation failed: %s", e)
+            logger.error("DeepL translation failed: %s", self._redact(e))
             return TranslationResult(
                 translated_lines=[],
                 backend_name=self.name,
-                error=str(e),
+                error=self._redact(e),
                 success=False,
             )
 
@@ -296,7 +296,7 @@ class DeepLBackend(TranslationBackend):
                 f"OK ({plan}, {usage.character.count}/{usage.character.limit} chars)",
             )
         except Exception as e:
-            return False, str(e)
+            return False, self._redact(e)
 
     def get_usage(self) -> dict:
         """Return DeepL usage statistics (character count and limit)."""

@@ -563,3 +563,14 @@ def _ids(file_id=None, anime=None, episode=None, absolute=None):
         anidb_episode_id=episode,
         absolute_episode=absolute,
     )
+
+
+def test_lookup_does_not_widen_a_failure_or_match_another_series():
+    from metadata.shoko_client import ShokoClient
+
+    client = ShokoClient.__new__(ShokoClient)
+    for result, path in [(None, "/anime/Show/E01.mkv"), ([], "/anime/Show/Season 1/E01.mkv")]:
+        client._get = MagicMock(side_effect=[result, [{"ID": 17}]])
+        with patch.object(ShokoClient, "_ensure_auth", return_value=True):
+            assert client.get_file_ids_by_path(path) is None
+            client._get.assert_called_once()

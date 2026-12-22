@@ -68,8 +68,11 @@ def test_lost_times_need_reviewed_ranges():
         sync.retime(raw, "srt", 61000, 100, prefix=[(4000, 66000)])
 
 
-@pytest.mark.parametrize("protected,backup", [(False, True), (True, True), (False, False)])
-def test_auto_sync_rejected_shift(tmp_path, protected, backup):
+@pytest.mark.parametrize(
+    "protected,backup,enabled",
+    [(False, True, True), (True, True, True), (False, False, True), (False, True, False)],
+)
+def test_auto_sync_rejected_shift(tmp_path, protected, backup, enabled):
     video = tmp_path / "Film.mkv"
     video.touch()
     side = tmp_path / "Film.de.srt"
@@ -88,6 +91,9 @@ def test_auto_sync_rejected_shift(tmp_path, protected, backup):
             return_value=(tracks([t - 111 for t in times()]), False),
         ),
         patch("subtitle_plausibility.video_duration_s", return_value=900),
+        patch(
+            "config.get_settings", return_value=SimpleNamespace(auto_sync_reference_repair=enabled)
+        ),
         patch("db.quality.is_user_modified", return_value=protected),
         patch("services.foreign_tracks.sidecars.vouch_before_rewrite"),
         patch("services.foreign_tracks.sidecars.carry_origin_after_rewrite"),
@@ -95,7 +101,7 @@ def test_auto_sync_rejected_shift(tmp_path, protected, backup):
         patch("services.subtitle_versions.backup_before_change", return_value=str(original)),
         patch("services.suspect_sidecars.quarantine_wrong_sidecar") as quarantine,
     ):
-        if protected or not backup:
+        if protected or not backup or not enabled:
             with pytest.raises(SyncSanityThresholdError):
                 SubtitleAutomationRunner._auto_sync(None, str(side), str(video))
             assert side.read_bytes() == data

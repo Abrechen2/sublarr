@@ -1853,6 +1853,8 @@
     "default_backend_unconfigured_warn": "Dieses Backend hat noch keinen API-Key — Übersetzung würde fehlschlagen. Weiter unten konfigurieren.",
     "context_window": "Kontextfenster (Zeilen)",
     "default_sync_engine": "Standard-Sync-Engine",
+    "reference_repair": "Große Zeitversätze automatisch korrigieren",
+    "reference_repair_help": "Nur wenn mindestens zwei eingebettete Sprachspuren den Versatz bestätigen. Sonst bleibt der Fall zur Prüfung offen.",
     "auto_sync_after_download": "Auto-Sync nach Download",
     "auto_sync_engine": "Auto-Sync-Engine",
     "request_timeout": "Request-Timeout (Sekunden)",

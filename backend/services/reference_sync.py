@@ -201,6 +201,12 @@ def rescue(path, video):
     proposal = plan(data, file.suffix[1:].lower(), tracks, video_duration_s(video))
     if not proposal:
         return False
+    # Still look for a rescue candidate when writes are disabled: a verified
+    # timing problem is not evidence that the file belongs to another episode.
+    from config import get_settings
+
+    if not getattr(get_settings(), "auto_sync_reference_repair", False):
+        raise ReviewRequiredError("Verified timing correction needs approval")
     output, shift = proposal
     if not stamp or stamp != agreement_tracks.video_stamp(video) or is_user_modified(path):
         raise ReviewRequiredError("Changed video or protected subtitle")

@@ -128,6 +128,12 @@ class RQJobQueue(QueueBackend):
         logger.debug("Enqueued job %s: %s", job.id, getattr(func, "__name__", str(func)))
         return job.id
 
+    def contains_job(self, job_id: str) -> bool:
+        """Check existence without swallowing connection errors on restart."""
+        from rq.job import Job
+
+        return bool(self.redis_client.exists(Job.key_for(job_id)))
+
     def get_job(self, job_id: str) -> JobInfo | None:
         """Get job status from RQ.
 

@@ -168,17 +168,17 @@ class GoogleTranslateBackend(TranslationBackend):
             return TranslationResult(
                 translated_lines=[],
                 backend_name=self.name,
-                error=str(e),
+                error=self._redact(e),
                 success=False,
             )
         except Exception as e:
             elapsed_ms = (time.time() - start_time) * 1000
-            logger.error("Google Translation failed: %s", e)
+            logger.error("Google Translation failed: %s", self._redact(e))
             return TranslationResult(
                 translated_lines=[],
                 backend_name=self.name,
                 response_time_ms=elapsed_ms,
-                error=f"Google Translation error: {e}",
+                error=f"Google Translation error: {self._redact(e)}",
                 success=False,
             )
 
@@ -190,9 +190,9 @@ class GoogleTranslateBackend(TranslationBackend):
             lang_count = len(response.languages)
             return True, f"OK ({lang_count} languages supported)"
         except RuntimeError as e:
-            return False, str(e)
+            return False, self._redact(e)
         except Exception as e:
-            error_msg = str(e)
+            error_msg = self._redact(e)
             if "DefaultCredentialsError" in type(e).__name__ or "credentials" in error_msg.lower():
                 return False, f"Credentials error: {error_msg}"
             return False, f"Health check failed: {error_msg}"

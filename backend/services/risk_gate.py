@@ -107,6 +107,10 @@ DESTRUCTIVE_SETTINGS: dict[str, Risk] = {
         "episode into the subtitle trash and searches the language again.",
         _RETENTION_TRASH,
     ),
+    "auto_sync_reference_repair": Risk(
+        "An offset rejected by audio sync may be applied automatically after verification against embedded dialogue.",
+        _RETENTION_BACKUP,
+    ),
     "auto_sync_after_download": Risk(
         "Every downloaded subtitle is re-timed against the video and rewritten in place.",
         _RETENTION_BACKUP,

@@ -80,6 +80,11 @@ def test_translation_recovery_preserves_live_and_interrupted_jobs(monkeypatch):
         recovery.recover(queue, True)
     update.assert_not_called()
     queue.redis_client.ping.side_effect = None
+    queue.contains_job.side_effect = [False, ConnectionError("lost connection")]
+    with pytest.raises(ConnectionError):
+        recovery.recover(queue, True)
+    update.assert_not_called()
+    queue.contains_job.side_effect = lambda key: key == "live"
     # #124: a 'running' row with no Redis job was run inline by the web
     # process that just restarted; the Redis worker's job stays untouched and
     # queued rows stay with Redis.
@@ -118,3 +123,17 @@ def test_wanted_supplies_instance_and_language():
 
     item = dict(sonarr_series_id=4, instance_name="second", original_language="de")
     assert _build_arr_context(item) == item
+
+
+def test_url_credentials_redacted_from_health_and_translation_errors():
+    from unittest.mock import patch
+
+    from translation.libretranslate import LibreTranslateBackend
+
+    url = "http://user123:pw%40example@localhost:5000"
+    backend = LibreTranslateBackend(url=url)
+    error = RuntimeError(f"{url}/languages user123 pw@example")
+    with patch("translation.libretranslate.get_with_checked_redirects", side_effect=error):
+        ok, message = backend.health_check()
+    assert not ok
+    assert "user123" not in message and "pw@" not in message and "pw%40" not in message

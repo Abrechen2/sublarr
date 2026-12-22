@@ -652,6 +652,7 @@ class UISettings(BaseModel):
     jellyfin_play_translate_enabled: bool = False  # Auto-translate when Jellyfin starts playback
 
     # Video Sync (ffsubsync / alass)
+    auto_sync_reference_repair: bool = False
     auto_sync_after_download: bool = False  # Auto-sync subtitle against video after download
     auto_sync_engine: str = "ffsubsync"  # Engine for auto-sync: "ffsubsync" | "alass"
     sync_sanity_threshold_ms: int = 45_000

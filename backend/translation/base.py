@@ -160,7 +160,19 @@ class TranslationBackend(ABC):
     def _redact(self, error) -> str:
         """Error text with this backend's own credentials removed (see redact_error)."""
         # A contact email sent as a query parameter (MyMemory ``de=``) is echoed in HTTP errors.
+        from urllib.parse import unquote, urlsplit
+
         secrets = [getattr(self, "api_key", None), getattr(self, "email", None)]
+        for config_key in ("url", "base_url", "endpoint", "server_url"):
+            value = getattr(self, "config", {}).get(config_key) or getattr(self, config_key, None)
+            if isinstance(value, str):
+                try:
+                    parsed = urlsplit(value)
+                except ValueError:
+                    continue
+                for part in (parsed.username, parsed.password):
+                    if part:
+                        secrets.extend([part, unquote(part)])
         config = getattr(self, "config", None)
         if isinstance(config, dict):
             secrets += [v for k, v in config.items() if _SECRET_FIELD_RE.search(str(k))]

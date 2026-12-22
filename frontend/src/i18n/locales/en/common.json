@@ -1979,6 +1979,10 @@
         "title": "Let the health sweep fix files on its own?",
         "what": "The nightly health sweep rewrites sidecars without asking: leaked ASS escape codes are repaired and files are re-encoded to UTF-8."
       },
+      "auto_sync_reference_repair": {
+        "title": "Apply verified timing offsets automatically?",
+        "what": "Sublarr backs up the file and rewrites timing even beyond the normal audio sync limit."
+      },
       "auto_sync_after_download": {
         "title": "Re-time subtitles after every download?",
         "what": "Each downloaded subtitle is re-timed against the video and rewritten in place."

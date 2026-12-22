@@ -1979,6 +1979,10 @@
         "title": "Health-Sweep darf Dateien selbst reparieren?",
         "what": "Der nächtliche Health-Sweep schreibt Sidecars ohne Nachfrage um: ASS-Escape-Codes werden repariert, Dateien nach UTF-8 umkodiert."
       },
+      "auto_sync_reference_repair": {
+        "title": "Bestätigte Zeitversätze automatisch anwenden?",
+        "what": "Sublarr sichert die Datei und überschreibt die Zeitmarken auch außerhalb der normalen Audiogrenze."
+      },
       "auto_sync_after_download": {
         "title": "Untertitel nach jedem Download neu takten?",
         "what": "Jeder heruntergeladene Untertitel wird gegen das Video neu getaktet und an Ort und Stelle überschrieben."
