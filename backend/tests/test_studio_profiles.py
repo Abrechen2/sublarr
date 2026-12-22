@@ -123,8 +123,11 @@ def test_profile_uses_provider_payload_and_parser_without_network(provider):
     import json
 
     from translation import get_translation_manager
+    from translation.concurrency import get_concurrency
 
     manager = get_translation_manager()
+    # Another test may have reset the shared slot registry after the manager registered.
+    get_concurrency().register(provider, 1)
     with patch.object(
         manager,
         "backend_config",
