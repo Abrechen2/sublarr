@@ -188,6 +188,7 @@ class TranslationManager:
                     self._record_success(backend_name, result)
                     return result
                 else:
+                    result.error = _redacted(backend, result.error) if result.error else None
                     last_error = result.error
                     cb.record_failure()
                     self._record_failure(backend_name, result.error or "Unknown error")
@@ -198,14 +199,16 @@ class TranslationManager:
                 # reach the default threshold and would otherwise stall every
                 # unrelated translation behind an OPEN breaker. Still recorded
                 # in the stats so the failure stays visible.
-                last_error = str(e)
-                self._record_failure(backend_name, str(e))
-                logger.warning("Backend %s rejected the batch content: %s", backend_name, e)
+                last_error = _redacted(backend, e)
+                self._record_failure(backend_name, last_error)
+                logger.warning(
+                    "Backend %s rejected the batch content: %s", backend_name, last_error
+                )
             except Exception as e:
-                last_error = str(e)
+                last_error = _redacted(backend, e)
                 cb.record_failure()
-                self._record_failure(backend_name, str(e))
-                logger.warning("Backend %s failed: %s", backend_name, e)
+                self._record_failure(backend_name, last_error)
+                logger.warning("Backend %s failed: %s", backend_name, last_error)
 
         if attempted == 0:
             # No backend ever ran: chain empty, all unregistered, or all
@@ -285,8 +288,9 @@ class TranslationManager:
                 # lets HALF_OPEN through, every following line paid the request
                 # timeout again (prod 2026-09-17).
                 cb.record_failure()
-                self._record_failure(backend_name, str(exc))
-                logger.debug("Quality eval failed via %s: %s", backend_name, exc)
+                error = _redacted(backend, exc)
+                self._record_failure(backend_name, error)
+                logger.debug("Quality eval failed via %s: %s", backend_name, error)
                 continue
 
             if raw_response is None:
@@ -432,6 +436,16 @@ class TranslationManager:
             record_backend_failure(backend_name, error)
         except Exception as e:
             logger.debug("Failed to record backend failure: %s", e)
+
+
+def _redacted(backend, error) -> str:
+    """Error text without the backend's credentials, for stats, results and logs (#127)."""
+    redact = getattr(backend, "_redact", None)
+    if callable(redact):
+        return redact(error)
+    from translation.base import redact_error
+
+    return redact_error(error)
 
 
 # ─── Singleton ────────────────────────────────────────────────────────────────

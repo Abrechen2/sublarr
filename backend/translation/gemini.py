@@ -42,8 +42,12 @@ class GeminiBackend(LLMBackend):
     ]
 
     def __init__(self, api_key: str, model: str | None = None, **_: Any) -> None:
+        api_key = (api_key or "").strip()
         if not api_key:
             raise ValueError("GeminiBackend: api_key is required")
+        if any(ord(c) < 32 or ord(c) == 127 for c in api_key):
+            # requests would echo it in InvalidHeader (#127).
+            raise ValueError("GeminiBackend: api_key contains control characters")
         self.api_key = api_key
         self._model = model or self.default_model
         self.cost_per_1m_tokens_in, self.cost_per_1m_tokens_out = get_llm_price(

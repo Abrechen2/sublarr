@@ -201,6 +201,63 @@ def test_forbidden_error_leaves_no_key_in_event_or_health_message(app, reset_con
         assert "Forbidden" in row.error_msg
 
 
+def test_fallback_chain_stores_no_key_in_stats_or_result(app, reset_conc):
+    """#127 follow-up: the manager's stats row and failure result stay clean too."""
+    from translation import TranslationManager
+    from translation.concurrency import get_concurrency
+
+    key = "AIzaSyLeakCheck1234567890"
+    get_concurrency().register("gemini", 2)
+    manager = TranslationManager()
+    manager._backends["gemini"] = _gemini(api_key=key)
+    with (
+        patch("translation.gemini.requests.post", return_value=_forbidden_with_key_in_url(key)),
+        app.app_context(),
+    ):
+        result = manager.translate_with_fallback(["hi"], "en", "de", ["gemini"])
+
+        from db.models.translation import TranslationBackendStats
+        from extensions import db
+
+        stats = db.session.get(TranslationBackendStats, "gemini")
+        assert stats is not None and "Forbidden" in (stats.last_error or "")
+        assert key not in stats.last_error
+    assert result.success is False
+    assert "Forbidden" in result.error and key not in result.error
+
+
+def test_key_with_trailing_newline_is_stripped_and_never_echoed():
+    """#127 follow-up: requests quotes repr(header value) in InvalidHeader."""
+    from translation.base import redact_error
+    from translation.gemini import GeminiBackend
+
+    b = GeminiBackend(api_key="AIzaSyLeakCheck1234567890\n")
+    assert b.api_key == "AIzaSyLeakCheck1234567890"
+    with pytest.raises(ValueError, match="control"):
+        GeminiBackend(api_key="AIzaSy\x00Leak")
+
+    secret = "AIza/Leak+Check\n"
+    message = (
+        "Invalid return character in header value: 'AIza/Leak+Check\\n' "
+        "url ?other=AIza%2FLeak%2BCheck"
+    )
+    redacted = redact_error(message, [secret])
+    assert "AIza/Leak+Check" not in redacted and "AIza%2FLeak%2BCheck" not in redacted
+
+
+def test_ollama_health_message_never_carries_url_credentials():
+    """#127 follow-up: every caller of check_ollama_health gets a clean message."""
+    import requests
+
+    from ollama_client import check_ollama_health
+
+    url = "http://user:hunter2secret@ollama.local:11434"
+    for exc in (requests.ConnectionError("x"), requests.Timeout("x"), RuntimeError(url)):
+        with patch("ollama_client.get_with_checked_redirects", side_effect=exc):
+            ok, message = check_ollama_health(url, "m")
+        assert not ok and "hunter2secret" not in message
+
+
 def test_cost_calculation_matches_price_sheet():
     from translation.cost_tracker import calculate_llm_cost_micro_usd
 

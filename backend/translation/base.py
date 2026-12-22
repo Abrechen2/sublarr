@@ -16,6 +16,25 @@ _SECRET_FIELD_RE = re.compile(r"(?i)key|token|secret|password")
 _MIN_SECRET_LEN = 4
 
 
+def _secret_forms(secrets) -> set[str]:
+    """Each secret as an error text may quote it: raw, stripped, repr'd, URL-encoded.
+
+    requests quotes ``repr(header value)`` in InvalidHeader, so a key with a
+    trailing newline appears with a literal ``\\n`` that the raw form misses.
+    """
+    from urllib.parse import quote
+
+    forms: set[str] = set()
+    for secret in secrets:
+        if not isinstance(secret, str):
+            continue
+        for raw in {secret, secret.strip()}:
+            for form in (raw, repr(raw)[1:-1], quote(raw, safe="")):
+                if len(form) >= _MIN_SECRET_LEN:
+                    forms.add(form)
+    return forms
+
+
 def redact_error(text, secrets=()) -> str:
     """``str(text)`` with the given secrets and any credential shapes replaced.
 
@@ -26,11 +45,7 @@ def redact_error(text, secrets=()) -> str:
     from secret_redaction import REDACTED, redact
 
     text = str(text)
-    for secret in sorted(
-        {s for s in secrets if isinstance(s, str) and len(s) >= _MIN_SECRET_LEN},
-        key=len,
-        reverse=True,
-    ):
+    for secret in sorted(_secret_forms(secrets), key=len, reverse=True):
         text = text.replace(secret, REDACTED)
     text = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + REDACTED, text)
     return redact(text, values=())
