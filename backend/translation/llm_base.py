@@ -279,17 +279,17 @@ class LLMBackend(TranslationBackend):
         except ConcurrencyTimeoutError as exc:
             status = "timeout"
             error_type = "ConcurrencyTimeout"
-            error_msg = str(exc)
+            error_msg = self._redact(exc)
             raise
         except JobCancelledError as exc:
             status = "cancelled"
             error_type = "JobCancelledError"
-            error_msg = str(exc)
+            error_msg = self._redact(exc)
             raise
         except Exception as exc:
             status = "error"
             error_type = type(exc).__name__
-            error_msg = str(exc)
+            error_msg = self._redact(exc)
             raise
         finally:
             finished_at = datetime.now(UTC)

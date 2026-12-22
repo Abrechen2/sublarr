@@ -86,10 +86,12 @@ class GeminiBackend(LLMBackend):
         return payload
 
     def _call_api(self, payload: dict, timeout_s: int) -> dict:
-        url = f"{_API_BASE}/{self._model}:generateContent?key={self.api_key}"
+        # The key goes in a header: a query-string key ends up in every
+        # HTTPError message, and those are stored and shown (#127).
         resp = requests.post(
-            url,
+            f"{_API_BASE}/{self._model}:generateContent",
             json=payload,
+            headers={"x-goog-api-key": self.api_key},
             timeout=timeout_s,
         )
         resp.raise_for_status()
@@ -123,9 +125,9 @@ class GeminiBackend(LLMBackend):
     def health_check(self) -> tuple[bool, str]:
         """Quick API-key check via a 1-token generate call."""
         try:
-            url = f"{_API_BASE}/{self._model}:generateContent?key={self.api_key}"
             requests.post(
-                url,
+                f"{_API_BASE}/{self._model}:generateContent",
+                headers={"x-goog-api-key": self.api_key},
                 json={
                     "contents": [{"role": "user", "parts": [{"text": "ping"}]}],
                     "generationConfig": {"maxOutputTokens": 1},
@@ -134,7 +136,7 @@ class GeminiBackend(LLMBackend):
             ).raise_for_status()
             return True, "OK"
         except Exception as exc:
-            return False, str(exc)
+            return False, self._redact(exc)
 
     def get_config_fields(self) -> list[dict]:
         """Return config field definitions for the Settings UI."""

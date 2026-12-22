@@ -158,7 +158,7 @@ class ClaudeBackend(LLMBackend):
             )
             return True, "OK"
         except Exception as exc:
-            return False, str(exc)
+            return False, self._redact(exc)
 
     def get_config_fields(self) -> list[dict]:
         """Return config field definitions for the Settings UI."""

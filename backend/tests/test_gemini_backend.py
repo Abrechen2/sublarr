@@ -124,8 +124,8 @@ def test_parse_response_safety_surfaces_as_content_filter():
     assert resp.finish_reason == "content_filter"
 
 
-def test_call_api_uses_api_key_in_query():
-    """API key is passed as ?key=... query param (not Authorization header)."""
+def test_call_api_sends_api_key_in_header_not_url():
+    """#127: the key travels in x-goog-api-key, never in the query string."""
     b = _gemini()
     mock_resp = MagicMock()
     mock_resp.raise_for_status.return_value = None
@@ -155,12 +155,50 @@ def test_call_api_uses_api_key_in_query():
         )
     call_args = mock_post.call_args
     url = call_args.args[0] if call_args.args else call_args.kwargs.get("url", "")
-    # URL must include the model + ?key=
     assert "gemini-3.8-flash" in url
-    assert "key=AIza-test" in url
-    # Headers should NOT include Authorization
+    assert "AIza-test" not in url and "key=" not in url
     headers = call_args.kwargs.get("headers") or {}
+    assert headers.get("x-goog-api-key") == "AIza-test"
     assert "Authorization" not in headers
+
+
+def _forbidden_with_key_in_url(key):
+    """A 403 whose message carries the key, as requests formats it for a ?key= URL."""
+    import requests
+
+    resp = MagicMock()
+    resp.raise_for_status.side_effect = requests.HTTPError(
+        "403 Client Error: Forbidden for url: https://generativelanguage.googleapis.com"
+        f"/v1beta/models/m:generateContent?key={key}&alt=json"
+    )
+    return resp
+
+
+def test_forbidden_error_leaves_no_key_in_event_or_health_message(app, reset_conc):
+    """#127: neither the stored event row nor the health message may carry the key."""
+    import requests
+
+    from translation.concurrency import get_concurrency
+
+    key = "AIzaSyLeakCheck1234567890"
+    get_concurrency().register("gemini", 2)
+    b = _gemini(api_key=key)
+    with patch("translation.gemini.requests.post", return_value=_forbidden_with_key_in_url(key)):
+        with app.app_context(), pytest.raises(requests.HTTPError):
+            b.translate_batch(["hi"], source_lang="en", target_lang="de")
+        ok, message = b.health_check()
+
+    assert not ok
+    assert key not in message and "key=***" in message
+
+    from db.models.translation import TranslationEvent
+    from extensions import db
+
+    with app.app_context():
+        row = db.session.query(TranslationEvent).filter_by(backend="gemini").one()
+        assert row.status == "error"
+        assert key not in (row.error_msg or "")
+        assert "Forbidden" in row.error_msg
 
 
 def test_cost_calculation_matches_price_sheet():

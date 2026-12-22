@@ -318,9 +318,9 @@ class OpenAICompatBackend(LLMBackend):
                 f"OK (connected; model '{self._model}' not in first 10 listed: {model_ids})",
             )
         except RuntimeError as e:
-            return False, str(e)
+            return False, self._redact(e)
         except Exception as e:
-            return False, f"Health check failed: {e}"
+            return False, f"Health check failed: {self._redact(e)}"
 
     def get_config_fields(self) -> list[dict]:
         """Return config field definitions for the Settings UI."""

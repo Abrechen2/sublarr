@@ -628,7 +628,9 @@ class OllamaBackend(LLMBackend):
         """Check if Ollama is reachable and the model is available."""
         from ollama_client import check_ollama_health
 
-        return check_ollama_health(self._url, self._model)
+        healthy, message = check_ollama_health(self._url, self._model)
+        # The URL may carry userinfo (http://user:pass@host) into the message.
+        return healthy, self._redact(message)
 
     def get_config_fields(self) -> list[dict]:
         """Return config field definitions for the Settings UI."""
