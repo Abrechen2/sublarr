@@ -475,7 +475,7 @@ def _download_specific_for_item(
                 instance_name=item.get("instance_name"),
             )
             temporary = disposable_source(
-                actual_source_path, language, settings, preexisting=preexisting
+                actual_source_path, language, settings, preexisting=preexisting, item=item
             )
             record_subtitle_download(
                 provider_name,

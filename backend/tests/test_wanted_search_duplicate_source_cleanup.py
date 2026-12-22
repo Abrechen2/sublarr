@@ -200,3 +200,45 @@ def test_source_retention_during_concurrent_cleanup_and_after_replacement(tmp_pa
     p.write_text("replacement")
     remove_temporary_source(path, identity)
     assert p.read_text() == "replacement"
+
+
+def test_source_retention_uses_the_effective_series_policy_and_sweep_languages(tmp_path):
+    """#126 (1): a per-series 'drop if real sidecar' override or a sweep rule
+    that keeps the source language makes the downloaded source a stand-in
+    for the embedded track; it must not be treated as disposable."""
+    from types import SimpleNamespace
+
+    from services.foreign_tracks.select import SIDECAR_DROP, TrackPolicy
+    from wanted_search.source_retention import disposable_source, existing_sources
+
+    path = str(tmp_path / "Episode.en.ass")
+    before = existing_sources(path)
+    (tmp_path / "Episode.en.ass").write_text("source")
+    item = {"sonarr_series_id": 21, "instance_name": None}
+    settings = SimpleNamespace(cleanup_sidecar_policy="keep_embedded")
+
+    with patch(
+        "services.foreign_tracks.policy.resolve_policy",
+        return_value=TrackPolicy(sidecar_policy=SIDECAR_DROP),
+    ):
+        assert disposable_source(path, "en", settings, preexisting=before, item=item) is None
+    with patch("services.foreign_tracks.policy.resolve_policy", return_value=None):
+        # Unresolvable override: keep the file rather than guess.
+        assert disposable_source(path, "en", settings, preexisting=before, item=item) is None
+
+    sweeping = SimpleNamespace(
+        cleanup_sidecar_policy="keep_embedded", foreign_track_sweep_enabled=True
+    )
+    rule = {
+        "rule_type": "foreign_tracks",
+        "enabled": True,
+        "config_json": {"keep_languages": ["eng"]},
+    }
+    with (
+        patch("services.foreign_tracks.policy.resolve_policy", return_value=TrackPolicy()),
+        patch("db.repositories.cleanup.CleanupRepository") as repo,
+    ):
+        repo.return_value.get_rules.return_value = [rule]
+        assert disposable_source(path, "en", sweeping, preexisting=before, item=item) is None
+        rule["config_json"] = {"keep_languages": ["de"]}
+        assert disposable_source(path, "en", sweeping, preexisting=before, item=item)

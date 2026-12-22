@@ -230,6 +230,44 @@ def test_mcp_page_and_last_use(client, tmp_path, monkeypatch):
     assert db.session.get(Connector, key).last_used
 
 
+def test_wrong_episodes_pages_each_file_once(client, tmp_path, monkeypatch):
+    """#126 (2): a file with several downloads must not reappear on later pages."""
+    from datetime import UTC, datetime
+
+    from db.models.providers import SubtitleDownload
+
+    _, headers = grant(client, "reviewer")
+    monkeypatch.setattr(access, "get_settings", lambda: SimpleNamespace(media_path=str(tmp_path)))
+    first, second = tmp_path / "A.mkv", tmp_path / "B.mkv"
+    for path in (first, second):
+        path.touch()
+    for path in (first, first, second):
+        db.session.add(
+            SubtitleDownload(
+                file_path=str(path),
+                language="de",
+                provider_name="source",
+                subtitle_id="1",
+                downloaded_at=datetime.now(UTC),
+            )
+        )
+    db.session.commit()
+    seen = []
+
+    def scan(language, paths):
+        seen.append(list(paths))
+        return []
+
+    monkeypatch.setattr("services.wrong_episode_audit.scan_wrong_episodes", scan)
+    cursor, pages = "0", 0
+    while cursor is not None and pages < 5:
+        page = client.post(
+            BASE + "wrong_episodes", headers=headers, json={"limit": 1, "cursor": cursor}
+        ).json
+        cursor, pages = page["next_cursor"], pages + 1
+    assert seen == [[str(first)], [str(second)]]
+
+
 def test_lookup_filters_unrelated_downloads(client, tmp_path):
     with client.application.app_context():
         _assert_filtered_lookup(tmp_path)

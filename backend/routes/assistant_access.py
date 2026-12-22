@@ -389,15 +389,24 @@ def _call(g, tool, args):
     ):
         abort(400)
     if tool == "wrong_episodes":
+        from sqlalchemy import func
+
         from db.models.providers import SubtitleDownload
         from services.wrong_episode_audit import scan_wrong_episodes
 
-        query = db.session.query(SubtitleDownload.id, SubtitleDownload.file_path).filter(
-            SubtitleDownload.id > int(cursor)
-        )
+        # Findings are keyed by file, so page by file: each path once, at the
+        # position of its first download (stable, keeps the numeric cursor).
+        first = func.min(SubtitleDownload.id)
+        query = db.session.query(first, SubtitleDownload.file_path)
         if language:
             query = query.filter(SubtitleDownload.language == language)
-        rows = query.order_by(SubtitleDownload.id).limit(limit + 1).all()
+        rows = (
+            query.group_by(SubtitleDownload.file_path)
+            .having(first > int(cursor))
+            .order_by(first)
+            .limit(limit + 1)
+            .all()
+        )
         paths = [p for _, p in rows[:limit] if _safe(p)]
 
         return dict(

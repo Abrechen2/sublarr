@@ -750,7 +750,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 instance_name=item.get("instance_name"),
             )
             temporary = disposable_source(
-                actual_source_path, source_lang, settings, preexisting=preexisting
+                actual_source_path, source_lang, settings, preexisting=preexisting, item=item
             )
             record_subtitle_download(
                 result.provider_name,
@@ -1059,7 +1059,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 instance_name=item.get("instance_name"),
             )
             temporary = disposable_source(
-                actual_source_path, source_lang, settings, preexisting=preexisting
+                actual_source_path, source_lang, settings, preexisting=preexisting, item=item
             )
             record_subtitle_download(
                 result.provider_name,
