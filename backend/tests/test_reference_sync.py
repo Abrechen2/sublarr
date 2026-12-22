@@ -111,3 +111,91 @@ def test_one_match_is_held_without_automatic_write_or_quarantine():
     with pytest.raises(sync.ReviewRequiredError):
         sync.plan(srt(times()), "srt", tracks([t - 111 for t in times()])[:1], 900)
     assert sync.plan(srt(times()), "srt", tracks(times(19)), 900) is None
+
+
+def _rejected_sync(side, video, **extra):
+    """Run the runner's auto-sync against a large rejected shift."""
+    from contextlib import ExitStack
+
+    with ExitStack() as stack:
+        stack.enter_context(
+            patch(
+                "services.video_sync.sync_with_ffsubsync",
+                side_effect=SyncShiftRejectedError("large", 56000),
+            )
+        )
+        stack.enter_context(
+            patch("services.language_agreement_audit.already_aligned", return_value=False)
+        )
+        stack.enter_context(patch("subtitle_plausibility.video_duration_s", return_value=900))
+        stack.enter_context(patch("db.quality.is_user_modified", return_value=False))
+        for target, value in extra.items():
+            stack.enter_context(patch(target, value))
+        quarantine = stack.enter_context(
+            patch("services.suspect_sidecars.quarantine_wrong_sidecar")
+        )
+        try:
+            SubtitleAutomationRunner._auto_sync(None, str(side), str(video))
+        except Exception as exc:  # noqa: BLE001 — the caller inspects the outcome
+            return exc, quarantine
+        return None, quarantine
+
+
+def test_unread_tracks_retry_later_and_then_reach_the_quarantine(tmp_path):
+    """#123: eight uncached embedded tracks spend the budget of six.
+
+    The first pass has no verdict yet and must stay retryable; once the cache
+    is filled, a sidecar no reference vouches for goes to the quarantine check.
+    """
+    from services import agreement_tracks
+    from services.subtitle_automation_runner import _TERMINAL_SYNC_ERRORS
+
+    video = tmp_path / "Show - 01.mkv"
+    video.touch()
+    side = tmp_path / "Show - 01.de.srt"
+    side.write_bytes(srt(times()))
+    streams = [{"sub_index": i, "codec": "ass", "lang": "eng"} for i in range(8)]
+    extracted = []
+
+    def extract(path, index, codec):
+        extracted.append(index)
+        return b""  # unreadable track: cached as "no witness"
+
+    fakes = {
+        "services.agreement_tracks.video_stamp": lambda video: (str(video), 1, 1),
+        "services.agreement_tracks.text_streams": lambda stamp: streams,
+        "services.subtitle_health.raw_io.extract_track_raw": extract,
+    }
+    agreement_tracks._lines_cache.clear()
+    try:
+        first, quarantine = _rejected_sync(side, video, **fakes)
+        assert len(extracted) == 6
+        assert first is not None and not isinstance(first, _TERMINAL_SYNC_ERRORS), (
+            "a pending reference scan must not close the row for good"
+        )
+        quarantine.assert_not_called()
+
+        second, quarantine = _rejected_sync(side, video, **fakes)
+        assert len(extracted) == 8
+        assert isinstance(second, SyncShiftRejectedError)
+        quarantine.assert_called_once()
+    finally:
+        agreement_tracks._lines_cache.clear()
+
+
+def _probe_fails(*_args):
+    raise OSError("probe")
+
+
+def test_a_failing_reference_check_still_reaches_the_quarantine(tmp_path):
+    """#123: a rescue that cannot decide leaves the pre-rc.4 path in place."""
+    video = tmp_path / "Show - 01.mkv"
+    video.touch()
+    side = tmp_path / "Show - 01.de.srt"
+    side.write_bytes(srt(times()))
+
+    exc, quarantine = _rejected_sync(
+        side, video, **{"services.reference_sync.rescue": _probe_fails}
+    )
+    assert isinstance(exc, SyncShiftRejectedError)
+    quarantine.assert_called_once()

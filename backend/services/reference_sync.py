@@ -21,6 +21,14 @@ class ReviewRequiredError(ValueError):
     """Dialogue matches but changing the file needs a human decision."""
 
 
+class ReferencePendingError(RuntimeError):
+    """Not every embedded track was read in this pass: no verdict yet, retry later.
+
+    The extraction budget per pass is small; the tracks it did read are cached,
+    so a later attempt gets further. Not a human decision, so never terminal.
+    """
+
+
 def _match(a, b, offset):
     """One vote per reference line, across the entire episode."""
     matched = []
@@ -187,7 +195,7 @@ def rescue(path, video):
     stamp = agreement_tracks.video_stamp(video)
     tracks, pending = agreement_tracks.embedded_tracks(video, [6])
     if pending:
-        raise ReviewRequiredError("Reference scan incomplete")
+        raise ReferencePendingError("Reference scan incomplete")
     if not tracks:
         return False
     proposal = plan(data, file.suffix[1:].lower(), tracks, video_duration_s(video))
