@@ -74,9 +74,19 @@ def test_translation_recovery_preserves_live_and_interrupted_jobs(monkeypatch):
             else [{"id": "force", "force": True}, {"id": "waiting"}]
         },
     )
-    recovery.recover(queue, True)
+    # Redis unreachable: the queue cannot tell whose jobs these are, claim none.
+    queue.redis_client.ping.side_effect = ConnectionError("down")
+    with pytest.raises(ConnectionError):  # app.py logs it; nothing is claimed
+        recovery.recover(queue, True)
     update.assert_not_called()
+    queue.redis_client.ping.side_effect = None
+    # #124: a 'running' row with no Redis job was run inline by the web
+    # process that just restarted; the Redis worker's job stays untouched and
+    # queued rows stay with Redis.
+    recovery.recover(queue, True)
+    assert update.call_args_list == [call("running", "failed", error=recovery.INTERRUPTED)]
     queue.enqueue.assert_not_called()
+    update.reset_mock()
     queue.get_backend_info.return_value = {"type": "memory"}
     recovery.recover(queue, True)
     assert update.call_args_list == [
