@@ -273,10 +273,18 @@ class ShokoClient:
         parts = file_path.replace("\\", "/").rstrip("/").split("/")
         if len(parts) < 2 or not parts[-2] or ".." in parts:
             return None
-        files = self._get(
-            "/api/v3/File/PathEndsWith",
-            params={"path": "/".join(parts[-3:]).lstrip("/"), "include": "XRefs", "limit": 2},
-        )
+        # grandparent/parent/file first; without season folders the
+        # grandparent is the library root, which Shoko often names
+        # differently, so a miss (not a collision) retries parent/file.
+        needles = ["/".join(parts[-3:]).lstrip("/"), "/".join(parts[-2:])]
+        files = None
+        for needle in dict.fromkeys(needles):
+            files = self._get(
+                "/api/v3/File/PathEndsWith",
+                params={"path": needle, "include": "XRefs", "limit": 2},
+            )
+            if files:
+                break
         if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], dict):
             return None
         file_obj = files[0]

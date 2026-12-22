@@ -97,8 +97,40 @@ class TestShokoClientParsing:
             client._get = MagicMock(return_value=items)
             client._post = MagicMock()
             assert not client.rescan_file_by_path("/media/show/ep.mkv")
-            client._get.assert_called_once()
+            needles = [c.kwargs["params"]["path"] for c in client._get.call_args_list]
+            # A collision is never narrowed down by a shorter needle, and a
+            # miss never falls back to the bare filename.
+            assert needles == (
+                ["media/show/ep.mkv"] if items else ["media/show/ep.mkv", "show/ep.mkv"]
+            )
             client._post.assert_not_called()
+
+    def test_flat_library_with_a_different_root_matches_parent_and_file(self):
+        """#125: without season folders the grandparent is the library root,
+        which Shoko often names differently; parent+file must still match."""
+        client = self._client()
+        file_obj = {"ID": 8, "SeriesIDs": [{"AnidbAnimeID": 1, "AnidbEpisodeID": 2}]}
+
+        def fake_get(path, params=None, **kw):
+            return [file_obj] if params["path"] == "Show/Show - 01.mkv" else []
+
+        client._get = MagicMock(side_effect=fake_get)
+
+        ids = client.get_file_ids_by_path("/data/anime/Show/Show - 01.mkv")
+
+        assert ids is not None and ids.file_id == 8
+
+    def test_parent_and_file_fallback_accepts_only_a_unique_match(self):
+        client = self._client()
+
+        def fake_get(path, params=None, **kw):
+            if params["path"] == "Show/ep.mkv":
+                return [{"ID": 1}, {"ID": 2}]
+            return []
+
+        client._get = MagicMock(side_effect=fake_get)
+
+        assert client.get_file_ids_by_path("/data/anime/Show/ep.mkv") is None
 
     def test_rescan_file_by_path(self):
         client = self._client()
