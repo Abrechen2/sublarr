@@ -1806,7 +1806,11 @@
   },
   "about": {
     "credit_prefix": "A project by",
-    "credit_url": "https://www.abrechen2.de/en/"
+    "credit_url": "https://www.abrechen2.de/en/",
+    "more_title": "Also from abrechen2:",
+    "finalarr_name": "Finalarr",
+    "finalarr_desc": "Finalarr tells you once when a Sonarr season is complete, and what you are still waiting for.",
+    "finalarr_url": "https://github.com/Abrechen2/Finalarr"
   },
   "comparison": {
     "loading": "Loading subtitles…",

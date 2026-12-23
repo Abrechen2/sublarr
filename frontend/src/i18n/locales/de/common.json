@@ -1806,7 +1806,11 @@
   },
   "about": {
     "credit_prefix": "Ein Projekt von",
-    "credit_url": "https://www.abrechen2.de/"
+    "credit_url": "https://www.abrechen2.de/",
+    "more_title": "Auch von abrechen2:",
+    "finalarr_name": "Finalarr",
+    "finalarr_desc": "Finalarr meldet dir einmal, wenn eine Sonarr-Staffel komplett ist, und worauf du noch wartest.",
+    "finalarr_url": "https://github.com/Abrechen2/Finalarr"
   },
   "comparison": {
     "loading": "Untertitel werden geladen …",
