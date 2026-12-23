@@ -124,8 +124,8 @@ def test_parse_response_safety_surfaces_as_content_filter():
     assert resp.finish_reason == "content_filter"
 
 
-def test_call_api_uses_api_key_in_query():
-    """API key is passed as ?key=... query param (not Authorization header)."""
+def test_call_api_sends_api_key_in_header_not_url():
+    """#127: the key travels in x-goog-api-key, never in the query string."""
     b = _gemini()
     mock_resp = MagicMock()
     mock_resp.raise_for_status.return_value = None
@@ -155,12 +155,107 @@ def test_call_api_uses_api_key_in_query():
         )
     call_args = mock_post.call_args
     url = call_args.args[0] if call_args.args else call_args.kwargs.get("url", "")
-    # URL must include the model + ?key=
     assert "gemini-3.8-flash" in url
-    assert "key=AIza-test" in url
-    # Headers should NOT include Authorization
+    assert "AIza-test" not in url and "key=" not in url
     headers = call_args.kwargs.get("headers") or {}
+    assert headers.get("x-goog-api-key") == "AIza-test"
     assert "Authorization" not in headers
+
+
+def _forbidden_with_key_in_url(key):
+    """A 403 whose message carries the key, as requests formats it for a ?key= URL."""
+    import requests
+
+    resp = MagicMock()
+    resp.raise_for_status.side_effect = requests.HTTPError(
+        "403 Client Error: Forbidden for url: https://generativelanguage.googleapis.com"
+        f"/v1beta/models/m:generateContent?key={key}&alt=json"
+    )
+    return resp
+
+
+def test_forbidden_error_leaves_no_key_in_event_or_health_message(app, reset_conc):
+    """#127: neither the stored event row nor the health message may carry the key."""
+    import requests
+
+    from translation.concurrency import get_concurrency
+
+    key = "AIzaSyLeakCheck1234567890"
+    get_concurrency().register("gemini", 2)
+    b = _gemini(api_key=key)
+    with patch("translation.gemini.requests.post", return_value=_forbidden_with_key_in_url(key)):
+        with app.app_context(), pytest.raises(requests.HTTPError):
+            b.translate_batch(["hi"], source_lang="en", target_lang="de")
+        ok, message = b.health_check()
+
+    assert not ok
+    assert key not in message and "key=***" in message
+
+    from db.models.translation import TranslationEvent
+    from extensions import db
+
+    with app.app_context():
+        row = db.session.query(TranslationEvent).filter_by(backend="gemini").one()
+        assert row.status == "error"
+        assert key not in (row.error_msg or "")
+        assert "Forbidden" in row.error_msg
+
+
+def test_fallback_chain_stores_no_key_in_stats_or_result(app, reset_conc):
+    """#127 follow-up: the manager's stats row and failure result stay clean too."""
+    from translation import TranslationManager
+    from translation.concurrency import get_concurrency
+
+    key = "AIzaSyLeakCheck1234567890"
+    get_concurrency().register("gemini", 2)
+    manager = TranslationManager()
+    manager._backends["gemini"] = _gemini(api_key=key)
+    with (
+        patch("translation.gemini.requests.post", return_value=_forbidden_with_key_in_url(key)),
+        app.app_context(),
+    ):
+        result = manager.translate_with_fallback(["hi"], "en", "de", ["gemini"])
+
+        from db.models.translation import TranslationBackendStats
+        from extensions import db
+
+        stats = db.session.get(TranslationBackendStats, "gemini")
+        assert stats is not None and "Forbidden" in (stats.last_error or "")
+        assert key not in stats.last_error
+    assert result.success is False
+    assert "Forbidden" in result.error and key not in result.error
+
+
+def test_key_with_trailing_newline_is_stripped_and_never_echoed():
+    """#127 follow-up: requests quotes repr(header value) in InvalidHeader."""
+    from translation.base import redact_error
+    from translation.gemini import GeminiBackend
+
+    b = GeminiBackend(api_key="AIzaSyLeakCheck1234567890\n")
+    assert b.api_key == "AIzaSyLeakCheck1234567890"
+    with pytest.raises(ValueError, match="control"):
+        GeminiBackend(api_key="AIzaSy\x00Leak")
+
+    secret = "AIza/Leak+Check\n"
+    message = (
+        "Invalid return character in header value: 'AIza/Leak+Check\\n' "
+        "url ?other=AIza%2FLeak%2BCheck"
+    )
+    redacted = redact_error(message, [secret])
+    assert "AIza/Leak+Check" not in redacted and "AIza%2FLeak%2BCheck" not in redacted
+
+
+def test_ollama_health_message_never_carries_url_credentials():
+    """#127 follow-up: every caller of check_ollama_health gets a clean message."""
+    import requests
+
+    from ollama_client import check_ollama_health
+
+    url = "http://user:hunter2secret@ollama.local:11434"
+    for exc in (requests.ConnectionError("x"), requests.Timeout("x"), RuntimeError(url)):
+        with patch("ollama_client.get_with_checked_redirects", side_effect=exc):
+            ok, message = check_ollama_health(url, "m")
+        assert not ok and "hunter2secret" not in message
 
 
 def test_cost_calculation_matches_price_sheet():

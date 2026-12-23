@@ -1,3 +1,4 @@
+import { StudioLink } from '@/components/shared/StudioLink'
 import { useState, useMemo, useCallback, Fragment } from 'react'
 import { ChevronDown, ChevronRight, Play, X, Download, Loader2 } from 'lucide-react'
 import { getRowStatus } from '@/components/library/EpisodeRow'
@@ -321,6 +322,7 @@ export function SeasonGroup({
                                     >
                                       <X size={9} />
                                     </button>
+                                    <StudioLink path={matchingSidecar.path} video={ep.file_path} />
                                     <SubtitleActionsMenu
                                       subtitlePath={matchingSidecar.path}
                                       onRefresh={onRefreshSidecars}

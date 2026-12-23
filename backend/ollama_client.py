@@ -45,8 +45,32 @@ def check_ollama_health(url: str | None = None, model: str | None = None):
             return False, f"Model '{model}' not found. Available: {models}"
         return True, "OK"
     except requests.Timeout:
-        return False, f"Ollama health check timed out at {url}"
+        return False, f"Ollama health check timed out at {_without_userinfo(url)}"
     except requests.ConnectionError:
-        return False, f"Cannot connect to Ollama at {url}"
+        return False, f"Cannot connect to Ollama at {_without_userinfo(url)}"
     except Exception as e:
-        return False, f"Ollama health check failed: {e}"
+        from translation.base import redact_error
+
+        return False, f"Ollama health check failed: {redact_error(e, _userinfo(url))}"
+
+
+def _userinfo(url: str) -> list[str]:
+    from urllib.parse import urlsplit
+
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return []
+    return [v for v in (parts.password, parts.username) if v]
+
+
+def _without_userinfo(url: str) -> str:
+    """The URL as it may be shown: credentials before the host removed (#127)."""
+    from urllib.parse import urlsplit, urlunsplit
+
+    try:
+        parts = urlsplit(url)
+        host = parts.netloc.rpartition("@")[2]
+        return urlunsplit(parts._replace(netloc=host))
+    except ValueError:
+        return "<invalid url>"

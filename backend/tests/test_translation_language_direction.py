@@ -201,3 +201,11 @@ def test_listing_skips_superseded_machine_translations(app_ctx, tmp_path):
     _record_provider(mkv, "de", "srt")
 
     assert sorted(list_machine_translations()) == [(mkv, "en", "srt")]
+
+
+def test_japanese_dialogue_is_not_described_as_english():
+    backend = _make_backend()
+    prompt = backend._build_system_prompt(None, source_lang="ja", target_lang="de")
+    assert "englische" not in prompt
+    assert "ins Deutsche" in prompt
+    assert "englische" in backend._build_system_prompt(None, source_lang="en", target_lang="de")

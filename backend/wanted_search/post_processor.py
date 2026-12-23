@@ -82,7 +82,8 @@ def _try_auto_sync(
             SubtitleAutomationQueueRepository,
         )
 
-        SubtitleAutomationQueueRepository().enqueue(
+        queued = SubtitleAutomationQueueRepository().enqueue(
+            only_new=True,
             wanted_item_id=item_id,
             file_path=subtitle_path,
             video_path=video_path,
@@ -91,6 +92,8 @@ def _try_auto_sync(
             series_key=series_key_for_item(item),
             radarr_movie_id=movie_key_for_item(item),
         )
+        if queued is None:
+            return
         logger.info("Auto-sync: queued %s against %s", subtitle_path, video_path)
     except Exception as e:
         # A queue that is unavailable must not cost us the download that just
@@ -458,6 +461,13 @@ def _download_specific_for_item(
     if translate and language != item_lang:
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{language}.{fmt_ext}"
+        from wanted_search.source_retention import (
+            disposable_source,
+            existing_sources,
+            remove_temporary_source,
+        )
+
+        preexisting = existing_sources(tmp_source_path)
 
         try:
             actual_source_path = manager.save_subtitle(
@@ -467,7 +477,9 @@ def _download_specific_for_item(
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            source_created_this_run = True
+            temporary = disposable_source(
+                actual_source_path, language, settings, preexisting=preexisting, item=item
+            )
             record_subtitle_download(
                 provider_name,
                 subtitle_id,
@@ -481,7 +493,7 @@ def _download_specific_for_item(
             # existing_path is a PRE-EXISTING file on disk (often the user's
             # own sidecar) — it must never be deleted as "temp cleanup".
             actual_source_path = dup_err.existing_path
-            source_created_this_run = False
+            temporary = None
         except (OSError, RuntimeError) as e:
             return {"success": False, "error": f"Failed to save subtitle: {e}"}
 
@@ -493,7 +505,7 @@ def _download_specific_for_item(
         job = create_job(file_path, force=False, arr_context=arr_context or None)
         update_job(job["id"], "running")
         try:
-            if actual_source_path.endswith(".ass"):
+            if actual_source_path.lower().endswith((".ass", ".ssa")):
                 from services.live_activity import track
                 from translator import _translate_external_ass
 
@@ -528,8 +540,7 @@ def _download_specific_for_item(
             update_job(job["id"], "failed", error=error_msg)
             record_stat(success=False)
             try:
-                if source_created_this_run and os.path.exists(actual_source_path):
-                    os.remove(actual_source_path)
+                remove_temporary_source(actual_source_path, temporary)
             except OSError as cleanup_err:
                 logger.debug("Temp file cleanup failed: %s", cleanup_err)
             return {"success": False, "error": f"Translation failed: {error_msg}"}
@@ -537,8 +548,7 @@ def _download_specific_for_item(
         # Only delete the source file if this run created it — the duplicate
         # branch above rebinds actual_source_path to a pre-existing user file.
         try:
-            if source_created_this_run and os.path.exists(actual_source_path):
-                os.remove(actual_source_path)
+            remove_temporary_source(actual_source_path, temporary)
         except OSError as e:
             logger.debug("Temp file cleanup failed: %s", e)
 
@@ -565,7 +575,7 @@ def _download_specific_for_item(
 
         from services.mt_provisional import finalize_translation
 
-        mt_fmt = "ass" if actual_source_path.endswith(".ass") else "srt"
+        mt_fmt = "ass" if str(out).lower().endswith(".ass") else "srt"
         finalize_translation(item_id, item, out, item_lang, mt_fmt)
 
         if out:
@@ -578,7 +588,7 @@ def _download_specific_for_item(
         return {
             "success": True,
             "path": out,
-            "format": "ass",
+            "format": mt_fmt,
             "translated": True,
         }
 

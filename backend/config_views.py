@@ -195,6 +195,7 @@ class ScanningSettings(_SettingsView):
             "wanted_revive_max_per_run",
             "wanted_revive_on_provider_change",
             "wanted_revive_targeted",
+            "studio_enabled",
             "use_embedded_subs",
             "scan_yield_ms",
             # 0.71.0 subtitle automation bundle (see config_settings.py)
@@ -248,6 +249,7 @@ class ScanningSettings(_SettingsView):
             "webhook_auto_translate",
             "jellyfin_play_translate_enabled",
             "auto_sync_after_download",
+            "auto_sync_reference_repair",
             "auto_sync_engine",
             "auto_nfo_export",
             "standalone_enabled",

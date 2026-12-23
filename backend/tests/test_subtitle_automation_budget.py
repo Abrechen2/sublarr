@@ -180,3 +180,19 @@ class TestBudgetSetting:
             "too little headroom for the in-flight item to finish cleanly: "
             f"{spec.timeout_s - budget}s"
         )
+
+
+def test_long_translation_waits_for_fresh_tick(runner, automation_on):
+    from db.models.core import SubtitleAutomationQueueEntry as Q
+
+    claimed = []
+
+    def take(*, task_types):
+        claimed.append(task_types)
+        return True
+
+    with patch.object(runner, "process_one", side_effect=take):
+        runner.drain(max_items=2, budget_s=500)
+    assert Q.TASK_SIDECAR_TRANSLATE in claimed[0]
+    assert Q.TASK_SIDECAR_TRANSLATE not in claimed[1]
+    assert Q.TASK_AUTO_SYNC in claimed[1] or Q.TASK_EMBEDDED_EXTRACT in claimed[1]

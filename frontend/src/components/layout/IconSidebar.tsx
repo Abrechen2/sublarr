@@ -1,3 +1,4 @@
+import { Clapperboard } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LayoutDashboard, BookOpen, Bell, Settings, Search, Trash2, ScrollText, BarChart3, HeartPulse, Server, Wrench } from 'lucide-react'
@@ -23,6 +24,7 @@ const mainNavItems: readonly NavItem[] = [
   { to: '/wanted', labelKey: 'nav.wanted', icon: Search, testId: 'nav-link-wanted', showBadge: true },
   { to: '/activity', labelKey: 'nav.activity', icon: Bell, testId: 'nav-link-activity' },
   { to: '/repair', labelKey: 'nav.repair', icon: Wrench, testId: 'nav-link-repair' },
+  { to: '/studio', labelKey: 'nav.studio', icon: Clapperboard, testId: 'nav-link-studio' },
   { to: '/trash', labelKey: 'nav.trash', icon: Trash2, testId: 'nav-link-trash' },
 ] as const
 
@@ -34,7 +36,7 @@ const bottomNavItems: readonly NavItem[] = [
   { to: '/logs', labelKey: 'nav.logs', icon: ScrollText, testId: 'nav-link-logs' },
 ] as const
 
-export function IconSidebar() {
+export function IconSidebar({ studio = false }: { studio?: boolean } = {}) {
   const { t } = useTranslation('common')
   const { data: health } = useHealth()
   const { data: wantedSummary } = useWantedSummary()
@@ -97,7 +99,7 @@ export function IconSidebar() {
 
       {/* Main Navigation */}
       <nav className="flex-1 flex flex-col px-1 py-2">
-        {mainNavItems.map((item) => (
+        {mainNavItems.filter(item => studio || item.to !== '/studio').map((item) => (
           <SidebarNavItem
             key={item.to}
             item={item}

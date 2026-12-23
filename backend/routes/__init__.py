@@ -11,6 +11,7 @@ def register_blueprints(app):
     from routes.ai_quality import bp as ai_quality_bp
     from routes.anidb_mapping import bp as anidb_mapping_bp
     from routes.api_keys import bp as api_keys_bp
+    from routes.assistant_access import bp as assistant_access_bp
     from routes.audio import bp as audio_bp
     from routes.automation import bp as automation_bp
     from routes.blacklist import bp as blacklist_bp
@@ -65,6 +66,7 @@ def register_blueprints(app):
 
     for blueprint in [
         activity_bp,
+        assistant_access_bp,
         ai_quality_bp,
         translate_bp,
         providers_bp,

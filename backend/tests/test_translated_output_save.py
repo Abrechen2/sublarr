@@ -103,6 +103,11 @@ def test_the_flows_no_longer_sanitize_after_writing(flow):
     from pathlib import Path
 
     source = (Path(__file__).resolve().parents[1] / flow).read_text(encoding="utf-8")
-    assert "save_translated_output(" in source
+    writer = (Path(__file__).resolve().parents[1] / "translator/translation_output.py").read_text(
+        encoding="utf-8"
+    )
+    assert source.count("write_translation(") == (2 if "ass_flow" in flow else 1)
+    assert "save_translated_output(" in writer
+    source += writer
     assert "sanitize_subtitle_file(" not in source
     assert "atomic_save_subs(" not in source

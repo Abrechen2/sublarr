@@ -24,6 +24,7 @@ from ass_lexer import (
     LAYOUT,
     ASSNeedsReviewError,
     align_break_spelling,
+    drop_stray_backslashes,
     lex,
     validate_translation,
 )
@@ -37,6 +38,7 @@ from ass_utils import (
 )
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
+from translation.dialogue import copied_events
 from translator.action_record import records_translation
 from translator.errors import (
     ASS_REVIEW_REQUIRED,
@@ -197,12 +199,34 @@ def _sparse_source_result(subs, video_path):
     )
 
 
+def _wrap_dialogue(source: str, translated: str) -> str:
+    """Reflow one original break at a word boundary after translation."""
+    if len(translated) <= 42 or LAYOUT.search(translated):
+        return translated
+    breaks = LAYOUT.findall(source)
+    if len(breaks) != 1 or breaks[0] == r"\h":
+        return translated
+    # Prefer a clause boundary if it is close to the middle.
+    middle = len(translated) / 2
+    spaces = [i for i, char in enumerate(translated) if char == " " and 0 < i < len(translated) - 1]
+    if not spaces:
+        return translated
+    cut = min(spaces, key=lambda i: abs(i - middle) - (4 if translated[i - 1] in ",.!?;:" else 0))
+    return translated[:cut] + breaks[0] + translated[cut + 1 :]
+
+
 def _restore_one(source, translated, tags, length, prefix, suffix, model_source):
     """One event rebuilt from its answer, or ASSNeedsReviewError if unsafe."""
     end = len(source) - len(suffix)
     if holds_language(model_source):
-        translated = align_break_spelling(model_source, translated)
+        translated = drop_stray_backslashes(align_break_spelling(model_source, translated))
         validate_translation(model_source, translated)
+        # A dangling wrap at the end of a model answer creates an empty row.
+        if not model_source.rstrip().endswith((r"\N", r"\n")):
+            if translated.endswith((r"\N", r"\n")):
+                translated = translated[:-2].rstrip()
+                validate_translation(model_source, translated)
+        translated = _wrap_dialogue(model_source, translated)
     else:
         # Explicit HI removal can erase a whole caption. Use that known
         # local edit, never an empty or invented answer from the model.
@@ -397,7 +421,16 @@ def translate_ass(
             dialog_suffixes,
             dialog_texts,
         )
-        dialog_untranslated = [*dialog_untranslated, *restore_rejected]
+        copied = copied_events(
+            subs,
+            dialog_indices,
+            dialog_texts,
+            translated_texts,
+            src_lang,
+            tgt_lang,
+            restore_rejected,
+        )
+        dialog_untranslated = [*dialog_untranslated, *restore_rejected, *copied]
 
         lang_tag = tgt_lang.upper()
         info_title = subs.info.get("Title", "")
@@ -408,10 +441,10 @@ def translate_ass(
         # Repaired and sanitized in memory before anything is written: strips
         # drawing-mode/Lua an injected prompt could have coaxed the model into
         # emitting, and a result that fails the check keeps the old target.
-        from translator._helpers import save_translated_output
+        from translator.translation_output import write_translation
 
-        save_translated_output(subs, output_path, "ass")
-        logger.info("Saved ASS translation: %s", output_path)
+        output_path, output_format = write_translation(subs, output_path, "ass", settings)
+        logger.info("Saved translation: %s", output_path)
 
         _core._write_quality_sidecar(output_path, quality_scores)
         from translator._helpers import process_translated_output
@@ -442,7 +475,7 @@ def translate_ass(
                 "signs_kept": len(signs_styles),
                 "dialog_styles": list(dialog_styles),
                 "signs_styles": list(signs_styles),
-                "format": "ass",
+                "format": output_format,
                 "source": "embedded_ass",
                 "quality_warnings": quality_warnings,
                 "untranslated": len(dialog_untranslated),
@@ -600,7 +633,16 @@ def _translate_external_ass(
             dialog_suffixes,
             dialog_texts,
         )
-        dialog_untranslated = [*dialog_untranslated, *restore_rejected]
+        copied = copied_events(
+            subs,
+            dialog_indices,
+            dialog_texts,
+            translated_texts,
+            src_lang,
+            tgt_lang,
+            restore_rejected,
+        )
+        dialog_untranslated = [*dialog_untranslated, *restore_rejected, *copied]
 
         lang_tag = tgt_lang.upper()
         info_title = subs.info.get("Title", "")
@@ -609,10 +651,10 @@ def _translate_external_ass(
 
         _core.check_disk_space(output_path)
         # Repaired and sanitized in memory before anything is written (see above).
-        from translator._helpers import save_translated_output
+        from translator.translation_output import write_translation
 
-        save_translated_output(subs, output_path, "ass")
-        logger.info("Saved ASS translation from external source: %s", output_path)
+        output_path, output_format = write_translation(subs, output_path, "ass", settings)
+        logger.info("Saved translation from external source: %s", output_path)
 
         _core._write_quality_sidecar(output_path, quality_scores)
         from translator._helpers import process_translated_output
@@ -643,7 +685,7 @@ def _translate_external_ass(
                 "signs_kept": len(signs_styles),
                 "dialog_styles": list(dialog_styles),
                 "signs_styles": list(signs_styles),
-                "format": "ass",
+                "format": output_format,
                 "source": "provider_source_ass",
                 "quality_warnings": quality_warnings,
                 "untranslated": len(dialog_untranslated),

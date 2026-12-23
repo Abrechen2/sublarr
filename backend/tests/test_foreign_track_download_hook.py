@@ -74,3 +74,15 @@ def test_cleanup_skipped_when_disabled(tmp_path):
         ftc.maybe_run_foreign_track_cleanup({"target_language": "de"}, str(tmp_path / "Ep.mkv"))
 
     strip.assert_not_called()
+
+
+def test_companion_rejects_shortened_episode_and_ambiguous_containers(tmp_path):
+    from providers.download_manager import _is_same_media_file, _video_for_sidecar
+
+    (tmp_path / "Show.mkv").touch()
+    sidecar = str(tmp_path / "Show.S01E02.en.ass")
+    assert _video_for_sidecar(sidecar) is None
+    assert not _is_same_media_file(sidecar, str(tmp_path / "Show.S01E01.en.ass"))
+    (tmp_path / "Show.S01E02.mp4").touch()
+    (tmp_path / "Show.S01E02.mkv").touch()
+    assert _video_for_sidecar(sidecar) is None

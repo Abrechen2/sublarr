@@ -112,7 +112,7 @@ class MyMemoryBackend(TranslationBackend):
         except Exception as exc:
             status = "error"
             error_type = type(exc).__name__
-            error_msg = str(exc)
+            error_msg = self._redact(exc)
             raise
         finally:
             finished_at = datetime.now(UTC)
@@ -157,7 +157,7 @@ class MyMemoryBackend(TranslationBackend):
                 return False, data.get("responseDetails", "MyMemory error")
             return True, "OK"
         except Exception as exc:
-            return False, str(exc)
+            return False, self._redact(exc)
 
     def get_config_fields(self) -> list[dict]:
         """Return config field definitions for the Settings UI."""

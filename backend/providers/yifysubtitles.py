@@ -10,6 +10,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -123,12 +124,14 @@ class YifySubtitlesProvider(SubtitleProvider):
                 headers={"Accept": "application/json"},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
+            check_search_status(resp, allow_missing=True)
+            if resp.status_code == 404:
                 return []
             data = resp.json()
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("YifySubtitles: API error: %s", e)
-            return []
+            raise ProviderError("yifysubtitles search failed") from e
 
         search_langs = set(query.languages or ["en"])
         results = []

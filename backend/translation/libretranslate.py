@@ -114,11 +114,11 @@ class LibreTranslateBackend(TranslationBackend):
                 characters_used=sum(len(line) for line in lines),
             )
         except Exception as e:
-            logger.error("LibreTranslate translation failed: %s", e)
+            logger.error("LibreTranslate translation failed: %s", self._redact(e))
             return TranslationResult(
                 translated_lines=[],
                 backend_name=self.name,
-                error=str(e),
+                error=self._redact(e),
                 success=False,
             )
 
@@ -132,7 +132,7 @@ class LibreTranslateBackend(TranslationBackend):
                 return True, f"OK ({len(langs)} languages available)"
             return False, f"HTTP {resp.status_code}"
         except Exception as e:
-            return False, str(e)
+            return False, self._redact(e)
 
     def get_usage(self) -> dict:
         """LibreTranslate has no usage tracking."""

@@ -18,11 +18,13 @@ from urllib.parse import quote, urljoin
 from archive_utils import extract_subtitles_from_zip
 from providers import _stream_download, register_provider
 from providers.base import (
+    ProviderAuthError,
     ProviderError,
     SubtitleFormat,
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.captcha_solver import CaptchaSolverError, build_solver_from_settings
 from providers.http_session import create_session
@@ -195,15 +197,13 @@ class KitsunekkoProvider(SubtitleProvider):
                 return []
             if resp.status_code == 403:
                 resp = self._try_solve_captcha_and_retry(url, series_title)
-                if resp is None or resp.status_code != 200:
-                    logger.warning("Kitsunekko: access denied (403) for '%s'", series_title)
-                    return []
-            if resp.status_code != 200:
-                logger.warning("Kitsunekko: HTTP %d for '%s'", resp.status_code, series_title)
-                return []
+                if resp is None:
+                    raise ProviderAuthError("Kitsunekko access denied (HTTP 403)")
+            check_search_status(resp)
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.warning("Kitsunekko: request failed for '%s': %s", series_title, e)
-            return []
+            raise ProviderError("kitsunekko search failed") from e
 
         return self._parse_directory_listing(resp.text, dir_path, query)
 

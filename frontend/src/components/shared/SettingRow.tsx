@@ -1,3 +1,4 @@
+import { FieldLabel } from '@/components/shared/FieldLabel'
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InfoTooltip } from './InfoTooltip'
@@ -59,7 +60,7 @@ export function SettingRow({
           </span>
         )}
       </div>
-      <div className="flex items-center min-w-0 min-h-[32px]">{children}</div>
+      <div className="flex items-center min-w-0 min-h-[32px]"><FieldLabel value={label}>{children}</FieldLabel></div>
     </div>
   )
 }

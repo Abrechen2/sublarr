@@ -206,6 +206,8 @@ def extract_audio_window_to_wav(
     output_path: str,
     start_s: float,
     duration_s: float,
+    *,
+    studio_video: bool = False,
 ) -> str:
     """Extract a *time window* of an audio track to 16kHz mono WAV.
 
@@ -220,6 +222,17 @@ def extract_audio_window_to_wav(
     """
     cmd = [
         "ffmpeg",
+        *(
+            [
+                "-nostdin",
+                "-protocol_whitelist",
+                "file",
+                "-format_whitelist",
+                "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi",
+            ]
+            if studio_video
+            else []
+        ),
         "-ss",
         f"{max(0.0, start_s):.3f}",
         "-t",

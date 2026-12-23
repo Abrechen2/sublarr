@@ -340,7 +340,10 @@ def retry_job(job_id):
     if not _is_translation_enabled():
         return jsonify({"error": "Translation is disabled in configuration"}), 503
 
-    new_job = create_job(file_path, force=True, arr_context=job.get("arr_context"))
+    from services.translation_recovery import INTERRUPTED
+
+    force = bool(job.get("force")) if job.get("error") == INTERRUPTED else True
+    new_job = create_job(file_path, force=force, arr_context=job.get("arr_context"))
     _app = current_app._get_current_object()
 
     def _run_with_ctx():

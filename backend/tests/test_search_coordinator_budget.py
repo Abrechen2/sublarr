@@ -525,3 +525,50 @@ class TestConfiguredKeyWithoutPoolRow:
         )
         provider.search.assert_not_called()
         skipped.assert_called_once_with("subsource", "pool_cooling")
+
+
+class TestSecondWindowWait:
+    """A spent per-second window clears in under a second — wait, do not skip.
+
+    Prod 2026-12-10: concurrent searches skipped AnimeTosho (the only DE ASS
+    source) with "second limit reached (1/1)", only OpenSubtitles answered and
+    the miss was booked as a real failed attempt.
+    """
+
+    def _wire(self, monkeypatch, decisions):
+        provider = _make_provider("test_provider")
+        manager = _build_manager(monkeypatch, provider)
+        budget = MagicMock(spec=ProviderBudgetManager)
+        budget.check.side_effect = decisions
+        monkeypatch.setattr("providers.search_coordinator.get_budget_manager", lambda: budget)
+        ks_mock = MagicMock()
+        ks_mock.pick.return_value = {"id": 1, "api_key": "x", "username": None, "password": None}
+        monkeypatch.setattr("providers.search_coordinator.get_key_selector", lambda: ks_mock)
+        slept: list[float] = []
+        monkeypatch.setattr("providers.search_coordinator.time.sleep", slept.append)
+        return provider, manager, slept
+
+    def test_second_window_is_waited_out_not_skipped(self, app_ctx, monkeypatch):
+        provider, manager, slept = self._wire(
+            monkeypatch,
+            [
+                BudgetDecision(allow=False, wait_seconds=1, reason="second limit reached (3/3)"),
+                BudgetDecision(allow=True),
+            ],
+        )
+
+        manager.search(_make_query())
+
+        provider.search.assert_called_once()
+        assert slept == [1]
+
+    def test_hour_window_is_still_skipped_without_waiting(self, app_ctx, monkeypatch):
+        provider, manager, slept = self._wire(
+            monkeypatch,
+            [BudgetDecision(allow=False, wait_seconds=1800, reason="hour limit reached (9/9)")],
+        )
+
+        manager.search(_make_query())
+
+        provider.search.assert_not_called()
+        assert slept == []

@@ -18,6 +18,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -124,10 +125,7 @@ class Subf2mProvider(SubtitleProvider):
                 headers={"Referer": _BASE_URL},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
-                # A dead endpoint is not an empty library — say so, or this
-                # provider reports "no results" for every search forever.
-                raise ProviderError(f"Subf2m search endpoint returned HTTP {resp.status_code}")
+            check_search_status(resp)
             soup = BeautifulSoup(resp.text, "html.parser")
             results = []
             for a in soup.select(".title a[href^='/subtitles/']"):
@@ -139,14 +137,14 @@ class Subf2mProvider(SubtitleProvider):
         except ProviderError:
             raise
         except Exception as e:
-            logger.debug("Subf2m: title search error: %s", e)
-            return []
+            raise ProviderError("subf2m search failed") from e
 
     def _get_subtitle_entries(self, title_url: str, lang_slug: str) -> list[dict]:
         lang_url = f"{title_url}/{lang_slug}"
         try:
             resp = self.session.get(lang_url, headers={"Referer": _BASE_URL}, timeout=self.timeout)
-            if resp.status_code != 200:
+            check_search_status(resp, allow_missing=True)
+            if resp.status_code == 404:
                 return []
             soup = BeautifulSoup(resp.text, "html.parser")
             entries = []
@@ -164,9 +162,10 @@ class Subf2mProvider(SubtitleProvider):
                         }
                     )
             return entries
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("Subf2m: subtitle listing error: %s", e)
-            return []
+            raise ProviderError("subf2m search failed") from e
 
     def _get_download_url(self, subtitle_page_url: str) -> str | None:
         try:

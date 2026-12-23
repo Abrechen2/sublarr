@@ -90,6 +90,12 @@ describe('LibraryCard', () => {
     expect(screen.queryByTestId('library-card-complete-icon')).toBeNull()
   })
 
+  it('handles standalone movies with a missing count', () => {
+    render(<LibraryCard item={{ ...baseMovie, missing_count: 1 }} onClick={() => {}} />)
+    expect(screen.queryByTestId('library-card-meta')).toBeNull()
+    expect(screen.queryByText(/undefined/)).toBeNull()
+  })
+
   it('shows meta line for series', () => {
     render(<LibraryCard item={baseSeries} onClick={() => {}} />)
     const meta = screen.getByTestId('library-card-meta')

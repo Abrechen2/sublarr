@@ -356,6 +356,16 @@ def run_wanted_search(
     # bounds the actual workload without reintroducing the LIMIT-before-filter
     # starvation bug. Ordering (fair/newest_first/weighted, plus the min-prefix
     # items kept at the front) is preserved since we only slice the list.
+    automation_on = bool(getattr(settings, "subtitle_automation_enabled", False)) and bool(
+        getattr(settings, "subtitle_automation_queue_enabled", True)
+    )
+    candidates_before_queue_check = len(eligible) + len(local_translate_items)
+    if automation_on and (eligible or local_translate_items):
+        from services.wanted_search_filters import available_queue_items
+
+        local_translate_items, eligible = available_queue_items(local_translate_items, eligible)
+
+    queue_excluded = candidates_before_queue_check - len(eligible) - len(local_translate_items)
     eligible = eligible[:max_items]
 
     # The sidecar phase needs its own bound. It is split off the raw fetch pool
@@ -390,6 +400,16 @@ def run_wanted_search(
         local_translate_items = []
 
     if not eligible and not local_translate_items:
+        if queue_excluded:
+            return {
+                "total": 0,
+                "processed": 0,
+                "found": 0,
+                "failed": 0,
+                "skipped": 0,
+                "local_queued": 0,
+                "queue_excluded": queue_excluded,
+            }
         return {"total": 0, "processed": 0, "found": 0, "failed": 0, "skipped": 0}
 
     # Split: embedded subs → extraction, rest → provider search.
@@ -398,9 +418,6 @@ def run_wanted_search(
     # wanted_auto_extract both off, embedded items stay in the normal
     # provider search and their files are never touched.
     # The queue toggle off sends extraction down the legacy inline path (#61 A02).
-    automation_on = bool(getattr(settings, "subtitle_automation_enabled", False)) and bool(
-        getattr(settings, "subtitle_automation_queue_enabled", True)
-    )
     auto_extract_on = bool(getattr(settings, "wanted_auto_extract", False))
 
     if automation_on or auto_extract_on:
@@ -410,6 +427,7 @@ def run_wanted_search(
         embedded_items = []
         search_items = list(eligible)
 
+    extraction_candidates = len(embedded_items)
     enqueued_count = 0
     if automation_on and embedded_items:
         # Preferred path: hand embedded items to the automation queue — the
@@ -422,6 +440,7 @@ def run_wanted_search(
                 "[search_all] %d items have embedded subs — enqueued for the automation drain",
                 enqueued_count,
             )
+    extraction_handled = extraction_candidates - len(embedded_items)
     if embedded_items and not auto_extract_on:
         search_items = embedded_items + search_items
         embedded_items = []
@@ -440,6 +459,7 @@ def run_wanted_search(
     # Only when automation is on: with the drain worker disabled nothing would
     # ever pick a queued row up, so those installs keep translating inline,
     # bounded by the wall-clock budget computed above.
+    local_candidates = len(local_translate_items)
     sidecar_enqueued = 0
     if automation_on and local_translate_items:
         local_translate_items, sidecar_enqueued = _enqueue_sidecar_items(
@@ -460,15 +480,16 @@ def run_wanted_search(
     # Enqueued sidecars left `local_translate_items`, but they are still part
     # of this tick's workload — the summary would otherwise under-report by
     # exactly the items the fix moved off the inline path.
-    total = len(eligible) + len(local_translate_items) + sidecar_enqueued
+    total = len(eligible) + local_candidates
+    handled = extraction_handled + local_candidates - len(local_translate_items)
     processed = 0
     found = 0
     failed = 0
     skipped = 0
 
     # Enqueued items are handed off to the drain worker, not searched this tick.
-    processed += enqueued_count + sidecar_enqueued
-    skipped += enqueued_count + sidecar_enqueued
+    processed += handled
+    skipped += handled
 
     # Translate local-sidecar items first — no provider involved at all.
     processed, found, failed = _translate_local_sidecar_items(
@@ -591,6 +612,8 @@ def run_wanted_search(
         "found": found,
         "failed": failed,
         "skipped": skipped,
+        "local_queued": enqueued_count + sidecar_enqueued,
+        "queue_excluded": queue_excluded,
         "duration_seconds": duration,
     }
 
@@ -614,6 +637,8 @@ def run_wanted_search(
             "found": summary.get("found", 0),
             "processed": summary.get("processed", 0),
             "failed": summary.get("failed", 0),
+            "local_queued": summary["local_queued"],
+            "queue_excluded": summary["queue_excluded"],
             "duration": summary.get("duration_seconds"),
         },
     )

@@ -148,15 +148,37 @@ api.interceptors.response.use(
  * a password for clients on the local network — calling it first lets
  * /auth/bootstrap succeed over LAN instead of only from localhost.
  */
-export async function bootstrapApiKey(): Promise<void> {
+let pendingBootstrap: Promise<void> | undefined
+
+export function bootstrapApiKey(): Promise<void> {
+  if (!pendingBootstrap) {
+    const run = () => establishSession()
+    pendingBootstrap = (navigator.locks
+      ? navigator.locks.request('sublarr-session:' + basePath, run)
+      : run()).finally(() => { pendingBootstrap = undefined })
+  }
+  return pendingBootstrap
+}
+
+async function establishSession(): Promise<void> {
+  const retryKey = 'sublarr:login-retry:' + basePath
   // The session matters even with a stored key: installing plugins accepts a
   // signed-in session but not the API key alone (#71).
   try {
     const status = await axios.get(withBase('/api/v1/auth/status'))
     if (status.data?.enabled === false && status.data?.configured && !status.data?.authenticated) {
+      if (Number(localStorage.getItem(retryKey)) > Date.now()) return
       await axios.post(withBase('/api/v1/auth/login'), {}, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
     }
-  } catch {
+      localStorage.removeItem(retryKey)
+  } catch (error) {
+    if (axios.isAxiosError(error) && error.response?.status === 429) {
+      const header = error.response.headers?.['retry-after']
+      const seconds = Number(header)
+      const until = seconds > 0 ? Date.now() + seconds * 1000 : Date.parse(header)
+      localStorage.setItem(retryKey, String(until > Date.now() ? until : Date.now() + 60_000))
+      return
+    }
     // Status check failed or sign-in refused (outside the local network) —
     // still attempt bootstrap below as-is
   }

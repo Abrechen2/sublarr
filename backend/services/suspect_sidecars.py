@@ -101,6 +101,7 @@ class _Flag(NamedTuple):
     at: datetime
     #: SHA-256 of the flagged file; None for a flag written before 1.17.0.
     digest: str | None
+    download_input: str | None = None
 
 
 def _flagged_paths(file_path: str, added_at: datetime) -> list[tuple[str, _Flag]]:
@@ -122,12 +123,46 @@ def _flagged_paths(file_path: str, added_at: datetime) -> list[tuple[str, _Flag]
             at = _aware(datetime.fromisoformat(stamp)) if stamp else _aware(added_at)
         except ValueError:
             at = _aware(added_at)
-        flagged.append((path, _Flag(at, digest or None)))
+        digest, _, source = digest.partition("\t")
+        flagged.append((path, _Flag(at, digest or None, source or None)))
     return flagged
 
 
+def record_processed_download(path: str, original: bytes) -> None:
+    """Retain the input only when immediate postprocessing changed the bytes."""
+    from sqlalchemy import update
+
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    before = hashlib.sha256(original).hexdigest()
+    after = _file_digest(path)
+    if not after or before == after:
+        return
+    # Keep save bookkeeping isolated from the calling writer's session.
+    with db.engine.begin() as conn:
+        conn.execute(
+            update(SubtitleHash)
+            .where(SubtitleHash.file_path == path)
+            .values(download_input_sha=before, download_output_sha=after)
+        )
+
+
 def _flag_line(sidecar: str) -> str:
-    return f"{sidecar}\t{datetime.now(UTC).isoformat()}\t{_file_digest(sidecar) or ''}"
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    digest = _file_digest(sidecar)
+    line = f"{sidecar}\t{datetime.now(UTC).isoformat()}\t{digest or ''}"
+    if digest:
+        source = (
+            db.session.query(SubtitleHash.download_input_sha)
+            .filter_by(file_path=sidecar, download_output_sha=digest)
+            .scalar()
+        )
+        if source:
+            line += "\t" + source
+    return line
 
 
 def _load() -> tuple[dict[str, list[_Flag]], dict[tuple[str, str], set[str]], set[tuple[str, str]]]:
@@ -323,7 +358,7 @@ def is_quarantined_content(path: str, content: bytes) -> bool:
     stem = _video_stem_of(path)
     digest = hashlib.sha256(content).hexdigest()
     return any(
-        flag.digest == digest
+        digest in (flag.digest, flag.download_input)
         for flagged, flags in suspects.items()
         if _video_stem_of(flagged) == stem
         for flag in flags
@@ -588,7 +623,7 @@ def dialogue_loss_against_existing(
     return None
 
 
-def _download_vouching_for(subtitle_path: str):
+def _download_vouching_for(subtitle_path: str, expected=None):
     """``(video, language, download_row)`` when an automatic download wrote this file."""
     from db.quality import is_user_modified
     from services.foreign_tracks.sidecars import _identify, _latest_download, _latest_origin
@@ -604,8 +639,32 @@ def _download_vouching_for(subtitle_path: str):
         return None
     if (download.source or "provider") not in _QUARANTINE_SOURCES:
         return None
-    if download.provider_name == "translation" or (download.format or "").lower() != fmt:
+    if download.provider_name == "translation" or os.path.islink(subtitle_path):
         return None
+    if (
+        expected is not None
+        and (_norm(video), language, download.provider_name, str(download.subtitle_id)) != expected
+    ):
+        return None
+    old_format = (download.format or "").lower()
+    if old_format != fmt:
+        # Only a fresh episode audit can vouch for a converted file.
+        if expected is None or (old_format, fmt) != ("srt", "ass"):
+            return None
+        from pathlib import Path
+
+        from providers.format_validator import detect_format_from_content
+
+        path = Path(subtitle_path)
+        if (
+            path.with_suffix(".srt").exists()
+            or not path.is_file()
+            or path.stat().st_size > 16 * 1024 * 1024
+        ):
+            return None
+        data = path.read_bytes()
+        if detect_format_from_content(data).value != "ass" or b"Dialogue:" not in data:
+            return None
     origin = _latest_origin(video, language)
     if (
         origin is not None
@@ -656,7 +715,7 @@ def _blacklist_for(
 
 
 def quarantine_wrong_sidecar(
-    subtitle_path: str, video_path: str, reason: str, *, requeue: bool = True
+    subtitle_path: str, video_path: str, reason: str, *, requeue: bool = True, expected=None
 ) -> bool:
     """Blacklist, flag and requeue a downloaded sidecar that belongs elsewhere.
 
@@ -664,7 +723,7 @@ def quarantine_wrong_sidecar(
     is a sync failure path that must still book its own outcome.
     """
     try:
-        vouched = _download_vouching_for(subtitle_path)
+        vouched = _download_vouching_for(subtitle_path, expected)
         if vouched is None:
             logger.info(
                 "suspect sidecar: %s not quarantined (not an automatic download): %s",

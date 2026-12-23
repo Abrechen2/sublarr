@@ -25,7 +25,8 @@ vi.mock('@/api/client', () => ({
   detectOpeningEnding: vi.fn(),
 }))
 
-vi.mock('@tanstack/react-query', () => ({
+vi.mock('@tanstack/react-query', async importOriginal => ({
+  ...await importOriginal<typeof import('@tanstack/react-query')>(),
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
 }))
 

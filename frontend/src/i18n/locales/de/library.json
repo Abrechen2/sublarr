@@ -1,4 +1,5 @@
 {
+  "card_episodes": "{{available}}/{{total}} Folgen",
   "load_failed": "Bibliothek konnte nicht geladen werden.",
   "retry_load": "Erneut versuchen",
   "subtitle_pills": {

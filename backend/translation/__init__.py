@@ -80,6 +80,10 @@ class TranslationManager:
                 logger.error("Failed to create backend %s: %s", name, e)
                 return None
 
+    def for_model(self, name: str, model: str):
+        """Create an independent instance without changing automatic translation."""
+        return self._backend_classes[name](**(self.backend_config(name) | {"model": model}))
+
     def get_all_backends(self) -> list[dict]:
         """Return info about all registered backends.
 
@@ -184,6 +188,7 @@ class TranslationManager:
                     self._record_success(backend_name, result)
                     return result
                 else:
+                    result.error = _redacted(backend, result.error) if result.error else None
                     last_error = result.error
                     cb.record_failure()
                     self._record_failure(backend_name, result.error or "Unknown error")
@@ -194,14 +199,16 @@ class TranslationManager:
                 # reach the default threshold and would otherwise stall every
                 # unrelated translation behind an OPEN breaker. Still recorded
                 # in the stats so the failure stays visible.
-                last_error = str(e)
-                self._record_failure(backend_name, str(e))
-                logger.warning("Backend %s rejected the batch content: %s", backend_name, e)
+                last_error = _redacted(backend, e)
+                self._record_failure(backend_name, last_error)
+                logger.warning(
+                    "Backend %s rejected the batch content: %s", backend_name, last_error
+                )
             except Exception as e:
-                last_error = str(e)
+                last_error = _redacted(backend, e)
                 cb.record_failure()
-                self._record_failure(backend_name, str(e))
-                logger.warning("Backend %s failed: %s", backend_name, e)
+                self._record_failure(backend_name, last_error)
+                logger.warning("Backend %s failed: %s", backend_name, last_error)
 
         if attempted == 0:
             # No backend ever ran: chain empty, all unregistered, or all
@@ -281,8 +288,9 @@ class TranslationManager:
                 # lets HALF_OPEN through, every following line paid the request
                 # timeout again (prod 2026-09-17).
                 cb.record_failure()
-                self._record_failure(backend_name, str(exc))
-                logger.debug("Quality eval failed via %s: %s", backend_name, exc)
+                error = _redacted(backend, exc)
+                self._record_failure(backend_name, error)
+                logger.debug("Quality eval failed via %s: %s", backend_name, error)
                 continue
 
             if raw_response is None:
@@ -366,8 +374,8 @@ class TranslationManager:
         except Exception as e:
             logger.debug("Could not load config_entries for backend %s: %s", name, e)
 
-        # For Ollama: fall back to Pydantic Settings if no config_entries found
-        if name == "ollama" and not config:
+        # Match OllamaBackend defaults even when the UI cleared an override.
+        if name == "ollama":
             try:
                 from config import get_settings
 
@@ -380,6 +388,7 @@ class TranslationManager:
                     "max_retries": str(settings.max_retries),
                     "backoff_base": str(settings.backoff_base),
                     "batch_size": str(settings.batch_size),
+                    **{k: v for k, v in config.items() if v or k not in ("model", "url")},
                 }
             except Exception:
                 logger.debug("Could not read the translation settings", exc_info=True)
@@ -427,6 +436,16 @@ class TranslationManager:
             record_backend_failure(backend_name, error)
         except Exception as e:
             logger.debug("Failed to record backend failure: %s", e)
+
+
+def _redacted(backend, error) -> str:
+    """Error text without the backend's credentials, for stats, results and logs (#127)."""
+    redact = getattr(backend, "_redact", None)
+    if callable(redact):
+        return redact(error)
+    from translation.base import redact_error
+
+    return redact_error(error)
 
 
 # ─── Singleton ────────────────────────────────────────────────────────────────

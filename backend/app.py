@@ -642,18 +642,6 @@ def create_app(testing=False):
         except Exception as _e:
             logger.warning("wanted_items dedup failed (non-fatal): %s", _e)
 
-        # Mark any jobs stuck in "running" state as failed (zombie cleanup after crash/restart)
-        if not testing:
-            try:
-                from db.jobs import get_jobs, update_job
-
-                zombie_page = get_jobs(status="running", per_page=200)
-                for zombie in zombie_page.get("data", []):
-                    update_job(zombie["id"], "failed", error="Server restarted — job interrupted")
-                    logger.info("Cleaned up zombie job %s", zombie["id"])
-            except Exception as e:
-                logger.warning("Zombie job cleanup failed: %s", e)
-
         # Initialize event system (SocketIO bridge + hook/webhook subscribers)
         from events import init_event_system
         from events.hooks import HookEngine, init_hook_subscribers
@@ -854,6 +842,14 @@ def create_app(testing=False):
 
         # Register UI auth blueprint
         app.register_blueprint(auth_ui_bp)
+
+        if not testing:
+            try:
+                from services.translation_recovery import recover
+
+                recover(app.job_queue, settings.translation_enabled)
+            except Exception:
+                logger.exception("Translation queue recovery failed")
 
         # Start schedulers (skip during testing)
         if not testing:

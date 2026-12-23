@@ -339,6 +339,7 @@ export function WaveformCueList({
               </div>
               <div
                 className="text-foreground"
+                dir="auto"
                 onDoubleClick={(ev) => {
                   if (!onTextChange) return
                   ev.stopPropagation()
@@ -348,6 +349,7 @@ export function WaveformCueList({
               >
                 {isEditingThisRow ? (
                   <textarea
+                    dir="auto"
                     ref={textareaRef}
                     value={editingDraft}
                     onChange={(ev) => setEditingDraft(ev.target.value)}

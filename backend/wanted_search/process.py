@@ -193,6 +193,10 @@ def _check_existing_sidecar(item: dict, item_id: int, item_lang: str, settings) 
         if subtitle_type == "full":
             # A quarantined (suspect) sidecar is what this search is to replace.
             _existing = existing_ignoring_suspects(item["file_path"], item_lang, _existing)
+        if _existing != "ass":
+            from services.studio_export import wanted_export
+
+            _existing = wanted_export(item["file_path"], item_lang, subtitle_type) or _existing
     except Exception as _dex:
         logger.debug("existing-sidecar probe failed (non-fatal): %s", _dex)
         _existing = None
@@ -609,12 +613,14 @@ def _defer_source_translation(ctx: dict, source_path: str, fmt: str) -> dict | N
             SubtitleAutomationQueueRepository,
         )
 
-        SubtitleAutomationQueueRepository().enqueue(
+        queued = SubtitleAutomationQueueRepository().enqueue(
+            only_new=True,
             wanted_item_id=item_id,
             file_path=file_path,
             target_language=target_lang,
             task_type=SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE,
             source_language=_ctx_source_language(ctx) or None,
+            source_path=source_path,
         )
     except Exception as exc:  # noqa: BLE001 — a queue fault must not lose the item
         logger.warning(
@@ -639,6 +645,15 @@ def _defer_source_translation(ctx: dict, source_path: str, fmt: str) -> dict | N
     # never re-enters this step and the idempotent enqueue makes a repeat a
     # no-op.
     update_wanted_status(item_id, "wanted")
+    if queued is None:
+        reason = "source already scheduled or previously rejected"
+        decision_log.step_skipped(f"source_{fmt}_translation", reason)
+        return {
+            "wanted_id": item_id,
+            "status": "skipped",
+            "source_path": source_path,
+            "reason": reason,
+        }
     decision_log.step_skipped(
         f"source_{fmt}_translation",
         "source subtitle downloaded; translation queued for the automation drain",
@@ -686,6 +701,20 @@ def skip_srt_reason(settings, ass_had_results: bool) -> str | None:
     return "no ASS results in steps 1+2 (wanted_skip_srt_on_no_ass)"
 
 
+def _translate_downloaded_source(file_path, source_path, item_lang, arr_context, source_lang):
+    """UNKNOWN hits can be saved in either format, regardless of search filter."""
+    from translator import _translate_external_ass, translate_srt_from_file
+
+    kwargs = dict(
+        target_language=item_lang, arr_context=arr_context or None, source_language=source_lang
+    )
+    if str(source_path).lower().endswith((".ass", ".ssa")):
+        return _translate_external_ass(
+            file_path, source_path, target_language_name=language_name(item_lang), **kwargs
+        )
+    return translate_srt_from_file(file_path, source_path, source="provider_source_srt", **kwargs)
+
+
 def _try_source_ass_translation(ctx: dict) -> dict | None:
     """Step 2: download a source-language ASS and translate it to the target lang."""
     item = ctx["item"]
@@ -724,10 +753,16 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             return None
 
         ctx["ass_had_results"] = True
-        from translator import _translate_external_ass, get_output_path_for_lang  # noqa: F401
 
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{source_lang}.ass"
+        from wanted_search.source_retention import (
+            disposable_source,
+            existing_sources,
+            remove_temporary_source,
+        )
+
+        preexisting = existing_sources(tmp_source_path)
         try:
             # Use the returned path — save_subtitle may adjust the extension
             # (e.g. if the downloaded file turns out to be SRT, not ASS)
@@ -738,7 +773,9 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            source_created_this_run = True
+            temporary = disposable_source(
+                actual_source_path, source_lang, settings, preexisting=preexisting, item=item
+            )
             record_subtitle_download(
                 result.provider_name,
                 result.subtitle_id,
@@ -757,7 +794,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             # existing_path is a PRE-EXISTING file on disk (often the user's
             # own sidecar) — it must never be deleted as "temp cleanup".
             actual_source_path = dup_err.existing_path
-            source_created_this_run = False
+            temporary = None
         except (OSError, RuntimeError) as save_error:
             logger.error(
                 "Wanted %d: Failed to save source ASS from %s: %s",
@@ -779,13 +816,8 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             from services.live_activity import track
 
             with track("translation", file_path, job_id=job["id"], target=item_lang):
-                translate_result = _translate_external_ass(
-                    file_path,
-                    actual_source_path,
-                    target_language=item_lang,
-                    target_language_name=language_name(item_lang),
-                    arr_context=arr_context if arr_context else None,
-                    source_language=source_lang,
+                translate_result = _translate_downloaded_source(
+                    file_path, actual_source_path, item_lang, arr_context, source_lang
                 )
         except Exception as trans_error:
             logger.error(
@@ -797,8 +829,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             update_job(job["id"], "failed", error=str(trans_error))
             record_stat(success=False)
             try:
-                if source_created_this_run and os.path.exists(actual_source_path):
-                    os.remove(actual_source_path)
+                remove_temporary_source(actual_source_path, temporary)
             except OSError as e:
                 logger.debug("Temp file cleanup failed: %s", e)
             raise  # skip to next step
@@ -807,8 +838,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
         # it. The DuplicateSubtitleError branch rebinds actual_source_path to
         # a pre-existing user file which must survive.
         try:
-            if source_created_this_run and os.path.exists(actual_source_path):
-                os.remove(actual_source_path)
+            remove_temporary_source(actual_source_path, temporary)
         except OSError as e:
             logger.debug("Temp file cleanup failed: %s", e)
 
@@ -843,7 +873,11 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             from services.mt_provisional import finalize_translation
 
             finalize_translation(
-                item_id, item, translate_result.get("output_path"), item_lang, "ass"
+                item_id,
+                item,
+                translate_result.get("output_path"),
+                item_lang,
+                s.get("format") or "ass",
             )
             return {
                 "wanted_id": item_id,
@@ -1028,10 +1062,15 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
         if not (result and result.content):
             return None
 
-        from translator import get_output_path_for_lang, translate_srt_from_file  # noqa: F401
-
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{source_lang}.srt"
+        from wanted_search.source_retention import (
+            disposable_source,
+            existing_sources,
+            remove_temporary_source,
+        )
+
+        preexisting = existing_sources(tmp_source_path)
         try:
             actual_source_path = manager.save_subtitle(
                 result,
@@ -1040,7 +1079,9 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            source_created_this_run = True
+            temporary = disposable_source(
+                actual_source_path, source_lang, settings, preexisting=preexisting, item=item
+            )
             record_subtitle_download(
                 result.provider_name,
                 result.subtitle_id,
@@ -1059,7 +1100,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             # existing_path is a PRE-EXISTING file on disk (often the user's
             # own sidecar) — it must never be deleted as "temp cleanup".
             actual_source_path = dup_err.existing_path
-            source_created_this_run = False
+            temporary = None
         except (OSError, RuntimeError) as save_error:
             logger.error(
                 "Wanted %d: Failed to save source SRT from %s: %s",
@@ -1081,13 +1122,8 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             from services.live_activity import track
 
             with track("translation", file_path, job_id=job["id"], target=item_lang):
-                translate_result = translate_srt_from_file(
-                    file_path,
-                    actual_source_path,
-                    source="provider_source_srt",
-                    target_language=item_lang,
-                    arr_context=arr_context if arr_context else None,
-                    source_language=source_lang,
+                translate_result = _translate_downloaded_source(
+                    file_path, actual_source_path, item_lang, arr_context, source_lang
                 )
         except Exception as trans_error:
             logger.error(
@@ -1099,8 +1135,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             update_job(job["id"], "failed", error=str(trans_error))
             record_stat(success=False)
             try:
-                if source_created_this_run and os.path.exists(actual_source_path):
-                    os.remove(actual_source_path)
+                remove_temporary_source(actual_source_path, temporary)
             except OSError as e:
                 logger.debug("Temp file cleanup failed: %s", e)
             raise  # skip to next step
@@ -1109,8 +1144,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
         # it. The DuplicateSubtitleError branch rebinds actual_source_path to
         # a pre-existing user file which must survive.
         try:
-            if source_created_this_run and os.path.exists(actual_source_path):
-                os.remove(actual_source_path)
+            remove_temporary_source(actual_source_path, temporary)
         except OSError as e:
             logger.debug("Temp file cleanup failed: %s", e)
 
@@ -1145,7 +1179,11 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             from services.mt_provisional import finalize_translation
 
             finalize_translation(
-                item_id, item, translate_result.get("output_path"), item_lang, "srt"
+                item_id,
+                item,
+                translate_result.get("output_path"),
+                item_lang,
+                s.get("format") or "srt",
             )
             return {
                 "wanted_id": item_id,
@@ -1365,6 +1403,9 @@ def _fallback_translate_file(ctx: dict) -> dict:
 
 
 ARR_CONTEXT_KEYS = (
+    "instance_name",
+    "original_language",
+    "originalLanguage",
     "sonarr_series_id",
     "sonarr_episode_id",
     "radarr_movie_id",
@@ -1937,7 +1978,8 @@ def _queue_embedded_source(ctx: dict) -> None:
     from db.repositories.subtitle_automation_queue import SubtitleAutomationQueueRepository
 
     try:
-        SubtitleAutomationQueueRepository().enqueue(
+        queued = SubtitleAutomationQueueRepository().enqueue(
+            only_new=True,
             wanted_item_id=ctx["item_id"],
             file_path=ctx["file_path"],
             target_language=ctx["item_lang"],
@@ -1948,6 +1990,8 @@ def _queue_embedded_source(ctx: dict) -> None:
         logger.warning(
             "Wanted %d: could not queue the embedded translation: %s", ctx["item_id"], exc
         )
+        return
+    if queued is None:
         return
     decision_log.step_skipped("translate_fallback", "embedded source track queued for translation")
 

@@ -449,6 +449,7 @@ class UISettings(BaseModel):
             "as 'unsourceable' to remove it from the active scheduler queue."
         ),
     )
+    studio_enabled: bool = False
     use_embedded_subs: bool = True  # Check embedded subtitle streams in MKV files
     scan_yield_ms: int = 0  # Sleep between series/movies (ms) to yield CPU
 
@@ -651,6 +652,7 @@ class UISettings(BaseModel):
     jellyfin_play_translate_enabled: bool = False  # Auto-translate when Jellyfin starts playback
 
     # Video Sync (ffsubsync / alass)
+    auto_sync_reference_repair: bool = False
     auto_sync_after_download: bool = False  # Auto-sync subtitle against video after download
     auto_sync_engine: str = "ffsubsync"  # Engine for auto-sync: "ffsubsync" | "alass"
     sync_sanity_threshold_ms: int = 45_000
@@ -911,6 +913,19 @@ class UISettings(BaseModel):
             "match; lower values trade accuracy for reuse."
         ),
     )
+    translation_output_format: Literal["auto", "srt", "ass"] = "auto"
+    translation_ass_keep_styles: bool = True
+    translation_ass_font: str = Field(
+        default="Arial", max_length=80, pattern=r"^[^,\x00-\x1f\x7f\s][^,\x00-\x1f\x7f]*$"
+    )
+    translation_ass_size: int = Field(default=20, ge=6, le=200)
+    translation_ass_color: str = Field(default="#ffffff", pattern=r"^#[a-fA-F0-9]{6}$")
+    translation_ass_outline_color: str = Field(default="#000000", pattern=r"^#[a-fA-F0-9]{6}$")
+    translation_ass_shadow_color: str = Field(default="#000000", pattern=r"^#[a-fA-F0-9]{6}$")
+    translation_ass_margin: int = Field(default=10, ge=0, le=9999)
+    translation_ass_outline: float = Field(default=2, ge=0, le=20)
+    translation_ass_shadow: float = Field(default=2, ge=0, le=20)
+
     translation_quality_enabled: bool = Field(
         default=True,
         description=(

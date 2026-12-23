@@ -976,12 +976,13 @@ class TestDownloadSpecificForItem:
         assert out["success"] is False
         assert "save subtitle" in out["error"].lower()
 
-    def test_translate_srt_success(self):
+    @pytest.mark.parametrize("fmt", ["ass", "srt"])
+    def test_translate_srt_success(self, fmt):
         """translate=True with SRT: saves source, runs translation, cleans up."""
         translate_result = {
             "success": True,
-            "output_path": "/out/sub.de.ass",
-            "stats": {"skipped": False, "format": "ass", "source": "provider_interactive"},
+            "output_path": f"/out/sub.de.{fmt}",
+            "stats": {"skipped": False, "format": fmt, "source": "provider_interactive"},
         }
         mock_translator = MagicMock()
         mock_translator.get_output_path_for_lang.return_value = "/out/sub.de.srt"
@@ -1017,12 +1018,10 @@ class TestDownloadSpecificForItem:
 
         assert out["success"] is True
         assert out["translated"] is True
-        assert out["format"] == "ass"
-        # download_specific_for_item now delegates the keep-provisional-vs-delete
-        # decision to services.mt_provisional.finalize_translation (source SRT ->
-        # actual_source_path ends in ".srt" -> mt_fmt="srt").
+        assert out["format"] == fmt
+        # Both the response and provisional tracking describe the written file.
         mock_finalize.assert_called_once_with(
-            1, _make_wanted_item(target_language="de"), "/out/sub.de.ass", "de", "srt"
+            1, _make_wanted_item(target_language="de"), f"/out/sub.de.{fmt}", "de", fmt
         )
         mock_sync.assert_called_once()
 

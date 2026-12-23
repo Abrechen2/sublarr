@@ -37,6 +37,7 @@ function useNavGroups(): readonly NavGroup[] {
       pages: [
         { label: t('settings.nav.languages', 'Sprachen & Profile'), href: '/settings/subtitles/languages' },
         { label: t('settings.nav.scoring', 'Scoring'), href: '/settings/subtitles/scoring' },
+        { label: t('studio.title'), href: '/settings/subtitles/studio' },
         { label: t('settings.nav.format_naming', 'Format & Benennung'), href: '/settings/subtitles/format' },
         { label: t('settings.nav.cleanup', 'Bereinigung'), href: '/settings/cleanup' },
         { label: t('settings.nav.stream_management', 'Stream-Verwaltung'), href: '/settings/subtitles/stream-management' },
@@ -81,6 +82,7 @@ function useNavGroups(): readonly NavGroup[] {
       label: t('settings.categories.system.title', 'System'),
       pages: [
         { label: t('settings.nav.security_backup', 'Sicherheit, Backup & Logs'), href: '/settings/system' },
+        { label: t('mcp.title'), href: '/settings/system/assistant-access' },
         { label: t('settings.nav.hooks_webhooks', 'Hooks & Webhooks'), href: '/settings/system/hooks' },
         { label: t('settings.nav.scheduler', 'Scheduler'), href: '/settings/system/scheduler' },
         { label: t('settings.nav.subtitle_health', 'Untertitel-Gesundheit'), href: '/settings/system/subtitle-health' },

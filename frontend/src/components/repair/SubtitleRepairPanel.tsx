@@ -52,7 +52,7 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
         <AlertTriangle size={16} className="mt-0.5 shrink-0 text-error" />
         <div>
           <h3 className="text-sm font-semibold text-foreground">{t('repair.title')}</h3>
-          <p className="text-xs text-muted mt-1">{t('repair.intro')}</p>
+          <details className="text-xs text-muted mt-1"><summary className="cursor-pointer">{t('studio.roleDetails')}</summary><p className="text-xs text-muted mt-1">{t('repair.intro')}</p></details>
         </div>
       </div>
 

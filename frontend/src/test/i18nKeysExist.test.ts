@@ -26,14 +26,14 @@ function flatten(tree: Tree, prefix = ''): string[] {
   )
 }
 
-function has(cat: Record<string, Tree>, ns: string, key: string): boolean {
+function has(cat: Record<string, Tree>, ns: string, key: string, checkPlurals = true): boolean {
   let node: Tree | string | undefined = cat[ns]
   for (const part of key.split('.')) {
     if (!node || typeof node === 'string') return false
     node = node[part]
   }
   if (node !== undefined) return true
-  return ['_one', '_other'].some((suffix) => has(cat, ns, key + suffix))
+  return checkPlurals && ['_one', '_other'].some((suffix) => has(cat, ns, key + suffix, false))
 }
 
 function sourceFiles(dir: string): string[] {

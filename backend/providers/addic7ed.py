@@ -32,6 +32,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -182,8 +183,7 @@ class Addic7edProvider(SubtitleProvider):
                 params={"search": title, "Submit": "Search"},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
-                return []
+            check_search_status(resp)
             soup = BeautifulSoup(resp.text, "html.parser")
             results = []
             # Search results: <div class="tabel95"> with show links
@@ -194,9 +194,10 @@ class Addic7edProvider(SubtitleProvider):
                     url = href if href.startswith("http") else f"{_BASE_URL}/{href.lstrip('/')}"
                     results.append({"url": url, "name": name})
             return results
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("Addic7ed: show search error: %s", e)
-            return []
+            raise ProviderError("addic7ed search failed") from e
 
     def _get_episode_subtitles(self, show_url: str, season: int, episode: int) -> list[dict]:
         """Get subtitles for a specific episode from the show page."""
@@ -206,10 +207,12 @@ class Addic7edProvider(SubtitleProvider):
             show_name = show_url.rstrip("/").split("/")[-1]
             ep_url = f"{_BASE_URL}/serie/{show_name}/{season}/{episode}/0"
             resp = self.session.get(ep_url, timeout=self.timeout)
-            if resp.status_code != 200:
+            check_search_status(resp, allow_missing=True)
+            if resp.status_code == 404:
                 # Try via show URL directly
                 resp = self.session.get(show_url, timeout=self.timeout)
-                if resp.status_code != 200:
+                check_search_status(resp, allow_missing=True)
+                if resp.status_code == 404:
                     return []
             soup = BeautifulSoup(resp.text, "html.parser")
             entries = []
@@ -241,9 +244,10 @@ class Addic7edProvider(SubtitleProvider):
                     }
                 )
             return entries
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("Addic7ed: episode subtitle fetch error: %s", e)
-            return []
+            raise ProviderError("addic7ed search failed") from e
 
     def search(self, query: VideoQuery) -> list[SubtitleResult]:
         if not self.session:

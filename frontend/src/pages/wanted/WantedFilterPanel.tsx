@@ -305,7 +305,7 @@ export function WantedFilterPanel({
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {t('wanted.sortBy', 'Sort by')}:
           </span>
-          <select
+          <select aria-label={t('common:studio.sortBy')}
             value={sortBy}
             onChange={(e) => { onSortBy(e.target.value) }}
             className="text-xs px-2 py-1.5 rounded-md cursor-pointer"

@@ -122,18 +122,22 @@ def test_wrong_episodes_lists_findings(client):
 
 def test_wrong_episodes_requeue_runs_in_the_background(client):
     import threading
+    from types import SimpleNamespace
 
     done = threading.Event()
+    normal = SimpleNamespace(sidecar="/a.de.ass", format_changed=False)
+    converted = SimpleNamespace(sidecar="/b.de.ass", format_changed=True)
     with (
-        patch("services.wrong_episode_audit.scan_wrong_episodes", return_value=["f"]),
+        patch("services.wrong_episode_audit.scan_wrong_episodes", return_value=[normal, converted]),
         patch(
             "services.wrong_episode_audit.requeue_findings",
             side_effect=lambda findings: done.set() or len(findings),
-        ),
+        ) as requeue,
     ):
         rv = client.post("/api/v1/repair/wrong-episodes/requeue", json={})
         assert rv.status_code == 202
         assert done.wait(5)
+        requeue.assert_called_once_with([normal])
 
 
 def test_wrong_episodes_requeue_takes_only_the_picked_sidecars(client):

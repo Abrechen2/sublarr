@@ -419,6 +419,25 @@ class SubtitleAutomationRunner:
                     logger.info("auto-sync: keeping subtitle aligned with existing dialogue")
                     return
 
+            from services.reference_sync import ReferencePendingError, ReviewRequiredError, rescue
+
+            try:
+                if rescue(subtitle_path, video_path):
+                    logger.info("auto-sync: applied verified embedded dialogue offset")
+                    return
+            except ReferencePendingError as pending:
+                # No verdict yet: the next attempt reads the remaining tracks.
+                # Not terminal, and no quarantine before the dialogue is known.
+                raise pending from exc
+            except ReviewRequiredError as problem:
+                raise SyncSanityThresholdError(f"Manual timing review required: {problem}") from exc
+            except Exception:
+                # The rescue could not decide: fall back to the quarantine
+                # check that ran for every rejected shift before rc.4.
+                logger.warning(
+                    "auto-sync: reference check failed; checking for a wrong episode",
+                    exc_info=True,
+                )
             from services.suspect_sidecars import quarantine_wrong_sidecar
 
             quarantine_wrong_sidecar(subtitle_path, video_path, str(exc))
@@ -635,7 +654,13 @@ class SubtitleAutomationRunner:
                     processed,
                 )
                 return processed
-            if not self.process_one(task_types=task_types):
+            eligible = task_types
+            if processed and deadline - time.monotonic() < 900:
+                # A local translation can occupy the worker for 15 minutes or
+                # longer. Leave it unclaimed until a fresh tick. Always allow
+                # the first job so that small configured budgets cannot starve.
+                eligible = task_types - {SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE}
+            if not eligible or not self.process_one(task_types=eligible):
                 break
             processed += 1
         return processed

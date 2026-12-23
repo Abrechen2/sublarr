@@ -121,6 +121,19 @@ def expected_script(lang: str | None) -> str | None:
     code = normalize_language_code((lang or "").strip().lower())
     if not code:
         return None
+    parts = code.split("-")
+    if len(parts) > 1 and len(parts[1]) == 4 and parts[1].isalpha():
+        return {
+            "latn": "latin",
+            "cyrl": "cyrillic",
+            "arab": "arabic",
+            "hebr": "hebrew",
+            "deva": "devanagari",
+            "grek": "greek",
+            "thai": "thai",
+            "hant": "cjk",
+            "hans": "cjk",
+        }.get(parts[1])
     if code in _SCRIPT_BY_LANGUAGE:
         return _SCRIPT_BY_LANGUAGE[code]
     return _SCRIPT_BY_LANGUAGE.get(code.split("-", 1)[0])
@@ -168,7 +181,19 @@ def script_mismatch(
     counts, total = script_shares(sample)
     if total < min_letters:
         return None
-    share = counts.get(expected, 0) / total
+    # For languages without an explicit script, accept all common orthographies.
+    from config_language_data import normalize_language_code
+
+    parts = normalize_language_code(lang or "").split("-")
+    choices = {expected}
+    if not (len(parts) > 1 and len(parts[1]) == 4 and parts[1].isalpha()):
+        if parts[0] in {"sr", "bs", "az", "kk", "uz", "mn"}:
+            choices.update(("latin", "cyrillic"))
+        if parts[0] in {"az", "kk", "uz"}:
+            choices.add("arabic")
+        if parts[0] == "mn":
+            return None
+    share = sum(counts.get(option, 0) for option in choices) / total
     if share >= min_share:
         return None
     dominant, dominant_n = (counts.most_common(1) or [("unknown", 0)])[0]

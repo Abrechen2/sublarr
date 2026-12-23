@@ -4,6 +4,7 @@
  * `strong` ones (two signals) and `possible` ones, each with the speech it hides. Cleaning
  * removes only the ticked cues; the original is kept as a backup. Nothing is ticked by itself.
  */
+import { StudioLink } from '@/components/shared/StudioLink'
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -109,7 +110,7 @@ export function SignCuePanel({ language }: { language: string }) {
         <ScanText size={16} className="mt-0.5 shrink-0 text-warning" />
         <div>
           <h3 className="text-sm font-semibold text-foreground">{t('repair.sign_cues.title')}</h3>
-          <p className="text-xs text-muted mt-1">{t('repair.sign_cues.intro')}</p>
+          <details className="text-xs text-muted mt-1"><summary className="cursor-pointer">{t('studio.roleDetails')}</summary><p className="text-xs text-muted mt-1">{t('repair.sign_cues.intro')}</p></details>
         </div>
       </div>
 
@@ -236,6 +237,7 @@ export function SignCuePanel({ language }: { language: string }) {
                           />
                           <span className="font-mono text-[10px] text-muted">{clock(s.start_ms)}</span>
                           <span className="text-foreground">{s.text}</span>
+                          <StudioLink path={f.sidecar} video={f.video} at={s.start_ms} text={s.text} />
                           <span
                             className={`rounded px-1 text-[10px] ${
                               s.confidence === 'strong' ? 'bg-success-bg text-success' : 'bg-warning-bg text-warning'

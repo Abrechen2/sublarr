@@ -197,7 +197,7 @@ class TestTranslationPipelineResilience:
 
         The fix:
         - save_subtitle returns the real path string so os.remove() can act on it.
-        - The temp file is created on disk before process_wanted_item() is called.
+        - The provider creates the file during save, so ownership is unambiguous.
         - Step 1 (target ASS) returns None; Step 2 (source ASS translation) gets the
           mock result, triggering the cleanup code path we actually want to exercise.
         """
@@ -248,21 +248,23 @@ class TestTranslationPipelineResilience:
         # Mock translation to fail — this is what triggers the cleanup branch.
         mock_translate.side_effect = Exception("Translation failed")
 
-        # Create the temp source file on disk so the pre-cleanup os.path.exists()
-        # check in the production code returns True — the assertion below is now
-        # non-vacuous: it can only pass if the production cleanup ran successfully.
-        with open(temp_source_path, "w") as f:
-            f.write("fake subtitle content")
-        assert os.path.exists(temp_source_path), (
-            "Pre-condition: temp file must exist before process"
-        )
+        # Pre-existing files are never disposable. Create the temporary
+        # input at the same time as the real provider would.
+        def save(*args, **kwargs):
+            with open(temp_source_path, "x") as f:
+                f.write("fake subtitle content")
+            return temp_source_path
 
-        # Process should handle translation failure without raising
+        mock_manager.save_subtitle.side_effect = save
+        settings_mock.cleanup_foreign_tracks_keep_languages = []
+        settings_mock.cleanup_sidecar_policy = "keep_embedded"
         result = process_wanted_item(1)
 
         # Production cleanup (lines 807-811 of wanted_search.py) must have removed
         # the temp source file after the translation exception.
         assert "status" in result
+        mock_manager.save_subtitle.assert_called_once()
+        mock_translate.assert_called_once()
         assert not os.path.exists(temp_source_path), (
             "Temp file should have been cleaned up after translation failure"
         )

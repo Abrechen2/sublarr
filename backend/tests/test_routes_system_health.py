@@ -455,6 +455,8 @@ class TestUpdateEndpoint:
         mock_get.return_value = mock_resp
 
         resp = client.get("/api/v1/update")
+        assert resp.cache_control.private
+        assert resp.cache_control.max_age == 120
         assert resp.status_code == 200
         data = resp.get_json()
         assert data["available"] is True

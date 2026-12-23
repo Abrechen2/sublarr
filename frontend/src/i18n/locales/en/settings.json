@@ -1,4 +1,26 @@
 {
+  "translation_output": {
+    "outlineColor": "Outline color",
+    "shadowColor": "Shadow color",
+    "margin": "Vertical margin",
+    "title": "Output format",
+    "format": "Format for new translations",
+    "auto": "Automatic · Keep source format",
+    "warning": "SRT output discards ASS styles, positioning and effects.",
+    "keep": "Keep existing ASS styles",
+    "hint": "These defaults apply to newly generated ASS styles. Inline overrides are preserved.",
+    "font": "Font family",
+    "size": "Font size",
+    "color": "Text color",
+    "outline": "Outline",
+    "shadow": "Shadow",
+    "preview": "Preview using local fonts",
+    "example": "Where are you going?",
+    "save": "Save",
+    "saved": "Output settings saved",
+    "failed": "Could not save output settings",
+    "invalid": "Font name without commas or line breaks"
+  },
   "title": "Settings",
   "advanced_toggle_one": "1 advanced setting",
   "advanced_toggle_other": "{{count}} advanced settings",
@@ -1378,6 +1400,7 @@
     "quiet_hours_section": "Quiet Hours"
   },
   "translation_page": {
+    "summary": "Services, glossary, quality and sync",
     "backends_section": "Translation Backends",
     "prompts_section": "Prompt Presets",
     "glossary_section": "Global Glossary",
@@ -1852,6 +1875,8 @@
     "default_backend_unconfigured_warn": "This backend has no API key yet — translation would fail. Configure it below.",
     "context_window": "Context window (lines)",
     "default_sync_engine": "Default sync engine",
+    "reference_repair": "Automatically correct large timing offsets",
+    "reference_repair_help": "Requires agreement from at least two embedded subtitle languages. Uncertain matches need manual review.",
     "auto_sync_after_download": "Auto-Sync after download",
     "auto_sync_engine": "Auto-Sync engine",
     "request_timeout": "Request timeout (seconds)",
@@ -2015,6 +2040,7 @@
     "allowed_ip_ranges_hint": "Comma-separated CIDR ranges. Empty = allow all."
   },
   "translation_memory_section": {
+    "scope": "In 2.0 the cache starts empty for each series, model configuration, prompt and glossary. Older entries still count towards the total. Retranslation may incur charges.",
     "enable": "Enable translation memory",
     "similarity_threshold": "Similarity threshold",
     "clear": "Clear Translation Memory",

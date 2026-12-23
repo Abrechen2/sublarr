@@ -181,6 +181,32 @@ def align_break_spelling(source: str, translated: str) -> str:
     return re.sub(r"  +", " ", aligned).strip()
 
 
+#: Start of every ASS override tag. A backslash before one of these may be an
+#: injection attempt, so ``validate_translation`` still gets to reject it.
+_TAG_START = (
+    r"(?:[1-4]?[ca]|alpha|an|be|blur|[xy]?bord|b|clip|fade?|fa[xy]|fn|fr[xyz]?|fs[cp]?[xy]?|fs"
+    r"|i|iclip|k[fo]?|K|move|org|pos|p|q|r|[xy]?shad|s|t|u)"
+)
+_STRAY_BACKSLASH = re.compile(r"\\(?![Nnh]|" + _TAG_START + r")")
+
+
+def drop_stray_backslashes(translated: str) -> str:
+    """Remove backslashes that start neither a break nor an override tag.
+
+    A model that copies a ``\\N`` glued to the next word ("on\\Neither") may
+    answer "on \\either": one lone backslash. ``validate_translation`` rightly
+    refuses any other escape, but rejecting the whole line left it in English;
+    use a space to avoid joining words across a broken line break (Sublarr
+    #92). Backslashes that look like a tag (``\\b``, ``\\fs``) are left for the
+    validator, which keeps refusing them.
+    """
+    if not isinstance(translated, str):
+        return translated
+    if not _STRAY_BACKSLASH.search(translated):
+        return translated
+    return re.sub(r"  +", " ", _STRAY_BACKSLASH.sub(" ", translated)).strip()
+
+
 def validate_translation(_source: str, translated: str) -> None:
     """Reject a model answer that would put new ASS syntax into the output.
 

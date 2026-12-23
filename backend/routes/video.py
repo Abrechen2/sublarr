@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 
 from flask import Blueprint, jsonify, request, send_file
 
@@ -420,3 +421,427 @@ def get_embedded_subtitle():
     from flask import Response
 
     return Response(body, mimetype="text/plain", headers={"X-Subtitle-Format": fmt})
+
+
+@bp.route("/studio/preview", methods=["POST"])
+@limiter.limit("15 per minute")
+def studio_preview():
+    """Render a bounded, seekable scene without persisting user edits."""
+    from subprocess import SubprocessError
+
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    media, start, audio, body = (selection[k] for k in ("media", "start", "audio", "body"))
+    from services.studio_preview import media_duration_ms, preview_slot, scene_clip
+
+    if not preview_slot.acquire(blocking=False):
+        return jsonify(error="Preview busy"), 429
+    try:
+        data = scene_clip(media, start, audio)
+        headers = {"Content-Type": "video/webm", "Cache-Control": "private, no-store"}
+        if body.get("include_duration") is True:
+            duration = media_duration_ms(media)
+            if duration:
+                headers["X-Studio-Duration-Ms"] = str(duration)
+        return data, 200, headers
+    except (OSError, SubprocessError, RuntimeError):
+        logger.warning("Studio preview failed", exc_info=True)
+        return jsonify(error="Unable to render scene"), 422
+    finally:
+        preview_slot.release()
+
+
+def _studio_selection():
+    from pathlib import Path
+
+    settings = get_settings()
+    if not settings.studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Expected object"), 400
+    source = body.get("path")
+    start = body.get("start_ms")
+    audio = body.get("audio", 0)
+    if (
+        not isinstance(source, str)
+        or not source
+        or "\x00" in source
+        or type(start) is not int
+        or not 0 <= start <= 86_400_000
+        or type(audio) is not int
+        or not 0 <= audio < 256
+    ):
+        return jsonify(error="Invalid selection"), 400
+    mapped = os.path.realpath(map_path(source))
+    if not is_safe_path(mapped, settings.media_path):
+        return jsonify(error="Access denied"), 403
+    media = Path(mapped)
+    if (
+        media.suffix.lower() not in {".mkv", ".mp4", ".m4v", ".webm", ".avi", ".mov"}
+        or not media.is_file()
+    ):
+        return jsonify(error="Unsupported or missing video"), 404
+
+    return dict(media=media, start=start, audio=audio, body=body)
+
+
+@bp.get("/studio/models")
+def studio_models():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services.studio_models import options
+
+    return jsonify(options())
+
+
+@bp.get("/studio/ocr-languages")
+def studio_ocr_languages():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services.studio_frame import ocr_languages
+
+    return jsonify(ocr_languages())
+
+
+def _studio_language(value):
+    return isinstance(value, str) and re.fullmatch("[a-z]{2,3}", value)
+
+
+@bp.post("/studio/transcribe")
+@limiter.limit("15 per minute")
+def studio_transcribe():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services import studio_models as models
+    from services.studio_preview import transcribe_selection
+
+    body = selection["body"]
+    end = body.get("end_ms")
+    start = selection["start"]
+    language = body.get("language")
+    name = body.get("backend")
+    if (
+        type(end) is not int
+        or not 100 <= end - start <= 90000
+        or end > 86400000
+        or not _studio_language(language)
+        or not (choice := next((x for x in models.options()["speech"] if x["id"] == name), None))
+    ):
+        return jsonify(error="Invalid selection"), 400
+    from services.studio_targets import approved
+
+    if not approved(choice, body):
+        return jsonify(error="Confirm destination"), 409
+    if choice.get("blocked"):
+        return jsonify(error="Insufficient memory"), 409
+    if not models.speech_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        result = transcribe_selection(
+            selection["media"],
+            audio_index=selection["audio"],
+            language=language,
+            start_ms=start,
+            end_ms=end,
+            backend=models.speech_backend(name, body.get("vad") is not False),
+        )
+        if not result.success:
+            return jsonify(error="Transcription failed"), 422
+        duration = None
+        if body.get("include_duration") is True:
+            from services.studio_preview import media_duration_ms
+
+            duration = media_duration_ms(selection["media"])
+        return (
+            jsonify(srt=result.srt_content, duration=duration),
+            200,
+            {"Cache-Control": "no-store"},
+        )
+    except Exception:
+        logger.warning("Studio speech backend failed")
+        return jsonify(error="Transcription failed"), 422
+    finally:
+        models.speech_slot.release()
+
+
+@bp.get("/studio/glossary")
+def studio_glossary():
+    from subtitle_tags import valid_tag
+    from translator.manager import _load_glossary_entries
+
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    target = request.args.get("target", "")
+    series_id = request.args.get("series_id", type=int)
+    if not valid_tag(target) or not series_id:
+        return jsonify(error="Invalid language or series"), 400
+    entries = _load_glossary_entries(series_id, target) or []
+    return jsonify(terms=[[x["source_term"], x["target_term"]] for x in entries])
+
+
+@bp.post("/studio/translate")
+@limiter.limit("60 per minute")
+def studio_translate():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services import studio_models as models
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Invalid request"), 400
+    name = body.get("backend")
+    from subtitle_tags import valid_tag
+
+    source, target = body.get("source"), body.get("target")
+    lines, before, after = body.get("lines"), body.get("before", []), body.get("after", [])
+    entry = next((x for x in models.options()["translation"] if x["id"] == name), None)
+    if (
+        not entry
+        or not valid_tag(source)
+        or not valid_tag(target)
+        or source.lower() == target.lower()
+        or not all(isinstance(x, list) for x in (lines, before, after))
+        or not 1 <= len(lines) <= entry["limit"]
+        or max(len(before), len(after)) > 2
+        or any(
+            not isinstance(s, str) or not s.strip() or len(s) > 1500 for s in lines + before + after
+        )
+    ):
+        return jsonify(error="Invalid request"), 400
+    terms = body.get("glossary", [])
+    if (
+        not isinstance(terms, list)
+        or len(terms) > 80
+        or any(
+            not isinstance(pair, list)
+            or len(pair) != 2
+            or not all(isinstance(s, str) and 0 < len(s) <= 100 and s.isprintable() for s in pair)
+            for pair in terms
+        )
+    ):
+        return jsonify(error="Invalid glossary"), 400
+    glossary = [dict(source_term=a, target_term=b) for a, b in terms]
+    from services.studio_targets import approved
+
+    if not approved(entry, body):
+        return jsonify(error="Confirm destination"), 409
+    if not models.translation_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        return (
+            jsonify(lines=models.translate(name, lines, source, target, before, after, glossary)),
+            200,
+            {"Cache-Control": "no-store"},
+        )
+    except Exception:
+        logger.warning("Studio translation backend failed")
+        return jsonify(error="Translation failed"), 422
+    finally:
+        models.translation_slot.release()
+
+
+@bp.post("/studio/frame")
+@limiter.limit("20 per minute")
+def studio_frame():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_frame import frame, sign
+    from services.studio_preview import preview_slot
+
+    body = selection["body"]
+    script = body.get("script", "")
+    if not isinstance(script, str) or len(script) > 250000:
+        return jsonify(error="Invalid script"), 400
+    if not preview_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        if "box" in body:
+            data = sign(
+                selection["media"],
+                selection["start"],
+                body["box"],
+                body.get("language", "eng"),
+                body.get("end_ms"),
+            )
+            return jsonify(data), 200, {"Cache-Control": "no-store"}
+        return (
+            frame(selection["media"], selection["start"], script),
+            200,
+            {"Content-Type": "image/png", "Cache-Control": "no-store"},
+        )
+    except Exception:
+        return jsonify(error="No reliable result"), 422
+    finally:
+        preview_slot.release()
+
+
+@bp.post("/studio/info")
+@limiter.limit("30 per minute")
+def studio_info():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_preview import media_duration_ms
+
+    media = selection["media"]
+    info = media.stat()
+    return jsonify(duration=media_duration_ms(media), version=f"{info.st_size}-{info.st_mtime_ns}")
+
+
+@bp.post("/studio/export")
+@limiter.limit("30 per minute")
+def studio_export():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_export import ChangedError, export
+
+    body = selection["body"]
+    media = selection["media"]
+    try:
+        result = export(media, get_settings().config_dir, body)
+    except ChangedError:
+        return jsonify(error="Destination changed"), 409
+    except (ValueError, TypeError):
+        return jsonify(error="Invalid subtitle or selection"), 400
+    except Exception:
+        logger.warning("Studio export failed")
+        return jsonify(error="Unable to write subtitle"), 422
+    if body.get("operation") != "inspect":
+        try:
+            from services.action_log_undo import record_sidecar_change
+
+            path = str(media.with_name(result["name"]))
+            record_sidecar_change(
+                "edited", path, details={"tool": "studio", "operation": body["operation"]}
+            )
+            if body["operation"] == "save":
+                from db.quality import mark_user_modified
+
+                mark_user_modified(path, source="editor")
+        except Exception:
+            logger.warning("Unable to record Studio export")
+    return jsonify(result)
+
+
+@bp.post("/studio/font")
+@limiter.limit("30 per minute")
+def studio_font():
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    from services.studio_frame import font_coverage
+
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Invalid input"), 400
+    try:
+        return jsonify(font_coverage(body.get("family"), body.get("text")))
+    except ValueError:
+        return jsonify(error="Invalid font or text"), 400
+    except Exception:
+        return jsonify(error="Font information unavailable"), 422
+
+
+@bp.post("/studio/sync")
+@limiter.limit("4 per minute")
+def studio_sync():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_models import speech_slot
+    from services.studio_sync import estimate
+
+    if not speech_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        offset = estimate(
+            selection["media"],
+            selection["audio"],
+            selection["body"].get("rows"),
+            getattr(get_settings(), "sync_sanity_threshold_ms", 45000),
+        )
+        return jsonify(offset_ms=offset)
+    except ValueError:
+        return jsonify(error="Invalid cue timings"), 400
+    except Exception:
+        logger.warning("Studio alignment unavailable")
+        return jsonify(error="Could not estimate a safe offset"), 422
+    finally:
+        speech_slot.release()
+
+
+@bp.post("/studio/exports")
+@limiter.limit("60 per minute")
+def studio_exports():
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services.studio_export import list_exports
+
+    return jsonify(list_exports(selection["media"]))
+
+
+@bp.route("/studio/profiles", methods=["GET", "PUT"])
+def studio_profiles():
+    import json
+
+    from db.config import save_config_entry
+    from services import studio_profiles as presets
+
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    if request.method == "PUT":
+        try:
+            data = presets.validate(request.get_json(silent=True))
+        except ValueError:
+            return jsonify(error="Invalid profiles"), 400
+        save_config_entry(presets.KEY, json.dumps(data))
+    else:
+        data = presets.settings()
+    return jsonify(**data, recommended=presets.recommended(), providers=sorted(presets.PROVIDERS))
+
+
+@bp.post("/studio/review")
+@limiter.limit("30 per minute")
+def studio_review():
+    from services import studio_models as models
+    from services import studio_review as review
+    from services.studio_targets import approved
+    from subtitle_tags import valid_tag
+
+    if not get_settings().studio_enabled:
+        return jsonify(error="Studio disabled"), 403
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify(error="Invalid input"), 400
+    data = {
+        key: body.get(key)
+        for key in ("source", "target", "sourceLine", "draft", "before", "after", "ui")
+    }
+    if (
+        not all(isinstance(v, str) and len(v) <= 1200 for v in data.values())
+        or not all(valid_tag(data[k]) for k in ("source", "target"))
+        or not data["sourceLine"].strip()
+        or data["ui"] not in ("de", "en")
+    ):
+        return jsonify(error="Invalid lines"), 400
+    entry = next(
+        (x for x in models.options()["translation"] if x["id"] == body.get("backend")), None
+    )
+    if not entry or not review.supported(entry["id"]):
+        return jsonify(error="Unavailable model"), 400
+    if not approved(entry, body):
+        return jsonify(error="Confirm destination"), 409
+    if not models.translation_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        return jsonify(review.review(entry["id"], data))
+    except Exception:
+        logger.warning("Studio proofreader returned no usable assessment")
+        return jsonify(error="Review unavailable"), 422
+    finally:
+        models.translation_slot.release()

@@ -2,6 +2,8 @@
 
 import logging
 
+from translation.dialogue import needs_retry
+
 logger = logging.getLogger(__name__)
 
 
@@ -33,7 +35,7 @@ def _apply_translation_cache(lines, source_lang, target_lang, similarity_thresho
             logger.debug("Cache lookup error for line %d: %s", idx, e)
             hit = None
 
-        if hit is not None:
+        if hit is not None and not needs_retry(line, hit, source_lang, target_lang):
             cached_results[idx] = hit
         else:
             uncached_indices.append(idx)
@@ -53,6 +55,8 @@ def _store_translations_in_cache(
     from db.translation import store_translation_cache
 
     for src_line, tgt_line in zip(source_lines, translated_lines):
+        if needs_retry(src_line, tgt_line, source_lang, target_lang):
+            continue
         try:
             store_translation_cache(source_lang, target_lang, src_line, tgt_line, backend=backend)
         except Exception as e:

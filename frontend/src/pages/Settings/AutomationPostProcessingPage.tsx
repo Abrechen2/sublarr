@@ -127,6 +127,22 @@ function ProcessingPipelineContent() {
         />
       </FormGroup>
 
+      {boolVal(config, 'auto_sync_after_download', false) && (
+        <FormGroup
+          label={t('translation_backends.reference_repair')}
+          hint={t('translation_backends.reference_repair_help')}
+          htmlFor="auto-sync-reference-repair"
+        >
+          <DangerToggle
+            settingKey="auto_sync_reference_repair"
+            label={t('settings:translation_backends.reference_repair')}
+            checked={boolVal(config, 'auto_sync_reference_repair', false)}
+            onChange={(v) => save({ auto_sync_reference_repair: v })}
+            disabled={updateConfig.isPending}
+          />
+        </FormGroup>
+      )}
+
       <FormGroup
         explainer="auto_cleanup"
         label={t('settings.automation.pipeline.autoCleanup', 'Auto-Cleanup')}

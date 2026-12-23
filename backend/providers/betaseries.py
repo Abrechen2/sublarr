@@ -20,6 +20,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.http_session import create_session
 from security_utils import validate_download_url
@@ -124,13 +125,13 @@ class BetaSeriesProvider(SubtitleProvider):
                 params={"title": title, "limit": 5},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
-                return None
+            check_search_status(resp)
             shows = resp.json().get("shows") or []
             return str(shows[0].get("id") or "") if shows else None
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("BetaSeries: show search error: %s", e)
-            return None
+            raise ProviderError("betaseries search failed") from e
 
     def _find_episode(self, show_id: str, season: int, episode: int) -> str | None:
         """BetaSeries' id of one episode of a show, or None."""
@@ -140,13 +141,15 @@ class BetaSeriesProvider(SubtitleProvider):
                 params={"show_id": show_id, "number": f"S{season:02d}E{episode:02d}"},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
+            check_search_status(resp, allow_missing=True)
+            if resp.status_code == 404:
                 return None
             found = resp.json().get("episode") or {}
             return str(found.get("id") or "") or None
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("BetaSeries: episode search error: %s", e)
-            return None
+            raise ProviderError("betaseries search failed") from e
 
     def search(self, query: VideoQuery) -> list[SubtitleResult]:
         if not self.session:
@@ -177,12 +180,12 @@ class BetaSeriesProvider(SubtitleProvider):
                 params={"id": episode_id},
                 timeout=self.timeout,
             )
-            if resp.status_code != 200:
-                return []
+            check_search_status(resp)
             subs = resp.json().get("subtitles") or []
+        except ProviderError:
+            raise
         except Exception as e:
-            logger.debug("BetaSeries: episode subtitle error: %s", e)
-            return []
+            raise ProviderError("betaseries search failed") from e
 
         results = []
         for sub in subs:

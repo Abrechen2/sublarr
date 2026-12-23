@@ -302,6 +302,14 @@ def check_update():
                     type: string
                     nullable: true
     """
+
+    def update_response(result):
+        # Reuse the public release metadata across page reloads in this browser.
+        response = jsonify(result)
+        response.cache_control.private = True
+        response.cache_control.max_age = 120
+        return response
+
     global _update_cache
 
     now = time.time()
@@ -311,7 +319,7 @@ def check_update():
         and cached["checked_at"] is not None
         and now - cached["checked_at"] < _UPDATE_CACHE_TTL
     ):
-        return jsonify(cached["result"])
+        return update_response(cached["result"])
 
     fallback = {"available": False, "latest": None, "current": __version__, "url": None}
     try:
@@ -343,4 +351,4 @@ def check_update():
         result = fallback
 
     _update_cache = {"result": result, "checked_at": now}
-    return jsonify(result)
+    return update_response(result)

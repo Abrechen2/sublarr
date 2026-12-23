@@ -19,6 +19,7 @@ import tempfile
 
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
+from translation.dialogue import copied_events
 from translator.action_record import records_translation
 from translator.errors import NO_TRANSLATABLE_DIALOGUE, SPARSE_SOURCE, TranslationAbortedError
 
@@ -236,6 +237,7 @@ def _translate_srt(
             _q_max_retries,
         )
 
+    copied = copied_events(subs, dialog_indices, dialog_texts, translated_texts, src_lang, tgt_lang)
     translated_count = 0
     for idx, trans_text in zip(dialog_indices, translated_texts):
         subs.events[idx].text = trans_text.strip()
@@ -247,10 +249,10 @@ def _translate_srt(
     # the same treatment so prompt-injected HTML/script content in the model
     # output cannot reach the renderer. A result that fails the check is not
     # saved at all, and the previous subtitle at output_path stays.
-    from translator._helpers import save_translated_output
+    from translator.translation_output import write_translation
 
-    save_translated_output(subs, output_path, "srt")
-    logger.info("Saved SRT translation: %s", output_path)
+    output_path, output_format = write_translation(subs, output_path, "srt", settings)
+    logger.info("Saved translation: %s", output_path)
 
     _core._write_quality_sidecar(output_path, quality_scores)
     from translator._helpers import process_translated_output
@@ -278,7 +280,9 @@ def _translate_srt(
         "stats": {
             "total_events": len(subs.events),
             "translated": translated_count,
-            "format": "srt",
+            "format": output_format,
+            "untranslated": len(copied),
+            "untranslated_events": copied,
             "source": source,
             "quality_warnings": quality_warnings,
             "backend_name": translation_result.backend_name,

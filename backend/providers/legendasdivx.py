@@ -23,6 +23,7 @@ from providers.base import (
     SubtitleProvider,
     SubtitleResult,
     VideoQuery,
+    check_search_status,
 )
 from providers.download_manager import _MAX_SUBTITLE_SIZE
 from providers.http_session import create_session
@@ -250,6 +251,8 @@ class LegendasDivxProvider(SubtitleProvider, _LegendasDivxParseMixin):
         except ProviderAuthError as e:
             logger.error("LegendasDivx: authentication failed: %s", e)
             raise
+        except ProviderError:
+            raise
         except Exception as e:
             logger.error("LegendasDivx: authentication error: %s", e)
             return []
@@ -307,13 +310,13 @@ class LegendasDivxProvider(SubtitleProvider, _LegendasDivxParseMixin):
                 )
                 self._search_count += 1
 
-            if resp.status_code != 200:
-                logger.warning("LegendasDivx: search failed with HTTP %d", resp.status_code)
-                return []
+            check_search_status(resp)
 
             return self._parse_search_results(resp.text, query)
 
         except (ProviderAuthError, ProviderRateLimitError):
+            raise
+        except ProviderError:
             raise
         except Exception as e:
             logger.error("LegendasDivx: search error: %s", e, exc_info=True)

@@ -1,4 +1,26 @@
 {
+  "translation_output": {
+    "outlineColor": "Konturfarbe",
+    "shadowColor": "Schattenfarbe",
+    "margin": "Vertikaler Rand",
+    "title": "Ausgabeformat",
+    "format": "Format für neue Übersetzungen",
+    "auto": "Automatisch · Quellformat beibehalten",
+    "warning": "Bei der Ausgabe als SRT gehen ASS-Stile, Positionen und Effekte verloren.",
+    "keep": "ASS-Stile der Quelle beibehalten",
+    "hint": "Diese Vorgaben gelten für neu erzeugte ASS-Stile. Eingebettete Formatbefehle bleiben erhalten.",
+    "font": "Schriftart",
+    "size": "Schriftgröße",
+    "color": "Textfarbe",
+    "outline": "Kontur",
+    "shadow": "Schatten",
+    "preview": "Beispiel mit lokaler Schrift",
+    "example": "Wohin gehst du?",
+    "save": "Speichern",
+    "saved": "Ausgabeformat gespeichert",
+    "failed": "Speichern fehlgeschlagen",
+    "invalid": "Schriftname ohne Kommas oder Zeilenumbrüche"
+  },
   "title": "Einstellungen",
   "advanced_toggle_one": "1 erweiterte Einstellung",
   "advanced_toggle_other": "{{count}} erweiterte Einstellungen",
@@ -1378,6 +1400,7 @@
     "quiet_hours_section": "Ruhezeiten"
   },
   "translation_page": {
+    "summary": "Dienste, Glossar, Qualität und Synchronisierung",
     "backends_section": "Übersetzungs-Backends",
     "prompts_section": "Prompt-Vorlagen",
     "glossary_section": "Globales Glossar",
@@ -1852,6 +1875,8 @@
     "default_backend_unconfigured_warn": "Dieses Backend hat noch keinen API-Key — Übersetzung würde fehlschlagen. Weiter unten konfigurieren.",
     "context_window": "Kontextfenster (Zeilen)",
     "default_sync_engine": "Standard-Sync-Engine",
+    "reference_repair": "Große Zeitversätze automatisch korrigieren",
+    "reference_repair_help": "Nur wenn mindestens zwei eingebettete Sprachspuren den Versatz bestätigen. Sonst bleibt der Fall zur Prüfung offen.",
     "auto_sync_after_download": "Auto-Sync nach Download",
     "auto_sync_engine": "Auto-Sync-Engine",
     "request_timeout": "Request-Timeout (Sekunden)",
@@ -2015,6 +2040,7 @@
     "allowed_ip_ranges_hint": "Kommagetrennte CIDR-Bereiche. Leer = alle erlauben."
   },
   "translation_memory_section": {
+    "scope": "Ab Version 2.0 startet der Speicher je Serie, Modellkonfiguration, Prompt und Glossar leer. Ältere Einträge zählen weiterhin mit. Erneute Übersetzungen können Kosten verursachen.",
     "enable": "Translation Memory aktivieren",
     "similarity_threshold": "Ähnlichkeits-Schwelle",
     "clear": "Translation Memory leeren",

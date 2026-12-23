@@ -124,7 +124,7 @@ export function WantedGroupedRow({
                         e.shiftKey
                       )
                     }
-                    className="p-0.5"
+                    aria-label={t('common:studio.pickOne', { name: group.title || group.file_path })} aria-pressed={allSelected} className="p-0.5"
                     style={{ color: 'var(--text-muted)' }}
                   >
                     {selectionState === 'all' ? (

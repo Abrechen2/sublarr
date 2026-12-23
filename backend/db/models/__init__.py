@@ -5,6 +5,7 @@ Import all models from here to ensure Alembic autogenerate detects them.
 """
 
 from db.models.activity import ActivityLog  # noqa: F401
+from db.models.assistant_access import Connector, Proposal  # noqa: F401
 from db.models.circuit_breaker import CircuitBreakerState  # noqa: F401
 from db.models.cleanup import (
     CleanupHistory,

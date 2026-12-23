@@ -191,6 +191,8 @@ def requeue_wrong_episodes():
                 if picked is not None:
                     chosen = set(picked)
                     findings = [f for f in findings if f.sidecar in chosen]
+                else:
+                    findings = [f for f in findings if not f.format_changed]
                 requeue_findings(findings)
         except Exception as exc:  # noqa: BLE001 — a background thread must log, not die silently
             logger.exception("wrong-episode requeue failed: %s", exc)

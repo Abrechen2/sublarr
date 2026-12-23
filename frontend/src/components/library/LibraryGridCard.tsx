@@ -9,11 +9,11 @@ interface LibraryGridCardProps {
 }
 
 function isSeries(item: SeriesInfo | MovieInfo): item is SeriesInfo {
-  return 'missing_count' in item
+  return 'episodes' in item
 }
 
 export function LibraryGridCard({ item, onClick, style }: LibraryGridCardProps) {
-  const missingCount = isSeries(item) ? item.missing_count : 0
+  const missingCount = item.missing_count ?? 0
 
   return (
     <div

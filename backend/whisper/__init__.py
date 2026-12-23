@@ -163,6 +163,10 @@ class WhisperManager:
         self._circuit_breaker = None
         logger.info("Invalidated whisper backend instance")
 
+    def backend_config(self, name: str) -> dict:
+        """Return effective settings for routing and memory checks."""
+        return self._load_backend_config(name)
+
     def _load_backend_config(self, name: str) -> dict:
         """Load backend config from config_entries DB table.
 

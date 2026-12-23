@@ -1,3 +1,4 @@
+import { basePath } from '@/basePath'
 import { api } from './core'
 import type { HealthStatus, UpdateInfo, Stats } from '@/lib/types'
 
@@ -20,11 +21,30 @@ export async function createDatabaseBackup(): Promise<{ filename: string; path: 
  * retries nor surfaces it as a failed query.
  */
 export async function getUpdateInfo(): Promise<UpdateInfo | null> {
+  // Full page navigations lose the React Query cache. Keep this release check
+  // scoped to the current tab and deployment path, including a short 429 cooldown.
+  const key = 'sublarr:update:' + basePath
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(key) ?? 'null')
+    const age = Date.now() - cached?.at
+    const info = cached?.info
+    if (age >= 0 && age < 120_000) {
+      if (info === null) return null
+      if (typeof info?.available === 'boolean' && typeof info.current === 'string'
+        && (info.latest === null || typeof info.latest === 'string')
+        && (info.url === null || (typeof info.url === 'string' && info.url.startsWith('https://')))) {
+        return info
+      }
+    }
+  } catch { /* Storage may be disabled or stale. */ }
   const response = await api.get<UpdateInfo>('/update', {
     validateStatus: (status) => (status >= 200 && status < 300) || status === 429,
   })
-  if (response.status === 429) return null
-  return response.data
+  const info = response.status === 429 ? null : response.data
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ at: Date.now(), info }))
+  } catch { /* The in-memory query cache still works. */ }
+  return info
 }
 
 export async function getStats(): Promise<Stats> {

@@ -410,13 +410,14 @@ def test_save_backend_config_success(client):
     mock_manager.get_all_backends.return_value = [{"name": "ollama", "config_fields": []}]
     with (
         patch("translation.get_translation_manager", return_value=mock_manager),
-        patch("db.config.save_config_entry") as mock_save,
+        patch("db.config.save_config_entries") as mock_save,
     ):
         resp = client.put("/api/v1/backends/ollama/config", json={"url": "http://localhost:11434"})
     data = resp.get_json()
     assert resp.status_code == 200
     assert data["status"] == "saved"
-    mock_save.assert_called_once_with("backend.ollama.url", "http://localhost:11434")
+    mock_save.assert_called_once_with({"backend.ollama.url": "http://localhost:11434"})
+    mock_manager.invalidate_backend.assert_called_once_with("ollama")
 
 
 # ---------------------------------------------------------------------------

@@ -5,8 +5,50 @@ subtitle lines from source to target language. Adapted from the SubtitleProvider
 ABC pattern in providers/base.py.
 """
 
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
+
+# Credential query parameters as an HTTP error quotes them in its URL
+# ("403 Client Error: Forbidden for url: ...?key=<key>").
+_SECRET_QUERY_RE = re.compile(r"(?i)([?&;](?:key|api[_-]?key|access[_-]?token|token)=)[^&\s'\"#)]+")
+_SECRET_FIELD_RE = re.compile(r"(?i)key|token|secret|password")
+_MIN_SECRET_LEN = 4
+
+
+def _secret_forms(secrets) -> set[str]:
+    """Each secret as an error text may quote it: raw, stripped, repr'd, URL-encoded.
+
+    requests quotes ``repr(header value)`` in InvalidHeader, so a key with a
+    trailing newline appears with a literal ``\\n`` that the raw form misses.
+    """
+    from urllib.parse import quote
+
+    forms: set[str] = set()
+    for secret in secrets:
+        if not isinstance(secret, str):
+            continue
+        for raw in {secret, secret.strip()}:
+            for form in (raw, repr(raw)[1:-1], quote(raw, safe="")):
+                if len(form) >= _MIN_SECRET_LEN:
+                    forms.add(form)
+    return forms
+
+
+def redact_error(text, secrets=()) -> str:
+    """``str(text)`` with the given secrets and any credential shapes replaced.
+
+    For error text that is stored (translation events) or shown in the UI
+    (provider test). The value pass catches a key echoed anywhere; the pattern
+    pass catches query parameters, bearer tokens and URL passwords.
+    """
+    from secret_redaction import REDACTED, redact
+
+    text = str(text)
+    for secret in sorted(_secret_forms(secrets), key=len, reverse=True):
+        text = text.replace(secret, REDACTED)
+    text = _SECRET_QUERY_RE.sub(lambda m: m.group(1) + REDACTED, text)
+    return redact(text, values=())
 
 
 class TranslationContentError(Exception):
@@ -114,6 +156,27 @@ class TranslationBackend(ABC):
             List of field dicts with key, label, type, required, default, help
         """
         ...
+
+    def _redact(self, error) -> str:
+        """Error text with this backend's own credentials removed (see redact_error)."""
+        # A contact email sent as a query parameter (MyMemory ``de=``) is echoed in HTTP errors.
+        from urllib.parse import unquote, urlsplit
+
+        secrets = [getattr(self, "api_key", None), getattr(self, "email", None)]
+        for config_key in ("url", "base_url", "endpoint", "server_url"):
+            value = getattr(self, "config", {}).get(config_key) or getattr(self, config_key, None)
+            if isinstance(value, str):
+                try:
+                    parsed = urlsplit(value)
+                except ValueError:
+                    continue
+                for part in (parsed.username, parsed.password):
+                    if part:
+                        secrets.extend([part, unquote(part)])
+        config = getattr(self, "config", None)
+        if isinstance(config, dict):
+            secrets += [v for k, v in config.items() if _SECRET_FIELD_RE.search(str(k))]
+        return redact_error(error, secrets)
 
     def get_usage(self) -> dict:
         """Return usage/quota information if available.

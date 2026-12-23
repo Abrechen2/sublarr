@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Translation output
+
+- Wanted now follows the downloaded subtitle format even when a provider first reports an unknown format. Automatic and manual translations can keep the source format (default), always write SRT or always write ASS. Settings → Translation → Output format includes an ASS preview, font, colors, outline, shadow, vertical margin and a switch to preserve existing ASS styles. SRT discards ASS layout and effects. Existing files are unchanged until translated again. (#267)
+
+### Upgrading to 2.0
+
+- Translation memory keeps older entries, but automatic translation starts with a new cache per series, model configuration, prompt and glossary. The counter includes older entries. A glossary change can cause the entire episode to be translated again. Check hosted provider costs before starting a batch.
+- Manage MCP clients in Settings → System → AI access via MCP, even with Studio disabled. Update the downloaded MCP client for paged repair previews. Follow each next_cursor until it is null, including after an empty page. Refresh earlier previews before requesting a restore.
+- Configure the media server path mapping when Sublarr and Jellyfin or Emby use different mount points. Targeted refresh requires a matching full path.
+
+## [1.24.2] - 2026-12-18
+
 ### Fixed
+- **German ASS was missed when searches ran in parallel** — a provider whose per-second budget was
+  spent at that instant (AnimeTosho, the main source of German ASS) was dropped from the search, the
+  remaining provider answered with SRT only, and the miss was booked as a real failed attempt with a
+  long backoff. A spent per-second window is now waited out (about a second) instead of skipped.
+  Hour and day limits behave as before. (#92)
+- **A stray backslash left a whole ASS line in English** — when a model answered with a lone `\`
+  (typically where the source had a line break glued to the next word), the line was rejected and kept
+  in the source language. A stray backslash now separates words. Override tags in an answer are still
+  refused. Gemma 3 receives simple wrapped sentences as continuous dialogue and can use neighbouring
+  lines for context. Long ASS lines are wrapped again after translation. (#92)
+- **English dialogue in German subtitles** — isolated copied sentences and malformed escapes get
+  a targeted retry on Ollama. Suspect answers bypass translation memory, and likely English dialogue
+  still present in ASS or SRT is flagged in Activity. Existing files are unchanged.
 - **Chart tooltips were unreadable behind the legend** — on Statistics, the tooltip of the "Per day by
   category" chart is taller than the plot, and the chart legend was painted over its lower rows, so
   the text ran into the legend. Every chart tooltip now sits above the legend. (#91)

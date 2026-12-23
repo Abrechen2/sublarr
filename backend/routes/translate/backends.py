@@ -167,7 +167,7 @@ def save_backend_config(name):
         404:
           description: Backend not found
     """
-    from db.config import save_config_entry
+    from db.config import save_config_entries
     from translation import get_translation_manager
 
     data = request.get_json() or {}
@@ -181,11 +181,15 @@ def save_backend_config(name):
     if name not in known_names:
         return jsonify({"error": f"Backend '{name}' not found"}), 404
 
-    # Store each config entry with namespace prefix
-    for key, value in data.items():
-        config_key = f"backend.{name}.{key}"
-        save_config_entry(config_key, str(value))
+    changes = {f"backend.{name}.{key}": str(value) for key, value in data.items()}
+    if name == "ollama" and "model" in data:
+        changes["ollama_model"] = str(data["model"])
+    save_config_entries(changes)
+    if "ollama_model" in changes:
+        from config import reload_settings
+        from db.config import get_all_config_entries
 
+        reload_settings(get_all_config_entries())
     # Invalidate cached instance so next use picks up new config
     manager.invalidate_backend(name)
 

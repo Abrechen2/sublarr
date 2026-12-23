@@ -15,6 +15,7 @@ mixed in below.
 """
 
 import logging
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from dataclasses import replace as dataclass_replace
@@ -40,6 +41,10 @@ from services.provider_budget import get_budget_manager
 from utils.context_executor import submit_with_run_label
 
 logger = logging.getLogger(__name__)
+
+#: How many times a search waits out a spent per-second budget window before it
+#: gives up on the provider for this run (each wait is ~1 s).
+SECOND_WINDOW_MAX_WAITS = 3
 
 # Dedup set for one-time WARN emission per provider that ships without
 # ``rate_limits`` metadata. Without this guard, new providers that forget to
@@ -320,6 +325,15 @@ class SearchCoordinatorMixin(SearchRetryMixin, SearchScoringMixin, SearchCacheMi
                         budget.consume(name, key_id=key["id"])
                 else:
                     decision = budget.check(name, limits)
+                    # A spent per-second window clears within a second: wait it
+                    # out instead of dropping the provider from this search. A
+                    # dropped provider silently turned into a "not found" for
+                    # whatever only it could deliver (AnimeTosho ASS, 2026-12).
+                    for _ in range(SECOND_WINDOW_MAX_WAITS):
+                        if decision.allow or not decision.reason.startswith("second limit"):
+                            break
+                        time.sleep(decision.wait_seconds)
+                        decision = budget.check(name, limits)
                     if not decision.allow:
                         logger.debug(
                             "Skipping provider %s -- budget: %s (wait %ds)",

@@ -44,9 +44,24 @@ class WrongEpisodeFinding:
     subtitle_id: str
     release: str
     reason: str
+    format_changed: bool = False
+
+    @property
+    def identity(self):
+        from services.suspect_sidecars import _norm
+
+        return _norm(self.video), self.language, self.provider, str(self.subtitle_id)
 
     def as_dict(self) -> dict:
-        return dict(self.__dict__)
+        from services.suspect_sidecars import _download_vouching_for
+
+        converted = False
+        if self.format_changed:
+            try:
+                converted = bool(_download_vouching_for(self.sidecar, self.identity))
+            except (OSError, ValueError):
+                pass
+        return dict(self.__dict__, converted=converted)
 
 
 def _video_numbering(video: str) -> tuple[int, list[int]] | None:
@@ -102,7 +117,7 @@ def _breakdown_keys(score_breakdown: str | None) -> set[str]:
         return set()
 
 
-def _newest_provider_downloads(language: str | None) -> list:
+def _newest_provider_downloads(language: str | None, paths=None) -> list:
     from db.models.providers import SubtitleDownload
     from extensions import db
 
@@ -115,6 +130,8 @@ def _newest_provider_downloads(language: str | None) -> list:
         SubtitleDownload.language,
         SubtitleDownload.source,
     )
+    if paths is not None:
+        keys = keys.filter(SubtitleDownload.file_path.in_(paths))
     if language:
         keys = keys.filter(SubtitleDownload.language == language)
     newest: dict[tuple[str, str], tuple[int, str | None]] = {}
@@ -408,6 +425,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     return WrongEpisodeFinding(
         video=row.file_path,
         sidecar=sidecar,
+        format_changed=(row.format or "").lower() != os.path.splitext(sidecar)[1][1:].lower(),
         language=row.language,
         provider=row.provider_name,
         subtitle_id=str(row.subtitle_id),
@@ -416,11 +434,15 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     )
 
 
-def scan_wrong_episodes(language: str | None = None) -> list[WrongEpisodeFinding]:
+def scan_wrong_episodes(language: str | None = None, *, paths=None) -> list[WrongEpisodeFinding]:
     """Saved automatic downloads whose winning release names another episode."""
     findings = []
     sonarr = _EpisodeMetadata()
-    for row in _newest_provider_downloads(language):
+    for row in (
+        _newest_provider_downloads(language)
+        if paths is None
+        else _newest_provider_downloads(language, paths)
+    ):
         try:
             finding = _finding_for(row, sonarr)
         except Exception as exc:  # noqa: BLE001 — one odd row must not stop the audit
@@ -439,7 +461,9 @@ def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
     quarantined = []
     for finding in findings:
         reason = f"release {finding.release!r} {finding.reason}"
-        if quarantine_wrong_sidecar(finding.sidecar, finding.video, reason, requeue=False):
+        if quarantine_wrong_sidecar(
+            finding.sidecar, finding.video, reason, requeue=False, expected=finding.identity
+        ):
             quarantined.append((finding.video, finding.language))
     # One rescan per series, not one per episode.
     requeue_videos(quarantined)

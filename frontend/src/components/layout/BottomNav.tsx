@@ -1,3 +1,4 @@
+import { Clapperboard } from 'lucide-react'
 import { NavLink } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LayoutDashboard, BookOpen, Bell, Settings, Search } from 'lucide-react'
@@ -17,10 +18,11 @@ const navItems: readonly BottomNavItem[] = [
   { to: '/library', labelKey: 'nav.library', icon: BookOpen, testId: 'bottom-nav-library' },
   { to: '/wanted', labelKey: 'nav.wanted', icon: Search, testId: 'bottom-nav-wanted', showBadge: true },
   { to: '/activity', labelKey: 'nav.activity', icon: Bell, testId: 'bottom-nav-activity' },
+  { to: '/studio', labelKey: 'nav.studio', icon: Clapperboard, testId: 'bottom-nav-studio' },
   { to: '/settings', labelKey: 'nav.settings', icon: Settings, testId: 'bottom-nav-settings' },
 ] as const
 
-export function BottomNav() {
+export function BottomNav({ studio = false }: { studio?: boolean } = {}) {
   const { t } = useTranslation('common')
   const { data: wantedSummary } = useWantedSummary()
 
@@ -35,7 +37,7 @@ export function BottomNav() {
         borderTop: '1px solid var(--border)',
       }}
     >
-      {navItems.map(({ to, labelKey, icon: Icon, testId, showBadge }) => (
+      {navItems.filter(item => studio || item.to !== '/studio').map(({ to, labelKey, icon: Icon, testId, showBadge }) => (
         <NavLink
           key={to}
           to={to}

@@ -198,12 +198,14 @@ def _enqueue_embedded_items(embedded_items, settings) -> tuple[list[dict], int]:
             leftover.append(item)
             continue
         try:
-            repo.enqueue(
+            queued = repo.enqueue(
+                only_new=True,
                 wanted_item_id=item["id"],
                 file_path=item["file_path"],
                 target_language=target_lang,
             )
-            enqueued += 1
+            if queued is not None:
+                enqueued += 1
         except Exception as exc:  # noqa: BLE001 — enqueue must never break the search tick
             logger.warning(
                 "[search_all] automation enqueue failed for item %d: %s — falling back",
@@ -297,7 +299,9 @@ def _split_local_translate_items(items: list[dict], settings) -> tuple[list[dict
             src_path = None
             src_lang = None
         if src_path:
-            local_items.append({**item, "_local_source_language": src_lang})
+            local_items.append(
+                {**item, "_local_source_language": src_lang, "_local_source_path": src_path}
+            )
         else:
             remaining.append(item)
     return local_items, remaining
@@ -331,14 +335,17 @@ def _enqueue_sidecar_items(local_items, settings) -> tuple[list[dict], int]:
             leftover.append(item)
             continue
         try:
-            repo.enqueue(
+            queued = repo.enqueue(
+                only_new=True,
                 wanted_item_id=item["id"],
                 file_path=item["file_path"],
                 target_language=target_lang,
                 task_type="sidecar_translate",
                 source_language=item.get("_local_source_language"),
+                source_path=item.get("_local_source_path"),
             )
-            enqueued += 1
+            if queued is not None:
+                enqueued += 1
         except Exception as exc:  # noqa: BLE001 — enqueue must never break the search tick
             logger.warning(
                 "[search_all] sidecar enqueue failed for item %d: %s — falling back",
@@ -427,3 +434,87 @@ def _translate_local_sidecar_items(
                 },
             )
     return processed, found, failed
+
+
+def available_queue_items(local, eligible):
+    """Apply the tick limit *after* excluding blocked work, not before.
+
+    Do not divert known failures into expensive provider searches or inline
+    translation. Only new inputs can displace an existing terminal decision.
+    """
+    from db.models.core import SubtitleAutomationQueueEntry as Q
+    from db.repositories.subtitle_automation_queue import (
+        SubtitleAutomationQueueRepository,
+        input_digest,
+    )
+
+    repo = SubtitleAutomationQueueRepository()
+    ids = [i["id"] for i in local] + [
+        i["id"] for i in eligible if i.get("existing_sub") in _EMBEDDED_TYPES
+    ]
+    if not ids:
+        return local, eligible
+    try:
+        blocked = {}
+        for start in range(0, len(ids), 500):
+            rows = repo.session.query(
+                Q.id,
+                Q.wanted_item_id,
+                Q.task_type,
+                Q.file_path,
+                Q.state,
+                Q.next_retry_at,
+                Q.input_digest,
+            ).filter(
+                Q.wanted_item_id.in_(ids[start : start + 500]),
+                Q.task_type.in_([Q.TASK_SIDECAR_TRANSLATE, Q.TASK_EMBEDDED_EXTRACT]),
+                Q.state != "done",
+            )
+            for row in rows:
+                blocked[(row.wanted_item_id, row.task_type, row.file_path)] = row
+        baselines = []
+
+        def ready(i, kind):
+            row = blocked.get((i["id"], kind, i["file_path"]))
+            if not row:
+                return True
+            if row.state != "failed" or row.next_retry_at is not None:
+                return False
+            video = kind == Q.TASK_EMBEDDED_EXTRACT
+            digest = input_digest(
+                i["file_path"] if video else i.get("_local_source_path"), video=video
+            )
+            if digest and not row.input_digest:
+                baselines.append((row.id, digest))
+            return bool(digest and row.input_digest and digest != row.input_digest)
+
+        new_local = [i for i in local if ready(i, Q.TASK_SIDECAR_TRANSLATE)]
+        new_eligible = [
+            i
+            for i in eligible
+            if i.get("existing_sub") not in _EMBEDDED_TYPES or ready(i, Q.TASK_EMBEDDED_EXTRACT)
+        ]
+        if baselines:
+            from sqlalchemy import bindparam, update
+
+            # One batched operation, guarded against concurrent retries.
+            with repo.session.get_bind().begin() as conn:
+                conn.execute(
+                    update(Q.__table__)
+                    .where(
+                        Q.id == bindparam("queue_key"),
+                        Q.state == "failed",
+                        Q.next_retry_at.is_(None),
+                        Q.input_digest.is_(None),
+                    )
+                    .values(input_digest=bindparam("source_digest"), updated_at=Q.updated_at),
+                    [{"queue_key": key, "source_digest": digest} for key, digest in baselines],
+                )
+        logger.info(
+            "Wanted queue: excluded %d unchanged or already scheduled inputs before applying limits",
+            len(local) + len(eligible) - len(new_local) - len(new_eligible),
+        )
+        return new_local, new_eligible
+    except Exception:
+        logger.warning("Queue prefilter unavailable, using individual checks", exc_info=True)
+        return local, eligible

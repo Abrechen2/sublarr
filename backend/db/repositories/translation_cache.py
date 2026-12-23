@@ -36,7 +36,9 @@ class _TranslationCacheMixin:
         """Return SHA-256 hex digest of a normalized text string."""
         import hashlib
 
-        return hashlib.sha256(normalized_text.encode("utf-8")).hexdigest()
+        from translation.memory_scope import scoped_text
+
+        return hashlib.sha256(scoped_text(normalized_text).encode("utf-8")).hexdigest()
 
     def lookup_translation_cache(
         self,
@@ -108,6 +110,7 @@ class _TranslationCacheMixin:
         candidates = self.session.execute(
             select(
                 TranslationMemory.source_text_normalized,
+                TranslationMemory.text_hash,
                 TranslationMemory.translated_text,
             ).where(
                 TranslationMemory.source_lang == source_lang,
@@ -119,6 +122,8 @@ class _TranslationCacheMixin:
         best_translation: str | None = None
 
         for row in candidates:
+            if row.text_hash != self._hash_text(row.source_text_normalized):
+                continue
             ratio = difflib.SequenceMatcher(None, normalized, row.source_text_normalized).ratio()
             if ratio > best_ratio:
                 best_ratio = ratio

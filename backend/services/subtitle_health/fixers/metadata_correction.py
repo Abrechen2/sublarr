@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
-import re
 import subprocess
+
+from subtitle_tags import valid_tag
 
 _LANG3 = {"de": "ger", "en": "eng"}
 
@@ -25,7 +26,7 @@ def _run_mkvpropedit(video_path: str, track_selector: str, lang3: str) -> bool:
 
 
 def apply_embedded_lang(video_path: str, *, sub_index: int, new_lang: str, finding_id=None) -> dict:
-    if not re.fullmatch(r"[a-z]{2,3}", new_lang or ""):
+    if not valid_tag(new_lang):
         return {"changed": False, "reason": "invalid new_lang"}
 
     from services.subtitle_health import store
@@ -50,7 +51,7 @@ def apply_embedded_lang(video_path: str, *, sub_index: int, new_lang: str, findi
 
 
 def apply_sidecar_rename(path: str, *, new_lang: str, finding_id=None) -> dict:
-    if not re.fullmatch(r"[a-z]{2,3}", new_lang or ""):
+    if not valid_tag(new_lang):
         return {"changed": False, "reason": "invalid new_lang"}
 
     from services.subtitle_health import store
@@ -58,10 +59,15 @@ def apply_sidecar_rename(path: str, *, new_lang: str, finding_id=None) -> dict:
     d = os.path.dirname(path)
     name = os.path.basename(path)
     stem, ext = os.path.splitext(name)
-    base, _old_lang = os.path.splitext(stem)
-    new_name = f"{base}.{new_lang}{ext}"
+    from subtitle_filename import parse_subtitle_filename
+
+    parsed = parse_subtitle_filename(name)
+    if not parsed or parsed.is_backup:
+        return {"changed": False, "reason": "ambiguous subtitle filename"}
+    suffix = stem[len(parsed.base) + 1 :].split(".")[1:]
+    new_name = ".".join([parsed.base, new_lang, *suffix]) + ext
     new_path = os.path.join(d, new_name)
-    if os.path.exists(new_path):
+    if os.path.lexists(new_path):
         return {"changed": False, "reason": "target name already exists"}
     if os.path.commonpath([os.path.realpath(new_path), os.path.realpath(d)]) != os.path.realpath(d):
         return {"changed": False, "reason": "unsafe target path"}

@@ -9,6 +9,7 @@
  * reveals per-candidate rejections, provider latencies, and raw details.
  */
 
+import { StudioLink } from '@/components/shared/StudioLink'
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -422,6 +423,7 @@ export function DecisionLogModal({ mode, id, title, onClose }: DecisionLogModalP
                           {formatTimecode(e.start_ms)}
                         </span>
                         <span className="truncate">{e.text}</span>
+                        <StudioLink path={log.final?.output_path} video={log.item.file_path} at={e.start_ms} text={e.text} />
                       </div>
                     ))}
                   </SectionCard>

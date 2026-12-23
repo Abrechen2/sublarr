@@ -9,6 +9,7 @@
 FROM --platform=$BUILDPLATFORM python:3.12-slim AS backend-source
 WORKDIR /source
 COPY backend/ .
+COPY integrations/mcp/server.py integrations/mcp/smoke.py integrations/mcp/README.md ./mcp_bundle/
 COPY docker/verify-source.py /verify-source.py
 RUN python /verify-source.py /source
 
@@ -72,6 +73,10 @@ RUN apt-get update && \
         hunspell-de-de \
         hunspell-en-us \
         libenchant-2-2 \
+        fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
+        tesseract-ocr-jpn tesseract-ocr-ara tesseract-ocr-rus tesseract-ocr-ukr \
+        tesseract-ocr-srp tesseract-ocr-fas tesseract-ocr-heb tesseract-ocr-hin \
+        tesseract-ocr-kor tesseract-ocr-chi-sim tesseract-ocr-chi-tra \
         fonts-liberation && \
     rm -rf /var/lib/apt/lists/*
 

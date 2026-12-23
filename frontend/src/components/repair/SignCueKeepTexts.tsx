@@ -16,6 +16,7 @@ export function SignCueKeepTexts() {
 
   return (
     <textarea
+      dir="auto"
       rows={3}
       value={keep ?? stored}
       onChange={(e) => setKeep(e.target.value)}

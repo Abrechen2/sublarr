@@ -138,7 +138,7 @@ export function StreamSweepPanel() {
         <Eraser size={16} className="mt-0.5 shrink-0 text-warning" />
         <div>
           <h3 className="text-sm font-semibold text-foreground">{t('repair.stream_sweep.title')}</h3>
-          <p className="text-xs text-muted mt-1">{t('repair.stream_sweep.intro')}</p>
+          <details className="text-xs text-muted mt-1"><summary className="cursor-pointer">{t('studio.roleDetails')}</summary><p className="text-xs text-muted mt-1">{t('repair.stream_sweep.intro')}</p></details>
           <p className="text-xs text-foreground mt-1" data-testid="sweep-keep-note">
             {keepLanguages.length > 0
               ? t('repair.stream_sweep.keep_note', { langs: keepLanguages.map((l) => l.toUpperCase()).join(', ') })

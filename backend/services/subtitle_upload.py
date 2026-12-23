@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import logging
 import os
-import re
+
+from subtitle_tags import valid_tag
 
 logger = logging.getLogger(__name__)
 
@@ -16,7 +17,7 @@ ALLOWED_UPLOAD_EXTS: frozenset[str] = frozenset({"srt", "ass", "ssa", "vtt"})
 MAX_UPLOAD_BYTES: int = 5 * 1024 * 1024
 _ARCHIVE_EXTS: frozenset[str] = frozenset({"zip", "rar", "7z", "gz", "tar"})
 
-_LANGUAGE_RE = re.compile(r"^[a-z]{2,3}\Z")
+
 _ALLOWED_MODIFIERS: frozenset[str] = frozenset({"hi", "forced", "sdh", "cc"})
 
 
@@ -153,7 +154,7 @@ def save_manual_subtitle(
     # still inside a configured root (so is_safe_path passes) but outside the
     # video's own directory. Reject anything that isn't a plain language/
     # modifier token before it ever reaches path construction.
-    if not _LANGUAGE_RE.match(language or ""):
+    if not valid_tag(language) or language != language.lower():
         raise UploadError(400, "Invalid language code")
     if modifier is not None and modifier not in _ALLOWED_MODIFIERS:
         raise UploadError(400, "Invalid subtitle modifier")
@@ -162,7 +163,7 @@ def save_manual_subtitle(
     # German sidecar on disk and slipped past the conflict check below.
     from config_language_data import normalize_language_code
 
-    language = normalize_language_code(language) or language
+    language = language if "-" in language else normalize_language_code(language) or language
 
     out_path = build_sidecar_path(video_path, language, modifier, ext)
 
