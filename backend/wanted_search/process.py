@@ -701,6 +701,20 @@ def skip_srt_reason(settings, ass_had_results: bool) -> str | None:
     return "no ASS results in steps 1+2 (wanted_skip_srt_on_no_ass)"
 
 
+def _translate_downloaded_source(file_path, source_path, item_lang, arr_context, source_lang):
+    """UNKNOWN hits can be saved in either format, regardless of search filter."""
+    from translator import _translate_external_ass, translate_srt_from_file
+
+    kwargs = dict(
+        target_language=item_lang, arr_context=arr_context or None, source_language=source_lang
+    )
+    if str(source_path).lower().endswith((".ass", ".ssa")):
+        return _translate_external_ass(
+            file_path, source_path, target_language_name=language_name(item_lang), **kwargs
+        )
+    return translate_srt_from_file(file_path, source_path, source="provider_source_srt", **kwargs)
+
+
 def _try_source_ass_translation(ctx: dict) -> dict | None:
     """Step 2: download a source-language ASS and translate it to the target lang."""
     item = ctx["item"]
@@ -739,7 +753,6 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             return None
 
         ctx["ass_had_results"] = True
-        from translator import _translate_external_ass, get_output_path_for_lang  # noqa: F401
 
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{source_lang}.ass"
@@ -803,13 +816,8 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             from services.live_activity import track
 
             with track("translation", file_path, job_id=job["id"], target=item_lang):
-                translate_result = _translate_external_ass(
-                    file_path,
-                    actual_source_path,
-                    target_language=item_lang,
-                    target_language_name=language_name(item_lang),
-                    arr_context=arr_context if arr_context else None,
-                    source_language=source_lang,
+                translate_result = _translate_downloaded_source(
+                    file_path, actual_source_path, item_lang, arr_context, source_lang
                 )
         except Exception as trans_error:
             logger.error(
@@ -865,7 +873,11 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
             from services.mt_provisional import finalize_translation
 
             finalize_translation(
-                item_id, item, translate_result.get("output_path"), item_lang, "ass"
+                item_id,
+                item,
+                translate_result.get("output_path"),
+                item_lang,
+                s.get("format") or "ass",
             )
             return {
                 "wanted_id": item_id,
@@ -1050,8 +1062,6 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
         if not (result and result.content):
             return None
 
-        from translator import get_output_path_for_lang, translate_srt_from_file  # noqa: F401
-
         base = os.path.splitext(file_path)[0]
         tmp_source_path = f"{base}.{source_lang}.srt"
         from wanted_search.source_retention import (
@@ -1112,13 +1122,8 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             from services.live_activity import track
 
             with track("translation", file_path, job_id=job["id"], target=item_lang):
-                translate_result = translate_srt_from_file(
-                    file_path,
-                    actual_source_path,
-                    source="provider_source_srt",
-                    target_language=item_lang,
-                    arr_context=arr_context if arr_context else None,
-                    source_language=source_lang,
+                translate_result = _translate_downloaded_source(
+                    file_path, actual_source_path, item_lang, arr_context, source_lang
                 )
         except Exception as trans_error:
             logger.error(
@@ -1174,7 +1179,11 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
             from services.mt_provisional import finalize_translation
 
             finalize_translation(
-                item_id, item, translate_result.get("output_path"), item_lang, "srt"
+                item_id,
+                item,
+                translate_result.get("output_path"),
+                item_lang,
+                s.get("format") or "srt",
             )
             return {
                 "wanted_id": item_id,

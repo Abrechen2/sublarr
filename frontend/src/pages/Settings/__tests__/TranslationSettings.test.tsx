@@ -278,10 +278,21 @@ describe('TranslationSettings', () => {
 
   // ── All sections exist ────────────────────────────────────────────────────
 
-  it('renders exactly 5 settings sections (Whisper is nav card)', () => {
+  it('warns about SRT loss and keeps hidden ASS preferences untouched', () => {
+    renderPage()
+    fireEvent.change(screen.getByLabelText('format'), { target: { value: 'srt' } })
+    expect(screen.getByText('warning')).toBeInTheDocument()
+    expect(screen.queryByLabelText('font')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    expect(mockUpdateConfig).toHaveBeenCalledWith(
+      { translation_output_format: 'srt' }, expect.any(Object)
+    )
+  })
+
+  it('renders exactly 6 settings sections (Whisper is nav card)', () => {
     renderPage()
     const sections = screen.getAllByTestId('settings-section')
-    expect(sections).toHaveLength(5)
+    expect(sections).toHaveLength(6)
   })
 
   // ── Disable Translation ────────────────────────────────────────────────────

@@ -17,11 +17,12 @@ import { useTranslation } from 'react-i18next'
 import { Server, MessageSquare, BookOpen, Settings2, RefreshCw, Info, AlertTriangle } from 'lucide-react'
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout'
 import { SettingsSection } from '@/components/settings/SettingsSection'
+import { TranslationOutput } from './translation/TranslationOutput'
 import { FormGroup } from '@/components/settings/FormGroup'
 import { FormLayout } from '@/components/settings/layouts'
 import type { FormSectionDef } from '@/components/settings/layouts'
 
-// Settings Template B (FormLayout). Five sections, under the cap.
+// Settings Template B (FormLayout). Six sections, under the cap.
 //
 // The Whisper link-tile is rendered after Sync Engine
 // but DELIBERATELY excluded from the TOC: it's a navigation cross-link to
@@ -34,6 +35,7 @@ import type { FormSectionDef } from '@/components/settings/layouts'
 // — adding it inline would trip the dev-mode 6-section warn.
 const SECTIONS: readonly FormSectionDef[] = [
   { id: 'backends',        titleKey: 'translation_page.backends_section' },
+  { id: 'output', titleKey: 'translation_output.title' },
   { id: 'prompts',         titleKey: 'translation_page.prompts_section' },
   { id: 'glossary',        titleKey: 'translation_page.glossary_section' },
   { id: 'context-quality', titleKey: 'translation_page.context_quality_section' },
@@ -174,6 +176,12 @@ export function TranslationSettings() {
           </div>
         </SettingsSection>
       </div>
+      </section>
+
+      <section id="output" data-testid="settings.translation.section-output">
+        <SettingsSection title={t('translation_output.title')} icon={<Settings2 size={16} style={{ color: 'var(--accent)' }} />}>
+          <TranslationOutput />
+        </SettingsSection>
       </section>
 
       {/* 2. Prompt Presets */}

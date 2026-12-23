@@ -249,10 +249,10 @@ def _translate_srt(
     # the same treatment so prompt-injected HTML/script content in the model
     # output cannot reach the renderer. A result that fails the check is not
     # saved at all, and the previous subtitle at output_path stays.
-    from translator._helpers import save_translated_output
+    from translator.translation_output import write_translation
 
-    save_translated_output(subs, output_path, "srt")
-    logger.info("Saved SRT translation: %s", output_path)
+    output_path, output_format = write_translation(subs, output_path, "srt", settings)
+    logger.info("Saved translation: %s", output_path)
 
     _core._write_quality_sidecar(output_path, quality_scores)
     from translator._helpers import process_translated_output
@@ -280,7 +280,7 @@ def _translate_srt(
         "stats": {
             "total_events": len(subs.events),
             "translated": translated_count,
-            "format": "srt",
+            "format": output_format,
             "untranslated": len(copied),
             "untranslated_events": copied,
             "source": source,

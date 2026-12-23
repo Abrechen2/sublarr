@@ -441,10 +441,10 @@ def translate_ass(
         # Repaired and sanitized in memory before anything is written: strips
         # drawing-mode/Lua an injected prompt could have coaxed the model into
         # emitting, and a result that fails the check keeps the old target.
-        from translator._helpers import save_translated_output
+        from translator.translation_output import write_translation
 
-        save_translated_output(subs, output_path, "ass")
-        logger.info("Saved ASS translation: %s", output_path)
+        output_path, output_format = write_translation(subs, output_path, "ass", settings)
+        logger.info("Saved translation: %s", output_path)
 
         _core._write_quality_sidecar(output_path, quality_scores)
         from translator._helpers import process_translated_output
@@ -475,7 +475,7 @@ def translate_ass(
                 "signs_kept": len(signs_styles),
                 "dialog_styles": list(dialog_styles),
                 "signs_styles": list(signs_styles),
-                "format": "ass",
+                "format": output_format,
                 "source": "embedded_ass",
                 "quality_warnings": quality_warnings,
                 "untranslated": len(dialog_untranslated),
@@ -651,10 +651,10 @@ def _translate_external_ass(
 
         _core.check_disk_space(output_path)
         # Repaired and sanitized in memory before anything is written (see above).
-        from translator._helpers import save_translated_output
+        from translator.translation_output import write_translation
 
-        save_translated_output(subs, output_path, "ass")
-        logger.info("Saved ASS translation from external source: %s", output_path)
+        output_path, output_format = write_translation(subs, output_path, "ass", settings)
+        logger.info("Saved translation from external source: %s", output_path)
 
         _core._write_quality_sidecar(output_path, quality_scores)
         from translator._helpers import process_translated_output
@@ -685,7 +685,7 @@ def _translate_external_ass(
                 "signs_kept": len(signs_styles),
                 "dialog_styles": list(dialog_styles),
                 "signs_styles": list(signs_styles),
-                "format": "ass",
+                "format": output_format,
                 "source": "provider_source_ass",
                 "quality_warnings": quality_warnings,
                 "untranslated": len(dialog_untranslated),

@@ -92,3 +92,12 @@ def test_a_real_translation_still_runs_and_carries_its_source(_core_env):
         "B2 used to pass no source language at all, so the flow fell back to "
         "the global setting instead of the stream it actually selected"
     )
+
+
+def test_forced_srt_never_overwrites_existing_target_during_upgrade(_core_env):
+    import translator
+
+    translator.get_settings().translation_output_format = "srt"
+    translate, result = _run_case_b2(_core_env, stream_language="eng", target_language="de")
+    translate.assert_not_called()
+    assert result["stats"]["skipped"]

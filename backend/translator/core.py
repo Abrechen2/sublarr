@@ -219,6 +219,10 @@ def _translate_file(
 
     # === CASE B: Target SRT exists → Upgrade attempt to ASS ===
     if target_status == "srt":
+        # An automatic ASS upgrade must never replace a genuine target SRT
+        # with a translation written back to that exact same SRT path.
+        if getattr(settings, "translation_output_format", "auto") == "srt":
+            return _skip_result(f"{tgt_name} SRT already exists")
         logger.info("Case B: Target SRT found, attempting upgrade to ASS")
 
         # B1: Provider search for target ASS

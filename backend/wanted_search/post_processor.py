@@ -505,7 +505,7 @@ def _download_specific_for_item(
         job = create_job(file_path, force=False, arr_context=arr_context or None)
         update_job(job["id"], "running")
         try:
-            if actual_source_path.endswith(".ass"):
+            if actual_source_path.lower().endswith((".ass", ".ssa")):
                 from services.live_activity import track
                 from translator import _translate_external_ass
 
@@ -575,7 +575,7 @@ def _download_specific_for_item(
 
         from services.mt_provisional import finalize_translation
 
-        mt_fmt = "ass" if actual_source_path.endswith(".ass") else "srt"
+        mt_fmt = "ass" if str(out).lower().endswith(".ass") else "srt"
         finalize_translation(item_id, item, out, item_lang, mt_fmt)
 
         if out:
@@ -588,7 +588,7 @@ def _download_specific_for_item(
         return {
             "success": True,
             "path": out,
-            "format": "ass",
+            "format": mt_fmt,
             "translated": True,
         }
 

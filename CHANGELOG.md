@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Translation output
+
+- Wanted now follows the downloaded subtitle format even when a provider first reports an unknown format. Automatic and manual translations can keep the source format (default), always write SRT or always write ASS. Settings → Translation → Output format includes an ASS preview, font, colors, outline, shadow, vertical margin and a switch to preserve existing ASS styles. SRT discards ASS layout and effects. Existing files are unchanged until translated again. (#267)
+
 ### Upgrading to 2.0
 
 - Translation memory keeps older entries, but automatic translation starts with a new cache per series, model configuration, prompt and glossary. The counter includes older entries. A glossary change can cause the entire episode to be translated again. Check hosted provider costs before starting a batch.
