@@ -280,10 +280,10 @@ describe('TranslationSettings', () => {
 
   it('warns about SRT loss and keeps hidden ASS preferences untouched', () => {
     renderPage()
-    fireEvent.change(screen.getByLabelText('format'), { target: { value: 'srt' } })
-    expect(screen.getByText('warning')).toBeInTheDocument()
-    expect(screen.queryByLabelText('font')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'save' }))
+    fireEvent.change(screen.getByLabelText(enSettings.translation_output.format), { target: { value: 'srt' } })
+    expect(screen.getByText(enSettings.translation_output.warning)).toBeInTheDocument()
+    expect(screen.queryByLabelText(enSettings.translation_output.font)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: enSettings.translation_output.save }))
     expect(mockUpdateConfig).toHaveBeenCalledWith(
       { translation_output_format: 'srt' }, expect.any(Object)
     )
