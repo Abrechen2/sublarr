@@ -24,7 +24,9 @@ describe('bootstrapApiKey', () => {
   it('does not fetch the key again if one is stored', async () => {
     localStorage.setItem('sublarr_api_key', 'existing-key')
     ;(axios.get as any).mockResolvedValue({ data: { enabled: true, authenticated: true, configured: true } })
-    await bootstrapApiKey()
+    const seed = vi.fn()
+    await bootstrapApiKey(seed)
+    expect(seed).toHaveBeenCalledWith({ enabled: true, authenticated: true, configured: true })
     const urls = (axios.get as any).mock.calls.map((c: unknown[]) => String(c[0]))
     expect(urls.some((u: string) => u.includes('/auth/bootstrap'))).toBe(false)
     expect(localStorage.getItem('sublarr_api_key')).toBe('existing-key')
@@ -34,7 +36,9 @@ describe('bootstrapApiKey', () => {
     localStorage.setItem('sublarr_api_key', 'existing-key')
     ;(axios.get as any).mockResolvedValue({ data: { enabled: false, authenticated: false, configured: true } })
     ;(axios.post as any).mockResolvedValue({ data: { status: 'ok' } })
-    await bootstrapApiKey()
+    const seed = vi.fn()
+    await bootstrapApiKey(seed)
+    expect(seed).not.toHaveBeenCalled()
     expect(axios.post).toHaveBeenCalledWith(
       expect.stringContaining('/auth/login'),
       {},

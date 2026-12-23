@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './i18n'
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary'
 import { bootstrapApiKey } from '@/api/client'
-import App from './App.tsx'
+import App, { seedSession } from './App.tsx'
 import './index.css'
 import { withBase } from '@/basePath'
 
@@ -28,7 +28,7 @@ if (!rootEl) {
 }
 
 // Bootstrap API key before rendering — fetches from backend if not in localStorage
-bootstrapApiKey().finally(() => {
+bootstrapApiKey(seedSession).finally(() => {
   createRoot(rootEl).render(
     <StrictMode>
       <ErrorBoundary>

@@ -50,6 +50,10 @@ const WantedPage = lazy(() => import('@/pages/Wanted').then(m => ({ default: m.W
 const TrashPage = lazy(() => import('@/pages/Trash').then(m => ({ default: m.TrashPage })))
 const LogsPage = lazy(() => import('@/pages/Logs').then(m => ({ default: m.LogsPage })))
 
+export function seedSession(status: import('@/lib/types').AuthStatus) {
+  queryClient.setQueryData(['auth-status'], status)
+}
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

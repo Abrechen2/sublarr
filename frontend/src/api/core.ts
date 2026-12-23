@@ -1,3 +1,4 @@
+import type { AuthStatus } from '@/lib/types'
 import axios from 'axios'
 import { basePath, withBase } from '@/basePath'
 
@@ -150,9 +151,9 @@ api.interceptors.response.use(
  */
 let pendingBootstrap: Promise<void> | undefined
 
-export function bootstrapApiKey(): Promise<void> {
+export function bootstrapApiKey(onVerifiedSession?: (status: AuthStatus) => void): Promise<void> {
   if (!pendingBootstrap) {
-    const run = () => establishSession()
+    const run = () => establishSession(onVerifiedSession)
     pendingBootstrap = (navigator.locks
       ? navigator.locks.request('sublarr-session:' + basePath, run)
       : run()).finally(() => { pendingBootstrap = undefined })
@@ -160,12 +161,17 @@ export function bootstrapApiKey(): Promise<void> {
   return pendingBootstrap
 }
 
-async function establishSession(): Promise<void> {
+async function establishSession(onVerifiedSession?: (status: AuthStatus) => void): Promise<void> {
   const retryKey = 'sublarr:login-retry:' + basePath
   // The session matters even with a stored key: installing plugins accepts a
   // signed-in session but not the API key alone (#71).
   try {
-    const status = await axios.get(withBase('/api/v1/auth/status'))
+    const status = await axios.get<AuthStatus>(withBase('/api/v1/auth/status'))
+    // Seed only an existing, unchanged session. After login or setup the guard must recheck.
+    if (status.data?.configured === true && status.data.authenticated === true &&
+        typeof status.data.enabled === 'boolean' && localStorage.getItem('sublarr_api_key')) {
+      onVerifiedSession?.(status.data)
+    }
     if (status.data?.enabled === false && status.data?.configured && !status.data?.authenticated) {
       if (Number(localStorage.getItem(retryKey)) > Date.now()) return
       await axios.post(withBase('/api/v1/auth/login'), {}, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
