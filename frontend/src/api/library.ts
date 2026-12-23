@@ -19,8 +19,9 @@ export interface LibraryInstanceSelection {
   radarrInstance?: string | null;
 }
 
-export async function getLibrary(selection: LibraryInstanceSelection = {}): Promise<LibraryInfo> {
+export async function getLibrary(selection: LibraryInstanceSelection = {}, kind?: keyof LibraryInfo): Promise<LibraryInfo> {
   const params: Record<string, string> = {};
+  if (kind) params.kind = kind;
   if (selection.sonarrInstance) params.sonarr_instance = selection.sonarrInstance;
   if (selection.radarrInstance) params.radarr_instance = selection.radarrInstance;
   const { data } = await api.get('/library', { params });

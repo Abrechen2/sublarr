@@ -1,6 +1,7 @@
+import { useLibrary } from '@/hooks/useLibraryApi';
 import { api } from '@/api/core';
 import { encodings, decodeFile } from './language';
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
@@ -17,7 +18,6 @@ import {
 } from 'lucide-react';
 import { useConfig } from '@/hooks/useApi';
 import {
-  getLibrary,
   getSeriesDetail,
   listEpisodeSubtitles,
   listMovieSubtitles,
@@ -66,11 +66,9 @@ function Workspace() {
   const [error, setError] = useState(false);
   const [encoding, chooseEncoding] = useState('utf-8');
   const input = useRef<HTMLInputElement>(null);
-  const library = useQuery({
-    queryKey: ['studio', 'titles'],
-    queryFn: () => getLibrary(),
-    staleTime: 60000,
-  });
+  const library = useLibrary();
+  const [limit, setLimit] = useState(60);
+  const titleList = useRef<HTMLDivElement>(null);
   const series = useQuery({
     queryKey: ['studio', 'episodes', title],
     queryFn: () => getSeriesDetail(title!.id, title!.instance),
@@ -108,10 +106,23 @@ function Workspace() {
   const audio = tracks
     .filter(x => x.codec_type === 'audio')
     .map((x, i) => [i + 1, x.language, x.title, x.codec].filter(Boolean).join(' · '));
-  const titles = [
-    ...(library.data?.series ?? []).map(x => ({ ...x, movie: false })),
-    ...(library.data?.movies ?? []).map(x => ({ ...x, movie: true })),
-  ].filter(x => x.title.toLowerCase().includes(filter.toLowerCase()));
+  // Keep the first visible collection in place when the slower one arrives.
+  const [moviesFirst, setMoviesFirst] = useState(false);
+  useEffect(() => {
+    if (library.isLoading && library.data.movies.length && !library.data.series.length)
+      setMoviesFirst(true);
+  }, [library.isLoading, library.data]);
+  const allTitles = useMemo(() => {
+    const shows = library.data.series.map(x => ({ ...x, movie: false }));
+    const films = library.data.movies.map(x => ({ ...x, movie: true }));
+    return moviesFirst ? [...films, ...shows] : [...shows, ...films];
+  }, [library.data, moviesFirst]);
+  const titles = useMemo(() => {
+    const term = filter.toLowerCase();
+    return term ? allTitles.filter(x => x.title.toLowerCase().includes(term)) : allTitles;
+  }, [allTitles, filter]);
+  // Grow on scroll or keyboard focus. Keep focused rows mounted.
+  const revealMore = () => setLimit(Math.min(limit + 60, titles.length));
   const selected = series.data?.episodes.find(x => x.id === episode);
   useEffect(() => {
     setError(false);
@@ -158,7 +169,9 @@ function Workspace() {
             if (!confirm(t('studio.mismatch'))) return;
             startIndex = doc.cues.reduce(
               (best, c, i) =>
-                Math.abs(c.start - target.at!) < Math.abs(doc.cues[best].start - target.at!) ? i : best,
+                Math.abs(c.start - target.at!) < Math.abs(doc.cues[best].start - target.at!)
+                  ? i
+                  : best,
               0
             );
           } else startIndex = matches[0];
@@ -198,7 +211,8 @@ function Workspace() {
   const savedFiles = exportsQuery.data?.filter(f => !entries.some(e => e.path === f.path)) ?? [];
   const embedded = tracks.filter(
     x =>
-      x.codec_type === 'subtitle' && ['ass', 'subrip', 'srt', 'mov_text'].includes(x.codec.toLowerCase())
+      x.codec_type === 'subtitle' &&
+      ['ass', 'subrip', 'srt', 'mov_text'].includes(x.codec.toLowerCase())
   );
   return (
     <div className="studio">
@@ -299,30 +313,43 @@ function Workspace() {
                 placeholder={t('studio.search')}
                 aria-label={t('studio.search')}
                 value={filter}
-                onChange={e => setFilter(e.target.value)}
+                onChange={e => {
+                  setFilter(e.target.value);
+                  setLimit(60);
+                  if (titleList.current) titleList.current.scrollTop = 0;
+                }}
               />
             </label>
-            <div className="st-scroll">
-              {library.isPending
-                ? t('studio.loading')
-                : library.isError
-                  ? t('studio.failed')
-                  : titles.length === 0
-                    ? t('studio.none')
-                    : titles.map(x => (
-                        <button
-                          key={String(x.movie) + x.id}
-                          className={title?.id === x.id && title.movie === x.movie ? 'selected' : ''}
-                          onClick={() => {
-                            setTitle(x);
-                            setEpisode(undefined);
-                          }}
-                        >
-                          {x.movie ? <Film /> : <Clapperboard />}
-                          <span>{x.title}</span>
-                          <ChevronRight />
-                        </button>
-                      ))}
+            <div
+              className="st-scroll"
+              ref={titleList}
+              onScroll={e => {
+                const el = e.currentTarget;
+                if (
+                  limit < titles.length &&
+                  el.scrollTop + el.clientHeight >= el.scrollHeight - 300
+                )
+                  revealMore();
+              }}
+            >
+              {library.isError && <p role="alert">{t('studio.failed')}</p>}
+              {titles.slice(0, limit).map((x, index) => (
+                <button
+                  key={String(x.movie) + x.id}
+                  onFocus={index === limit - 1 && limit < titles.length ? revealMore : undefined}
+                  className={title?.id === x.id && title.movie === x.movie ? 'selected' : ''}
+                  onClick={() => {
+                    setTitle(x);
+                    setEpisode(undefined);
+                  }}
+                >
+                  {x.movie ? <Film /> : <Clapperboard />}
+                  <span>{x.title}</span>
+                  <ChevronRight />
+                </button>
+              ))}
+              {library.isLoading && <p role="status">{t('studio.loading')}</p>}
+              {!library.isLoading && !library.isError && titles.length === 0 && t('studio.none')}
             </div>
           </div>
           <div className="st-box">
@@ -424,7 +451,9 @@ function Workspace() {
                     <ChevronRight />
                   </button>
                 ))}
-                {!savedFiles.length && !entries.length && !embedded.length && <p>{t('studio.empty')}</p>}
+                {!savedFiles.length && !entries.length && !embedded.length && (
+                  <p>{t('studio.empty')}</p>
+                )}
                 <button
                   className="primary"
                   onClick={() =>

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   getLibrary, getSeriesDetail, getLibraryInstances,
@@ -31,11 +32,26 @@ import type { BatchAction, SubtitleBackupCleanupRequest } from '@/lib/types'
 export function useLibrary(selection: LibraryInstanceSelection = {}) {
   const sonarrInstance = selection.sonarrInstance || null
   const radarrInstance = selection.radarrInstance || null
-  return useQuery({
-    queryKey: ['library', sonarrInstance, radarrInstance],
-    queryFn: () => getLibrary({ sonarrInstance, radarrInstance }),
+  const series = useQuery({
+    queryKey: ['library', 'series', sonarrInstance],
+    queryFn: async () => (await getLibrary({ sonarrInstance }, 'series')).series,
     staleTime: 60_000,
   })
+  const movies = useQuery({
+    queryKey: ['library', 'movies', radarrInstance],
+    queryFn: async () => (await getLibrary({ radarrInstance }, 'movies')).movies,
+    staleTime: 60_000,
+  })
+  const data = useMemo(() => ({
+    series: series.data ?? [],
+    movies: movies.data ?? [],
+  }), [series.data, movies.data])
+  return {
+    data,
+    isLoading: series.isLoading || movies.isLoading,
+    isError: series.isError || movies.isError,
+    refetch: () => Promise.all([series.refetch(), movies.refetch()]),
+  }
 }
 
 /** The configured Sonarr/Radarr instances; more than one means ids can repeat (#69). */

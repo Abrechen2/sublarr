@@ -3,7 +3,7 @@
 import logging
 from urllib.parse import quote
 
-from flask import jsonify
+from flask import jsonify, request
 
 from routes._instance import MOVIE, SERIES, configured_instance_names, request_instance
 from routes.library import bp
@@ -104,6 +104,12 @@ def get_library():
         - apiKeyAuth: []
       parameters:
         - in: query
+          name: kind
+          schema:
+            type: string
+            enum: [series, movies]
+          description: Limit work to one collection. Both are returned by default.
+        - in: query
           name: sonarr_instance
           schema:
             type: string
@@ -135,6 +141,9 @@ def get_library():
     from db.profiles import get_default_profile, get_series_profile_map
     from db.wanted import get_series_low_score_counts, get_series_missing_counts
 
+    kind = request.args.get("kind")
+    if kind not in (None, "series", "movies"):
+        return jsonify(error="kind must be series or movies"), 400
     result = {"series": [], "movies": []}
     sonarr_returned = False
     radarr_returned = False
@@ -144,7 +153,7 @@ def get_library():
     try:
         from sonarr_client import get_sonarr_client
 
-        sonarr = get_sonarr_client(sonarr_name)
+        sonarr = get_sonarr_client(sonarr_name) if kind != "movies" else None
         if sonarr:
             series_list = sonarr.get_library_info(anime_only=False)
             sonarr_returned = bool(series_list)
@@ -175,7 +184,7 @@ def get_library():
     try:
         from radarr_client import get_radarr_client
 
-        radarr = get_radarr_client(radarr_name)
+        radarr = get_radarr_client(radarr_name) if kind != "series" else None
         if radarr:
             radarr_movies = radarr.get_library_info(anime_only=False)
             radarr_returned = bool(radarr_movies)
@@ -191,8 +200,8 @@ def get_library():
     # series + standalone-scan a separate movie folder). Now each side falls
     # back independently so a Sonarr-only or Radarr-only setup keeps the other
     # side populated from standalone.
-    need_standalone_series = not sonarr_returned
-    need_standalone_movies = not radarr_returned
+    need_standalone_series = kind != "movies" and not sonarr_returned
+    need_standalone_movies = kind != "series" and not radarr_returned
     if need_standalone_series or need_standalone_movies:
         try:
             from sqlalchemy import text

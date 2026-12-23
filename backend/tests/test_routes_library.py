@@ -696,3 +696,22 @@ def test_download_specific_standalone_unknown_episode_is_404(client, monkeypatch
         json={"provider_name": "animetosho", "subtitle_id": "123", "language": "de"},
     )
     assert resp.status_code == 404
+
+
+def test_library_kind_fetches_only_requested_collection(client, monkeypatch):
+    sonarr = MagicMock()
+    radarr = MagicMock()
+    sonarr.get_library_info.side_effect = lambda **_: [{"id": 5, "title": "Show"}]
+    radarr.get_library_info.side_effect = lambda **_: [{"id": 5, "title": "Film"}]
+    monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *_: sonarr)
+    monkeypatch.setattr("radarr_client.get_radarr_client", lambda *_: radarr)
+    movies = client.get("/api/v1/library?kind=movies").get_json()
+    assert movies["series"] == []
+    assert movies["movies"][0]["title"] == "Film"
+    sonarr.get_library_info.assert_not_called()
+    shows = client.get("/api/v1/library?kind=series").get_json()
+    assert shows["movies"] == []
+    assert shows["series"][0]["title"] == "Show"
+    radarr.get_library_info.assert_called_once()
+    assert client.get("/api/v1/library?kind=other").status_code == 400
+    assert client.get("/api/v1/library").get_json() == {**movies, "series": shows["series"]}
