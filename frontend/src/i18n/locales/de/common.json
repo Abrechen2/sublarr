@@ -44,6 +44,12 @@
     }
   },
   "studio": {
+    "snapCues": "Einrasten",
+    "snapHint": "An benachbarten Zeilen einrasten. Alt beim Ziehen deaktiviert die Funktion kurzzeitig.",
+    "zoomOut": "Verkleinern",
+    "zoomIn": "Vergrößern",
+    "lockedWave": "Zeile gesperrt. Zum Anpassen zuerst entsperren.",
+    "waveHelp": "Zeile auswählen · Kanten ziehen für Start und Ende · Mitte ziehen zum Verschieben",
     "changedVideo": "Die Videodatei hat sich geändert. Öffne die Folge erneut aus der Bibliothek.",
     "retryImport": "Die Spur hat sich geändert. Bitte öffne die Datei erneut.",
     "outputMenu": "Exportieren",

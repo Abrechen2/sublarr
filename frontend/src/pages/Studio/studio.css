@@ -907,3 +907,133 @@
     max-width: 100%;
   }
 }
+.st-wave-panel {
+  grid-column: 1/-1;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  min-width: 0;
+  padding: 10px 14px;
+}
+.st-wave-panel .st-row strong {
+  margin-right: auto;
+}
+.st-wave-panel .st-row button {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.st-wave-panel .st-row button[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.st-wave-window {
+  overflow: auto;
+  max-height: 295px;
+  margin: 6px 0;
+}
+.st-wave-inner {
+  position: relative;
+  min-width: 100%;
+}
+.st-wave-scale {
+  display: flex;
+  font: 11px/22px var(--font-mono, monospace);
+  color: var(--text-secondary);
+}
+.st-wave-scale span {
+  flex: 1;
+}
+.st-wave-lanes {
+  position: relative;
+}
+.st-wave-panel .st-wave {
+  margin: 0;
+}
+.st-wave-panel canvas {
+  display: block;
+}
+.studio .st-wave-panel button.st-wave-block {
+  position: absolute;
+  height: 30px;
+  min-width: 0;
+  max-width: none;
+  overflow: hidden;
+  white-space: nowrap;
+  display: flex;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  cursor: pointer;
+  background: #293847;
+  color: #deebf9;
+  border: 1px solid #53697c;
+  border-radius: 5px;
+  font-size: 12px;
+  user-select: none;
+}
+.st-wave-block bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  white-space: nowrap;
+  padding: 0 3px;
+}
+.studio .st-wave-panel button.st-wave-block[aria-pressed='true'] {
+  background: #124453;
+  color: #c5f8ff;
+  border-color: #27cde5;
+  cursor: grab;
+  touch-action: none;
+}
+.studio .st-wave-panel button.st-wave-block:hover {
+  border-color: var(--accent);
+}
+.st-wave-block .st-grip {
+  flex: 0 0 min(13px, 28%);
+  cursor: ew-resize;
+  height: 100%;
+  background: #20bcd275;
+  touch-action: none;
+}
+.st-wave-block .st-grip:first-child {
+  margin-right: auto;
+}
+.st-wave-block .st-grip:last-child {
+  margin-left: auto;
+}
+.st-wave-head,
+.st-wave-shading {
+  position: absolute;
+  pointer-events: none;
+  bottom: 0;
+}
+.st-wave-head {
+  top: 17px;
+  width: 2px;
+  background: #ffca76;
+}
+.st-wave-shading {
+  width: 100%;
+  height: 64px;
+}
+.st-wave-shading span {
+  position: absolute;
+  inset-block: 0;
+  background: #85aed414;
+  border-inline: 1px solid #8299ac66;
+}
+.st-wave-shading span.active {
+  background: #1bc2e82b;
+  border-color: #23c3de;
+}
+@media (max-width: 600px) {
+  .st-wave-scale {
+    font-size: 9px;
+  }
+  .st-wave-panel {
+    padding: 7px;
+  }
+  .st-wave-panel .st-row {
+    flex-wrap: wrap;
+  }
+}

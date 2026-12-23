@@ -44,6 +44,12 @@
     }
   },
   "studio": {
+    "snapCues": "Snap",
+    "snapHint": "Snap to adjacent lines. Hold Alt while dragging to bypass snapping.",
+    "zoomOut": "Zoom out",
+    "zoomIn": "Zoom in",
+    "lockedWave": "Unlock the line before adjusting its timing.",
+    "waveHelp": "Select a line · Drag its edges to trim · Drag the middle to move",
     "changedVideo": "The video file has changed. Open the episode again from the library.",
     "retryImport": "The track changed. Please open the file again.",
     "outputMenu": "Export",

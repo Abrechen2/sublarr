@@ -1,3 +1,4 @@
+import { StudioWave } from './StudioWave';
 import { DraftActions, StudioMedia } from './ProjectTools';
 import { getSubtitleContent } from '@/api/system/tools';
 import { initial } from './workspace';
@@ -580,7 +581,22 @@ export default function Editor({
             issuesOnly={issuesOnly}
             edit={edit}
           />
-          {player.waveform}
+          {player.waveform && (
+            <StudioWave
+              cues={cues}
+              active={index}
+              from={player.from}
+              duration={player.duration}
+              ass={format === 'ass'}
+              now={now}
+              running={player.running}
+              busy={busy}
+              pause={player.pause}
+              waveform={player.waveform}
+              select={move}
+              commit={(start, end) => patch({ start, end })}
+            />
+          )}
           <div className="st-box st-current">
             <div className="st-head">
               <h2>

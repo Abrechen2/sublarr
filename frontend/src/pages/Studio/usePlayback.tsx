@@ -58,6 +58,7 @@ function waveform(blob: Blob, canvas: HTMLCanvasElement) {
 export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initialTime?: number) {
   const { t } = useTranslation('common');
   const [clip, setClip] = useState<Clip>();
+  const clipUrl = clip?.url;
   const [now, setNow] = useState(0);
   const [total, setTotal] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -85,9 +86,9 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
   );
   useEffect(
     () => () => {
-      if (clip) URL.revokeObjectURL(clip.url);
+      if (clipUrl) URL.revokeObjectURL(clipUrl);
     },
-    [clip]
+    [clipUrl]
   );
   function fetchClip(offset: number, track: number) {
     const active = pending.current;
@@ -175,6 +176,13 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
         v.volume = volume;
         v.playbackRate = speed;
         v.currentTime = Math.max(0, (clip.start - clip.offset) / 1000);
+        if (Number.isFinite(v.duration) && v.duration > 0) {
+          setClip(old =>
+            old?.url === clip.url
+              ? { ...old, duration: Math.min(windowMs, Math.round(v.duration * 1000)) }
+              : old
+          );
+        }
         const target = canvas.current;
         if (target && typeof AudioContext !== 'undefined')
           waveform(clip.blob, target)
@@ -366,6 +374,10 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
     pause: () => video.current?.pause(),
     screen,
     controls,
+    from: clip?.offset ?? 0,
+    duration: clip
+      ? Math.max(1, Math.min(clip.duration, total ? total - clip.offset : windowMs))
+      : 0,
     waveform: clip && (
       <div key={clip.url} className="st-wave" hidden={!wave}>
         <canvas
@@ -378,19 +390,9 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
             void seek(
               clip.offset +
                 ((e.clientX - b.left) / b.width) *
-                  Math.min(windowMs, total ? total - clip.offset : windowMs),
+                  Math.min(clip.duration, total ? total - clip.offset : windowMs),
               running
             );
-          }}
-        />
-        <i
-          style={{
-            left:
-              Math.min(
-                100,
-                ((now - clip.offset) / Math.min(windowMs, total ? total - clip.offset : windowMs)) *
-                  100
-              ) + '%',
           }}
         />
       </div>
