@@ -5,7 +5,7 @@ import { useUsageStatsConsent } from '@/hooks/useUsageStatsConsent'
 import { UsageStatsTransparency } from '@/components/usage-stats/UsageStatsTransparency'
 import { UsageStatsLegalNote } from '@/components/usage-stats/UsageStatsLegalNote'
 import { WhatsNewModal } from '@/components/layout/WhatsNewModal'
-import { WHATS_NEW, versionKey } from '@/content/whatsNew'
+import { versionKey } from '@/content/whatsNew'
 import { useTranslation } from 'react-i18next'
 import { SettingsDetailLayout } from '@/components/settings/SettingsDetailLayout'
 import { SettingsSection } from '@/components/settings/SettingsSection'
@@ -37,7 +37,7 @@ export function AboutSettings() {
   const version = health?.version ?? '—'
   const { consent: usageConsent, setConsent: setUsageConsent } = useUsageStatsConsent()
   const [showWhatsNew, setShowWhatsNew] = useState(false)
-  const wnVersion = versionKey(health?.version) ?? Object.keys(WHATS_NEW).slice(-1)[0] ?? null
+  const wnVersion = versionKey(health?.version)
 
   return (
     <SettingsDetailLayout
@@ -79,13 +79,15 @@ export function AboutSettings() {
               >
                 {version}
               </span>
-              <button
-                onClick={() => setShowWhatsNew(true)}
-                className="flex items-center gap-1 text-xs font-medium"
-                style={{ color: 'var(--accent)' }}
-              >
-                <Sparkles size={13} /> {tc('whatsnew.title', { version: wnVersion ?? version })}
-              </button>
+              {wnVersion && (
+                <button
+                  onClick={() => setShowWhatsNew(true)}
+                  className="flex items-center gap-1 text-xs font-medium"
+                  style={{ color: 'var(--accent)' }}
+                >
+                  <Sparkles size={13} /> {tc('whatsnew.title', { version: wnVersion })}
+                </button>
+              )}
             </div>
             <div className="mt-3">
               <AbrechenCredit />

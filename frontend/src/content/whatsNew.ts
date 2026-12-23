@@ -200,5 +200,5 @@ export const WHATS_NEW: Record<string, WhatsNewItem[]> = {
 export function versionKey(version: string | undefined): string | null {
   if (!version) return null
   const base = version.trim().replace(/^v/, '').split(/[-+]/)[0]
-  return base in WHATS_NEW ? base : null
+  return Object.prototype.hasOwnProperty.call(WHATS_NEW, base) ? base : null
 }

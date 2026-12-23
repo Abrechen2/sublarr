@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { BrowserRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AboutSettings } from '../AboutSettings'
@@ -25,6 +25,8 @@ vi.mock('react-i18next', () => ({
       if (typeof opts === 'string') return opts
       if (opts !== undefined && typeof opts === 'object' && 'count' in opts)
         return `${key}:${String(opts.count)}`
+      if (key === 'whatsnew.title' && opts && 'version' in opts)
+        return enCommon.whatsnew.title.replace('{{version}}', String(opts.version))
       const dict = ns === 'settings' ? enSettings : enCommon
       return lookupKey(dict, key) ?? key
     },
@@ -46,8 +48,9 @@ function makeQueryClient() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } })
 }
 
-function renderWithProviders(ui: React.ReactElement) {
+function renderWithProviders(ui: React.ReactElement, version?: string) {
   const qc = makeQueryClient()
+  if (version) qc.setQueryData(['health'], { version })
   return render(
     <QueryClientProvider client={qc}>
       <BrowserRouter>{ui}</BrowserRouter>
@@ -63,6 +66,20 @@ describe('AboutSettings', () => {
   })
 
   // ── Layout ──────────────────────────────────────────────────────────────
+
+  it('opens the matching 2.0 highlights from a release candidate badge', () => {
+    renderWithProviders(<AboutSettings />, '2.0.0-rc.8')
+    expect(screen.getByTestId('version-badge')).toHaveTextContent('2.0.0-rc.8')
+    fireEvent.click(screen.getByRole('button', { name: "What's new in 2.0.0" }))
+    expect(screen.getByText(enCommon.whatsnew.v200.studio_title)).toBeInTheDocument()
+    expect(screen.getByText(enCommon.whatsnew.v200.mcp_title)).toBeInTheDocument()
+  })
+
+  it('never advertises unrelated highlights for an unknown release', () => {
+    renderWithProviders(<AboutSettings />, '2.0.1-rc.1')
+    expect(screen.getByTestId('version-badge')).toHaveTextContent('2.0.1-rc.1')
+    expect(screen.queryByRole('button', { name: /what's new/i })).not.toBeInTheDocument()
+  })
 
   it('renders inside a SettingsDetailLayout', () => {
     renderWithProviders(<AboutSettings />)
