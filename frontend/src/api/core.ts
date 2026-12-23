@@ -169,7 +169,7 @@ async function establishSession(onVerifiedSession?: (status: AuthStatus) => void
     const status = await axios.get<AuthStatus>(withBase('/api/v1/auth/status'))
     // Seed only an existing, unchanged session. After login or setup the guard must recheck.
     if (status.data?.configured === true && status.data.authenticated === true &&
-        typeof status.data.enabled === 'boolean' && localStorage.getItem('sublarr_api_key')) {
+        typeof status.data.enabled === 'boolean') {
       onVerifiedSession?.(status.data)
     }
     if (status.data?.enabled === false && status.data?.configured && !status.data?.authenticated) {

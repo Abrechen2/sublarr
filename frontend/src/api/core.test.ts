@@ -32,6 +32,15 @@ describe('bootstrapApiKey', () => {
     expect(localStorage.getItem('sublarr_api_key')).toBe('existing-key')
   })
 
+  it('shares confirmed cookie sessions without requiring a stored key', async () => {
+    const status = { enabled: false, authenticated: true, configured: true }
+    ;(axios.get as any).mockResolvedValueOnce({ data: status }).mockResolvedValueOnce({ data: {} })
+    const seed = vi.fn()
+    await bootstrapApiKey(seed)
+    expect(seed).toHaveBeenCalledWith(status)
+    expect(axios.post).not.toHaveBeenCalled()
+  })
+
   it('still opens the password-less session when a key is stored (#71)', async () => {
     localStorage.setItem('sublarr_api_key', 'existing-key')
     ;(axios.get as any).mockResolvedValue({ data: { enabled: false, authenticated: false, configured: true } })
