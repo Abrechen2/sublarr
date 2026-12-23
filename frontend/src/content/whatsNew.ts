@@ -20,6 +20,11 @@ export interface WhatsNewItem {
 }
 
 export const WHATS_NEW: Record<string, WhatsNewItem[]> = {
+  '2.0.0': [
+    { icon: Captions, titleKey: 'whatsnew.v200.studio_title', descKey: 'whatsnew.v200.studio_desc' },
+    { icon: KeyRound, titleKey: 'whatsnew.v200.mcp_title', descKey: 'whatsnew.v200.mcp_desc' },
+    { icon: Languages, titleKey: 'whatsnew.v200.format_title', descKey: 'whatsnew.v200.format_desc' },
+  ],
   '1.24.1': [
     { icon: Activity, titleKey: 'whatsnew.v1241.live_title', descKey: 'whatsnew.v1241.live_desc' },
     { icon: Wrench, titleKey: 'whatsnew.v1241.repair_title', descKey: 'whatsnew.v1241.repair_desc' },

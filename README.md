@@ -42,6 +42,14 @@ What sets it apart:
 
 ---
 
+## Trying Sublarr 2.0
+
+[2.0.0-rc.7](https://github.com/Abrechen2/sublarr/releases/tag/v2.0.0-rc.7) is a test release for Linux AMD64 and ARM64. Use a separate instance with a copy of your configuration, database and sample files. The stable quick start below uses `latest`.
+
+- **Subtitle Studio** — enable it in **Settings → Subtitles → Subtitle Studio**. Open an ASS or SRT file or start a track from a library video. Generate a Whisper draft, translate it, check timing against the waveform and download a copy. Choose the Eco profile for smaller servers.
+- **AI access via MCP** — go to **Settings → System → AI access via MCP** to download the server and grant each client its own permission. Start with Read. A client with Request repairs can propose a restore, and you approve each file replacement in Sublarr. Studio is optional.
+- **Translation output** — under **Settings → Translation → Output format**, keep the actual source format or choose SRT or ASS. Preview ASS styles before saving. SRT drops ASS positions and effects.
+
 ## 🚀 Quick Start
 
 Create a `docker-compose.yml`:

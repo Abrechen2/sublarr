@@ -1133,6 +1133,14 @@
     }
   },
   "whatsnew": {
+    "v200": {
+      "studio_title": "Untertitel-Studio",
+      "studio_desc": "Aktiviere das Studio unter Einstellungen → Untertitel. Erstelle mit Whisper einen Entwurf, übersetze ihn und korrigiere Text und Timing direkt am Video.",
+      "mcp_title": "KI-Zugriff über MCP",
+      "mcp_desc": "Unter Einstellungen → System legst du fest, welcher KI-Client Daten lesen, Reparaturen prüfen oder Wiederherstellungen anfragen darf. Du bestätigst jeden Dateiaustausch.",
+      "format_title": "SRT oder ASS für Übersetzungen",
+      "format_desc": "Unter Einstellungen → Übersetzung kannst du das Quellformat beibehalten, SRT wählen oder ASS-Stile mit Vorschau anpassen."
+    },
     "v1241": {
       "live_title": "Laufende Aufgaben erkennen",
       "live_desc": "Unter Aktivität → Jetzt siehst du Titel und Folge sowie verfügbare Angaben zu Sprache, Modell und Fortschritt.",

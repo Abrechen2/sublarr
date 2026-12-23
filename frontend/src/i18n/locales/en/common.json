@@ -1133,6 +1133,14 @@
     }
   },
   "whatsnew": {
+    "v200": {
+      "studio_title": "Subtitle Studio",
+      "studio_desc": "Enable Studio in Settings → Subtitles. Start with a Whisper transcript, translate it and adjust text and timing alongside the video.",
+      "mcp_title": "AI access via MCP",
+      "mcp_desc": "In Settings → System, choose which AI clients can read data, preview repairs or request restores. You approve each file replacement.",
+      "format_title": "SRT or ASS for translations",
+      "format_desc": "In Settings → Translation, keep the source format, choose SRT or preview and customize ASS styles."
+    },
     "v1241": {
       "live_title": "See what is running",
       "live_desc": "Activity → Now shows the title and episode along with available language, model and progress details.",
