@@ -12,6 +12,7 @@ import type { Project } from './index';
 
 type Props = {
   project: Project;
+  initialSpeech: boolean;
   projectId: string;
   lang: string;
   glossary: string;
@@ -23,6 +24,7 @@ type Props = {
 };
 export function Assistant({
   project,
+  initialSpeech,
   projectId,
   lang: trackLang,
   glossary,
@@ -35,7 +37,7 @@ export function Assistant({
   const { t } = useTranslation('common');
   const dialog = useRef<HTMLDialogElement>(null);
   const controller = useRef<AbortController | null>(null);
-  const [speech, setSpeech] = useState(!!project.video && !visible(cues[index].text).trim());
+  const [speech, setSpeech] = useState(initialSpeech && !!project.video);
   const [track, setTrack] = useState(audio);
   const [reuse, setReuse] = useState(true);
   const [newTrack, setNewTrack] = useState(true);
@@ -343,6 +345,9 @@ export function Assistant({
         close();
       }}
     >
+      <p className="st-scope">
+        {project.name} · {trackLang} · {t('studio.line')} {index + 1}
+      </p>
       <div className="st-head">
         <h2>{t('studio.assist')}</h2>
         <button

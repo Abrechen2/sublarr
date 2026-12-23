@@ -745,3 +745,165 @@
     max-height: 50dvh;
   }
 }
+
+/* The episode is the scope for all the tools above the timeline. */
+.studio.st-workspace {
+  display: block;
+  padding: 14px 8px;
+  max-width: 1680px;
+}
+.st-workspace [hidden] {
+  display: none !important;
+}
+.st-workspace > section {
+  min-width: 0;
+}
+.st-workspace .st-projectbar {
+  border-block: 1px solid var(--border);
+  padding: 10px 0;
+  margin: 12px 0;
+  gap: 6px;
+}
+.st-workspace .st-projectbar button {
+  background: transparent;
+  border: none;
+}
+.st-projectbar button svg,
+.st-line-tools svg {
+  color: var(--accent);
+}
+.st-projectbar button[aria-expanded='true'] {
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.st-projectbar button:last-child {
+  margin-left: auto;
+}
+.st-workspace .st-panel-title {
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}
+.st-workspace .st-panel-title h2 {
+  max-width: 90%;
+}
+.st-workspace .st-export {
+  margin-bottom: 10px;
+}
+.st-workspace .st-delivery {
+  display: block;
+}
+.st-workspace .st-hint {
+  margin: 8px 0;
+}
+.st-workspace .st-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: stretch;
+}
+.st-workspace .st-video {
+  padding: 8px;
+  min-width: 0;
+}
+.st-workspace .st-video .st-stage {
+  max-height: 52vh;
+}
+.st-workspace .st-editor > .st-wave,
+.st-workspace .st-current {
+  grid-column: 1/-1;
+}
+.st-workspace .st-editor > .st-wave {
+  margin: 0;
+  height: 96px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.st-workspace .st-cues {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 290px;
+  max-height: 65vh;
+  gap: 5px;
+}
+.st-workspace .st-cues .st-list {
+  flex: 1 1 0;
+  min-height: 145px;
+  max-height: none;
+  overflow: auto;
+}
+.st-workspace .st-cues .st-list button {
+  width: 100%;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 10px;
+  display: flex;
+  gap: 10px;
+}
+.st-workspace .st-cues .st-list bdi {
+  overflow-wrap: anywhere;
+}
+.st-workspace .st-bilingual {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 16px;
+}
+.st-workspace .st-single {
+  display: block;
+}
+.st-workspace .st-current .st-times {
+  display: flex;
+  gap: 15px;
+  flex-wrap: wrap;
+}
+.st-workspace .st-current .st-times label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.st-workspace .st-current .st-times input {
+  width: 116px;
+}
+.st-workspace .st-current textarea {
+  width: 100%;
+  margin-top: 7px;
+  min-height: 78px;
+}
+.st-workspace .st-scope {
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
+.st-workspace .st-line-tools {
+  margin: 12px 0;
+  gap: 6px;
+}
+.st-workspace .st-line-tools button {
+  font-size: 13px;
+  padding: 7px 10px;
+}
+.st-workspace.st-focus .st-editor {
+  grid-template-columns: minmax(0, 1fr);
+}
+.st-workspace.st-focus .st-cues {
+  display: none;
+}
+@media (max-width: 1000px) {
+  .st-workspace .st-editor,
+  .st-workspace .st-bilingual {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .st-workspace .st-cues {
+    height: 310px;
+    grid-row: 4;
+  }
+  .st-workspace .st-projectbar button {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .st-workspace .st-projectbar select {
+    max-width: 100%;
+  }
+}

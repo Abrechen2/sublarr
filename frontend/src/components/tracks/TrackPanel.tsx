@@ -8,6 +8,7 @@ import { HealthSection } from './HealthSection'
 import type { Track, EpisodeTracksResponse, DubtitleCandidate, SidecarSubtitle } from '@/lib/types'
 
 interface TrackPanelProps {
+  expectedVideo?: string
   episodeId: number
   /** The Sonarr instance the episode id belongs to (ids repeat across instances, #69). */
   instance?: string | null
@@ -607,7 +608,7 @@ function SubtitleSection({
   )
 }
 
-export function TrackPanel({ episodeId, instance, onOpenEditor }: TrackPanelProps) {
+export function TrackPanel({ episodeId, instance, onOpenEditor, expectedVideo }: TrackPanelProps) {
   const { t } = useTranslation('library')
   const [result, setResult] = useState<EpisodeTracksResponse | null>(null)
   const [loading, setLoading] = useState(true)
@@ -701,6 +702,10 @@ export function TrackPanel({ episodeId, instance, onOpenEditor }: TrackPanelProp
     )
   }
 
+  // A restored Studio draft may now point at an episode with a replacement file.
+  if (expectedVideo && result.video_path !== expectedVideo) {
+    return <p role="alert">{t('common:studio.changedVideo')}</p>
+  }
   const subtitles = result.tracks.filter((t) => t.codec_type === 'subtitle')
   const audio = result.tracks.filter((t) => t.codec_type === 'audio')
 

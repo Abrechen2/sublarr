@@ -1,3 +1,4 @@
+import { withBase } from '@/basePath';
 import { useMemo, useState, useEffect } from 'react';
 import { api } from '@/api/core';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +8,7 @@ import { isTag } from './language';
 import type { Track } from './workspace';
 
 type Props = {
+  panel?: string;
   video?: string;
   audio: number;
   track: Track;
@@ -19,6 +21,7 @@ type Props = {
   update: (p: Partial<Track>) => void;
 };
 export function Delivery({
+  panel,
   video,
   audio,
   track,
@@ -49,7 +52,7 @@ export function Delivery({
   const [credit, setCredit] = useState('');
   const [origin, source] = useState(track.model ? 'machine' : 'unknown');
   const [rights, allow] = useState(false);
-  useEffect(() => allow(false), [cues, lang, role, format, release, credit]);
+  useEffect(() => allow(false), [cues, lang, role, format, release, credit, panel, site, origin]);
   const [showSync, show] = useState(false);
   const preview = useMemo(() => {
     if (!open) return;
@@ -110,8 +113,13 @@ export function Delivery({
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   }
   return (
-    <div className="st-delivery">
-      <details className="st-box" onToggle={e => show(e.currentTarget.open)}>
+    <div className="st-delivery" hidden={panel !== 'export' && panel !== 'repair'}>
+      <details
+        className="st-box"
+        hidden={panel !== 'repair'}
+        open={panel === 'repair'}
+        onToggle={e => show(e.currentTarget.open)}
+      >
         <summary>
           {t('studio.qualityTiming')} · {issues}
         </summary>
@@ -216,7 +224,12 @@ export function Delivery({
           (mode !== 'audio' || shift !== undefined) && <small>{t('studio.syncInvalid')}</small>
         )}
       </details>
-      <details className="st-box" onToggle={e => expand(e.currentTarget.open)}>
+      <details
+        className="st-box"
+        hidden={panel !== 'export'}
+        open={panel === 'export'}
+        onToggle={e => expand(e.currentTarget.open)}
+      >
         <summary>{t('studio.fileTools')}</summary>
         {open && (
           <>
@@ -245,9 +258,21 @@ export function Delivery({
             ) : (
               <p role="alert">{t('studio.cannotPlain')}</p>
             )}
-            {localStorage.getItem('studio.publishing') === 'yes' && (
+            {localStorage.getItem('studio.publishing') !== 'yes' ? (
+              <p className="st-hint">
+                <b>{t('studio.providerUpload')}</b> · {t('studio.uploadGuide')}{' '}
+                <a
+                  href={withBase('/settings/subtitles/studio')}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {t('studio.enablePublishing')}
+                </a>
+              </p>
+            ) : (
               <details>
-                <summary>{t('studio.publishOptions')}</summary>
+                <summary>{t('studio.providerUpload')}</summary>
+                <p className="st-hint">{t('studio.uploadGuide')}</p>
                 <details>
                   <summary>{t('studio.roleDetails')}</summary>
                   <p>{t('studio.shareInfo')}</p>
@@ -332,9 +357,14 @@ export function Delivery({
                     {t('studio.rights')}
                   </label>
                   {rights && origin !== 'unknown' && isTag(lang) && preview ? (
-                    <a target="_blank" rel="noopener noreferrer" href={destinations[site]}>
-                      {t('studio.openWebsite')} ↗
-                    </a>
+                    <>
+                      <button onClick={download}>
+                        {t('studio.export')} ({format.toUpperCase()})
+                      </button>
+                      <a target="_blank" rel="noopener noreferrer" href={destinations[site]}>
+                        {t('studio.openWebsite')} ↗
+                      </a>
+                    </>
                   ) : (
                     <small>{t('studio.needShare')}</small>
                   )}

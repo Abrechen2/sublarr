@@ -6,42 +6,17 @@ import type { Cue } from './document';
 type Props = {
   book: Book;
   cue: Cue;
-  switchTo: (index: number) => void;
   update: (patch: Partial<Track>) => void;
-  label: (track: Track, index: number) => string;
   commit: (next: Book) => void;
   resetView: (index: number) => void;
-  focus: boolean;
-  setFocus: (next: boolean) => void;
 };
-export function TrackBar({
-  book,
-  cue,
-  switchTo,
-  update,
-  label,
-  commit,
-  resetView,
-  focus,
-  setFocus,
-}: Props) {
+export function TrackBar({ book, cue, update, commit, resetView }: Props) {
   const { t } = useTranslation('common');
   const { data: languages = [] } = useSupportedLanguages();
   const track = book.tracks[book.active];
   const doc = track.doc;
   return (
     <div className="st-track st-row">
-      <select
-        aria-label={t('studio.track')}
-        value={book.active}
-        onChange={e => switchTo(Number(e.target.value))}
-      >
-        {book.tracks.map((tr, i) => (
-          <option key={tr.id} value={i}>
-            {label(tr, i)}
-          </option>
-        ))}
-      </select>
       <input
         aria-label={t('studio.language')}
         placeholder={t('studio.languageExample')}
@@ -49,7 +24,9 @@ export function TrackBar({
         maxLength={63}
         list="studio-languages"
         aria-invalid={!!track.lang && !isTag(track.lang)}
-        onChange={e => update({ direction: 'auto', lang: e.target.value.replace(/[^A-Za-z0-9-]/g, '') })}
+        onChange={e =>
+          update({ direction: 'auto', lang: e.target.value.replace(/[^A-Za-z0-9-]/g, '') })
+        }
       />
       <datalist id="studio-languages">
         {languages.map(l => (
@@ -90,7 +67,12 @@ export function TrackBar({
       <button
         onClick={() => {
           commit(
-            addTrack(book, { ...doc, cues: [{ start: cue.start, end: cue.end, text: '' }] }, '', false)
+            addTrack(
+              book,
+              { ...doc, cues: [{ start: cue.start, end: cue.end, text: '' }] },
+              '',
+              false
+            )
           );
           resetView(0);
         }}
@@ -100,16 +82,13 @@ export function TrackBar({
       <button
         disabled={book.tracks.length === 1}
         onClick={() => {
-          if (!confirm(t('studio.removeTrack'))) return;
+          if (!confirm(t('studio.removeDraft'))) return;
           const tracks = book.tracks.filter(tr => tr.id !== track.id);
           commit({ ...book, tracks, active: 0 });
           resetView(tracks[0].index);
         }}
       >
-        {t('studio.removeTrack')}
-      </button>
-      <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
-        {t('studio.focus')}
+        {t('studio.removeDraftButton')}
       </button>
     </div>
   );

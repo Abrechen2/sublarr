@@ -1,3 +1,6 @@
+import { DraftActions, StudioMedia } from './ProjectTools';
+import { getSubtitleContent } from '@/api/system/tools';
+import { initial } from './workspace';
 import { TrackBar } from './TrackBar';
 import { CueList } from './CueList';
 import { Delivery } from './Delivery';
@@ -9,6 +12,12 @@ import { useTranslation } from 'react-i18next';
 import {
   Languages,
   ArrowLeft,
+  Mic,
+  Wrench,
+  Zap,
+  Layers,
+  CircleHelp,
+  X,
   Download,
   FilePlus2,
   Trash2,
@@ -23,7 +32,6 @@ import {
   AudioLines,
   ChevronLeft,
   ChevronRight,
-  Clapperboard,
 } from 'lucide-react';
 import { useBook } from './useBook';
 import { change, addTrack, findings, splitLine, uid, type Snapshot, type Track } from './workspace';
@@ -31,7 +39,16 @@ import { Design } from './Design';
 import { Assistant } from './Assistant';
 import { usePlayback } from './usePlayback';
 import type { Project } from './index';
-import { dialogue, editDialogue, invalid, serialize, time, visible, type Cue } from './document';
+import {
+  readDoc,
+  dialogue,
+  editDialogue,
+  invalid,
+  serialize,
+  time,
+  visible,
+  type Cue,
+} from './document';
 
 import { PositionLayer } from './PositionLayer';
 import { geometry } from './placement';
@@ -88,11 +105,21 @@ export default function Editor({
   useEffect(() => {
     clockRef.current = { at: playing ? now : cue.start, audio: player.audio };
   }, [clockRef, playing, now, player.audio, cue.start]);
-  const [assistant, setAssistant] = useState(false);
+  const [assistant, setAssistant] = useState<false | 'speech' | 'translate'>(false);
+  const [tool, setTool] = useState<'tracks' | 'repair' | 'auto' | 'export' | 'help'>();
+  function toggleTool(next: typeof tool) {
+    setTool(tool === next ? undefined : next);
+    setSource(false);
+  }
+  const latestBook = useRef(book);
+  latestBook.current = book;
   const [raw, setRaw] = useState(false);
   const [source, setSource] = useState(false);
   const positioning =
-    format === 'ass' && !player.running && !busy && (!playing || (now >= cue.start && now < cue.end));
+    format === 'ass' &&
+    !player.running &&
+    !busy &&
+    (!playing || (now >= cue.start && now < cue.end));
   const output = useMemo(() => {
     if (!source) return '';
     try {
@@ -174,7 +201,14 @@ export default function Editor({
     refTrack?.doc.cues.find(c => c.start <= cue.start && c.end > cue.start);
   function label(tr: Track, i: number) {
     return (
-      i + 1 + ' · ' + (tr.lang || '—') + ' · ' + t(`studio.${tr.role}`) + ' · ' + tr.format.toUpperCase()
+      i +
+      1 +
+      ' · ' +
+      (tr.lang || '—') +
+      ' · ' +
+      t(`studio.${tr.role}`) +
+      ' · ' +
+      tr.format.toUpperCase()
     );
   }
   async function archive() {
@@ -229,8 +263,9 @@ export default function Editor({
     : visible(cue.text);
   return (
     <div
-      className={'studio editing' + (focus ? ' st-focus' : '')}
+      className={'studio editing st-workspace' + (focus ? ' st-focus' : '')}
       onKeyDown={e => {
+        if (e.key === 'Escape' && !assistant) toggleTool(undefined);
         if (e.nativeEvent.isComposing || assistant || e.target instanceof HTMLDialogElement) return;
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -254,122 +289,9 @@ export default function Editor({
         }
       }}
     >
-      <aside>
-        <h2>
-          <Clapperboard />
-          {t('studio.title')}
-        </h2>
-        <button
-          onClick={() => {
-            if (!dirty || confirm(t('studio.discard'))) close();
-          }}
-        >
-          <ArrowLeft />
-          {t('studio.library')}
-        </button>
-        <button
-          className="primary"
-          onClick={() => {
-            const start = cue.end;
-            edit(
-              [
-                ...cues.slice(0, index + 1),
-                { id: uid(), start, end: start + 2500, text: '' },
-                ...cues.slice(index + 1),
-              ],
-              index + 1
-            );
-            setPage(Math.floor((index + 1) / 50));
-            setQuery('');
-            if (playing) void player.seek(start);
-          }}
-        >
-          <FilePlus2 />
-          {t('studio.add')}
-        </button>
-        <button
-          disabled={busy}
-          onClick={() => {
-            player.pause();
-            setAssistant(true);
-          }}
-        >
-          <Languages />
-          {t('studio.assist')}
-        </button>
-        <button disabled={!history.length} onClick={() => undo()}>
-          <Undo2 />
-          {t('studio.undo')}
-        </button>
-        <button disabled={!future.length} onClick={() => undo(true)}>
-          <Redo2 />
-          {t('studio.redo')}
-        </button>
-        <button
-          disabled={cue.locked}
-          onClick={() => insert([cue, { ...cue, id: uid(), from: undefined, accepted: false }], 1, 1)}
-        >
-          <Copy />
-          {t('studio.duplicate')}
-        </button>
-        <button
-          disabled={cue.locked}
-          onClick={() => {
-            const parts = splitLine(
-              cue,
-              input.current?.selectionStart || Math.floor(dialogue(cue.text).length / 2),
-              playing ? now : 0
-            );
-            if (parts) insert(parts, 1, 1);
-            else setError(t('studio.cannotSplit'));
-          }}
-        >
-          <Scissors />
-          {t('studio.split')}
-        </button>
-        <button
-          disabled={cue.locked || !cues[index + 1] || cues[index + 1].locked}
-          onClick={() => {
-            const next = cues[index + 1];
-            if (
-              (/[{}]/.test(next.text) || next.meta || cue.row !== undefined) &&
-              !confirm(t('studio.joinHint'))
-            )
-              return;
-            insert(
-              [
-                {
-                  ...cue,
-                  start: Math.min(cue.start, next.start),
-                  end: Math.max(cue.end, next.end),
-                  text: cue.text + '\n' + visible(next.text),
-                  accepted: false,
-                },
-              ],
-              2,
-              0
-            );
-          }}
-        >
-          <Combine />
-          {t('studio.join')}
-        </button>
-        <button
-          disabled={cue.locked || cues.length === 1}
-          onClick={() => {
-            edit(
-              cues.filter((_, i) => i !== index),
-              Math.min(index, cues.length - 2)
-            );
-            if (playing) void player.seek(cues[index + 1]?.start ?? cues[index - 1].start);
-          }}
-        >
-          <Trash2 />
-          {t('studio.remove')}
-        </button>
-      </aside>
       {assistant && (
         <Assistant
+          initialSpeech={assistant === 'speech'}
           project={project}
           projectId={id}
           lang={track.lang}
@@ -413,6 +335,99 @@ export default function Editor({
             <h1>{project.name}</h1>
           </div>
           <div className="st-row">
+            <button
+              onClick={() => {
+                if (!dirty || confirm(t('studio.discard'))) close();
+              }}
+            >
+              <ArrowLeft />
+              {t('studio.library')}
+            </button>
+
+            <button aria-pressed={focus} onClick={() => setFocus(!focus)}>
+              {t('studio.focus')}
+            </button>
+            <button
+              className="primary"
+              aria-expanded={tool === 'export'}
+              onClick={() => toggleTool('export')}
+            >
+              <Download />
+              {t('studio.outputMenu')}
+            </button>
+          </div>
+        </div>
+        <div className="st-projectbar st-row" role="group" aria-label={t('studio.projectHelp')}>
+          <select
+            aria-label={t('studio.track')}
+            value={book.active}
+            onChange={e => switchTo(Number(e.target.value))}
+          >
+            {book.tracks.map((tr, i) => (
+              <option key={tr.id} value={i}>
+                {label(tr, i)}
+              </option>
+            ))}
+          </select>
+          <button
+            disabled={busy}
+            onClick={() => {
+              if (!project.video) {
+                setError(t('studio.needAudio'));
+                return;
+              }
+              player.pause();
+              setError('');
+              setAssistant('speech');
+            }}
+          >
+            <Mic />
+            {t('studio.transcribe')}
+          </button>
+          <button
+            disabled={busy}
+            onClick={() => {
+              player.pause();
+              setError('');
+              setAssistant('translate');
+            }}
+          >
+            <Languages />
+            {t('studio.translate')}
+          </button>
+          {(
+            [
+              ['tracks', Layers],
+              ['repair', Wrench],
+              ['auto', Zap],
+            ] as const
+          ).map(([name, Icon]) => (
+            <button key={name} aria-expanded={tool === name} onClick={() => toggleTool(name)}>
+              <Icon />
+              {t(`studio.tool_${name}`)}
+            </button>
+          ))}
+          <button
+            aria-label={t('studio.projectHelp')}
+            title={t('studio.projectHelp')}
+            aria-expanded={tool === 'help'}
+            onClick={() => toggleTool('help')}
+          >
+            <CircleHelp />
+          </button>
+        </div>
+        {tool && (
+          <div className="st-head st-panel-title">
+            <h2>
+              {t(`studio.tool_${tool}`)} · {project.name} · {label(track, book.active)}
+            </h2>
+            <button aria-label={t('studio.close')} onClick={() => toggleTool(undefined)}>
+              <X />
+            </button>
+          </div>
+        )}
+        <div hidden={tool !== 'export'} className="st-export">
+          <div className="st-row">
             <select
               aria-label={t('studio.format')}
               value={format}
@@ -440,17 +455,37 @@ export default function Editor({
             </button>
           </div>
         </div>
-        <TrackBar
-          book={book}
-          cue={cue}
-          switchTo={switchTo}
-          update={update}
-          label={label}
-          commit={commit}
-          resetView={resetView}
-          focus={focus}
-          setFocus={setFocus}
-        />
+        {tool === 'tracks' && (
+          <div className="st-box">
+            <TrackBar book={book} cue={cue} update={update} commit={commit} resetView={resetView} />
+
+            <StudioMedia
+              project={project}
+              importFile={async path => {
+                try {
+                  const imported = readDoc((await getSubtitleContent(path)).content);
+                  if (latestBook.current !== book) {
+                    setError(t('studio.retryImport'));
+                    return;
+                  }
+                  if (!imported.cues.length) throw new Error('Empty subtitles');
+                  const meta = initial({
+                    ...project,
+                    name: path.split(/[\\/]/).pop() || path,
+                    doc: imported,
+                    startIndex: 0,
+                  }).tracks[0];
+                  commit({ ...book, tracks: [...book.tracks, meta], active: book.tracks.length });
+                  resetView(0);
+                } catch {
+                  setError(t('studio.failed'));
+                }
+              }}
+            />
+          </div>
+        )}
+        {tool === 'auto' && <DraftActions key={track.id} cues={cues} apply={rows => edit(rows)} />}
+        {tool === 'help' && <div className="st-box">{t('studio.projectInfo')}</div>}
         <p className="st-hint" role="status">
           {t(`studio.${state}`)} {saved && t('studio.saved')}
         </p>
@@ -468,6 +503,7 @@ export default function Editor({
           </div>
         )}
         <Delivery
+          panel={tool}
           video={project.video}
           audio={player.audio}
           key={track.id + '-' + cues.length}
@@ -481,7 +517,7 @@ export default function Editor({
           move={move}
         />
         <div className="st-editor">
-          <div className="st-box">
+          <div className="st-box st-video">
             <div className="st-stage">
               <div
                 className="st-screen"
@@ -525,9 +561,27 @@ export default function Editor({
               format === 'ass' &&
               !positioning &&
               !player.running &&
-              !busy && <button onClick={() => void player.seek(cue.start)}>{t('studio.adjust')}</button>}
+              !busy && (
+                <button onClick={() => void player.seek(cue.start)}>{t('studio.adjust')}</button>
+              )}
           </div>
-          <div className="st-box">
+          <CueList
+            key={track.id}
+            track={track}
+            problems={problems}
+            query={query}
+            setQuery={setQuery}
+            page={page}
+            setPage={setPage}
+            move={move}
+            index={index}
+            dir={dir}
+            busy={busy}
+            issuesOnly={issuesOnly}
+            edit={edit}
+          />
+          {player.waveform}
+          <div className="st-box st-current">
             <div className="st-head">
               <h2>
                 <Subtitles />
@@ -577,54 +631,6 @@ export default function Editor({
             {problems[index].length > 0 && (
               <p className="st-alert">{problems[index].map(x => t(`studio.${x}`)).join(' · ')}</p>
             )}
-            {book.tracks.length > 1 && (
-              <div className="st-ref">
-                <select
-                  aria-label={t('studio.compare')}
-                  value={refTrack?.id ?? ''}
-                  onChange={e => setCompare(e.target.value)}
-                >
-                  <option value="">{t('studio.compare')}</option>
-                  {book.tracks.map(
-                    (x, i) =>
-                      x.id !== track.id && (
-                        <option key={x.id} value={x.id}>
-                          {label(x, i)}
-                        </option>
-                      )
-                  )}
-                </select>
-                {refLine && (
-                  <>
-                    <p dir={direction(refTrack?.lang ?? '', refTrack?.direction)}>
-                      {visible(refLine.text)}
-                    </p>
-                    <div className="st-row">
-                      <button
-                        disabled={cue.locked}
-                        onClick={() => patch({ start: refLine.start, end: refLine.end })}
-                      >
-                        {t('studio.alignCue')}
-                      </button>
-                      {format === 'ass' && /\\[kK]/.test(refLine.text) && (
-                        <button
-                          disabled={cue.locked}
-                          onClick={() => {
-                            try {
-                              patch({ text: transferKaraoke(refLine, cue), positioned: true });
-                            } catch {
-                              setError(t('studio.kMismatch'));
-                            }
-                          }}
-                        >
-                          {t('studio.copyK')}
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
             <div className="st-times">
               {(['start', 'end'] as const).map(field => (
                 <label key={field}>
@@ -644,52 +650,206 @@ export default function Editor({
                 </label>
               ))}
             </div>
-            <div className="st-head">
-              <small>{t('studio.text')}</small>
-              <button type="button" aria-expanded={raw} onClick={() => setRaw(!raw)}>
-                {t('studio.tags')}
+            <div className={'st-bilingual' + (book.tracks.length === 1 ? ' st-single' : '')}>
+              <div>
+                {' '}
+                {book.tracks.length > 1 && (
+                  <div className="st-ref">
+                    <select
+                      aria-label={t('studio.compare')}
+                      value={refTrack?.id ?? ''}
+                      onChange={e => setCompare(e.target.value)}
+                    >
+                      <option value="">{t('studio.compare')}</option>
+                      {book.tracks.map(
+                        (x, i) =>
+                          x.id !== track.id && (
+                            <option key={x.id} value={x.id}>
+                              {label(x, i)}
+                            </option>
+                          )
+                      )}
+                    </select>
+                    {refLine && (
+                      <>
+                        <p dir={direction(refTrack?.lang ?? '', refTrack?.direction)}>
+                          {visible(refLine.text)}
+                        </p>
+                        <div className="st-row">
+                          <button
+                            disabled={cue.locked}
+                            onClick={() => patch({ start: refLine.start, end: refLine.end })}
+                          >
+                            {t('studio.alignCue')}
+                          </button>
+                          {format === 'ass' && /\\[kK]/.test(refLine.text) && (
+                            <button
+                              disabled={cue.locked}
+                              onClick={() => {
+                                try {
+                                  patch({ text: transferKaraoke(refLine, cue), positioned: true });
+                                } catch {
+                                  setError(t('studio.kMismatch'));
+                                }
+                              }}
+                            >
+                              {t('studio.copyK')}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )}
+              </div>
+              <div>
+                {' '}
+                <div className="st-head">
+                  <small>{t('studio.text')}</small>
+                  <button type="button" aria-expanded={raw} onClick={() => setRaw(!raw)}>
+                    {t('studio.tags')}
+                  </button>
+                </div>
+                <textarea
+                  ref={input}
+                  lang={track.lang || undefined}
+                  spellCheck={true}
+                  dir={dir}
+                  disabled={cue.locked}
+                  rows={4}
+                  aria-label={t('studio.text')}
+                  placeholder={t('studio.text')}
+                  value={dialogue(cue.text)}
+                  onChange={e => patch({ text: editDialogue(cue.text, e.target.value) })}
+                />
+                {raw && (
+                  <label className="st-raw">
+                    {t('studio.rawLine')}
+                    <textarea
+                      disabled={cue.locked}
+                      spellCheck={false}
+                      rows={3}
+                      value={format === 'ass' ? cue.text.replace(/\n/g, '\\N') : cue.text}
+                      onChange={e =>
+                        patch({
+                          text:
+                            format === 'ass'
+                              ? e.target.value.replace(/\\N/g, '\n')
+                              : e.target.value,
+                          positioned: format === 'ass' || cue.positioned,
+                        })
+                      }
+                    />
+                  </label>
+                )}
+                <div className="st-row">
+                  <AudioLines />
+                  <small>
+                    {invalid(cue)
+                      ? t('studio.invalid')
+                      : Math.round((countText(visible(cue.text)) * 1000) / (cue.end - cue.start)) +
+                        ' ' +
+                        t('studio.cps')}
+                  </small>
+                </div>
+                <small>{t('studio.plain')}</small>
+              </div>
+            </div>
+            <div className="st-row st-line-tools">
+              {' '}
+              <button
+                className="primary"
+                onClick={() => {
+                  const start = cue.end;
+                  edit(
+                    [
+                      ...cues.slice(0, index + 1),
+                      { id: uid(), start, end: start + 2500, text: '' },
+                      ...cues.slice(index + 1),
+                    ],
+                    index + 1
+                  );
+                  setPage(Math.floor((index + 1) / 50));
+                  setQuery('');
+                  if (playing) void player.seek(start);
+                }}
+              >
+                <FilePlus2 />
+                {t('studio.add')}
+              </button>
+              <button disabled={!history.length} onClick={() => undo()}>
+                <Undo2 />
+                {t('studio.undo')}
+              </button>
+              <button disabled={!future.length} onClick={() => undo(true)}>
+                <Redo2 />
+                {t('studio.redo')}
+              </button>
+              <button
+                disabled={cue.locked}
+                onClick={() =>
+                  insert([cue, { ...cue, id: uid(), from: undefined, accepted: false }], 1, 1)
+                }
+              >
+                <Copy />
+                {t('studio.duplicate')}
+              </button>
+              <button
+                disabled={cue.locked}
+                onClick={() => {
+                  const parts = splitLine(
+                    cue,
+                    input.current?.selectionStart || Math.floor(dialogue(cue.text).length / 2),
+                    playing ? now : 0
+                  );
+                  if (parts) insert(parts, 1, 1);
+                  else setError(t('studio.cannotSplit'));
+                }}
+              >
+                <Scissors />
+                {t('studio.split')}
+              </button>
+              <button
+                disabled={cue.locked || !cues[index + 1] || cues[index + 1].locked}
+                onClick={() => {
+                  const next = cues[index + 1];
+                  if (
+                    (/[{}]/.test(next.text) || next.meta || cue.row !== undefined) &&
+                    !confirm(t('studio.joinHint'))
+                  )
+                    return;
+                  insert(
+                    [
+                      {
+                        ...cue,
+                        start: Math.min(cue.start, next.start),
+                        end: Math.max(cue.end, next.end),
+                        text: cue.text + '\n' + visible(next.text),
+                        accepted: false,
+                      },
+                    ],
+                    2,
+                    0
+                  );
+                }}
+              >
+                <Combine />
+                {t('studio.join')}
+              </button>
+              <button
+                disabled={cue.locked || cues.length === 1}
+                onClick={() => {
+                  edit(
+                    cues.filter((_, i) => i !== index),
+                    Math.min(index, cues.length - 2)
+                  );
+                  if (playing) void player.seek(cues[index + 1]?.start ?? cues[index - 1].start);
+                }}
+              >
+                <Trash2 />
+                {t('studio.remove')}
               </button>
             </div>
-            <textarea
-              ref={input}
-              lang={track.lang || undefined}
-              spellCheck={true}
-              dir={dir}
-              disabled={cue.locked}
-              rows={4}
-              aria-label={t('studio.text')}
-              placeholder={t('studio.text')}
-              value={dialogue(cue.text)}
-              onChange={e => patch({ text: editDialogue(cue.text, e.target.value) })}
-            />
-            {raw && (
-              <label className="st-raw">
-                {t('studio.rawLine')}
-                <textarea
-                  disabled={cue.locked}
-                  spellCheck={false}
-                  rows={3}
-                  value={format === 'ass' ? cue.text.replace(/\n/g, '\\N') : cue.text}
-                  onChange={e =>
-                    patch({
-                      text: format === 'ass' ? e.target.value.replace(/\\N/g, '\n') : e.target.value,
-                      positioned: format === 'ass' || cue.positioned,
-                    })
-                  }
-                />
-              </label>
-            )}
-            <div className="st-row">
-              <AudioLines />
-              <small>
-                {invalid(cue)
-                  ? t('studio.invalid')
-                  : Math.round((countText(visible(cue.text)) * 1000) / (cue.end - cue.start)) +
-                    ' ' +
-                    t('studio.cps')}
-              </small>
-            </div>
-            <small>{t('studio.plain')}</small>
             {format === 'ass' && (
               <Design
                 key={track.id + '-' + cue.id}
@@ -721,21 +881,6 @@ export default function Editor({
             </details>
           </div>
         </div>
-        <CueList
-          key={track.id}
-          track={track}
-          problems={problems}
-          query={query}
-          setQuery={setQuery}
-          page={page}
-          setPage={setPage}
-          move={move}
-          index={index}
-          dir={dir}
-          busy={busy}
-          issuesOnly={issuesOnly}
-          edit={edit}
-        />
       </section>
     </div>
   );

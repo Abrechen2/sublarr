@@ -33,6 +33,8 @@ import './studio.css';
 
 export type Project = {
   seriesId?: number;
+  episodeId?: number;
+  instance?: string | null;
   startIndex?: number;
   name: string;
   video?: string;
@@ -79,12 +81,12 @@ function Workspace() {
     enabled: !!title && (title.movie || episode !== undefined),
     queryFn: async () => {
       const instance = title!.instance;
-      const result = title!.movie
-        ? await listMovieSubtitles(title!.id, instance)
-        : await listEpisodeSubtitles(episode!, instance);
-      const tracks = !title!.movie
-        ? await listEpisodeTracks(episode!, instance).catch(() => null)
-        : null;
+      const [result, tracks] = await Promise.all([
+        title!.movie
+          ? listMovieSubtitles(title!.id, instance)
+          : listEpisodeSubtitles(episode!, instance),
+        title!.movie ? null : listEpisodeTracks(episode!, instance).catch(() => null),
+      ]);
       return { ...result, tracks: tracks?.tracks ?? [] };
     },
   });
@@ -139,6 +141,8 @@ function Workspace() {
         doc,
         video,
         audio,
+        episodeId: video && title && !title.movie ? episode : undefined,
+        instance: title?.instance,
         seriesId: video && title && !title.movie ? title.id : undefined,
       });
     } catch {

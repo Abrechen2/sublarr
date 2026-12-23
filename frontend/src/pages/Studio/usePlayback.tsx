@@ -69,7 +69,7 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
   const [loop, setLoop] = useState(false);
   const [volume, setVolume] = useState(1);
   const [muted, setMuted] = useState(false);
-  const [wave, setWave] = useState(false);
+  const [wave, setWave] = useState(true);
   const [aspect, setAspect] = useState<number>();
   const [scrub, setScrub] = useState<number>();
   const video = useRef<HTMLVideoElement>(null);
@@ -356,36 +356,6 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
           </select>
         )}
       </div>
-      {clip && (
-        <div key={clip.url} className="st-wave" hidden={!wave}>
-          <canvas
-            ref={canvas}
-            width="900"
-            height="64"
-            title={t('studio.wave')}
-            onClick={e => {
-              const b = e.currentTarget.getBoundingClientRect();
-              void seek(
-                clip.offset +
-                  ((e.clientX - b.left) / b.width) *
-                    Math.min(windowMs, total ? total - clip.offset : windowMs),
-                running
-              );
-            }}
-          />
-          <i
-            style={{
-              left:
-                Math.min(
-                  100,
-                  ((now - clip.offset) /
-                    Math.min(windowMs, total ? total - clip.offset : windowMs)) *
-                    100
-                ) + '%',
-            }}
-          />
-        </div>
-      )}
       {error && <p role="alert">{t('studio.previewError')}</p>}
     </div>
   ) : (
@@ -396,6 +366,35 @@ export function usePlayback(project: Project, cue: Cue, initialAudio = 0, initia
     pause: () => video.current?.pause(),
     screen,
     controls,
+    waveform: clip && (
+      <div key={clip.url} className="st-wave" hidden={!wave}>
+        <canvas
+          ref={canvas}
+          width="900"
+          height="64"
+          title={t('studio.wave')}
+          onClick={e => {
+            const b = e.currentTarget.getBoundingClientRect();
+            void seek(
+              clip.offset +
+                ((e.clientX - b.left) / b.width) *
+                  Math.min(windowMs, total ? total - clip.offset : windowMs),
+              running
+            );
+          }}
+        />
+        <i
+          style={{
+            left:
+              Math.min(
+                100,
+                ((now - clip.offset) / Math.min(windowMs, total ? total - clip.offset : windowMs)) *
+                  100
+              ) + '%',
+          }}
+        />
+      </div>
+    ),
     aspect,
     now,
     loaded: !!clip,
