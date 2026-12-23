@@ -1,3 +1,6 @@
+import { ScanSearch } from 'lucide-react';
+import { Report, ModelReview, useEvidence } from './AnalysisPanel';
+import { analyze } from './analysis';
 import { StudioWave } from './StudioWave';
 import { DraftActions, StudioMedia } from './ProjectTools';
 import { getSubtitleContent } from '@/api/system/tools';
@@ -107,7 +110,7 @@ export default function Editor({
     clockRef.current = { at: playing ? now : cue.start, audio: player.audio };
   }, [clockRef, playing, now, player.audio, cue.start]);
   const [assistant, setAssistant] = useState<false | 'speech' | 'translate'>(false);
-  const [tool, setTool] = useState<'tracks' | 'repair' | 'auto' | 'export' | 'help'>();
+  const [tool, setTool] = useState<'analysis' | 'tracks' | 'repair' | 'auto' | 'export' | 'help'>();
   function toggleTool(next: typeof tool) {
     setTool(tool === next ? undefined : next);
     setSource(false);
@@ -155,13 +158,13 @@ export default function Editor({
     if (cue.locked && changes.locked !== false) return;
     edit(cues.map((c, i) => (i === index ? { ...c, accepted: false, ...changes } : c)));
   }
-  function move(i: number) {
+  function move(i: number, seek = true) {
     showIssues(false);
     setIndex(i);
     setError('');
     setQuery('');
     setPage(Math.floor(i / 50));
-    if (playing || busy) void player.seek(cues[i].start);
+    if (seek && (playing || busy)) void player.seek(cues[i].start);
   }
   function resetView(i: number) {
     showIssues(false);
@@ -196,7 +199,12 @@ export default function Editor({
     const target = next < 0 ? problems.findIndex(p => p.length) : next;
     if (target >= 0) move(target);
   }
-  const refTrack = book.tracks.find(x => x.id === compare) ?? parent;
+  const refTrack = book.tracks.find(x => x.id === compare && x !== track) ?? parent;
+  const { evidence, speech, scenes } = useEvidence(project.video, player.audio);
+  const report = useMemo(
+    () => analyze(track, problems, refTrack, evidence),
+    [track, problems, refTrack, evidence]
+  );
   const refLine =
     refTrack?.doc.cues.find(c => c.id === cue.from || c.from === cue.id) ??
     refTrack?.doc.cues.find(c => c.start <= cue.start && c.end > cue.start);
@@ -401,6 +409,7 @@ export default function Editor({
               ['tracks', Layers],
               ['repair', Wrench],
               ['auto', Zap],
+              ['analysis', ScanSearch],
             ] as const
           ).map(([name, Icon]) => (
             <button key={name} aria-expanded={tool === name} onClick={() => toggleTool(name)}>
@@ -426,6 +435,105 @@ export default function Editor({
               <X />
             </button>
           </div>
+        )}
+        {tool === 'export' && report.notices.length > 0 && (
+          <div className="st-row">
+            <button className="st-alert" onClick={() => setTool('analysis')}>
+              {t('studio.findings')} · {report.notices.length} → {t('studio.tool_analysis')}
+            </button>
+          </div>
+        )}
+        {tool === 'analysis' && (
+          <section className="st-box">
+            <div className="st-row">
+              {book.tracks.length > 1 && (
+                <select
+                  aria-label={t('studio.compare')}
+                  value={refTrack?.id ?? ''}
+                  onChange={e => setCompare(e.target.value)}
+                >
+                  <option value="">{t('studio.compare')}</option>
+                  {book.tracks.map(
+                    (tr, i) =>
+                      tr !== track && (
+                        <option key={tr.id} value={tr.id}>
+                          {label(tr, i)}
+                        </option>
+                      )
+                  )}
+                </select>
+              )}
+              {project.video && (
+                <>
+                  {(
+                    [
+                      ['speechScan', speech],
+                      ['sceneScan', scenes],
+                    ] as const
+                  ).map(([name, q]) => (
+                    <button
+                      key={name}
+                      disabled={scenes.isFetching || speech.isFetching}
+                      onClick={() => void q.refetch()}
+                    >
+                      {t(`studio.${name}`)} ·{' '}
+                      {q.isFetching
+                        ? '…'
+                        : q.isError
+                          ? t('studio.scanFailed')
+                          : !q.data
+                            ? t('studio.startScan')
+                            : !q.data.available
+                              ? t('studio.scanUnavailable')
+                              : 'segments' in q.data
+                                ? q.data.segments.length
+                                : q.data.scenes.length}
+                    </button>
+                  ))}
+                  <small>{t('studio.scanHint')}</small>
+                </>
+              )}
+            </div>
+            <Report
+              report={report}
+              addGap={n => {
+                const origin =
+                  n.sourceIndex === undefined ? undefined : refTrack?.doc.cues[n.sourceIndex];
+                const idx = cues.findIndex(c => c.start > n.start);
+                const pos = idx < 0 ? cues.length : idx;
+                const linked = track.parent === refTrack?.id ? origin : undefined;
+                const row = {
+                  id: uid(),
+                  start: n.start,
+                  end: n.end,
+                  text: '',
+                  review: true,
+                  from: linked?.id,
+                  baseline: linked?.text,
+                };
+                edit([...cues.slice(0, pos), row, ...cues.slice(pos)], pos);
+                resetView(pos);
+                if (project.video) void player.seek(n.start, false);
+              }}
+              jump={n => {
+                if (n.index !== undefined) move(n.index);
+                else {
+                  const i = cues.findIndex(c => c.start >= n.start);
+                  move(i < 0 ? cues.length - 1 : i, false);
+                }
+                if (project.video && (!(playing || busy) || n.index === undefined))
+                  void player.seek(n.start, false);
+              }}
+            />
+            {refTrack && (
+              <ModelReview
+                source={refTrack}
+                track={track}
+                i={index}
+                apply={text => patch({ text, review: true })}
+              />
+            )}
+          </section>
         )}
         <div hidden={tool !== 'export'} className="st-export">
           <div className="st-row">
@@ -510,7 +618,7 @@ export default function Editor({
           key={track.id + '-' + cues.length}
           track={track}
           parent={parent}
-          issues={problems.filter(p => p.length).length}
+          issues={report.notices.length}
           now={now}
           loaded={playing}
           edit={edit}
@@ -583,6 +691,8 @@ export default function Editor({
           />
           {player.waveform && (
             <StudioWave
+              evidence={evidence}
+              uncovered={report.uncovered}
               cues={cues}
               active={index}
               from={player.from}

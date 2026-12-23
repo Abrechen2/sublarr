@@ -4,7 +4,10 @@ import { Lock, Magnet, ZoomIn, ZoomOut } from 'lucide-react';
 import { type Cue, time, visible } from './document';
 import { ranges, retime, type Edge } from './waveRanges';
 
+import type { Evidence, Span } from './analysis';
 type Props = {
+  evidence?: Evidence;
+  uncovered?: Span[];
   from: number;
   duration: number;
   now: number;
@@ -21,6 +24,8 @@ type Props = {
 type Drag = { x: number; edge: Edge; start: number; end: number; moved: boolean };
 
 export function StudioWave({
+  evidence,
+  uncovered,
   from,
   duration,
   now,
@@ -49,6 +54,15 @@ export function StudioWave({
       magnet ? boxes.filter(b => b.index !== active).flatMap(({ cue: c }) => [c.start, c.end]) : [],
     [boxes, magnet, active]
   );
+  const markers = useMemo(
+    () => ({
+      scenesMs: evidence?.scenes?.filter(ms => ms >= from && ms <= to),
+      speechEdgesMs: evidence?.speech
+        ?.flatMap(s => [s.start, s.end])
+        .filter(ms => ms >= from && ms <= to),
+    }),
+    [from, to, evidence]
+  );
   const at = Math.min(1, Math.max(0, (now - from) / duration));
   useEffect(() => {
     const v = viewport.current;
@@ -63,7 +77,16 @@ export function StudioWave({
     return {
       ...d,
       moved: true,
-      ...retime(cue, d.edge, delta, from, to, alt ? [] : anchors, ass ? 10 : 1),
+      ...retime(
+        cue,
+        d.edge,
+        delta,
+        from,
+        to,
+        alt ? [] : anchors,
+        ass ? 10 : 1,
+        magnet && !alt ? markers : undefined
+      ),
     };
   };
   const position = (start: number, end: number) => ({
@@ -74,6 +97,8 @@ export function StudioWave({
     <section className="st-wave-panel" aria-label={t('studio.wave')}>
       <div className="st-row">
         <strong>{t('studio.wave')}</strong>
+        {evidence?.speech?.length ? <small>{t('studio.speechLegend')}</small> : null}
+        {evidence?.scenes?.length ? <small>{t('studio.sceneLegend')}</small> : null}
         <small>
           {time(drag?.start ?? cue.start)} – {time(drag?.end ?? cue.end)}
         </small>
@@ -185,6 +210,22 @@ export function StudioWave({
                     : { left: b.left + '%', width: b.width + '%' }
                 }
               />
+            ))}
+          </div>
+          <div className="qa-markers" aria-hidden>
+            {[evidence?.speech, uncovered].map((list, i) =>
+              list
+                ?.filter(s => s.end > from && s.start < to)
+                .map((s, k) => (
+                  <i
+                    key={i + '-' + k}
+                    className={i ? 'gap' : ''}
+                    style={position(Math.max(from, s.start), Math.min(to, s.end))}
+                  />
+                ))
+            )}
+            {markers.scenesMs?.map((ms, k) => (
+              <b key={k} style={{ left: ((ms - from) * 100) / duration + '%' }} />
             ))}
           </div>
           <div className="st-wave-head" style={{ left: at * 100 + '%' }} />

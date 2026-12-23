@@ -1,0 +1,109 @@
+.qa-library {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+  align-content: start;
+  color: var(--text-primary);
+}
+.qa-library p,
+.qa-report small {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+.qa-library :is(input, select, button, summary),
+.qa-report select {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: inherit;
+  max-width: 100%;
+  font-size: 13px;
+  min-width: 0;
+}
+.qa-library summary,
+.qa-library button {
+  cursor: pointer;
+}
+.qa-library button:hover,
+.qa-library summary:hover {
+  border-color: var(--accent);
+}
+.qa-library button:disabled {
+  cursor: default;
+}
+.qa-titles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: 6px;
+}
+.qa-titles button {
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.qa-summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  min-width: 0;
+}
+.qa-report {
+  margin: 10px 0;
+  min-width: 0;
+}
+.qa-list {
+  display: grid;
+  gap: 4px;
+  max-height: 210px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.qa-report .qa-list button {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  justify-content: flex-start;
+  text-align: start;
+  white-space: normal;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+}
+.qa-list time {
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+.qa-list bdi {
+  overflow-wrap: anywhere;
+}
+.qa-markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+.qa-markers i,
+.qa-markers b {
+  position: absolute;
+  top: 0;
+  height: 5px;
+  background: #34d399;
+}
+.qa-markers i.gap {
+  background: #fb5062;
+  height: 8px;
+}
+.qa-markers b {
+  height: 100%;
+  width: 2px;
+  background: #bf86ff;
+}
+.qa-result {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qa-result > button:first-child {
+  flex: 1 1 270px;
+}

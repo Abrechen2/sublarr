@@ -31,7 +31,8 @@ export function retime(
   from: number,
   to: number,
   anchors: number[],
-  step: number
+  step: number,
+  markers?: { speechEdgesMs?: number[]; scenesMs?: number[] }
 ) {
   const { start, end } = cue;
   if (cue.locked || end <= start) return { start, end };
@@ -42,12 +43,14 @@ export function retime(
   const base = edge === 'end' ? end : start;
   if (min > max || base < from || base > to || !delta) return { start, end };
   const target = base + delta;
-  const near = (v: number) => snap(v, { neighborsMs: anchors, keyframesMs: [], minGapMs: 0 });
+  const near = (v: number) =>
+    snap(v, { ...markers, neighborsMs: anchors, keyframesMs: [], minGapMs: 0 });
   const left = near(target);
   const right = move ? near(end + delta) : undefined;
   let value = left.value;
   if (
-    right?.snappedTo === 'neighbor' &&
+    right &&
+    right.snappedTo !== 'none' &&
     (left.snappedTo === 'none' || Math.abs(right.value - end - delta) < Math.abs(value - target))
   )
     value = right.value - end + start;

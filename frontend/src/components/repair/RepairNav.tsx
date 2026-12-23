@@ -75,7 +75,7 @@ export function RepairNav() {
     t('repair_nav.groups.evaluation').toLowerCase().includes(needle) ||
     t('repair_nav.statistics').toLowerCase().includes(needle);
 
-  const current = toolById(pathname.split('/')[2])?.id ?? '';
+  const current = pathname.endsWith('/analysis')?'analysis':toolById(pathname.split('/')[2])?.id ?? '';
 
   return (
     <>
@@ -91,6 +91,7 @@ export function RepairNav() {
           onChange={e => navigate(`/repair/${e.target.value}${search}`)}
           className="w-full rounded-md border border-[var(--border)] bg-[var(--bg-surface)] px-3 py-2 text-sm"
         >
+          <option value="analysis">{t('studio.qaLibrary')}</option>
           {REPAIR_GROUPS.map(group => (
             <optgroup key={group} label={t(`repair_nav.groups.${group}`)}>
               {REPAIR_TOOLS.filter(tool => tool.group === group).map(tool => (
@@ -123,6 +124,7 @@ export function RepairNav() {
           />
         </label>
 
+        {t('studio.qaLibrary').toLowerCase().includes(needle)&&<NavLink className={({isActive})=>'block mb-3 px-3 py-2 text-sm '+(isActive?'text-accent font-bold':'')} to={'/repair/analysis'+search}>{t('studio.qaLibrary')}</NavLink>}
         {REPAIR_GROUPS.map(group => {
           const tools = REPAIR_TOOLS.filter(tool => tool.group === group && matches(tool.id));
           if (tools.length === 0) return null;
@@ -156,7 +158,7 @@ export function RepairNav() {
           </div>
         )}
 
-        {needle && !showEvaluation && REPAIR_TOOLS.every(tool => !matches(tool.id)) && (
+        {needle && !t('studio.qaLibrary').toLowerCase().includes(needle) && !showEvaluation && REPAIR_TOOLS.every(tool => !matches(tool.id)) && (
           <p className="px-3 text-xs text-[var(--text-muted)]">{t('repair_nav.no_match')}</p>
         )}
       </nav>

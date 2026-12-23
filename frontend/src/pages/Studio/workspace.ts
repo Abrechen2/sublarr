@@ -1,3 +1,4 @@
+import { leftover, joined } from './analysis';
 import { profiles, type Profile } from './delivery';
 import { mixedScriptWord, isTag, boundary, countText, type Direction } from './language';
 import { dialogue, editDialogue, invalid, visible, type Cue, type TrackDoc } from './document';
@@ -123,20 +124,22 @@ export function findings(track: Track, parent?: Track) {
       result.push('invalid');
     if (c.from && origins.get(c.from)?.text !== c.baseline) result.push('changed');
     if (c.review) result.push('check');
+    if (
+      track.format === 'srt' &&
+      text.split('\n').some(line => !line.trim()) &&
+      !result.includes('invalid')
+    )
+      result.push('invalid');
     if (c.accepted) return result;
     if (mixedScriptWord(text)) result.push('mixedScript');
     if (track.role === 'dialog' && countText(text) * 1000 > speed * (c.end - c.start))
       result.push('fast');
     if (text.split('\n').length > 2 || text.split('\n').some(x => countText(x) > width))
       result.push('long');
-    if (
-      track.role === 'dialog' &&
-      track.lang.toLowerCase().startsWith('de') &&
-      (text.match(
-        /\b(?:you|your|are|there|the|this|that|wasn't|were|she|they|and|what|with|don't|have|why|it|is|how)\b/gi
-      )?.length ?? 0) >= 2
-    )
-      result.push('english');
+    if (track.role === 'dialog' || track.role === 'sdh') {
+      if (leftover(text, track.lang)) result.push('english');
+      if (/^de(?:-|$)/i.test(track.lang) && joined(text)) result.push('joined');
+    }
     if (track.format === 'ass') {
       const p = placement(layout, c, c.start);
       if (p.unsafe) result.push('unsafe');

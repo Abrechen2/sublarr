@@ -1,3 +1,5 @@
+import {lazy,Suspense} from "react"
+const Analysis=lazy(()=>import("./Studio/LibraryAnalysis"))
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { ToolShell } from '@/components/layout/ToolShell'
 import { RepairNav } from '@/components/repair/RepairNav'
@@ -19,6 +21,7 @@ export function RepairPage() {
     <ToolShell testId="repair-page" nav={<RepairNav />}>
       <Routes>
         <Route index element={<Navigate to={{ pathname: DEFAULT_TOOL, search }} replace />} />
+        <Route path="analysis" element={<Suspense fallback="…"><Analysis key={search}/></Suspense>} />
         <Route path=":tool" element={<ToolRoute />} />
       </Routes>
     </ToolShell>
