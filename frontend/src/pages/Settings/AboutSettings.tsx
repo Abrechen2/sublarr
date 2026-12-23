@@ -90,6 +90,20 @@ export function AboutSettings() {
             <div className="mt-3">
               <AbrechenCredit />
             </div>
+            <p className="mt-3 text-xs" style={{ color: 'var(--text-secondary)' }}>
+              {tc('about.more_title')}{' '}
+              <a
+                href={tc('about.finalarr_url')}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium"
+                style={{ color: 'var(--accent)' }}
+              >
+                {tc('about.finalarr_name')}
+              </a>
+              {' – '}
+              {tc('about.finalarr_desc')}
+            </p>
           </SettingsSection>
 
           {/* ── Usage statistics (opt-in, pseudonymous) ─────────────────── */}

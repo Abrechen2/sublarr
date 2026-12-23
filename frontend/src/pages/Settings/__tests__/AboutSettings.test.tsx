@@ -142,4 +142,12 @@ describe('AboutSettings', () => {
     expect(link).toHaveAttribute('href', 'https://www.abrechen2.de/en/')
     expect(screen.getByTestId('section-version')).toContainElement(link)
   })
+
+  it('points to Finalarr in the version section', () => {
+    renderWithProviders(<AboutSettings />)
+    const link = screen.getByRole('link', { name: 'Finalarr' })
+    expect(link).toHaveAttribute('href', 'https://github.com/Abrechen2/Finalarr')
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+    expect(screen.getByTestId('section-version')).toContainElement(link)
+  })
 })
