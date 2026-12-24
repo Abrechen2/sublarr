@@ -225,7 +225,7 @@ Keep backups of your subtitle files before enabling automation.
 
 CI runs on every push to `master`.
 
-- **Blocks the build:** `ruff check` + `ruff format --check`, `pip-audit -r requirements.txt` (no ignored advisories), `bandit` at HIGH severity / HIGH confidence ([`backend/.bandit`](backend/.bandit)), `npm audit --omit=dev --audit-level=high`, custom lint gates (`is_safe_path()` argument order, UI-first config, no `routes` imports in `services`), backend and frontend test suites.
+- **Blocks the build:** `ruff check` + `ruff format --check`, `pip-audit -r requirements.txt` (one ignored advisory with no upstream fix: Pillow `ImageMath`, which Sublarr does not use), `bandit` at HIGH severity / HIGH confidence ([`backend/.bandit`](backend/.bandit)), `npm audit --omit=dev --audit-level=high`, custom lint gates (`is_safe_path()` argument order, UI-first config, no `routes` imports in `services`), backend and frontend test suites.
 - **Reported in the CI job log, non-blocking:** Semgrep, Trivy, bandit findings below the gate, `npm audit` over dev dependencies. Nothing is uploaded to GitHub code scanning.
 
 Report vulnerabilities as described in [SECURITY.md](SECURITY.md).
