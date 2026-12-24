@@ -3,6 +3,9 @@ contact_links:
   - name: Discord — questions & install help
     url: https://discord.gg/WjatsKzHXz
     about: For setup help, configuration questions and general chat, please use Discord.
+  - name: Discussions — questions & ideas
+    url: https://github.com/Abrechen2/sublarr/discussions
+    about: Ask a question, or talk through an idea that is not a concrete request yet.
   - name: Documentation
     url: https://sublarr.de/docs/
     about: Installation, configuration and troubleshooting guides — check here first.

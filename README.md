@@ -248,7 +248,7 @@ cd frontend && npm test
 
 # Lint & type check
 cd backend && ruff check . && ruff format --check .
-cd frontend && npm run lint && npx tsc --noEmit
+cd frontend && npm run lint && npx tsc -b
 ```
 
 Every instance serves its own API reference at `/api/docs` (Swagger UI) and `/api/v1/openapi.json`. Further reading: [Architecture](https://sublarr.de/docs/development/architecture/) · [API reference](https://sublarr.de/docs/development/api-reference/) · [Plugin development](https://sublarr.de/docs/development/plugin-development/) · [Database schema](https://sublarr.de/docs/development/database-schema/) · [ROADMAP.md](ROADMAP.md).
@@ -259,15 +259,16 @@ AI was used as a coding assistant during development (scaffolding, test drafting
 
 ## 🤝 Contributing
 
-1. **Bug reports** → open a [GitHub Issue](https://github.com/Abrechen2/sublarr/issues) with log output and config
-2. **Feature requests** → open a Discussion first so the approach can be agreed
-3. **Pull requests** → see [CONTRIBUTING.md](CONTRIBUTING.md) and [Contributing](https://sublarr.de/docs/development/contributing/) for code style, tests and commit format
+1. **Bug reports** → [bug report](https://github.com/Abrechen2/sublarr/issues/new?template=bug.yml) with log output or a support bundle
+2. **Feature requests** → [feature request](https://github.com/Abrechen2/sublarr/issues/new?template=feature.yml), no Discussion needed first
+3. **Questions, setup help, half-formed ideas** → [Discord](https://discord.gg/WjatsKzHXz) or [Discussions](https://github.com/Abrechen2/sublarr/discussions)
+4. **Code** → open an issue first for anything bigger than a small fix, then see [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## 💬 Community
 
 - **Discord** — [discord.gg/WjatsKzHXz](https://discord.gg/WjatsKzHXz) — live chat, install help, release testing
-- **Reddit** — [r/Sublarr](https://www.reddit.com/r/Sublarr/) — announcements, showcases, discussions
-- **GitHub Issues** — [bug reports & feature requests](https://github.com/Abrechen2/sublarr/issues)
+- **GitHub Discussions** — [questions & ideas](https://github.com/Abrechen2/sublarr/discussions)
+- **Reddit** — [r/Sublarr](https://www.reddit.com/r/Sublarr/) — announcements and showcases
 
 ---
 
