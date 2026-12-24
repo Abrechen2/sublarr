@@ -179,6 +179,8 @@ def _repaired_paths(paths=None) -> dict[str, tuple[str, str]]:
             "WHERE status IN ('repaired', 'undamaged', 'partial', 'unprovable')"
         )
         if paths is not None:
+            # constant SQL, values are bound
+            # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
             statement = sql(query + " AND file_path IN :paths").bindparams(
                 bindparam("paths", expanding=True)
             )
@@ -201,6 +203,8 @@ def scan(language: str | None = None, limit: int | None = None, *, paths=None) -
     if paths is not None:
         where += (" AND " if where else "WHERE ") + "file_path IN :paths"
         params["paths"] = list(paths)
+    # constant SQL fragments, values are bound
+    # nosemgrep: python.sqlalchemy.security.audit.avoid-sqlalchemy-text.avoid-sqlalchemy-text
     query = sql(f"SELECT file_path, content_hash, language, format FROM subtitle_hashes {where}")
     if paths is not None:
         query = query.bindparams(bindparam("paths", expanding=True))
