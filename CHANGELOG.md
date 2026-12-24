@@ -9,10 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **An old password no longer comes back with the login switch.** Switching login off now deletes
-  the password. Switching it on asks for a new one, entered twice, and keeps the browser that set it
+- **An old password no longer comes back with the login switch.** Switching login off now asks for
+  the current password and deletes it. Switching it on asks for a new one, entered twice, and keeps the browser that set it
   signed in. Before, the switch reused whatever had been set earlier and showed the login screen at
-  once. `POST /api/v1/auth/toggle` now needs `new_password` when it switches login on.
+  once. `POST /api/v1/auth/toggle` now needs `new_password` when it switches login on
+  and `password` when it switches login off.
 
 ## [2.0.0] - 2026-12-24
 

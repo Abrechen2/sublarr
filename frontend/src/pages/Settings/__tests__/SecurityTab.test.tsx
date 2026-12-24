@@ -67,11 +67,15 @@ describe('SecurityTab sign-in switch (#134)', () => {
     expect(toggleAuth).not.toHaveBeenCalled()
   })
 
-  it('switches sign-in off directly', async () => {
+  it('asks for the current password before switching sign-in off', async () => {
     enabled = true
     renderTab()
     await waitFor(() => expect(loginSwitch()).toHaveAttribute('aria-checked', 'true'))
     fireEvent.click(loginSwitch())
-    await waitFor(() => expect(toggleAuth).toHaveBeenCalledWith(false, undefined))
+    expect(toggleAuth).not.toHaveBeenCalled()
+
+    fireEvent.change(screen.getByLabelText('security.current_password'), { target: { value: 'old-password' } })
+    fireEvent.click(screen.getByRole('button', { name: 'security_tab.disable_login' }))
+    await waitFor(() => expect(toggleAuth).toHaveBeenCalledWith(false, 'old-password'))
   })
 })

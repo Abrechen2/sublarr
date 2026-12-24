@@ -23,16 +23,18 @@ export function SecurityTab() {
   const [confirmPw, setConfirmPw] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [pwError, setPwError] = useState('')
-  const [enabling, setEnabling] = useState(false)
+  // The switch only opens a password form; `asking` says it is open.
+  const [asking, setAsking] = useState(false)
+  const [offPw, setOffPw] = useState('')
 
   function resetPwFields() {
-    setCurrentPw(''); setNewPw(''); setConfirmPw(''); setPwError('')
+    setCurrentPw(''); setNewPw(''); setConfirmPw(''); setOffPw(''); setPwError('')
   }
 
   const { mutate: doToggle, isPending: toggling } = useMutation({
-    mutationFn: (enabled: boolean) => toggleAuth(enabled, enabled ? newPw : undefined),
+    mutationFn: (enabled: boolean) => toggleAuth(enabled, enabled ? newPw : offPw),
     onSuccess: (_, enabled) => {
-      setEnabling(false)
+      setAsking(false)
       resetPwFields()
       queryClient.invalidateQueries({ queryKey: ['auth-status'] })
       toast(enabled ? t('security_tab.auth_enabled') : t('security_tab.auth_disabled'), 'success')
@@ -43,11 +45,11 @@ export function SecurityTab() {
     },
   })
 
-  // Switching on only opens the password form; the server is called on submit.
+  const authOn = auth?.enabled ?? false
+
   function handleSwitch(on: boolean) {
     resetPwFields()
-    if (auth?.enabled) doToggle(on)
-    else setEnabling(on)
+    setAsking(on !== authOn)
   }
 
   function newPasswordIsValid(): boolean {
@@ -57,9 +59,10 @@ export function SecurityTab() {
     return true
   }
 
-  function handleEnable(e: React.FormEvent) {
+  function handleSwitchSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (newPasswordIsValid()) doToggle(true)
+    if (authOn) doToggle(false)
+    else if (newPasswordIsValid()) doToggle(true)
   }
 
   const { mutate: doChangePw, isPending: changingPw } = useMutation({
@@ -102,31 +105,41 @@ export function SecurityTab() {
       <SettingsCard title={t('security.ui_auth_title')} icon={Shield}>
         <SettingRow label={t('security.require_login')}
           description={t('security.require_login_desc')}>
-          <Toggle checked={(auth?.enabled ?? false) || enabling} onChange={handleSwitch} disabled={toggling} />
+          <Toggle checked={asking ? !authOn : authOn} onChange={handleSwitch} disabled={toggling} />
         </SettingRow>
-        {enabling && !auth?.enabled && (
-          <form onSubmit={handleEnable} className="space-y-3 pt-3">
-            <div>
-              <label htmlFor="enable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.new_password')}</label>
-              <input id="enable-pw" type="password" autoComplete="new-password" autoFocus
-                value={newPw} onChange={(e) => setNewPw(e.target.value)} style={inputStyle} />
-            </div>
-            <div>
-              <label htmlFor="enable-pw-confirm" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.confirm_new_password')}</label>
-              <input id="enable-pw-confirm" type="password" autoComplete="new-password"
-                value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} style={inputStyle} />
-            </div>
+        {asking && (
+          <form onSubmit={handleSwitchSubmit} className="space-y-3 pt-3">
+            {authOn ? (
+              <div>
+                <label htmlFor="disable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.current_password')}</label>
+                <input id="disable-pw" type="password" autoComplete="current-password" autoFocus
+                  value={offPw} onChange={(e) => setOffPw(e.target.value)} style={inputStyle} />
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="enable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.new_password')}</label>
+                  <input id="enable-pw" type="password" autoComplete="new-password" autoFocus
+                    value={newPw} onChange={(e) => setNewPw(e.target.value)} style={inputStyle} />
+                </div>
+                <div>
+                  <label htmlFor="enable-pw-confirm" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.confirm_new_password')}</label>
+                  <input id="enable-pw-confirm" type="password" autoComplete="new-password"
+                    value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} style={inputStyle} />
+                </div>
+              </>
+            )}
             {pwError && <p role="alert" className="text-xs" style={{ color: 'var(--color-error)' }}>{pwError}</p>}
-            <button type="submit" disabled={toggling || !newPw || !confirmPw}
+            <button type="submit" disabled={toggling || (authOn ? !offPw : !newPw || !confirmPw)}
               className="rounded-lg px-4 py-1.5 text-sm font-semibold transition-opacity disabled:opacity-50"
               style={{ backgroundColor: 'var(--accent)', color: '#fff' }}>
-              {toggling ? t('security_tab.saving') : t('security_tab.enable_login')}
+              {toggling ? t('security_tab.saving') : authOn ? t('security_tab.disable_login') : t('security_tab.enable_login')}
             </button>
           </form>
         )}
       </SettingsCard>
 
-      {auth?.enabled && (
+      {authOn && !asking && (
         <SettingsCard title={t('security.change_password_title')} icon={Shield}>
           <form onSubmit={handleChangePw} className="space-y-3 pt-1">
             <div>

@@ -2027,6 +2027,7 @@
     "session_timeout": "Session-Timeout (Minuten)",
     "auth_enabled": "UI-Authentifizierung aktiviert",
     "enable_login": "Login einschalten",
+    "disable_login": "Login ausschalten",
     "auth_disabled": "UI-Authentifizierung deaktiviert",
     "auth_update_failed": "Authentifizierungseinstellung konnte nicht aktualisiert werden",
     "password_changed": "Passwort geändert",

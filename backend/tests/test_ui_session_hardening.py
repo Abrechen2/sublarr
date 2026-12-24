@@ -139,10 +139,26 @@ def test_disabling_deletes_the_password(app, store):
     _enabled(store)
     with app.test_client() as c:
         _signed_in(c)
-        r = c.post("/api/v1/auth/toggle", json={"enabled": False}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": False, "password": "correct-horse"},
+            environ_base=LAN,
+        )
         assert r.status_code == 200
     assert store["ui_password_hash"] == "disabled"
     assert store["ui_auth_enabled"] == "false"
+
+
+@pytest.mark.parametrize("body", [{}, {"password": "wrong-password"}, {"password": 12345678}])
+def test_disabling_needs_the_current_password(app, store, body):
+    """Off and on again would otherwise replace a password nobody knew."""
+    _enabled(store)
+    with app.test_client() as c:
+        _signed_in(c)
+        r = c.post("/api/v1/auth/toggle", json={"enabled": False, **body}, environ_base=LAN)
+        assert r.status_code == 403
+        assert r.get_json()["password_required"] is True
+    assert store["ui_auth_enabled"] == "true"
 
 
 @pytest.mark.parametrize("new_password", [None, "", "1234567", 12345678])

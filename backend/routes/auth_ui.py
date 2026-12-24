@@ -335,7 +335,7 @@ def toggle():
       tags:
         - Auth
       summary: Toggle auth
-      description: Enables or disables UI password authentication. Requires an active session or a valid API key. Disabling deletes the password; enabling needs a new one.
+      description: Enables or disables UI password authentication. Requires an active session or a valid API key. Disabling needs the current password and deletes it; enabling needs a new one.
       security:
         - sessionAuth: []
         - apiKeyAuth: []
@@ -354,7 +354,7 @@ def toggle():
                   description: Required when switching authentication on. Minimum 8 characters.
                 password:
                   type: string
-                  description: Current password, required when authenticating with the API key.
+                  description: Current password, required to disable and whenever the API key is used.
       responses:
         200:
           description: Auth toggled
@@ -371,31 +371,31 @@ def toggle():
         401:
           description: Not authenticated
         403:
-          description: API key used without the current password
+          description: Current password missing or wrong
     """
     body = request.get_json(silent=True) or {}
-    if not _is_session_authenticated():
-        if not ui_auth._has_valid_api_key():
-            return jsonify({"error": "Authentication required"}), 401
-        # Sonarr, Radarr and Jellyfin may hold the API key; on its own it must
-        # not switch sign-in off and open the password-less session (#71).
-        pw_hash = ui_auth._get_config_entry("ui_password_hash") or ""
-        if pw_hash == ui_auth.NO_PASSWORD or not ui_auth.verify_password(
-            body.get("password", ""), pw_hash
-        ):
-            logger.warning(
-                "Auth toggle with API key refused for %s: wrong password", request.remote_addr
-            )
-            return jsonify(
-                {
-                    "error": "With the API key, switching sign-in also needs the UI password.",
-                    "password_required": True,
-                }
-            ), 403
+    signed_in = _is_session_authenticated()
+    if not signed_in and not ui_auth._has_valid_api_key():
+        return jsonify({"error": "Authentication required"}), 401
 
     enabled = body.get("enabled")
     if not isinstance(enabled, bool):
         return jsonify({"error": "'enabled' must be a boolean"}), 400
+
+    # Sonarr, Radarr and Jellyfin may hold the API key; on its own it must not
+    # switch sign-in (#71). Switching off deletes the password, so an open
+    # browser needs it too, or off and on again would replace it (#134).
+    if not signed_in or (not enabled and ui_auth.is_ui_auth_enabled()):
+        pw_hash = ui_auth._get_config_entry("ui_password_hash") or ""
+        password = body.get("password")
+        if not isinstance(password, str) or not ui_auth.verify_password(password, pw_hash):
+            logger.warning("Auth toggle refused for %s: wrong password", request.remote_addr)
+            return jsonify(
+                {
+                    "error": "Switching sign-in needs the current password.",
+                    "password_required": True,
+                }
+            ), 403
 
     # Switching sign-in on asks for a password every time, so an old one can
     # never come back with the switch (#134).
