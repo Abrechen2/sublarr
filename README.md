@@ -46,7 +46,22 @@ What sets it apart:
 
 [2.0.0-rc.7](https://github.com/Abrechen2/sublarr/releases/tag/v2.0.0-rc.7) is a test release for Linux AMD64 and ARM64. Use a separate instance with a copy of your configuration, database and sample files. The stable quick start below uses `latest`.
 
-- **Subtitle Studio** — enable it in **Settings → Subtitles → Subtitle Studio**. Open an ASS or SRT file or start a track from a library video. Generate a Whisper draft, translate it, check timing against the waveform and download a copy. Choose the Eco profile for smaller servers.
+### Subtitle Studio
+
+Start with an episode, an existing subtitle file or a blank track. In **Settings → Subtitles → Subtitle Studio**, enable the workspace and open **Studio** in the sidebar.
+
+1. Choose an audio track and let Whisper draft the dialogue, or open an SRT or ASS file. The Eco profile helps on smaller servers.
+2. Translate the track, compare the two languages and listen to a scene while adjusting the timing on the waveform.
+3. Export a copy. Use ASS to keep styled signs and dialogue on screen together, or SRT for plain text.
+
+[Walk through your first Studio project](docs/STUDIO-PREVIEW.md)
+
+**Coming after RC7** · In the development build, select a finding to jump directly to a scene. In this example, the English sentence at 08:12 slipped through translation. You can also check an entire season for similar issues without changing the files.
+
+[![Subtitle Studio flags an English line in German subtitles at 08:12](docs/studio-analysis.png)](docs/STUDIO-PREVIEW.md)
+
+### More in 2.0
+
 - **AI access via MCP** — go to **Settings → System → AI access via MCP** to download the server and grant each client its own permission. Start with Read. A client with Request repairs can propose a restore, and you approve each file replacement in Sublarr. Studio is optional.
 - **Translation output** — under **Settings → Translation → Output format**, keep the actual source format or choose SRT or ASS. Preview ASS styles before saving. SRT drops ASS positions and effects.
 

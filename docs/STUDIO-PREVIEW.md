@@ -76,3 +76,16 @@ A dialogue export can satisfy a matching wanted item after validation. A forced
 export must match a forced request. Sign and song tracks are not full dialogue.
 A second video named with the .studio suffix makes the files ambiguous.
 Move or rename that video before exporting.
+
+## Review a scene in the development build
+
+The following tools are in development after RC7.
+
+1. Select the target track, open **Analysis** and select a reference. Time ranges help identify missing dialogue even when one line became two. Intentional edits, signs and names can also trigger a finding.
+2. Jump to the scene and listen. Add a blank cue if a line is missing. For a second opinion, choose a configured reviewer and inspect its suggestion before applying it. Review sends the selected text and nearby dialogue to the chosen service. Check the destination before approving.
+3. For a library video, run the optional speech or scene scan. Each processes the whole video. Green marks speech, red shows possible gaps and purple marks cuts. Speech detection looks for voices without producing a transcript. Music can trigger false positives. A failed scan is inconclusive.
+4. Check the findings before exporting. Review your copy in a player before replacing anything.
+
+## Check the rest of a season
+
+Open **Check subtitles** in Library or Repair. Select a season, a target and optionally a reference. The check reads external ASS and SRT files sequentially, up to 4 MiB and 20,000 cues per file. It reports incomplete checks separately and leaves the files untouched. You can cancel between files. With Studio enabled, select a finding to open the corresponding scene.
