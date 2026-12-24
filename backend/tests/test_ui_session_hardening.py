@@ -12,6 +12,7 @@ from flask import Flask, jsonify
 import auth
 import config
 import ui_auth
+from extensions import limiter
 
 API_KEY = "k" * 64
 LAN = {"REMOTE_ADDR": "192.168.1.10"}
@@ -35,6 +36,9 @@ def store(monkeypatch):
     monkeypatch.setattr(ui_auth, "_save_config_entry", save)
     monkeypatch.setattr(config, "get_settings", lambda: _Settings())
     monkeypatch.setattr(auth, "get_settings", lambda: _Settings())
+    # The limiter is global: an app built by an earlier test in this process
+    # leaves it on, and these tests sign in more often than its limits allow.
+    monkeypatch.setattr(limiter, "enabled", False)
     ui_auth._invalidate_cache()
     ui_auth._setup_token = None
     yield entries
@@ -392,7 +396,6 @@ def test_request_is_local_network(addr, headers, local):
 def test_toggle_is_rate_limited_like_login():
     """/toggle checks the password when called with the API key (#71)."""
     import routes.auth_ui  # noqa: F401 — registers the decorated routes
-    from extensions import limiter
 
     decorated = limiter.limit_manager._decorated_limits
     assert "routes.auth_ui.toggle.toggle" in decorated
