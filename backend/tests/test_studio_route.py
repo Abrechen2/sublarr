@@ -1,10 +1,11 @@
+import errno
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 
 from routes import video
-from services import studio_preview
+from services import studio_export, studio_preview
 
 
 @pytest.fixture
@@ -176,6 +177,24 @@ def test_studio_export_conflict_restore_and_undo(client, scene, tmp_path):
     target.symlink_to(path)
     assert call("inspect").status_code == 409
     assert path.read_bytes() == b""
+
+
+def test_studio_export_on_share_without_hard_links(client, scene, tmp_path, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise OSError(errno.EPERM, "Operation not permitted")
+
+    monkeypatch.setattr("os.link", refuse)
+    target = tmp_path / "episode.studio.de.srt"
+    media = tmp_path / "episode.mkv"
+    media.write_bytes(b"video")
+
+    studio_export._write(target, b"first", lambda: None, True)
+    assert target.read_bytes() == b"first"
+
+    with pytest.raises(FileExistsError):
+        studio_export._write(target, b"second", lambda: None, True)
+    assert target.read_bytes() == b"first"
+    assert not list(tmp_path.glob(".studio-*"))
 
 
 def test_studio_picture_routes(client, scene, monkeypatch):

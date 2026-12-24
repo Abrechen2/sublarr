@@ -12,6 +12,7 @@ from threading import Lock
 import pysubs2
 
 from subtitle_tags import valid_tag
+from utils.atomic_write import move_no_replace
 
 _guard = Lock()
 
@@ -56,7 +57,7 @@ def _write(target, content, check, new):
         tmp.chmod(0o644)
         check()
         if new:
-            os.link(tmp, target)
+            move_no_replace(str(tmp), str(target))
         else:
             os.replace(tmp, target)
     finally:

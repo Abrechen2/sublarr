@@ -43,6 +43,8 @@ def _sentinel_settings():
         if name == "cleanup_signs_removal_level":  # validated enum-like string
             continue
         token = f"SNT{abs(hash(name)) % 10**8:08d}{name.replace('_', '')[:12]}"
+        if name.endswith("_color"):  # validated #rrggbb
+            token = f"#{abs(hash(name)) % 16**6:06x}"
         sentinels[name] = token
         if typing.get_origin(ann) is list:
             values[name] = [token]
