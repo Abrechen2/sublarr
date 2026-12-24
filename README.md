@@ -123,13 +123,18 @@ More: [Scope and limitations](https://sublarr.de/docs/getting-started/scope-and-
 - OCR for PGS/VobSub tracks (Tesseract), Whisper transcription when no text subtitle exists, embedded-stream removal without re-encoding
 - [Subtitle health](https://sublarr.de/docs/user-guide/subtitle-health/) checks and [subtitle repair](https://sublarr.de/docs/user-guide/subtitle-repair/)
 
+### 🎬 Subtitle Studio
+- Optional workspace: draft tracks with Whisper, translate, retime on the waveform and style ASS dialogue on the video
+- Find untranslated lines, missing dialogue and speech gaps, for one scene or a whole season
+- Exports are new ASS or SRT copies beside the video — see the [Studio guide](docs/SUBTITLE-STUDIO.md)
+
 ### 🖥️ Wanted & automation
 - Wanted scanner, event-driven by default (webhooks, manual triggers, file watcher), with an optional periodic fallback
 - Upgrade system that replaces low-quality subtitles when a better one appears; batch search with live progress
 - [Scheduler admin](https://sublarr.de/docs/user-guide/settings/scheduler/) under *Settings → System → Scheduler* (run now, pause, resume, edit trigger)
 
 ### 🌐 Translation
-Off by default. Turn it on in *Settings → Translation* and configure a backend: Ollama, DeepL, LibreTranslate, any OpenAI-compatible endpoint, Google Cloud Translation, Claude, Gemini, DeepSeek, Mistral, ChatGPT, Azure Translator or MyMemory. The result depends on the translation backend and model you choose — use at your own risk. See [Translation](https://sublarr.de/docs/user-guide/translation-llm/).
+Off by default. Turn it on in *Settings → Translation* and configure a backend: Ollama, DeepL, LibreTranslate, any OpenAI-compatible endpoint, Google Cloud Translation, Claude, Gemini, DeepSeek, Mistral, ChatGPT, Azure Translator or MyMemory. The result depends on the translation backend and model you choose — use at your own risk. Choose whether translations keep the source format or are written as SRT or ASS with your own styles. See [Translation](https://sublarr.de/docs/user-guide/translation-llm/).
 
 ---
 
@@ -145,6 +150,7 @@ Off by default. Turn it on in *Settings → Translation* and configure a backend
 |---|---|
 | **Dashboard** | Customizable widget grid — status, queue, recent activity, automation status |
 | **Library** | Series and movies with subtitle progress and bulk actions |
+| **Studio** | Create, translate and check subtitles next to the video (enable it in Settings) |
 | **Wanted** | Missing subtitles with one-click search, failure reasons and retry countdown |
 | **Activity** | Tabs for live queue, history and blacklist (`/queue` and `/history` redirect here) |
 | **Statistics** | Provider success rates, language distribution, quality trends |
@@ -192,6 +198,7 @@ Full reference: [Environment variables](https://sublarr.de/docs/getting-started/
 
 - **Sonarr & Radarr** — add the connection in *Settings → Connections*, then in Sonarr/Radarr add a webhook (*Settings → Connect → Webhook*) to `http://sublarr:5765/api/v1/webhook/sonarr` (or `/radarr`) for *On Import* and *On Upgrade*.
 - **Jellyfin / Emby / Plex / Kodi / Shoko** — add the server in *Settings → Connections*; Sublarr triggers a rescan after each subtitle download. Shoko additionally supplies authoritative AniDB IDs and absolute episode numbers.
+- **AI clients (MCP)** — grant each client its own read, review or repair-request access under *Settings → System → AI access via MCP*; you approve every file change.
 - **Standalone** — point Sublarr at your media folders; new video files are added to the wanted list.
 - **Remote *arr hosts** — when paths differ between hosts, set a [path mapping](https://sublarr.de/docs/user-guide/path-mapping/) in *Settings → Connections*.
 

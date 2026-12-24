@@ -9,45 +9,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2.0.0] - 2026-12-24
 
-### Subtitle Studio
+Sublarr 2.0 adds Subtitle Studio, scoped AI access through MCP and a choice of translation output
+format. It also contains the fixes prepared as 1.24.2, which was not released on its own.
 
-- Create subtitle tracks from a video or an existing SRT or ASS file. Transcribe with Whisper, translate into a separate track and adjust timing on the waveform.
-- Jump to possible untranslated lines or missing dialogue. Check speech gaps and scene cuts, then export a copy. Failed scans now show an error instead of appearing as silence.
-- Check external subtitles across a season in Library or Repair. Review findings before changing any files.
+### Added
+- **Subtitle Studio** (optional, off by default: *Settings → Subtitles → Subtitle Studio*) — create
+  tracks from a video or an existing SRT or ASS file, transcribe with Whisper, translate into a
+  separate track, adjust timing on the waveform and position ASS dialogue on the preview. Projects
+  resume where you left them. Export a track or a bundle as ASS or SRT copies beside the video, with
+  backup and undo when a Studio file is replaced.
+- **Checks for missed translations** — find possible untranslated lines, missing dialogue, mixed
+  scripts, speech gaps and scene cuts, jump straight to the scene and check a whole season from
+  Library or Repair without changing files. An AI review cannot approve an untranslated copy.
+- **AI access via MCP** (*Settings → System → AI access via MCP*) — each AI client gets its own
+  credential and role. Read and review clients only read; a client that may request repairs can
+  propose a restore, and you approve every file replacement in Sublarr.
+- **Translation output format** — automatic and manual translations keep the source format
+  (default), always write SRT or always write ASS, with an ASS style preview and a switch to keep
+  existing styles. SRT drops ASS layout and effects. Existing files change only when translated
+  again. (#267)
+- **Named model profiles and performance modes** — reuse a provider with another model ID, and limit
+  Whisper threads and translation concurrency on small servers.
+- A link to Finalarr on the About page.
 
-### AI access via MCP
-
-- Grant each AI client its own permissions. Inspect repair warnings and affected files before approving changes.
-
-### Translation output
-
-- Wanted now follows the downloaded subtitle format even when a provider first reports an unknown format. Automatic and manual translations can keep the source format (default), always write SRT or always write ASS. Settings → Translation → Output format includes an ASS preview, font, colors, outline, shadow, vertical margin and a switch to preserve existing ASS styles. SRT discards ASS layout and effects. Existing files are unchanged until translated again. (#267)
-
-### Upgrading to 2.0
-
-- Translation memory keeps older entries, but automatic translation starts with a new cache per series, model configuration, prompt and glossary. The counter includes older entries. A glossary change can cause the entire episode to be translated again. Check hosted provider costs before starting a batch.
-- Manage MCP clients in Settings → System → AI access via MCP, even with Studio disabled. Update the downloaded MCP client for paged repair previews. Follow each next_cursor until it is null, including after an empty page. Refresh earlier previews before requesting a restore.
-- Configure the media server path mapping when Sublarr and Jellyfin or Emby use different mount points. Targeted refresh requires a matching full path.
-
-## [1.24.2] - 2026-12-18
+### Changed
+- **The library opens faster** — the library collections load independently and are cached between
+  views, and unchanged startup status and activity statistics are no longer fetched repeatedly.
+- **Automation counts only new work** — unchanged earlier failures are skipped before the search
+  limit is applied.
+- **Large subtitle shifts are verified** against the dialogue of the embedded track before a file is
+  quarantined or rewritten; clipped lines are kept for review.
+- Japanese source language settings are respected, and a repeated download after a cleanup is
+  rejected.
 
 ### Fixed
 - **German ASS was missed when searches ran in parallel** — a provider whose per-second budget was
-  spent at that instant (AnimeTosho, the main source of German ASS) was dropped from the search, the
-  remaining provider answered with SRT only, and the miss was booked as a real failed attempt with a
-  long backoff. A spent per-second window is now waited out (about a second) instead of skipped.
-  Hour and day limits behave as before. (#92)
-- **A stray backslash left a whole ASS line in English** — when a model answered with a lone `\`
-  (typically where the source had a line break glued to the next word), the line was rejected and kept
-  in the source language. A stray backslash now separates words. Override tags in an answer are still
-  refused. Gemma 3 receives simple wrapped sentences as continuous dialogue and can use neighbouring
-  lines for context. Long ASS lines are wrapped again after translation. (#92)
-- **English dialogue in German subtitles** — isolated copied sentences and malformed escapes get
-  a targeted retry on Ollama. Suspect answers bypass translation memory, and likely English dialogue
-  still present in ASS or SRT is flagged in Activity. Existing files are unchanged.
-- **Chart tooltips were unreadable behind the legend** — on Statistics, the tooltip of the "Per day by
-  category" chart is taller than the plot, and the chart legend was painted over its lower rows, so
-  the text ran into the legend. Every chart tooltip now sits above the legend. (#91)
+  spent at that instant was dropped from the search, the remaining provider answered with SRT only,
+  and the miss was booked as a failed attempt. A spent per-second window is now waited out. (#92)
+- **A stray backslash left a whole ASS line in English** — a lone `\` in a model answer now
+  separates words instead of rejecting the line. Long ASS lines are wrapped again after
+  translation. (#92)
+- **English dialogue in German subtitles** — copied sentences and malformed escapes get a targeted
+  retry on Ollama, bypass translation memory and are flagged in Activity if still present.
+- **Wanted follows the downloaded format** even when a provider first reports an unknown one. (#267)
+- **Jellyfin and Emby refresh** finds episodes by title or folder, and ambiguous Jellyfin, Emby or
+  Shoko matches are rejected instead of refreshing the wrong item.
+- **Translation jobs no longer stay "running" forever** after a restart with a Redis queue.
+- Translation sources that stand in for an embedded track are no longer removed as temporary files.
+- Movie cards render correctly, Podnapisi failures are shown, and the update check survives a
+  reload.
+- Chart tooltips on Statistics sit above the legend. (#91)
+- Release highlights are shown only when they match the running version.
+
+### Security
+- The Gemini API key is sent in a header instead of the URL, and API keys, URL credentials and the
+  MyMemory contact address are removed from stored and displayed translation errors.
+
+### Upgrading to 2.0
+- Back up your configuration and database. The new database migrations (`mcp1_connector_access`,
+  `mcp2_last_used`, `rc4_download_digests`, `rc6_queue_input`) only add tables and columns and run
+  automatically.
+- **Translation memory** keeps older entries, but automatic translation starts a new cache per
+  series, model configuration, prompt and glossary. A glossary change can cause a whole episode to
+  be translated again. Check hosted provider costs before starting a batch.
+- Configure the media server path mapping when Sublarr and Jellyfin or Emby use different mount
+  points. A targeted refresh requires a matching full path.
 
 ## [1.24.1] - 2026-12-18
 
