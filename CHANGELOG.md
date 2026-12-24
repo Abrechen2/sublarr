@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-24
+
+### Subtitle Studio
+
+- Create subtitle tracks from a video or an existing SRT or ASS file. Transcribe with Whisper, translate into a separate track and adjust timing on the waveform.
+- Jump to possible untranslated lines or missing dialogue. Check speech gaps and scene cuts, then export a copy. Failed scans now show an error instead of appearing as silence.
+- Check external subtitles across a season in Library or Repair. Review findings before changing any files.
+
+### AI access via MCP
+
+- Grant each AI client its own permissions. Inspect repair warnings and affected files before approving changes.
+
 ### Translation output
 
 - Wanted now follows the downloaded subtitle format even when a provider first reports an unknown format. Automatic and manual translations can keep the source format (default), always write SRT or always write ASS. Settings → Translation → Output format includes an ASS preview, font, colors, outline, shadow, vertical margin and a switch to preserve existing ASS styles. SRT discards ASS layout and effects. Existing files are unchanged until translated again. (#267)

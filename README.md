@@ -18,7 +18,7 @@
 
 ---
 
-**[Quick Start](#-quick-start)** · **[Is it for you?](#-is-sublarr-for-you)** · **[Configuration](#️-configuration)** · **[Limitations](#️-known-limitations)** · **[Integrations](#-integrations)** · **[Website](https://sublarr.de)** · **[Docs](https://sublarr.de/docs/)**
+**[Subtitle Studio](docs/SUBTITLE-STUDIO.md)** · **[Quick Start](#-quick-start)** · **[Is it for you?](#-is-sublarr-for-you)** · **[Configuration](#️-configuration)** · **[Limitations](#️-known-limitations)** · **[Integrations](#-integrations)** · **[Website](https://sublarr.de)** · **[Docs](https://sublarr.de/docs/)**
 
 **Community:** [Discord](https://discord.gg/WjatsKzHXz) · [Reddit r/Sublarr](https://www.reddit.com/r/Sublarr/) · [GitHub Issues](https://github.com/Abrechen2/sublarr/issues)
 
@@ -42,11 +42,7 @@ What sets it apart:
 
 ---
 
-## Trying Sublarr 2.0
-
-[2.0.0-rc.7](https://github.com/Abrechen2/sublarr/releases/tag/v2.0.0-rc.7) is a test release for Linux AMD64 and ARM64. Use a separate instance with a copy of your configuration, database and sample files. The stable quick start below uses `latest`.
-
-### Subtitle Studio
+## New in 2.0 · Subtitle Studio
 
 Start with an episode, an existing subtitle file or a blank track. In **Settings → Subtitles → Subtitle Studio**, enable the workspace and open **Studio** in the sidebar.
 
@@ -54,11 +50,11 @@ Start with an episode, an existing subtitle file or a blank track. In **Settings
 2. Translate the track, compare the two languages and listen to a scene while adjusting the timing on the waveform.
 3. Export a copy. Use ASS to keep styled signs and dialogue on screen together, or SRT for plain text.
 
-[Walk through your first Studio project](docs/STUDIO-PREVIEW.md)
+[Walk through your first Studio project](docs/SUBTITLE-STUDIO.md)
 
-**Coming after RC7** · In the development build, select a finding to jump directly to a scene. In this example, the English sentence at 08:12 slipped through translation. You can also check an entire season for similar issues without changing the files.
+**Find missed translations.** Select a finding to jump directly to a scene. In this example, the English sentence at 08:12 slipped through translation. You can also check an entire season for similar issues without changing the files.
 
-[![Subtitle Studio flags an English line in German subtitles at 08:12](docs/studio-analysis.png)](docs/STUDIO-PREVIEW.md)
+[![Subtitle Studio flags an English line in German subtitles at 08:12](docs/studio-analysis.png)](docs/SUBTITLE-STUDIO.md)
 
 ### More in 2.0
 
