@@ -403,8 +403,8 @@ def get_audio_scenes():
     try:
         scenes = detect_scenes(mapped_path)
     except Exception:
-        logger.exception("Unexpected error detecting scenes")
-        return jsonify({"error": "Internal server error"}), 500
+        logger.exception("Media analysis failed")
+        return jsonify(error="Could not analyze media", code="scan_failed"), 422
     available = True
     try:
         from services.scene_detector import _import_scenedetect
@@ -463,8 +463,8 @@ def get_audio_speech():
     try:
         segments = detect_speech_segments(mapped_path, track_index)
     except Exception:
-        logger.exception("Unexpected error detecting speech segments")
-        return jsonify({"error": "Internal server error"}), 500
+        logger.exception("Media analysis failed")
+        return jsonify(error="Could not analyze media", code="scan_failed"), 422
     available = True
     try:
         from services.speech_detector import _import_webrtcvad

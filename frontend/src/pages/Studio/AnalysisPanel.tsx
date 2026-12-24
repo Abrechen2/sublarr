@@ -25,17 +25,19 @@ export function useEvidence(video: string | undefined, audio: number) {
   });
   const evidence = useMemo(
     () => ({
-      speech: speech.data?.available
-        ? speech.data.segments.map(x => ({
-            start: Math.round(x.start * 1000),
-            end: Math.round(x.end * 1000),
-          }))
-        : undefined,
-      scenes: scenes.data?.available
-        ? scenes.data.scenes.map(x => Math.round(x * 1000))
-        : undefined,
+      speech:
+        !speech.isError && speech.data?.available
+          ? speech.data.segments.map(x => ({
+              start: Math.round(x.start * 1000),
+              end: Math.round(x.end * 1000),
+            }))
+          : undefined,
+      scenes:
+        !scenes.isError && scenes.data?.available
+          ? scenes.data.scenes.map(x => Math.round(x * 1000))
+          : undefined,
     }),
-    [speech.data, scenes.data]
+    [speech.data, scenes.data, speech.isError, scenes.isError]
   );
   return { speech, scenes, evidence };
 }

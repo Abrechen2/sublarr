@@ -7,6 +7,8 @@ degradation path.
 
 from unittest.mock import patch
 
+import pytest
+
 from services.speech_detector import _frames_to_segments, detect_speech_segments
 
 
@@ -76,12 +78,24 @@ class TestDetectSpeechSegments:
         ):
             assert detect_speech_segments("/media/x.mkv") == []
 
-    def test_returns_empty_when_decode_fails(self):
+    def test_decode_failure_propagates(self):
         with (
             patch("services.speech_detector._import_webrtcvad"),
             patch(
                 "services.speech_detector._decode_pcm",
                 side_effect=RuntimeError("ffmpeg boom"),
             ),
+            pytest.raises(RuntimeError),
         ):
-            assert detect_speech_segments("/media/x.mkv") == []
+            detect_speech_segments("/media/x.mkv")
+
+
+@pytest.mark.parametrize("samples", [b"", bytes(3200)])
+def test_empty_stream_and_failed_classifier_are_not_silence(samples):
+    with (
+        patch("services.speech_detector._decode_pcm", return_value=samples),
+        patch("services.speech_detector._import_webrtcvad") as library,
+        pytest.raises(RuntimeError),
+    ):
+        library.return_value.Vad.return_value.is_speech.side_effect = RuntimeError("classifier")
+        detect_speech_segments("/media/test.mkv")

@@ -146,3 +146,18 @@ def test_profile_uses_provider_payload_and_parser_without_network(provider):
         answer = review(provider, dict(sourceLine="私は行かない。", draft="Ich gehe.", ui="de"))
         assert answer["suggestion"] == "Ich gehe nicht."
         call.assert_called_once()
+
+
+@pytest.mark.parametrize("line", ["Come back tomorrow!", "Привет!", "こんにちは", "مرحبا"])
+def test_review_does_not_clear_a_copy(line):
+    with (
+        patch("services.studio_review.resolve", return_value=("ollama", None)),
+        patch("services.studio_review.models.translator") as translator,
+    ):
+        translator.return_value._call_ollama_chat.return_value = (
+            '{"category":"ok","reason":"OK","suggestion":""}'
+        )
+        data = dict(ui="de", source="en", target="de", sourceLine=line, draft=line.upper() + "…")
+        assert review("ollama", data)["category"] == "untranslated"
+        data["target"] = "en"
+        assert review("ollama", data)["category"] == "ok"

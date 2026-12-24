@@ -2,6 +2,7 @@
 
 import json
 import re
+import unicodedata
 
 from services import studio_models as models
 from services.studio_profiles import resolve
@@ -25,6 +26,11 @@ def supported(name):
         "claude",
         "gemini",
     }
+
+
+def _dialogue(text):
+    # Compare dialogue across punctuation, spacing and Unicode presentation forms.
+    return "".join(c for c in unicodedata.normalize("NFKC", text).casefold() if c.isalnum())
 
 
 def review(name, data):
@@ -55,10 +61,24 @@ def review(name, data):
         isinstance(s, str) and len(s) <= 600 and s.isprintable() for s in [reason, suggestion]
     ):
         raise ValueError
+    original = _dialogue(data["sourceLine"])
+    different = data.get("source", "").split("-")[0] != data.get("target", "").split("-")[0]
     if (
-        re.search(r"[{}<>\\]", suggestion)
-        or suggestion.strip().casefold() == data["sourceLine"].strip().casefold()
+        output["category"] == "ok"
+        and different
+        and any(c.isalpha() for c in original)
+        and original == _dialogue(data.get("draft", ""))
     ):
+        return dict(
+            category="untranslated",
+            reason=(
+                "Der Wortlaut ist unverändert. Prüfe, ob das beabsichtigt ist."
+                if data["ui"] == "de"
+                else "The wording is unchanged. Check whether this is intentional."
+            ),
+            suggestion="",
+        )
+    if re.search(r"[{}<>\\]", suggestion) or _dialogue(suggestion) == original:
         suggestion = ""
     return dict(
         category=output["category"],

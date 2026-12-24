@@ -176,3 +176,17 @@ class TestSpeechRoute:
         body = resp.get_json()
         assert body["segments"] == [{"start": 1.0, "end": 2.5}]
         assert body["available"] is True
+
+
+def test_scan_failure_is_distinct_from_silence(client, tmp_path):
+    video = tmp_path / "test.mkv"
+    video.write_bytes(b"bad")
+    for route, detector in (("speech", "detect_speech_segments"), ("scenes", "detect_scenes")):
+        url = f"/api/v1/audio/{route}?file_path={video}"
+        with patch("routes.audio." + detector, side_effect=RuntimeError("private detail")):
+            response = client.get(url)
+            assert response.status_code == 422
+            assert response.get_json()["code"] == "scan_failed"
+            assert b"private detail" not in response.data
+        with patch("routes.audio." + detector, return_value=[]):
+            assert client.get(url).status_code == 200

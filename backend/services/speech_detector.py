@@ -15,10 +15,7 @@ split out from the ffmpeg/VAD I/O so the smoothing rules are unit-testable.
 
 from __future__ import annotations
 
-import logging
 import subprocess
-
-logger = logging.getLogger(__name__)
 
 # webrtcvad accepts 10/20/30 ms frames of 16-bit mono PCM at 8/16/32/48 kHz.
 _SAMPLE_RATE = 16000
@@ -114,35 +111,24 @@ def detect_speech_segments(
 ) -> list[dict[str, float]]:
     """Return speech segments ``[{"start", "end"}]`` (seconds) for a video.
 
-    Graceful degradation: returns ``[]`` when webrtcvad is unavailable or ffmpeg
-    fails, so the WaveformEditor simply omits the speech lane.
+    Missing dependencies are optional. Propagate decoding failures so the API
+    can distinguish an unreadable stream from a successful scan of silence.
     """
     try:
         webrtcvad = _import_webrtcvad()
     except ImportError:
-        logger.debug("webrtcvad not installed; returning empty speech segments")
         return []
 
-    try:
-        pcm = _decode_pcm(video_path, track_index)
-    except (
-        subprocess.TimeoutExpired,
-        subprocess.SubprocessError,
-        RuntimeError,
-        FileNotFoundError,
-    ) as exc:
-        logger.warning("Speech-segment decode failed for %s: %s", video_path, exc)
-        return []
+    pcm = _decode_pcm(video_path, track_index)
+    if not pcm:
+        raise RuntimeError("No audio samples decoded")
 
     vad = webrtcvad.Vad(aggressiveness)
     n_frames = len(pcm) // _FRAME_BYTES
     flags: list[bool] = []
     for k in range(n_frames):
         frame = pcm[k * _FRAME_BYTES : (k + 1) * _FRAME_BYTES]
-        try:
-            flags.append(bool(vad.is_speech(frame, _SAMPLE_RATE)))
-        except Exception:
-            flags.append(False)
+        flags.append(bool(vad.is_speech(frame, _SAMPLE_RATE)))
 
     segments = _frames_to_segments(flags, _FRAME_MS, total_ms=n_frames * _FRAME_MS)
     return [{"start": round(s, 3), "end": round(e, 3)} for s, e in segments]

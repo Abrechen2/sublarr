@@ -7,10 +7,6 @@ and the UI gracefully omits the markers.
 
 from __future__ import annotations
 
-import logging
-
-logger = logging.getLogger(__name__)
-
 
 def _import_scenedetect():
     """Lazy import of PySceneDetect.
@@ -43,14 +39,9 @@ def detect_scenes(video_path: str, threshold: float = 27.0) -> list[float]:
     try:
         detect, ContentDetector = _import_scenedetect()
     except ImportError:
-        logger.debug("PySceneDetect not installed; returning empty scene list")
         return []
 
-    try:
-        scenes = detect(video_path, ContentDetector(threshold=threshold))
-    except Exception as exc:  # pragma: no cover — pyscenedetect raises various
-        logger.warning("PySceneDetect failed for %s: %s", video_path, exc)
-        return []
+    scenes = detect(video_path, ContentDetector(threshold=threshold))
 
     boundaries: list[float] = []
     for scene in scenes:
