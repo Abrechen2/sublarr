@@ -23,20 +23,49 @@ export function SecurityTab() {
   const [confirmPw, setConfirmPw] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [pwError, setPwError] = useState('')
+  const [enabling, setEnabling] = useState(false)
+
+  function resetPwFields() {
+    setCurrentPw(''); setNewPw(''); setConfirmPw(''); setPwError('')
+  }
 
   const { mutate: doToggle, isPending: toggling } = useMutation({
-    mutationFn: (enabled: boolean) => toggleAuth(enabled),
+    mutationFn: (enabled: boolean) => toggleAuth(enabled, enabled ? newPw : undefined),
     onSuccess: (_, enabled) => {
+      setEnabling(false)
+      resetPwFields()
       queryClient.invalidateQueries({ queryKey: ['auth-status'] })
       toast(enabled ? t('security_tab.auth_enabled') : t('security_tab.auth_disabled'), 'success')
     },
-    onError: () => toast(t('security_tab.auth_update_failed'), 'error'),
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
+      toast(msg ?? t('security_tab.auth_update_failed'), 'error')
+    },
   })
+
+  // Switching on only opens the password form; the server is called on submit.
+  function handleSwitch(on: boolean) {
+    resetPwFields()
+    if (auth?.enabled) doToggle(on)
+    else setEnabling(on)
+  }
+
+  function newPasswordIsValid(): boolean {
+    setPwError('')
+    if (newPw.length < 8) { setPwError(t('security_tab.pw_too_short')); return false }
+    if (newPw !== confirmPw) { setPwError(t('security_tab.pw_mismatch')); return false }
+    return true
+  }
+
+  function handleEnable(e: React.FormEvent) {
+    e.preventDefault()
+    if (newPasswordIsValid()) doToggle(true)
+  }
 
   const { mutate: doChangePw, isPending: changingPw } = useMutation({
     mutationFn: () => changePassword(currentPw, newPw),
     onSuccess: () => {
-      setCurrentPw(''); setNewPw(''); setConfirmPw(''); setPwError('')
+      resetPwFields()
       toast(t('security_tab.password_changed'), 'success')
     },
     onError: (err: unknown) => {
@@ -47,10 +76,7 @@ export function SecurityTab() {
 
   function handleChangePw(e: React.FormEvent) {
     e.preventDefault()
-    setPwError('')
-    if (newPw.length < 8) { setPwError(t('security_tab.pw_too_short')); return }
-    if (newPw !== confirmPw) { setPwError(t('security_tab.pw_mismatch')); return }
-    doChangePw()
+    if (newPasswordIsValid()) doChangePw()
   }
 
   const inputStyle = {
@@ -76,8 +102,28 @@ export function SecurityTab() {
       <SettingsCard title={t('security.ui_auth_title')} icon={Shield}>
         <SettingRow label={t('security.require_login')}
           description={t('security.require_login_desc')}>
-          <Toggle checked={auth?.enabled ?? false} onChange={(v) => doToggle(v)} disabled={toggling} />
+          <Toggle checked={(auth?.enabled ?? false) || enabling} onChange={handleSwitch} disabled={toggling} />
         </SettingRow>
+        {enabling && !auth?.enabled && (
+          <form onSubmit={handleEnable} className="space-y-3 pt-3">
+            <div>
+              <label htmlFor="enable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.new_password')}</label>
+              <input id="enable-pw" type="password" autoComplete="new-password" autoFocus
+                value={newPw} onChange={(e) => setNewPw(e.target.value)} style={inputStyle} />
+            </div>
+            <div>
+              <label htmlFor="enable-pw-confirm" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.confirm_new_password')}</label>
+              <input id="enable-pw-confirm" type="password" autoComplete="new-password"
+                value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} style={inputStyle} />
+            </div>
+            {pwError && <p role="alert" className="text-xs" style={{ color: 'var(--color-error)' }}>{pwError}</p>}
+            <button type="submit" disabled={toggling || !newPw || !confirmPw}
+              className="rounded-lg px-4 py-1.5 text-sm font-semibold transition-opacity disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)', color: '#fff' }}>
+              {toggling ? t('security_tab.saving') : t('security_tab.enable_login')}
+            </button>
+          </form>
+        )}
       </SettingsCard>
 
       {auth?.enabled && (

@@ -149,7 +149,7 @@ def setup():
 
     if action == "disable":
         ui_auth._save_config_entry("ui_auth_enabled", "false")
-        ui_auth._save_config_entry("ui_password_hash", "disabled")
+        ui_auth._save_config_entry("ui_password_hash", ui_auth.NO_PASSWORD)
         logger.info("UI auth disabled during first-run setup")
         return jsonify({"status": "disabled"})
 
@@ -224,7 +224,7 @@ def login():
     password = body.get("password", "")
     pw_hash = ui_auth._get_config_entry("ui_password_hash") or ""
 
-    if pw_hash == "disabled" or not ui_auth.verify_password(password, pw_hash):
+    if pw_hash == ui_auth.NO_PASSWORD or not ui_auth.verify_password(password, pw_hash):
         logger.warning("Failed UI login attempt from %s", request.remote_addr)
         return jsonify({"error": "Invalid password"}), 401
 
@@ -335,7 +335,7 @@ def toggle():
       tags:
         - Auth
       summary: Toggle auth
-      description: Enables or disables UI password authentication. Requires an active session or a valid API key.
+      description: Enables or disables UI password authentication. Requires an active session or a valid API key. Disabling deletes the password; enabling needs a new one.
       security:
         - sessionAuth: []
         - apiKeyAuth: []
@@ -349,6 +349,12 @@ def toggle():
               properties:
                 enabled:
                   type: boolean
+                new_password:
+                  type: string
+                  description: Required when switching authentication on. Minimum 8 characters.
+                password:
+                  type: string
+                  description: Current password, required when authenticating with the API key.
       responses:
         200:
           description: Auth toggled
@@ -361,9 +367,11 @@ def toggle():
                     type: string
                     enum: [enabled, disabled]
         400:
-          description: enabled field missing or not boolean
+          description: enabled field missing or not boolean, or new_password missing or too short
         401:
           description: Not authenticated
+        403:
+          description: API key used without the current password
     """
     body = request.get_json(silent=True) or {}
     if not _is_session_authenticated():
@@ -372,7 +380,9 @@ def toggle():
         # Sonarr, Radarr and Jellyfin may hold the API key; on its own it must
         # not switch sign-in off and open the password-less session (#71).
         pw_hash = ui_auth._get_config_entry("ui_password_hash") or ""
-        if pw_hash == "disabled" or not ui_auth.verify_password(body.get("password", ""), pw_hash):
+        if pw_hash == ui_auth.NO_PASSWORD or not ui_auth.verify_password(
+            body.get("password", ""), pw_hash
+        ):
             logger.warning(
                 "Auth toggle with API key refused for %s: wrong password", request.remote_addr
             )
@@ -387,8 +397,24 @@ def toggle():
     if not isinstance(enabled, bool):
         return jsonify({"error": "'enabled' must be a boolean"}), 400
 
+    # Switching sign-in on asks for a password every time, so an old one can
+    # never come back with the switch (#134).
+    new_password = None
+    if enabled and not ui_auth.is_ui_auth_enabled():
+        new_password = body.get("new_password")
+        if not isinstance(new_password, str) or len(new_password) < _MIN_PASSWORD_LENGTH:
+            return jsonify(
+                {"error": f"Password must be at least {_MIN_PASSWORD_LENGTH} characters"}
+            ), 400
+
+    if new_password:
+        ui_auth._save_config_entry("ui_password_hash", ui_auth.hash_password(new_password))
     ui_auth._save_config_entry("ui_auth_enabled", "true" if enabled else "false")
+    if not enabled:
+        ui_auth._save_config_entry("ui_password_hash", ui_auth.NO_PASSWORD)
     # Sessions issued under the other mode end with it (#73).
     ui_auth.end_all_sessions()
+    if new_password:
+        ui_auth.start_session()
     logger.info("UI auth %s", "enabled" if enabled else "disabled")
     return jsonify({"status": "enabled" if enabled else "disabled"})

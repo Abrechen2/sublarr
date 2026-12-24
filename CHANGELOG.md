@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An old password no longer comes back with the login switch.** Switching login off now deletes
+  the password. Switching it on asks for a new one, entered twice, and keeps the browser that set it
+  signed in. Before, the switch reused whatever had been set earlier and showed the login screen at
+  once. `POST /api/v1/auth/toggle` now needs `new_password` when it switches login on.
+
 ## [2.0.0] - 2026-12-24
 
 Sublarr 2.0 adds Subtitle Studio, scoped AI access through MCP and a choice of translation output

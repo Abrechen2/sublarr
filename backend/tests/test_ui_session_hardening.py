@@ -112,11 +112,94 @@ def test_free_session_does_not_travel_out_of_the_lan(app, store):
 
 def test_free_session_ends_when_auth_is_enabled(app, store):
     _disabled(store)
+    other = app.test_client()
+    with app.test_client() as c:
+        other.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        c.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": True, "new_password": "new-password-1"},
+            environ_base=LAN,
+        )
+        assert r.status_code == 200
+        assert other.get("/api/v1/config", environ_base=LAN).status_code == 401
+        # whoever just chose the password stays signed in
+        assert c.get("/api/v1/config", environ_base=LAN).status_code == 200
+
+
+# -- #134: switching sign-in off forgets the password ----------------------
+
+
+def _signed_in(client, password="correct-horse"):
+    r = client.post("/api/v1/auth/login", json={"password": password}, environ_base=LAN)
+    assert r.status_code == 200
+
+
+def test_disabling_deletes_the_password(app, store):
+    _enabled(store)
+    with app.test_client() as c:
+        _signed_in(c)
+        r = c.post("/api/v1/auth/toggle", json={"enabled": False}, environ_base=LAN)
+        assert r.status_code == 200
+    assert store["ui_password_hash"] == "disabled"
+    assert store["ui_auth_enabled"] == "false"
+
+
+@pytest.mark.parametrize("new_password", [None, "", "1234567", 12345678])
+def test_enabling_needs_a_new_password(app, store, new_password):
+    """A password from long ago must not come back with the switch."""
+    _enabled(store)
+    store["ui_auth_enabled"] = "false"
+    body = {"enabled": True}
+    if new_password is not None:
+        body["new_password"] = new_password
     with app.test_client() as c:
         c.post("/api/v1/auth/login", json={}, environ_base=LAN)
-        r = c.post("/api/v1/auth/toggle", json={"enabled": True}, environ_base=LAN)
+        r = c.post("/api/v1/auth/toggle", json=body, environ_base=LAN)
+        assert r.status_code == 400
+    assert store["ui_auth_enabled"] == "false"
+
+
+def test_enabling_replaces_a_stale_password(app, store):
+    _enabled(store, "old-password")
+    store["ui_auth_enabled"] = "false"
+    with app.test_client() as c:
+        c.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": True, "new_password": "new-password-1"},
+            environ_base=LAN,
+        )
         assert r.status_code == 200
-        assert c.get("/api/v1/config", environ_base=LAN).status_code == 401
+    with app.test_client() as c:
+        old = c.post("/api/v1/auth/login", json={"password": "old-password"}, environ_base=LAN)
+        assert old.status_code == 401
+        _signed_in(c, "new-password-1")
+
+
+def test_api_key_alone_cannot_choose_a_password(app, store):
+    _disabled(store)
+    with app.test_client() as c:
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": True, "new_password": "new-password-1"},
+            headers={"X-Api-Key": API_KEY},
+            environ_base=LAN,
+        )
+        assert r.status_code == 403
+    assert store["ui_password_hash"] == "disabled"
+
+
+def test_change_password_without_a_password_is_refused_not_a_crash(app, store):
+    _disabled(store)
+    with app.test_client() as c:
+        c.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/change-password",
+            json={"current_password": "anything", "new_password": "new-password-1"},
+            environ_base=LAN,
+        )
+        assert r.status_code == 401
 
 
 def test_a_forged_session_without_generation_is_refused(app, store):

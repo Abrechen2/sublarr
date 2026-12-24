@@ -87,12 +87,17 @@ def _invalidate_cache() -> None:
     _session_state_cache = None
 
 
+# Stored instead of a hash while sign-in is off. The entry has to stay, or the
+# instance would count as never set up and offer the first-run screen again.
+NO_PASSWORD = "disabled"
+
+
 def hash_password(password: str) -> str:
     return bcrypt.hashpw(password.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(password: str, hashed: str) -> bool:
-    if not password:
+    if not password or not hashed or hashed == NO_PASSWORD:
         return False
     return bcrypt.checkpw(password.encode(), hashed.encode())
 
