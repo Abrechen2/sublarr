@@ -46,6 +46,7 @@ describe('SecurityTab sign-in switch (#134)', () => {
 
   it('asks for the password twice before switching sign-in on', async () => {
     renderTab()
+    await waitFor(() => expect(loginSwitch()).toBeEnabled())
     fireEvent.click(loginSwitch())
     expect(toggleAuth).not.toHaveBeenCalled()
 
@@ -59,11 +60,24 @@ describe('SecurityTab sign-in switch (#134)', () => {
     await waitFor(() => expect(toggleAuth).toHaveBeenCalledWith(true, 'new-password-1'))
   })
 
-  it('closes the form when the switch goes back', () => {
+  it('closes the form when the switch goes back', async () => {
     renderTab()
+    await waitFor(() => expect(loginSwitch()).toBeEnabled())
     fireEvent.click(loginSwitch())
     fireEvent.click(loginSwitch())
     expect(screen.queryByLabelText('security.new_password')).not.toBeInTheDocument()
+    expect(toggleAuth).not.toHaveBeenCalled()
+  })
+
+  it('waits for the saved mode and clears pending passwords on cancel', async () => {
+    renderTab()
+    expect(loginSwitch()).toBeDisabled()
+    await waitFor(() => expect(loginSwitch()).toBeEnabled())
+    fireEvent.click(loginSwitch())
+    fireEvent.change(screen.getByLabelText('security.new_password'), { target: { value: 'temporary' } })
+    fireEvent.click(screen.getByRole('button', { name: 'common:actions.cancel' }))
+    fireEvent.click(loginSwitch())
+    expect(screen.getByLabelText('security.new_password')).toHaveValue('')
     expect(toggleAuth).not.toHaveBeenCalled()
   })
 

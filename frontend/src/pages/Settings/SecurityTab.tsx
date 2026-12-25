@@ -28,7 +28,7 @@ export function SecurityTab() {
   const [offPw, setOffPw] = useState('')
 
   function resetPwFields() {
-    setCurrentPw(''); setNewPw(''); setConfirmPw(''); setOffPw(''); setPwError('')
+    setCurrentPw(''); setNewPw(''); setConfirmPw(''); setOffPw(''); setPwError(''); setShowPw(false)
   }
 
   const { mutate: doToggle, isPending: toggling } = useMutation({
@@ -61,6 +61,7 @@ export function SecurityTab() {
 
   function handleSwitchSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!auth || toggling) return
     if (authOn) doToggle(false)
     else if (newPasswordIsValid()) doToggle(true)
   }
@@ -105,35 +106,38 @@ export function SecurityTab() {
       <SettingsCard title={t('security.ui_auth_title')} icon={Shield}>
         <SettingRow label={t('security.require_login')}
           description={t('security.require_login_desc')}>
-          <Toggle checked={asking ? !authOn : authOn} onChange={handleSwitch} disabled={toggling} />
+          <Toggle checked={asking ? !authOn : authOn} onChange={handleSwitch} disabled={!auth || toggling || changingPw} />
         </SettingRow>
         {asking && (
           <form onSubmit={handleSwitchSubmit} className="space-y-3 pt-3">
             {authOn ? (
               <div>
-                <label htmlFor="disable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.current_password')}</label>
+                <label htmlFor="disable-pw" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">{t('security.current_password')}</label>
                 <input id="disable-pw" type="password" autoComplete="current-password" autoFocus
                   value={offPw} onChange={(e) => setOffPw(e.target.value)} style={inputStyle} />
               </div>
             ) : (
               <>
                 <div>
-                  <label htmlFor="enable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.new_password')}</label>
+                  <label htmlFor="enable-pw" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">{t('security.new_password')}</label>
                   <input id="enable-pw" type="password" autoComplete="new-password" autoFocus
                     value={newPw} onChange={(e) => setNewPw(e.target.value)} style={inputStyle} />
                 </div>
                 <div>
-                  <label htmlFor="enable-pw-confirm" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.confirm_new_password')}</label>
+                  <label htmlFor="enable-pw-confirm" className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">{t('security.confirm_new_password')}</label>
                   <input id="enable-pw-confirm" type="password" autoComplete="new-password"
                     value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} style={inputStyle} />
                 </div>
               </>
             )}
-            {pwError && <p role="alert" className="text-xs" style={{ color: 'var(--color-error)' }}>{pwError}</p>}
+            {pwError && <p role="alert" className="text-xs text-[var(--color-error)]">{pwError}</p>}
             <button type="submit" disabled={toggling || (authOn ? !offPw : !newPw || !confirmPw)}
-              className="rounded-lg px-4 py-1.5 text-sm font-semibold transition-opacity disabled:opacity-50"
-              style={{ backgroundColor: 'var(--accent)', color: '#fff' }}>
+              className="rounded-lg bg-accent px-4 py-1.5 text-sm font-semibold text-black transition-opacity disabled:opacity-50">
               {toggling ? t('security_tab.saving') : authOn ? t('security_tab.disable_login') : t('security_tab.enable_login')}
+            </button>
+            <button type="button" disabled={toggling} onClick={() => handleSwitch(authOn)}
+              className="ms-2 rounded-lg border border-[var(--border)] px-4 py-1.5 text-sm disabled:opacity-50">
+              {t('common:actions.cancel')}
             </button>
           </form>
         )}
