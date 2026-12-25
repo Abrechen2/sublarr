@@ -82,3 +82,44 @@ def test_terminal_sources_do_not_starve_next_page(app_ctx, tmp_path):
     assert repo.get_counts()["failed"] == 100
     source.write_bytes(b"dialogue")
     assert available_queue_items(items, []) == (items, [])
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "No dialog lines found to translate",
+        "No dialog lines found in SRT",
+        "Source subtitle looks like signs only, not the full dialogue: 8 events",
+    ],
+)
+def test_rejected_dialogue_reaches_providers_only_when_due(app_ctx, tmp_path, reason):
+    from services.wanted_search_filters import _filter_eligible
+
+    repo = SubtitleAutomationQueueRepository()
+    source = tmp_path / "Episode.eng.ass"
+    source.write_bytes(b"signs")
+    row = dict(
+        id=14,
+        file_path=str(tmp_path / "Episode.mkv"),
+        target_language="de",
+        _local_source_path=str(source),
+        failure_kind="translation_error",
+        search_count=6,
+    )
+    key = repo.enqueue(
+        wanted_item_id=14,
+        file_path=row["file_path"],
+        target_language="de",
+        task_type="sidecar_translate",
+        source_path=str(source),
+    )
+    repo.mark_failed(key, error=reason, next_retry_at=None)
+    local, providers = available_queue_items([row], [])
+    assert not local and providers == [row]
+    settings = SimpleNamespace(wanted_max_search_attempts=3)
+    row["retry_after"] = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    assert not _filter_eligible(providers, settings)
+    row["retry_after"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    assert _filter_eligible(providers, settings) == [row]
+    source.write_bytes(b"new full dialogue")
+    assert available_queue_items([row], []) == ([row], [])

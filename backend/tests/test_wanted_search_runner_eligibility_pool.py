@@ -166,3 +166,57 @@ def test_max_items_still_caps_per_tick_workload(app_ctx, monkeypatch, fake_worke
 
     assert summary["total"] == max_items
     assert summary["processed"] == max_items
+
+
+def test_terminal_signs_are_searched_after_cooldown_without_requeuing_translation(
+    app_ctx, monkeypatch, fake_worker, tmp_path
+):
+    from config import get_settings
+    from db.repositories.subtitle_automation_queue import SubtitleAutomationQueueRepository
+    from services.wanted_search_runner import run_wanted_search
+
+    _configure_settings(monkeypatch, 1)
+    settings = get_settings()
+    for flag in (
+        "wanted_auto_translate",
+        "subtitle_automation_enabled",
+        "subtitle_automation_queue_enabled",
+    ):
+        monkeypatch.setattr(settings, flag, True)
+    now = datetime.now(UTC)
+    source = tmp_path / "Episode.eng.ass"
+    source.write_bytes(b"signs")
+    repo = SubtitleAutomationQueueRepository()
+    pool = []
+    for i, delay in enumerate((5, -1, -1), start=1):
+        row = _item(
+            i,
+            last_search_at=_iso(now - timedelta(days=1)),
+            retry_after=_iso(now + timedelta(hours=delay)),
+            search_count=5,
+        )
+        row.update(
+            target_language="de",
+            failure_kind="translation_error",
+            file_path=str(tmp_path / f"{i}.mkv"),
+            existing_sub=None,
+        )
+        key = repo.enqueue(
+            wanted_item_id=i,
+            file_path=row["file_path"],
+            target_language="de",
+            task_type="sidecar_translate",
+            source_path=str(source),
+        )
+        repo.mark_failed(key, error="No dialog lines found to translate", next_retry_at=None)
+        pool.append(row)
+    with (
+        patch(
+            "db.wanted.get_items_for_scheduled_search", side_effect=_fake_fair_order_selector(pool)
+        ),
+        patch("translator._helpers.find_any_source_sub", return_value=(str(source), "en")),
+    ):
+        result = run_wanted_search(app=app_ctx, include_upgrades=True)
+    assert fake_worker == [2]
+    assert result["processed"] == 1
+    assert repo.get_counts()["failed"] == 3

@@ -1261,6 +1261,14 @@ def _fallback_translate_file(ctx: dict) -> dict:
         from translator import translate_file
 
         arr_context = _build_arr_context(item)
+        # Keep the effective provider restriction, including targeted rechecks.
+        filters = ctx.get("_pf")
+        if filters is None:
+            filters = _load_profile_filters(item, item_id)
+        if filters.get("enabled_providers"):
+            arr_context["allowed_providers"] = list(filters["enabled_providers"])
+        if filters.get("scoring_preset"):
+            arr_context["scoring_preset"] = filters["scoring_preset"]
         job = create_job(file_path, force=False, arr_context=arr_context if arr_context else None)
         update_job(job["id"], "running")
         # Prefer the item's profile source language (per-profile translation
@@ -1420,7 +1428,9 @@ def _build_arr_context(item: dict) -> dict:
     Standalone ids travel along so the translation (also a retried job) uses
     the title's profile backend and glossary.
     """
-    arr_context: dict = {}
+    from translator.search_metadata import wanted_identity
+
+    arr_context = wanted_identity(item)
     for key in ARR_CONTEXT_KEYS:
         if item.get(key):
             arr_context[key] = item[key]

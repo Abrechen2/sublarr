@@ -5,6 +5,7 @@ import os
 
 from config import get_settings
 from translator.output_paths import get_output_path_for_lang
+from translator.search_metadata import identity, usable
 
 logger = logging.getLogger(__name__)
 
@@ -22,20 +23,52 @@ def _build_video_query(mkv_path, context=None):
         full_only=True,
     )
 
-    if context:
-        query.series_title = context.get("series_title", "")
-        query.title = context.get("title", "")
-        if context.get("season") is not None:
-            query.season = context["season"]
-        if context.get("episode") is not None:
-            query.episode = context["episode"]
-        query.imdb_id = context.get("imdb_id", "")
-        query.anidb_id = context.get("anidb_id")
-        query.anilist_id = context.get("anilist_id")
-        query.tvdb_id = context.get("tvdb_id")
-        query.sonarr_series_id = context.get("sonarr_series_id")
-        query.sonarr_episode_id = context.get("sonarr_episode_id")
+    from wanted_search.metadata_enrichers import (
+        _enrich_from_filename,
+        _enrich_from_radarr,
+        _enrich_from_sonarr,
+        _enrich_from_standalone_movie,
+        _enrich_from_standalone_series,
+    )
 
+    ctx = context or {}
+    item = {**ctx, "file_path": mkv_path, "id": 0}
+    query.sonarr_series_id = ctx.get("sonarr_series_id")
+    query.sonarr_episode_id = ctx.get("sonarr_episode_id")
+    query.allowed_providers = list(ctx.get("allowed_providers") or [])
+    query.scoring_preset = ctx.get("scoring_preset") or ""
+    if query.sonarr_episode_id and query.sonarr_series_id:
+        _enrich_from_sonarr(query, item)
+    elif ctx.get("radarr_movie_id"):
+        _enrich_from_radarr(query, item)
+    elif ctx.get("standalone_series_id"):
+        _enrich_from_standalone_series(query, item)
+    elif ctx.get("standalone_movie_id"):
+        _enrich_from_standalone_movie(query, item)
+
+    # Incomplete metadata and legacy jobs with IDs only still have the filename.
+    for key, value in identity(ctx).items():
+        if getattr(query, key) in ("", None):
+            setattr(query, key, value)
+    episode = bool(
+        query.sonarr_episode_id
+        or query.series_title
+        or query.episode is not None
+        or query.season is not None
+        or ctx.get("standalone_series_id")
+    )
+    if (
+        episode
+        and not query.series_title
+        and query.title
+        and query.is_episode
+        and not query.sonarr_episode_id
+    ):
+        query.series_title = query.title
+    if (episode and not (query.is_episode and query.series_title)) or (
+        not episode and not query.title
+    ):
+        _enrich_from_filename(query, item)
     return query
 
 
@@ -58,6 +91,9 @@ def _search_providers_for_target_ass(mkv_path, context=None, target_language=Non
         manager = get_provider_manager()
 
         query = _build_video_query(mkv_path, context)
+        if not usable(query):
+            logger.info("Skipping target lookup without a usable media identity")
+            return None
         query.languages = [tgt_lang]
 
         result = manager.search_and_download_best(query, format_filter=SubtitleFormat.ASS)
@@ -115,14 +151,17 @@ def _search_providers_for_source_sub(mkv_path, context=None, source_languages=No
             if lang and lang not in langs:
                 langs.append(lang)
 
-        for lang in langs:
-            query = _build_video_query(mkv_path, context)
-            query.languages = [lang]
+        from copy import deepcopy
 
-            # Prefer ASS, fall back to any format (SRT most likely).
-            result = manager.search_and_download_best(query, format_filter=SubtitleFormat.ASS)
-            if not (result and result.content):
-                result = manager.search_and_download_best(query)
+        template = _build_video_query(mkv_path, context)
+        if not usable(template):
+            logger.info("Skipping source lookup without a usable media identity")
+            return None, None, 0, None
+
+        for lang in langs:
+            query = deepcopy(template)
+            query.languages = [lang]
+            result = manager.search_and_download_best(query, preferred_format=SubtitleFormat.ASS)
             if result and result.content:
                 ext = result.format.value if result.format.value != "unknown" else "srt"
                 # save_subtitle may rewrite the extension — use the returned path

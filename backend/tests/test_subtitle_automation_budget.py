@@ -196,3 +196,22 @@ def test_long_translation_waits_for_fresh_tick(runner, automation_on):
     assert Q.TASK_SIDECAR_TRANSLATE in claimed[0]
     assert Q.TASK_SIDECAR_TRANSLATE not in claimed[1]
     assert Q.TASK_AUTO_SYNC in claimed[1] or Q.TASK_EMBEDDED_EXTRACT in claimed[1]
+
+
+def test_scheduled_drain_leaves_room_for_the_next_tick(monkeypatch):
+    from services import subtitle_automation_runner as runner
+
+    clock = [0]
+    worker = runner.SubtitleAutomationRunner()
+    monkeypatch.setattr(worker, "_discard_disabled", lambda: None)
+    monkeypatch.setattr(runner, "_eligible_task_types", lambda: {"sidecar_translate"})
+    monkeypatch.setattr(runner, "abort_requested", lambda: False)
+
+    def slow_item(**kwargs):
+        clock[0] += 320
+        return True
+
+    monkeypatch.setattr(worker, "process_one", slow_item)
+    with patch.object(runner.time, "monotonic", lambda: clock[0]):
+        assert worker.drain(budget_s=1800, interval_s=600) == 1
+        assert worker.drain(budget_s=1800, interval_s=120) == 1

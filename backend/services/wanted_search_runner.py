@@ -307,7 +307,24 @@ def run_wanted_search(
     # the retry_after gate — they need zero provider calls, so they must
     # never wait behind the same backoff as items with no local material at
     # all (see _split_local_translate_items docstring).
+    candidates_for_search = items
     local_translate_items, items = _split_local_translate_items(items, settings)
+
+    automation_on = bool(getattr(settings, "subtitle_automation_enabled", False)) and bool(
+        getattr(settings, "subtitle_automation_queue_enabled", True)
+    )
+    queue_excluded = 0
+    if automation_on and local_translate_items:
+        from services.wanted_search_filters import available_queue_items
+
+        # A rejected signs-only file must not hide a new provider result.
+        # Route it BEFORE cooldown, budget and per-tick caps, preserving order.
+        local_count = len(local_translate_items)
+        local_translate_items, retry = available_queue_items(local_translate_items, [])
+        queue_excluded = local_count - len(local_translate_items) - len(retry)
+        if retry:
+            ids = {i["id"] for i in items + retry}
+            items = [i for i in candidates_for_search if i["id"] in ids]
 
     # Filter by backoff / cooldown — runs across the FULL fetched pool so due
     # items are never invisible to this filter (see _ELIGIBILITY_FETCH_CAP).
@@ -356,16 +373,12 @@ def run_wanted_search(
     # bounds the actual workload without reintroducing the LIMIT-before-filter
     # starvation bug. Ordering (fair/newest_first/weighted, plus the min-prefix
     # items kept at the front) is preserved since we only slice the list.
-    automation_on = bool(getattr(settings, "subtitle_automation_enabled", False)) and bool(
-        getattr(settings, "subtitle_automation_queue_enabled", True)
-    )
-    candidates_before_queue_check = len(eligible) + len(local_translate_items)
-    if automation_on and (eligible or local_translate_items):
+    if automation_on and eligible:
         from services.wanted_search_filters import available_queue_items
 
-        local_translate_items, eligible = available_queue_items(local_translate_items, eligible)
-
-    queue_excluded = candidates_before_queue_check - len(eligible) - len(local_translate_items)
+        _, available = available_queue_items([], eligible)
+        queue_excluded += len(eligible) - len(available)
+        eligible = available
     eligible = eligible[:max_items]
 
     # The sidecar phase needs its own bound. It is split off the raw fetch pool

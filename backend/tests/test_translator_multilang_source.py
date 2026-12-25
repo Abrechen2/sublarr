@@ -113,7 +113,7 @@ def test_provider_search_iterates_source_languages(tmp_path):
 
     tried: list[list[str]] = []
 
-    def _search(query, format_filter=None):
+    def _search(query, format_filter=None, preferred_format=None):
         tried.append(list(query.languages))
         # Miss on English, hit on Japanese (any-format branch).
         if query.languages == ["ja"] and format_filter is None:
@@ -142,7 +142,7 @@ def test_provider_search_iterates_source_languages(tmp_path):
     assert lang == "ja"
     assert fmt == "srt"
     assert score == 88
-    assert ["en"] in tried and ["ja"] in tried  # preferred tried before fallback
+    assert tried == [["en"], ["ja"]]  # preferred tried before fallback
 
 
 # --- translation direction threading -----------------------------------------

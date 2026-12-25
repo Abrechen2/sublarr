@@ -286,6 +286,7 @@ class ProviderManager(SearchCoordinatorMixin, ConfigResolvingMixin, StatusReport
         min_score: int = 0,
         must_contain: list[str] | None = None,
         must_not_contain: list[str] | None = None,
+        preferred_format: SubtitleFormat | None = None,
     ) -> SubtitleResult | None:
         """Convenience: search with fallback, pick best, download it.
 
@@ -302,6 +303,7 @@ class ProviderManager(SearchCoordinatorMixin, ConfigResolvingMixin, StatusReport
             download_fn=functools.partial(self.download, raise_skips=True),
             update_stats_fn=update_provider_stats,
             query=query,
+            preferred_format=preferred_format,
             format_filter=format_filter,
             min_score=min_score,
             must_contain=must_contain,

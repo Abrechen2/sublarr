@@ -171,8 +171,17 @@ def _build_arr_context(data):
         "source_language": getattr(settings, "source_language", "en"),
         "target_language": getattr(settings, "target_language", "de"),
     }
+    from translator.search_metadata import identity
+
+    context.update(identity(data))
     series_id = data.get("sonarr_series_id")
     episode_id = data.get("sonarr_episode_id")
+    movie_id = data.get("radarr_movie_id")
+    if not series_id and type(movie_id) is int and 0 < movie_id <= 2**31 - 1:
+        context["radarr_movie_id"] = movie_id
+        instance = data.get("instance_name")
+        if isinstance(instance, str) and 0 < len(instance) <= 120:
+            context["instance_name"] = instance
     if series_id:
         context["sonarr_series_id"] = series_id
         if episode_id:

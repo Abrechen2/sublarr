@@ -439,8 +439,9 @@ def _translate_local_sidecar_items(
 def available_queue_items(local, eligible):
     """Apply the tick limit *after* excluding blocked work, not before.
 
-    Do not divert known failures into expensive provider searches or inline
-    translation. Only new inputs can displace an existing terminal decision.
+    Only changed inputs can reopen a terminal local translation. For a known
+    dialogue-free source, return the title to the regular provider search pool
+    so the caller can apply all cooldown and quota rules.
     """
     from db.models.core import SubtitleAutomationQueueEntry as Q
     from db.repositories.subtitle_automation_queue import (
@@ -463,6 +464,8 @@ def available_queue_items(local, eligible):
                 Q.task_type,
                 Q.file_path,
                 Q.state,
+                Q.last_error,
+                Q.target_language,
                 Q.next_retry_at,
                 Q.input_digest,
             ).filter(
@@ -488,12 +491,33 @@ def available_queue_items(local, eligible):
                 baselines.append((row.id, digest))
             return bool(digest and row.input_digest and digest != row.input_digest)
 
-        new_local = [i for i in local if ready(i, Q.TASK_SIDECAR_TRANSLATE)]
+        new_local = []
+        provider_only = []
+        for item in local:
+            if ready(item, Q.TASK_SIDECAR_TRANSLATE):
+                new_local.append(item)
+                continue
+            row = blocked[(item["id"], Q.TASK_SIDECAR_TRANSLATE, item["file_path"])]
+            if (
+                row.state == "failed"
+                and row.next_retry_at is None
+                and row.target_language == item.get("target_language")
+                and (
+                    row.last_error
+                    in {"No dialog lines found to translate", "No dialog lines found in SRT"}
+                    or (row.last_error or "").startswith(
+                        "Source subtitle looks like signs only, not the full dialogue:"
+                    )
+                )
+            ):
+                provider_only.append(item)
+
         new_eligible = [
             i
             for i in eligible
             if i.get("existing_sub") not in _EMBEDDED_TYPES or ready(i, Q.TASK_EMBEDDED_EXTRACT)
         ]
+        new_eligible.extend(provider_only)
         if baselines:
             from sqlalchemy import bindparam, update
 

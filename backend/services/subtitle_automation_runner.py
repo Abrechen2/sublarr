@@ -595,7 +595,9 @@ class SubtitleAutomationRunner:
                 ", ".join(sorted(disabled)),
             )
 
-    def drain(self, *, max_items: int = 50, budget_s: int | None = None) -> int:
+    def drain(
+        self, *, max_items: int = 50, budget_s: int | None = None, interval_s: int | None = None
+    ) -> int:
         """Drain up to `max_items` entries. Returns the number processed.
 
         Stops early if the queue is empty. Claims only the task types whose
@@ -634,7 +636,12 @@ class SubtitleAutomationRunner:
             return 0
         if budget_s is None:
             budget_s = _configured_budget_s()
-        deadline = time.monotonic() + budget_s
+        start = time.monotonic()
+        deadline = start + budget_s
+        # The job timeout is a safety limit. For scheduled runs, aim to finish
+        # before the next trigger. Do not interrupt a file already in progress.
+        next_tick = start + interval_s if interval_s else None
+        longest = 0.0
         processed = 0
         while processed < max_items:
             # One queue item is the unit of work: claiming the row starts a
@@ -654,6 +661,9 @@ class SubtitleAutomationRunner:
                     processed,
                 )
                 return processed
+            claim_at = time.monotonic()
+            if processed and next_tick and claim_at + longest >= next_tick:
+                break
             eligible = task_types
             if processed and deadline - time.monotonic() < 900:
                 # A local translation can occupy the worker for 15 minutes or
@@ -663,6 +673,8 @@ class SubtitleAutomationRunner:
             if not eligible or not self.process_one(task_types=eligible):
                 break
             processed += 1
+            if next_tick:
+                longest = max(longest, time.monotonic() - claim_at)
         return processed
 
 
@@ -680,6 +692,11 @@ def subtitle_automation_tick() -> None:
     # translation to a timing correction capped at 600s. What actually bounds
     # the tick is the JobSpec's timeout, and what bounds its wind-down is the
     # abort check between items in `drain`.
-    processed = runner.drain(max_items=50)
+    try:
+        minutes = int(getattr(get_settings(), "subtitle_automation_drain_interval_minutes", 2) or 2)
+    except Exception:
+        logger.exception("Could not read automation interval, using two minutes")
+        minutes = 2
+    processed = runner.drain(max_items=50, interval_s=60 * max(minutes, 1))
     if processed:
         logger.info("subtitle_automation_tick: processed %d items", processed)

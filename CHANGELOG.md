@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When a local subtitle contains only signs or songs, the search for dialogue now keeps the title, season, episode, provider profile and external IDs. The translator checks ASS and SRT candidates from one search per source language.
+- Unchanged signs-only subtitles no longer block a regular provider search. On upgrade, matching failed Wanted items get an earlier search slot spread across twelve hours. Existing media files and subtitles are left in place by the upgrade.
+- Scheduled automation considers the next scheduled run and the time already spent per file before claiming more work. A long individual job can still finish after the next tick.
+
 - **An old password no longer comes back with the login switch.** Switching login off now asks for
   the current password and deletes it. Switching it on asks for a new one, entered twice, and keeps the browser that set it
   signed in. Before, the switch reused whatever had been set earlier and showed the login screen at

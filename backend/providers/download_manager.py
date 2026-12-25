@@ -323,6 +323,7 @@ def search_and_download_best(
     min_score: int = 0,
     must_contain: list[str] | None = None,
     must_not_contain: list[str] | None = None,
+    preferred_format: SubtitleFormat | None = None,
 ) -> SubtitleResult | None:
     """Search providers, pick the best result, and download it.
 
@@ -349,6 +350,10 @@ def search_and_download_best(
     )
     if not results:
         return None
+
+    if preferred_format is not None:
+        # Keep provider scoring order within each group. Only issue one search.
+        results = sorted(results, key=lambda candidate: candidate.format != preferred_format)
 
     rate_limited_providers: set[str] = set()
     length_check = _LengthCheck(query)
