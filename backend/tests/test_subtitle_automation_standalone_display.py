@@ -21,8 +21,20 @@ def api(client):
     return client
 
 
+@pytest.fixture(params=[True, False], ids=["mixed-library", "legacy-standalone"])
+def standalone_url(request, monkeypatch):
+    # Positive IDs belong to Sonarr in mixed libraries. Exercise the legacy
+    # positive alias only when no Sonarr instance is configured.
+    monkeypatch.setattr("services.media_ids._sonarr_configured", lambda: request.param)
+
+    def url(key):
+        return f"/api/v1/library/series/{-key if request.param else key}"
+
+    return url
+
+
 class TestStandaloneEmbeddedFallback:
-    def test_wanted_embedded_sub_populates_subtitles_field(self, api, tmp_path):
+    def test_wanted_embedded_sub_populates_subtitles_field(self, api, tmp_path, standalone_url):
         """A standalone wanted_item with existing_sub='embedded_srt' must
         surface as `subtitles['ger'] != ''` in the series detail payload."""
         with api.application.app_context():
@@ -60,7 +72,7 @@ class TestStandaloneEmbeddedFallback:
             db.session.add(item)
             db.session.commit()
 
-        r = api.get("/api/v1/library/series/9001")
+        r = api.get(standalone_url(9001))
         assert r.status_code == 200
         payload = r.get_json()
         assert payload["source"] == "standalone"
@@ -71,7 +83,9 @@ class TestStandaloneEmbeddedFallback:
             "embedded tracks, matching the Sonarr path"
         )
 
-    def test_filesystem_sidecar_still_wins_over_embedded_fallback(self, api, tmp_path, monkeypatch):
+    def test_filesystem_sidecar_still_wins_over_embedded_fallback(
+        self, api, tmp_path, monkeypatch, standalone_url
+    ):
         """If the filesystem sidecar exists, it is the ground truth and wins
         over any embedded_srt fallback."""
         # detect_existing_target_for_lang returns 'srt' → filesystem says yes.
@@ -114,6 +128,6 @@ class TestStandaloneEmbeddedFallback:
             db.session.add(item)
             db.session.commit()
 
-        r = api.get("/api/v1/library/series/9002")
+        r = api.get(standalone_url(9002))
         payload = r.get_json()
         assert payload["episodes"][0]["subtitles"]["de"] == "srt"
