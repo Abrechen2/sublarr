@@ -2,6 +2,10 @@
 
 import re
 
+from config_language_data import SUPPORTED_LANGUAGES
+
+_LANGUAGE_LABELS = frozenset(entry["code"].upper() for entry in SUPPORTED_LANGUAGES)
+
 _TEXT = ("series_title", "title", "imdb_id")
 _NUMBERS = (
     "season",
@@ -32,7 +36,16 @@ def identity(data):
 def wanted_identity(item):
     result = identity(item)
     # Wanted titles are display labels (often "Show — S02E03 [DE]").
-    title = re.sub(r"\s+\[[^\]]{2,12}\]$", "", result.pop("title", "")).strip()
+    title = result.pop("title", "")
+    # Match the scanner's exact suffix. Legacy jobs sometimes lack a target.
+    base, separator, suffix = title.rpartition(" [")
+    target = item.get("target_language")
+    if separator and base.strip() and suffix.endswith("]"):
+        tag = suffix[:-1]
+        if (isinstance(target, str) and target and tag == target.upper()) or (
+            not target and tag in _LANGUAGE_LABELS
+        ):
+            title = base.rstrip()
     if item.get("item_type") == "episode" or item.get("sonarr_episode_id"):
         match = re.fullmatch(r"S(\d{1,4})E(\d{1,6})", item.get("season_episode") or "", re.I)
         if match:

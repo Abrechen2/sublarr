@@ -107,3 +107,20 @@ def test_restricted_query_preserves_profile():
         "/media/Film.mkv", dict(title="Film", allowed_providers=["subdl"], scoring_preset="anime")
     )
     assert q.allowed_providers == ["subdl"] and q.scoring_preset == "anime"
+
+
+@pytest.mark.parametrize(
+    ("title", "language", "expected"),
+    [
+        ("Example [Extended]", "de", "Example [Extended]"),
+        ("Example [Extended] [PT-BR]", "pt-BR", "Example [Extended]"),
+        ("Example [US]", "de", "Example [US]"),
+        ("Example [EN]", "de", "Example [EN]"),
+        ("Example [Final Cut]", None, "Example [Final Cut]"),
+        ("Example [DE]", None, "Example"),
+    ],
+)
+def test_preserve_movie_title_except_scanner_label(title, language, expected):
+    assert (
+        wanted(dict(item_type="movie", title=title, target_language=language))["title"] == expected
+    )
