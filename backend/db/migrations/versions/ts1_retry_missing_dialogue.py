@@ -98,6 +98,7 @@ def _recover(conn, now):
             q.last_finished_at.is_not(None),
         )
     ).all()
+    affected = 0
     for item_id, previous, error_at, finished in rows:
         try:
             delay = datetime.fromisoformat(finished) - datetime.fromisoformat(error_at)
@@ -107,7 +108,7 @@ def _recover(conn, now):
             continue
         # Spread the new searches over twelve hours, never postponing one.
         retry = now + timedelta(minutes=(item_id * 137) % 720)
-        conn.execute(
+        result = conn.execute(
             _w.update()
             .where(
                 w.id == item_id,
@@ -117,6 +118,8 @@ def _recover(conn, now):
             )
             .values(retry_after=retry)
         )
+        affected += result.rowcount
+    return affected
 
 
 def upgrade():

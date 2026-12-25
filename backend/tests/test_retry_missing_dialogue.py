@@ -55,9 +55,9 @@ def test_recovery_is_scoped_and_repeat_safe():
                 for r in conn.exec_driver_sql("SELECT retry_after FROM wanted_items ORDER BY id")
             ]
 
-        _recover(conn, now)
+        assert _recover(conn, now) == 1
         after = dates()
         assert now <= after[0] < now + timedelta(hours=12)
         assert after[1:] == [old] * 7
-        _recover(conn, now + timedelta(hours=1))
+        assert _recover(conn, now + timedelta(hours=1)) == 0
         assert dates() == after

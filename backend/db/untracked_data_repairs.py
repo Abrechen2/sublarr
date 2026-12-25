@@ -87,6 +87,12 @@ def _al1(conn) -> int:
     return untracked_repair(conn)
 
 
+def _ts1(conn) -> int:
+    from db.migrations.versions.ts1_retry_missing_dialogue import _recover
+
+    return _recover(conn, datetime.now(UTC))
+
+
 # (Alembic revision id, repair) — in migration order. Add every future data
 # migration here as well, or untracked installs never receive it.
 REPAIRS: list[tuple[str, Callable]] = [
@@ -102,6 +108,7 @@ REPAIRS: list[tuple[str, Callable]] = [
     # Indexes (create_all() never adds them to an existing table) and the
     # action backfill of activity_log.
     ("al1_action_log", _al1),
+    ("ts1_retry_missing_dialogue", _ts1),
 ]
 
 
