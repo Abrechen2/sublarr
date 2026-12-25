@@ -6,7 +6,9 @@
  * and the centred pill from md up. The measured proof is a browser check.
  */
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { batchExtractEmbedded } from '@/api/client'
+import { toast } from '@/components/shared/Toast'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { BatchActionBar } from '../BatchActionBar'
 
 vi.mock('react-i18next', () => ({
@@ -67,4 +69,18 @@ describe('BatchActionBar layout', () => {
     bar()
     expect(screen.getAllByRole('button')).toHaveLength(8)
   })
+})
+
+it.each([0, 2])('reports the actual number of accepted extractions (%i)', async (accepted) => {
+  const complete = vi.fn()
+  vi.mocked(batchExtractEmbedded).mockResolvedValueOnce({
+    status: accepted ? 'started' : 'nothing_to_do',
+    total_items: accepted,
+  })
+  render(<BatchActionBar scope="wanted" actions={['extract']} onActionComplete={complete} />)
+  const button = screen.getByText('batch.extract')
+  fireEvent.click(button)
+  expect(button).toBeDisabled()
+  await waitFor(() => expect(complete).toHaveBeenCalledWith('extract', { queued: accepted }))
+  if (!accepted) expect(toast).toHaveBeenCalledWith('batch.extract_none', 'info')
 })

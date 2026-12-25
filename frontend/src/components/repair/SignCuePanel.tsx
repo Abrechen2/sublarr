@@ -5,7 +5,7 @@
  * removes only the ticked cues; the original is kept as a backup. Nothing is ticked by itself.
  */
 import { StudioLink } from '@/components/shared/StudioLink'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eraser, Loader2, ScanText } from 'lucide-react'
@@ -38,6 +38,7 @@ export function SignCuePanel({ language }: { language: string }) {
 
   const scan = useQuery({
     queryKey: QUERY_KEY,
+    staleTime: POLL_MS,
     queryFn: getSignCues,
     refetchInterval: (q) => (q.state.data?.job.running ? POLL_MS : false),
   })
@@ -47,6 +48,15 @@ export function SignCuePanel({ language }: { language: string }) {
 
   const run = useMutation({ mutationFn: () => runSignCues(language || undefined), onSettled: refresh })
   const stop = useMutation({ mutationFn: cancelSignCues, onSettled: refresh })
+
+  // Positions must never be submitted with a fresh hash from a different scan.
+  // React Query structurally shares identical results across status polls.
+  useEffect(() => {
+    setPicked({})
+    setConfirming(false)
+    setPage(0)
+  }, [data?.findings, data?.finished_at, running, language])
+  useEffect(() => setHandled(new Set()), [data?.findings, data?.finished_at])
 
   const findings = useMemo(
     () => (data?.findings ?? []).filter((f) => !handled.has(f.sidecar)),
@@ -72,12 +82,16 @@ export function SignCuePanel({ language }: { language: string }) {
     },
     onSettled: () => setConfirming(false),
     onSuccess: ({ result, items }) => {
-      if ((result.cleaned ?? 0) > 0) {
+      // The server returns aggregate counts, not the paths of skipped files.
+      if (result.cleaned === items.length) {
         setHandled((prev) => new Set([...prev, ...items.map((i) => i.path)]))
-        setPicked({})
       }
+      setPicked({})
     },
   })
+
+  const partial = clean.isSuccess && (clean.data.result.cleaned ?? 0) < clean.data.items.length
+  const blocked = running || run.isPending || scan.isError || clean.isPending
 
   const toggleFile = (f: SignCueFinding) =>
     setPicked((prev) => {
@@ -123,13 +137,14 @@ export function SignCuePanel({ language }: { language: string }) {
             setPicked({})
             run.mutate()
           }}
-          disabled={running || run.isPending}
+          disabled={running || run.isPending || clean.isPending}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           {running ? t('repair.scanning') : t('repair.sign_cues.scan')}
         </button>
         {running && (
           <button
+            disabled={stop.isPending}
             onClick={() => stop.mutate()}
             className="rounded px-3 py-1.5 text-xs font-medium border border-border"
           >
@@ -138,14 +153,14 @@ export function SignCuePanel({ language }: { language: string }) {
         )}
         <button
           onClick={pickAllStrong}
-          disabled={running || shown.every((f) => f.strong === 0)}
+          disabled={blocked || shown.every((f) => f.strong === 0)}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           {t('repair.sign_cues.pick_strong')}
         </button>
         <button
           onClick={() => setConfirming(true)}
-          disabled={total === 0 || running || clean.isPending}
+          disabled={total === 0 || blocked}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white bg-accent disabled:opacity-50"
         >
           <Eraser size={13} />
@@ -153,6 +168,9 @@ export function SignCuePanel({ language }: { language: string }) {
         </button>
       </div>
 
+      {running && stop.isError && (
+        <p role="alert" className="text-[11px] text-error">{t('repair.stop_failed')}</p>
+      )}
       {running && data && (
         <p className="flex items-center gap-2 text-[11px] text-muted">
           <Loader2 size={13} className="animate-spin" />
@@ -168,13 +186,14 @@ export function SignCuePanel({ language }: { language: string }) {
         </p>
       )}
       {clean.isSuccess && (
-        <p className="text-[11px] text-success" data-testid="sign-cue-result">
+        <p role="status" className={partial ? 'text-[11px] text-warning' : 'text-[11px] text-success'} data-testid="sign-cue-result">
           {t('repair.sign_cues.cleaned', {
             count: clean.data.result.cleaned ?? 0,
             skipped: Object.entries(clean.data.result)
               .filter(([k]) => k !== 'cleaned')
               .reduce((n, [, v]) => n + v, 0),
           })}
+          {partial && <span className="block">{t('repair.sign_cues.partial')}</span>}
         </p>
       )}
       {clean.isError && (
@@ -217,6 +236,7 @@ export function SignCuePanel({ language }: { language: string }) {
                       <input
                         type="checkbox"
                         aria-label={fileName(f.sidecar)}
+                        disabled={blocked}
                         checked={(picked[f.sidecar]?.size ?? 0) > 0}
                         onChange={() => toggleFile(f)}
                         className="mt-0.5"
@@ -232,6 +252,7 @@ export function SignCuePanel({ language }: { language: string }) {
                           <input
                             type="checkbox"
                             aria-label={`${s.text} ${clock(s.start_ms)}`}
+                            disabled={blocked}
                             checked={picked[f.sidecar]?.has(s.position) ?? false}
                             onChange={() => toggleSign(f, s.position)}
                           />
@@ -290,7 +311,8 @@ export function SignCuePanel({ language }: { language: string }) {
       )}
 
       <ConfirmModal
-        open={confirming}
+        open={confirming && total > 0 && !running && !scan.isError}
+        busy={clean.isPending}
         title={t('repair.sign_cues.confirm_title')}
         message={t('repair.sign_cues.confirm_message', { count: total, files })}
         confirmLabel={t('repair.sign_cues.confirm_button')}

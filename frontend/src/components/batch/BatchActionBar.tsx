@@ -34,6 +34,7 @@ export function BatchActionBar({ scope, actions = ['ignore', 'unignore', 'blackl
   const clearSelection = useSelectionStore((s) => s.clearSelection)
   const batchMutation = useBatchAction()
   const translateMutation = useBatchTranslate()
+  const [extracting, setExtracting] = useState(false)
   const [lastResult, setLastResult] = useState<string | null>(null)
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -62,11 +63,17 @@ export function BatchActionBar({ scope, actions = ['ignore', 'unignore', 'blackl
 
     if (action === 'extract') {
       try {
-        await batchExtractEmbedded(ids)
+        setExtracting(true)
+        const result = await batchExtractEmbedded(ids)
+        const queued = result.status === 'started' ? result.total_items : 0
+        if (queued > 0) toast(t('batch.extract_queued', { count: queued }))
+        else toast(t('batch.extract_none'), 'info')
         clearSelection(scope)
-        onActionComplete?.(action, { queued: ids.length })
+        onActionComplete?.(action, { queued })
       } catch {
         toast(t('batch.extract_failed'), 'error')
+      } finally {
+        setExtracting(false)
       }
       return
     }
@@ -127,7 +134,7 @@ export function BatchActionBar({ scope, actions = ['ignore', 'unignore', 'blackl
         <button
           key={def.action}
           onClick={() => void handleAction(def.action)}
-          disabled={batchMutation.isPending || translateMutation.isPending}
+          disabled={extracting || batchMutation.isPending || translateMutation.isPending}
           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors
             ${def.variant === 'destructive'
               ? 'bg-error/10 text-error hover:bg-error/20'

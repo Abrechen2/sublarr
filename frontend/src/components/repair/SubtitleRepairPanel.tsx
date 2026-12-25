@@ -15,7 +15,7 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
   const { t } = useTranslation('common')
   const qc = useQueryClient()
 
-  const { data: status } = useQuery({
+  const { data: status, isError: statusFailed } = useQuery({
     queryKey: ['repair-status'],
     queryFn: getRepairStatus,
     refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
@@ -24,6 +24,7 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
   const {
     data: scan,
     isFetching: scanning,
+    isError: scanFailed,
     refetch: rescan,
   } = useQuery({
     queryKey: ['repair-scan', language],
@@ -44,6 +45,7 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
   })
 
   const running = status?.running ?? false
+  const blocked = running || scanning || scanFailed || statusFailed || run.isPending
   const pct = status && status.total > 0 ? Math.round((status.done / status.total) * 100) : 0
 
   return (
@@ -59,14 +61,21 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
       <div className="flex items-center gap-2">
         <button
           onClick={() => rescan()}
-          disabled={scanning || running}
+          disabled={scanning || running || run.isPending}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           {scanning ? t('repair.scanning') : t('repair.scan')}
         </button>
       </div>
 
-      {scan && (
+      {(scanFailed || statusFailed || run.isError) && (
+        <p role="alert" className="text-[11px] text-error">
+          {scanFailed ? t('repair.check_failed') : statusFailed
+            ? t('repair.language_agreement.load_failed')
+            : t('repair.language_agreement.start_failed')}
+        </p>
+      )}
+      {scan && !scanFailed && !scanning && (
         <div className="rounded-md border border-border bg-page p-3 space-y-2 text-xs">
           <div className="flex items-center justify-between">
             <span className="text-muted">{t('repair.damaged')}</span>
@@ -114,14 +123,14 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
       <div className="flex items-center gap-2">
         <button
           onClick={() => run.mutate('dry')}
-          disabled={running || !scan?.damaged}
+          disabled={blocked || !scan?.damaged}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           {t('repair.dry_run')}
         </button>
         <button
           onClick={() => run.mutate('local')}
-          disabled={running || !scan?.recoverable_from_backup}
+          disabled={blocked || !scan?.recoverable_from_backup}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           <ShieldCheck size={13} />
@@ -129,7 +138,7 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
         </button>
         <button
           onClick={() => run.mutate('full')}
-          disabled={running || !scan?.damaged}
+          disabled={blocked || !scan?.damaged}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           style={{ backgroundColor: 'var(--accent)' }}
         >
@@ -138,7 +147,7 @@ export function SubtitleRepairPanel({ language }: { language: string }) {
         </button>
       </div>
 
-      {status && (status.running || status.done > 0) && (
+      {status && (status.running || status.done > 0 || status.error) && (
         <div className="rounded-md border border-border bg-page p-3 space-y-2 text-xs">
           <div className="flex items-center gap-2">
             {status.running && <Loader2 size={13} className="animate-spin" />}

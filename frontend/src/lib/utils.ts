@@ -1,3 +1,4 @@
+import i18next from 'i18next'
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
 
@@ -13,11 +14,19 @@ export function formatDuration(seconds: number): string {
   return `${hours}h ${mins}m`
 }
 
-export function formatRelativeTime(isoString: string): string {
+export function formatRelativeTime(isoString: string, locale = i18next.resolvedLanguage): string {
   const date = new Date(isoString)
   const now = new Date()
   const diff = (now.getTime() - date.getTime()) / 1000
 
+  if (!Number.isFinite(diff)) return '—'
+  if (locale?.startsWith('de')) {
+    if (diff < 60) return 'gerade eben'
+    if (diff < 3600) return `vor ${Math.floor(diff / 60)} Min.`
+    if (diff < 86400) return `vor ${Math.floor(diff / 3600)} Std.`
+    const days = Math.floor(diff / 86400)
+    return days === 1 ? 'vor 1 Tag' : `vor ${days} Tagen`
+  }
   if (diff < 60) return 'just now'
   if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`

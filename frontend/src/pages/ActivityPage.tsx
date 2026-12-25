@@ -47,8 +47,8 @@ export function ActivityPage() {
     [setSearchParams],
   )
 
-  const { data: running } = useRunningTasks()
-  const runningCount = running?.tasks.length || undefined
+  const { data: running, isError } = useRunningTasks()
+  const runningCount = isError || running?.partial ? undefined : running?.tasks.length || undefined
 
   const tabs = useMemo(
     () => [

@@ -15,17 +15,18 @@ vi.mock('react-i18next', () => ({
   }),
 }))
 
+let failed = false
 let running: RunningTask[] = []
 let waiting: WaitingTasks | undefined
 let recent: RecentJob[] = []
 const cancelMutate = vi.fn()
 
 vi.mock('@/hooks/useRunningTasks', () => ({
-  useRunningTasks: () => ({ data: { tasks: running } }),
+  useRunningTasks: () => ({ data: { tasks: running }, isError: failed }),
 }))
 vi.mock('@/hooks/useActivityNow', () => ({
   useWaitingTasks: () => ({ data: waiting }),
-  useRecentJobs: () => ({ data: { jobs: recent } }),
+  useRecentJobs: () => ({ data: { jobs: recent }, isError: failed }),
 }))
 vi.mock('@/hooks/useApi', () => ({
   useCancelJob: () => ({ mutate: cancelMutate, isPending: false }),
@@ -50,6 +51,7 @@ function renderTab() {
 
 describe('NowTab', () => {
   beforeEach(() => {
+    failed = false
     running = []
     waiting = EMPTY_WAITING
     recent = []
@@ -64,6 +66,16 @@ describe('NowTab', () => {
     const card = within(screen.getByTestId('now-running-translation'))
     for (const text of ['North', 'S01E02', 'en', 'de']) expect(card.getByText(text)).toBeInTheDocument()
     expect(card.getByText(/ollama · local · now.lines/)).toHaveTextContent('"done":7,"total":20')
+  })
+
+  it('shows incomplete data instead of reporting idle queues during an outage', () => {
+    failed = true
+    waiting = { ...EMPTY_WAITING, partial: true, batches: [{ id: 'batch_probe', remaining: 1, total: 3 }] }
+    renderTab()
+    expect(screen.getAllByText('now.unavailable')).toHaveLength(2)
+    expect(screen.getByText('now.partial')).toBeInTheDocument()
+    expect(screen.getByText(/now.batch_left/)).toBeInTheDocument()
+    expect(screen.queryByText(/now.nothing_/)).toBeNull()
   })
 
   it('says so when nothing runs, waits or has finished', () => {

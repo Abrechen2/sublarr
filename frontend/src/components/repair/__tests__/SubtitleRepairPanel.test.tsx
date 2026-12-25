@@ -100,4 +100,15 @@ describe('SubtitleRepairPanel', () => {
       expect(mockStart).toHaveBeenCalledWith({ language: 'de', dry_run: true, local_only: false }),
     );
   });
+
+  it('blocks stale actions when a repeat scan fails', async () => {
+    mockScan.mockResolvedValueOnce(scan).mockRejectedValue(new Error('offline'));
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.scan'));
+    await waitFor(() => expect(screen.getByText('repair.start')).toBeEnabled());
+    fireEvent.click(screen.getByText('repair.scan'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('repair.check_failed');
+    expect(screen.getByText('repair.start_local')).toBeDisabled();
+    expect(screen.getByText('repair.start')).toBeDisabled();
+  });
 });

@@ -20,13 +20,16 @@ const COUNT_SOURCES: Record<string, () => Promise<{ count: number; scanned?: boo
 function useToolCount(id: string): number | null {
   const source = COUNT_SOURCES[id];
   const { data } = useQuery({
-    queryKey: ['repair-nav-count', id],
+    // Share the panel's full result and its invalidations. Only subscribe
+    // to the count here, so scan progress does not redraw the navigation.
+    queryKey: [`repair-${id}`],
+    select: result => result.scanned !== false ? result.count : null,
     queryFn: source ?? (() => Promise.reject(new Error('no count'))),
     enabled: Boolean(source),
     staleTime: 60_000,
     retry: false,
   });
-  return data && data.scanned !== false ? data.count : null;
+  return data ?? null;
 }
 
 function ToolLink({ id, search, label }: { id: string; search: string; label: string }) {

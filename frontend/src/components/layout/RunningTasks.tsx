@@ -31,7 +31,7 @@ const progressOf = (task: RunningTask) =>
 /** Status-bar entry for every background run that is active right now. */
 export function RunningTasks() {
   const { t } = useTranslation('common')
-  const { data } = useRunningTasks()
+  const { data, isError } = useRunningTasks()
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -45,7 +45,7 @@ export function RunningTasks() {
   }, [open])
 
   const tasks = data?.tasks ?? []
-  if (tasks.length === 0) return null
+  if (isError || tasks.length === 0) return null
 
   const nameOf = (task: RunningTask) => t(`running_tasks.task.${task.id}`, { defaultValue: task.id })
 

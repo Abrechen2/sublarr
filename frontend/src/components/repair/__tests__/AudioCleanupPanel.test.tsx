@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { AudioCleanupPanel } from '../AudioCleanupPanel'
 
@@ -143,5 +143,28 @@ describe('AudioCleanupPanel', () => {
     renderPanel()
     expect(await screen.findByText('repair.audio_cleanup.dry_run_plan')).toBeTruthy()
     expect(screen.getByText('Show - S01E02.mkv')).toBeTruthy()
+  })
+
+  it('ignores a late video preview after switching to the whole library', async () => {
+    let finish!: (data: ReturnType<typeof page>) => void
+    mockPreview.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }))
+    renderPanel()
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'video' } })
+    fireEvent.change(screen.getByPlaceholderText('repair.audio_cleanup.path'), { target: { value: '/tv/single.mkv' } })
+    fireEvent.click(screen.getByText('repair.audio_cleanup.preview'))
+    await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1))
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'all' } })
+    await act(async () => finish(page()))
+    expect(screen.queryByText('Show - S01E01.mkv')).toBeNull()
+    expect(screen.getByText('repair.audio_cleanup.run')).toBeDisabled()
+  })
+
+  it('distinguishes preview counts from the whole-library run limit', async () => {
+    mockPreview.mockResolvedValue(page({total_videos: 801, next_offset: 1}))
+    renderPanel()
+    fireEvent.click(screen.getByText('repair.audio_cleanup.preview'))
+    await screen.findByText('Show - S01E01.mkv')
+    fireEvent.click(screen.getByText('repair.audio_cleanup.run'))
+    expect(await screen.findByText(/repair.audio_cleanup.confirm_batch/)).toHaveTextContent('"videos":500,"shown":1')
   })
 })

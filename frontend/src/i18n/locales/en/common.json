@@ -495,6 +495,7 @@
     "automation_active": "Automation: active",
     "automation_paused": "Automation: paused",
     "automation_partial": "Automation: partially paused",
+    "automation_unknown": "Automation status unavailable",
     "automation_idle": "Automation: idle",
     "providers_throttled": "{{count}} provider(s) throttled",
     "found": "Found",
@@ -603,6 +604,8 @@
     "extract": "Extract",
     "translate": "Translate",
     "resetAttempts": "Reset search attempts",
+    "extract_queued": "Queued for extraction: {{count}}",
+    "extract_none": "No eligible subtitles to extract.",
     "extract_failed": "Batch extract failed",
     "translate_failed": "Batch translate failed",
     "queued_translation": "{{count}} queued for translation",
@@ -1516,6 +1519,8 @@
     }
   },
   "repair": {
+    "check_failed": "Check failed. Please scan again.",
+    "stop_failed": "Stop failed. The job may still be running.",
     "duplicate_dialogue": {
       "title": "Same dialogue in several episodes",
       "intro": "Two episodes of one series never share their dialogue. This lists subtitle files whose spoken lines are the same or nearly the same across episodes (signs and typesetting do not count) — one of them belongs to another episode. The check reads every subtitle of the library, so it runs in the background; what you see is the last result, and opening the page starts nothing. Several witnesses (download log, second language, runtime, ASS header, embedded track) name the wrong file; where they disagree you pick yourself. Search again moves the files to the subtitle trash (you can restore them from there) and starts a new search.",
@@ -1662,6 +1667,7 @@
     "start_local": "Backups only",
     "deferred": "Deferred (needs a download)",
     "stream_sweep": {
+      "confirm_batch": "{{scope}} · Up to {{videos}} videos. The preview covers {{shown}} videos with {{extract}} tracks to extract and {{remove}} to remove. The run can affect additional or different files. Backups go to the trash before removal.",
       "title": "Clean up embedded tracks",
       "intro": "Writes the embedded text subtitles of the languages you keep as a sidecar next to each video, independent of the wanted list. Subtitle tracks of every other language (full, SDH and forced) are removed from the container directly, without a file, but never the last subtitle track. The original is kept as a backup for 7 days. Preview first, then run.",
       "scope": "Scope",
@@ -1737,6 +1743,7 @@
       "keep_note_empty": "The languages of your language profile are kept (Settings → Languages). Everything else is removed – forced and SDH tracks of other languages too."
     },
     "sign_cues": {
+      "partial": "Some files were skipped. Scan again to refresh the list.",
       "title": "Sign cues in SRT subtitles",
       "intro": "Some SRT files hold the translation of signs and on-screen text (\"Item-Box\", a place name) as cues of their own that stay on screen for seconds over the speech and hide it. The scan reads every SRT file in the background and looks for short cues without sentence punctuation that overlap longer dialogue. A sign cannot be proven from the SRT alone: \"Strong\" means at least two hints come together (the same text several times, it spans several speech cues, a label like \"Name: value\", shown long and slowly). \"Possible\" is a single hint. Under each cue is the dialogue that runs at the same time. Credits, previews and episode cards are left out, but on-screen text you want to keep can still be among them – look at it. Nothing is ticked by itself. Cleaning removes only the ticked cues and only if the file is unchanged since the scan; the original file stays as a backup under .sublarr/backups. If the video has a fitting ASS (a file or an embedded track, in any language), Sublarr checks whether the cue is typeset there as a sign (\"ASS confirmed\") or as dialogue (then only \"possible\").",
       "scan": "Scan",
@@ -1772,6 +1779,7 @@
       "confirmed": "ASS confirmed"
     },
     "audio_cleanup": {
+      "confirm_batch": "{{scope}} · Up to {{videos}} videos. The preview shows {{remove}} audio tracks to remove in {{shown}} videos. The run can change additional or different files. Backups go to the trash.",
       "title": "Clean up audio tracks",
       "intro": "Remuxes audio tracks in languages that are not on the keep list (for example the dubs of a multi-language release) out of the container. Tracks without a language, tracks marked original and the last audio track always stay; a video that would lose all its tracks is left alone. Preview first, then a dry run, then run. Backup goes to the trash.",
       "keep_list": "Keep these languages:",

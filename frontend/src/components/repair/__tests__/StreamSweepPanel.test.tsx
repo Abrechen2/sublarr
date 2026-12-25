@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StreamSweepPanel } from '../StreamSweepPanel';
 
@@ -192,5 +192,19 @@ describe('StreamSweepPanel', () => {
         'repair.stream_sweep.reason.unwanted_language| · repair.stream_sweep.reason.extract_first|',
       ),
     ).toBeTruthy();
+  });
+
+  it('ignores a late video preview after switching to the whole library', async () => {
+    let finish!: (data: ReturnType<typeof page>) => void;
+    mockPreview.mockReturnValueOnce(new Promise((resolve) => { finish = resolve }));
+    renderPanel();
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'video' } });
+    fireEvent.change(screen.getByPlaceholderText('repair.stream_sweep.path'), { target: { value: '/tv/single.mkv' } });
+    fireEvent.click(screen.getByText('repair.stream_sweep.preview'));
+    await waitFor(() => expect(mockPreview).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'all' } });
+    await act(async () => finish(page()));
+    expect(screen.queryByText('Show - S01E01.mkv')).toBeNull();
+    expect(screen.getByText('repair.stream_sweep.run')).toBeDisabled();
   });
 });

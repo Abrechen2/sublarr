@@ -9,6 +9,7 @@
  * library" really reaches the end, and the panel says how many are left.
  */
 import { useState } from 'react'
+import { useRepairPreview } from './useRepairPreview'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Eraser, Loader2 } from 'lucide-react'
@@ -43,7 +44,6 @@ export function StreamSweepPanel() {
   const [path, setPath] = useState('')
   const [extract, setExtract] = useState(true)
   const [remove, setRemove] = useState(false)
-  const [preview, setPreview] = useState<SweepPreview | null>(null)
   const [confirming, setConfirming] = useState(false)
 
   const scope: SweepScope = {
@@ -60,35 +60,33 @@ export function StreamSweepPanel() {
     queryFn: getSweepStatus,
     refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
   })
+  const load = useRepairPreview<SweepPreview>(
+    (offset) => previewSweep(scope, offset),
+    (prev, page) => ({
+      ...page,
+      videos: [...prev.videos, ...page.videos],
+      counts: Object.fromEntries(
+        Object.keys(page.counts).map((k) => [
+          k,
+          page.counts[k as keyof typeof page.counts] + prev.counts[k as keyof typeof prev.counts],
+        ]),
+      ) as SweepPreview['counts'],
+    }),
+  )
+  const { preview } = load
   const running = status?.running ?? false
   const allowExtract = preview?.allow_extract ?? status?.allow_extract ?? false
   const allowRemove = preview?.allow_remove ?? status?.allow_remove ?? false
   const keepLanguages = preview?.keep_languages ?? status?.keep_languages ?? []
 
-  const load = useMutation({
-    mutationFn: (offset: number) => previewSweep(scope, offset),
-    onSuccess: (page, offset) =>
-      setPreview((prev) =>
-        offset > 0 && prev
-          ? {
-              ...page,
-              videos: [...prev.videos, ...page.videos],
-              counts: Object.fromEntries(
-                Object.keys(page.counts).map((k) => [
-                  k,
-                  page.counts[k as keyof typeof page.counts] + prev.counts[k as keyof typeof prev.counts],
-                ]),
-              ) as SweepPreview['counts'],
-            }
-          : page,
-      ),
-  })
-
   const start = useMutation({
     mutationFn: (dry_run: boolean) =>
       // resume: a run that stopped at its limit goes on where it ended.
       runSweep(scope, { extract, remove: doRemove, dry_run, limit: RUN_LIMIT, resume: true }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['stream-sweep-status'] }),
+    onSuccess: (_, dryRun) => {
+      if (!dryRun) load.clear()
+      return qc.invalidateQueries({ queryKey: ['stream-sweep-status'] })
+    },
     onSettled: () => setConfirming(false),
   })
 
@@ -104,14 +102,26 @@ export function StreamSweepPanel() {
   const doRemove = remove && allowRemove
   const nothingChosen = !extract && !doRemove
   const blocked = extract && !allowExtract
-  const canRun = scopeReady && !nothingChosen && !running && !start.isPending
+  const canRun = scopeReady && !nothingChosen && !running && !start.isPending && !load.isPending
+  const count = preview?.total_videos ?? 0
+  const confirmMessage = t(
+    count > 1 ? 'repair.stream_sweep.confirm_batch' : 'repair.stream_sweep.confirm_message',
+    {
+      extract: extract ? extractCount : 0,
+      remove: doRemove ? removeCount : 0,
+      videos: Math.min(count, RUN_LIMIT),
+      ...(count > 1 && {
+        shown: preview?.videos.length ?? 0,
+        scope: t(`repair.stream_sweep.scope_${kind}`),
+      }),
+    },
+  )
   const pct = status && status.total > 0 ? Math.round((status.done / status.total) * 100) : 0
 
   // A preview belongs to the scope it was made for: any change of it drops the plan.
-  const resetPreview = load.reset
   const dropPreview = () => {
-    setPreview(null)
-    resetPreview()
+    setConfirming(false)
+    load.clear()
   }
   const changeScope = (next: ScopeKind) => {
     setKind(next)
@@ -192,7 +202,7 @@ export function StreamSweepPanel() {
           />
         )}
         <button
-          onClick={() => load.mutate(0)}
+          onClick={() => load.request(0)}
           disabled={!scopeReady || load.isPending || running}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
@@ -246,8 +256,8 @@ export function StreamSweepPanel() {
           <StreamSweepTracks rows={rows} />
           {preview.next_offset !== null && (
             <button
-              onClick={() => load.mutate(preview.next_offset as number)}
-              disabled={load.isPending}
+              onClick={() => load.request(preview.next_offset as number)}
+              disabled={load.isPending || running}
               className="rounded px-3 py-1 text-[11px] font-medium border border-border disabled:opacity-50"
             >
               {t('repair.stream_sweep.more')}
@@ -266,13 +276,14 @@ export function StreamSweepPanel() {
         </button>
         <button
           onClick={() => setConfirming(true)}
-          disabled={!canRun || blocked || !preview}
+          disabled={!canRun || count === 0 || blocked || !preview}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 bg-accent"
         >
           {t('repair.stream_sweep.run')}
         </button>
         {running && (
           <button
+            disabled={stop.isPending}
             onClick={() => stop.mutate()}
             className="rounded px-3 py-1.5 text-xs font-medium border border-border"
           >
@@ -280,7 +291,10 @@ export function StreamSweepPanel() {
           </button>
         )}
       </div>
-      {startError && <p className="text-[11px] text-error">{startError}</p>}
+      {running && stop.isError && (
+        <p role="alert" className="text-[11px] text-error">{t('repair.stop_failed')}</p>
+      )}
+      {startError && <p role="alert" className="text-[11px] text-error">{startError}</p>}
 
       {status && (running || status.done > 0) && (
         <div className="rounded-md border border-border bg-page p-3 space-y-2 text-xs">
@@ -333,11 +347,7 @@ export function StreamSweepPanel() {
       <DangerConfirmDialog
         open={confirming && doRemove}
         title={t('repair.stream_sweep.confirm_title')}
-        what={t('repair.stream_sweep.confirm_message', {
-          extract: extract ? extractCount : 0,
-          remove: removeCount,
-          videos: Math.min(preview?.total_videos ?? 0, RUN_LIMIT),
-        })}
+        what={confirmMessage}
         examples={sweepExamples(preview?.videos ?? [], t)}
         busy={start.isPending}
         confirmLabel={t('repair.stream_sweep.confirm_button')}
@@ -346,12 +356,9 @@ export function StreamSweepPanel() {
       />
       <ConfirmModal
         open={confirming && !doRemove}
+        busy={start.isPending}
         title={t('repair.stream_sweep.confirm_title')}
-        message={t('repair.stream_sweep.confirm_message', {
-          extract: extract ? extractCount : 0,
-          remove: doRemove ? removeCount : 0,
-          videos: Math.min(preview?.total_videos ?? 0, RUN_LIMIT),
-        })}
+        message={confirmMessage}
         confirmLabel={t('repair.stream_sweep.confirm_button')}
         onConfirm={() => start.mutate(false)}
         onCancel={() => setConfirming(false)}

@@ -51,3 +51,8 @@ describe('cn', () => {
     expect(cn('foo', (false as boolean) && 'bar', 'baz')).toBe('foo baz')
   })
 })
+
+it('formats relative times in the interface language and handles invalid timestamps', () => {
+  expect(formatRelativeTime(new Date(Date.now() - 180000).toISOString(), 'de')).toBe('vor 3 Min.')
+  expect(formatRelativeTime('bad timestamp', 'en')).toBe('—')
+})

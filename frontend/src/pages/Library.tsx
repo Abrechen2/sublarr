@@ -692,8 +692,9 @@ export function LibraryPage() {
               <button
                 onClick={async () => {
                   try {
-                    await startSeriesBatchSearch([...selectedSeries], selectedInstance)
-                    toast(t('bulk.batch_search_queued'))
+                    const result = await startSeriesBatchSearch([...selectedSeries], selectedInstance)
+                    if (result?.total_items === 0) toast(t('bulk.batch_search_empty'), 'info')
+                    else toast(t('bulk.batch_search_queued'))
                     clearSelection()
                   } catch (err) {
                     const msg = err instanceof Error ? err.message : t('bulk.batch_search_failed')

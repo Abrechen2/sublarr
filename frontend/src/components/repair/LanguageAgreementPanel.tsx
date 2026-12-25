@@ -37,6 +37,7 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
 
   const scan = useQuery({
     queryKey: QUERY_KEY,
+    staleTime: POLL_MS,
     queryFn: getLanguageAgreement,
     refetchInterval: (q) => (q.state.data?.job.running ? POLL_MS : false),
   })
@@ -68,7 +69,10 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
 
   // Only what is on the page can be selected, and nothing starts ticked: the
   // audit suggests, the user decides.
-  useEffect(() => setPicked(new Set()), [shown])
+  useEffect(() => {
+    setPicked(new Set())
+    setConfirming(false)
+  }, [shown, language, running, data?.finished_at])
 
   const toggle = (path: string) =>
     setPicked((prev) => {
@@ -119,6 +123,7 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
         </button>
         {running && (
           <button
+            disabled={stop.isPending}
             onClick={() => stop.mutate()}
             className="rounded px-3 py-1.5 text-xs font-medium border border-border"
           >
@@ -127,7 +132,7 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
         )}
         <button
           onClick={() => setConfirming(true)}
-          disabled={picked.size === 0 || running || requeue.isPending}
+          disabled={picked.size === 0 || running || run.isPending || scan.isError || requeue.isPending}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white bg-accent disabled:opacity-50"
         >
           <RotateCcw size={13} />
@@ -135,6 +140,9 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
         </button>
       </div>
 
+      {running && stop.isError && (
+        <p role="alert" className="text-[11px] text-error">{t('repair.stop_failed')}</p>
+      )}
       {running && data && (
         <p className="flex items-center gap-2 text-[11px] text-muted">
           <Loader2 size={13} className="animate-spin" />
@@ -236,7 +244,8 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
       )}
 
       <ConfirmModal
-        open={confirming}
+        open={confirming && picked.size > 0 && !running && !scan.isError}
+        busy={requeue.isPending}
         title={t('repair.language_agreement.confirm_title')}
         message={t('repair.language_agreement.confirm_message', { count: picked.size })}
         confirmLabel={t('repair.language_agreement.confirm_button')}

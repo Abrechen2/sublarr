@@ -1,3 +1,4 @@
+import { TaskStatus } from '@/components/activity/TaskStatus'
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -63,15 +64,15 @@ const RUNNING_ROWS = 5
 function RunningNowPanel() {
   const { t } = useTranslation('dashboard')
   const { t: tc } = useTranslation('common')
-  const { data } = useRunningTasks()
+  const { data, isPending, isError } = useRunningTasks()
   const tasks = data?.tasks ?? []
   const shown = tasks.slice(0, RUNNING_ROWS)
 
   return (
     <Panel testId="panel-running" title={t('sidebar.running')}>
-      {tasks.length === 0 ? (
-        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{t('sidebar.runningIdle')}</span>
-      ) : (
+      <TaskStatus loading={isPending} error={isError} partial={data?.partial}
+        empty={!tasks.length ? t('sidebar.runningIdle') : undefined} />
+      {tasks.length > 0 && (
         shown.map((task) => {
           const pct = task.total ? Math.min(100, Math.round(((task.done ?? 0) / task.total) * 100)) : null
           return (

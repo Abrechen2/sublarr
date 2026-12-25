@@ -152,4 +152,14 @@ describe('WrongEpisodePanel', () => {
       true
     );
   });
+
+  it('blocks results from the previous check when a new check fails', async () => {
+    mockScan.mockResolvedValueOnce({ count: 1, findings: [finding] }).mockRejectedValue(new Error('offline'));
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+    await screen.findByText('repair.wrong_episode.requeue:1');
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('repair.check_failed');
+    expect(screen.getByText(/repair.wrong_episode.requeue:/)).toBeDisabled();
+  });
 });

@@ -553,6 +553,7 @@
     "selected": "{{count}} selected",
     "set_profile": "Set profile…",
     "clear": "Clear selection",
+    "batch_search_empty": "No pending searches for this selection.",
     "batch_search_queued": "Batch search queued",
     "batch_search_failed": "Batch search failed",
     "search_all_missing": "Search All Missing",

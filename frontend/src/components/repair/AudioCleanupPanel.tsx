@@ -7,6 +7,7 @@
  * one resumes behind it, and the panel says how many are left.
  */
 import { useState } from 'react'
+import { useRepairPreview } from './useRepairPreview'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, Volume2 } from 'lucide-react'
@@ -42,7 +43,6 @@ export function AudioCleanupPanel() {
   const [seriesId, setSeriesId] = useState('')
   const [instance, setInstance] = useState('')
   const [path, setPath] = useState('')
-  const [preview, setPreview] = useState<AudioPreview | null>(null)
   const [confirming, setConfirming] = useState(false)
 
   const scope: AudioScope = {
@@ -59,32 +59,30 @@ export function AudioCleanupPanel() {
     queryFn: getAudioCleanupStatus,
     refetchInterval: (q) => (q.state.data?.running ? 2000 : false),
   })
+  const load = useRepairPreview<AudioPreview>(
+    (offset) => previewAudioCleanup(scope, offset),
+    (prev, page) => ({
+      ...page,
+      videos: [...prev.videos, ...page.videos],
+      counts: {
+        keep: page.counts.keep + prev.counts.keep,
+        remove: page.counts.remove + prev.counts.remove,
+      },
+    }),
+  )
+  const { preview } = load
   const running = status?.running ?? false
   const allowRemove = preview?.allow_remove ?? status?.allow_remove ?? false
   const keepLanguages = preview?.keep_languages ?? status?.keep_languages ?? []
-
-  const load = useMutation({
-    mutationFn: (offset: number) => previewAudioCleanup(scope, offset),
-    onSuccess: (page, offset) =>
-      setPreview((prev) =>
-        offset > 0 && prev
-          ? {
-              ...page,
-              videos: [...prev.videos, ...page.videos],
-              counts: {
-                keep: page.counts.keep + prev.counts.keep,
-                remove: page.counts.remove + prev.counts.remove,
-              },
-            }
-          : page,
-      ),
-  })
 
   const start = useMutation({
     // resume: a run that stopped at its limit goes on where it ended.
     mutationFn: (dry_run: boolean) =>
       runAudioCleanup(scope, { dry_run, limit: RUN_LIMIT, resume: true }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['audio-cleanup-status'] }),
+    onSuccess: (_, dryRun) => {
+      if (!dryRun) load.clear()
+      return qc.invalidateQueries({ queryKey: ['audio-cleanup-status'] })
+    },
     onSettled: () => setConfirming(false),
   })
 
@@ -93,14 +91,25 @@ export function AudioCleanupPanel() {
   const rows = (preview?.videos ?? []).flatMap((v) =>
     v.tracks.map((track) => ({ video: v.video, track })),
   )
-  const canRun = scopeReady && !running && !start.isPending
+  const canRun = scopeReady && !running && !start.isPending && !load.isPending && !updateConfig.isPending
+  const count = preview?.total_videos ?? 0
+  const confirmMessage = t(
+    count > 1 ? 'repair.audio_cleanup.confirm_batch' : 'repair.audio_cleanup.confirm_message',
+    {
+      remove: preview?.counts.remove ?? 0,
+      videos: Math.min(count, RUN_LIMIT),
+      ...(count > 1 && {
+        shown: preview?.videos.length ?? 0,
+        scope: t(`repair.audio_cleanup.scope_${kind}`),
+      }),
+    },
+  )
   const maxProgress = status && status.total > 0 ? status.total : 1
 
   // A preview belongs to the scope it was made for: any change of it drops the plan.
-  const resetPreview = load.reset
   const dropPreview = () => {
-    setPreview(null)
-    resetPreview()
+    setConfirming(false)
+    load.clear()
   }
   // The keep list is a setting of the whole app (also on the automation page); the plan
   // made with the old list is void once it changes.
@@ -201,8 +210,8 @@ export function AudioCleanupPanel() {
           />
         )}
         <button
-          onClick={() => load.mutate(0)}
-          disabled={!scopeReady || load.isPending || running}
+          onClick={() => load.request(0)}
+          disabled={!scopeReady || load.isPending || running || updateConfig.isPending}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           {load.isPending ? t('repair.audio_cleanup.previewing') : t('repair.audio_cleanup.preview')}
@@ -238,8 +247,8 @@ export function AudioCleanupPanel() {
           <AudioCleanupTracks rows={rows} />
           {preview.next_offset !== null && (
             <button
-              onClick={() => load.mutate(preview.next_offset as number)}
-              disabled={load.isPending}
+              onClick={() => load.request(preview.next_offset as number)}
+              disabled={load.isPending || updateConfig.isPending || running}
               className="rounded px-3 py-1 text-[11px] font-medium border border-border disabled:opacity-50"
             >
               {t('repair.audio_cleanup.more')}
@@ -258,13 +267,14 @@ export function AudioCleanupPanel() {
         </button>
         <button
           onClick={() => setConfirming(true)}
-          disabled={!canRun || !preview || !allowRemove}
+          disabled={!canRun || count === 0 || !preview || !allowRemove}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50 bg-accent"
         >
           {t('repair.audio_cleanup.run')}
         </button>
         {running && (
           <button
+            disabled={stop.isPending}
             onClick={() => stop.mutate()}
             className="rounded px-3 py-1.5 text-xs font-medium border border-border"
           >
@@ -272,6 +282,9 @@ export function AudioCleanupPanel() {
           </button>
         )}
       </div>
+      {running && stop.isError && (
+        <p role="alert" className="text-[11px] text-error">{t('repair.stop_failed')}</p>
+      )}
       {startError && (
         <p role="alert" className="text-[11px] text-error">
           {startError}
@@ -328,10 +341,7 @@ export function AudioCleanupPanel() {
       <DangerConfirmDialog
         open={confirming}
         title={t('repair.audio_cleanup.confirm_title')}
-        what={t('repair.audio_cleanup.confirm_message', {
-          remove: preview?.counts.remove ?? 0,
-          videos: Math.min(preview?.total_videos ?? 0, RUN_LIMIT),
-        })}
+        what={confirmMessage}
         examples={audioExamples(preview?.videos ?? [], t)}
         busy={start.isPending}
         confirmLabel={t('repair.audio_cleanup.confirm_button')}

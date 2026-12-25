@@ -140,3 +140,11 @@ describe('StatusStripe', () => {
     expect(screen.getByTestId('status-dot').getAttribute('data-state')).toBe('idle')
   })
 })
+
+it('does not claim automation is ready after a scheduler failure', async () => {
+  const { useSchedulerJobs } = await import('@/hooks/useSchedulerJobs')
+  vi.mocked(useSchedulerJobs).mockReturnValueOnce({ isError: true } as ReturnType<typeof useSchedulerJobs>)
+  const { StatusStripe } = await import('../StatusStripe')
+  render(<StatusStripe />)
+  expect(screen.getByTestId('status-dot')).toHaveAttribute('data-state', 'unknown')
+})

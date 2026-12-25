@@ -4,7 +4,10 @@ import type { SchedulerJob, SchedulerJobRun, Trigger } from '@/lib/types'
 // ─── Scheduler — Phase 5 Rollout 2 ───────────────────────────────────────────
 
 export async function listJobs(): Promise<{ jobs: SchedulerJob[] }> {
-  const { data } = await api.get('/scheduler/jobs')
+  const { data } = await api.get<{ jobs: SchedulerJob[] }>('/scheduler/jobs')
+  if (!Array.isArray(data?.jobs) || !data.jobs.every(job => typeof job?.id === 'string')) {
+    throw new Error('Invalid scheduler response')
+  }
   return data
 }
 

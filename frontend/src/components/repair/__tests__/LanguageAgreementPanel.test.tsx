@@ -182,4 +182,12 @@ describe('LanguageAgreementPanel', () => {
     renderPanel();
     expect(await screen.findByText('repair.language_agreement.scan_failed:{"error":"boom"}')).toBeTruthy();
   });
+
+  it('reports a failed stop while the pass is still running', async () => {
+    mockGet.mockResolvedValue(result([], { job: { ...idleJob, running: true } }));
+    mockCancel.mockRejectedValue(new Error('offline'));
+    renderPanel();
+    fireEvent.click(await screen.findByText('repair.language_agreement.stop'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('repair.stop_failed');
+  });
 });

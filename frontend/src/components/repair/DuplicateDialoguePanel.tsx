@@ -40,6 +40,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
 
   const scan = useQuery({
     queryKey: QUERY_KEY,
+    staleTime: POLL_MS,
     queryFn: getDuplicateDialogue,
     refetchInterval: q => (q.state.data?.job.running ? POLL_MS : false),
   });
@@ -207,6 +208,7 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
         </button>
         {running && (
           <button
+            disabled={stop.isPending}
             onClick={() => stop.mutate()}
             className="rounded px-3 py-1.5 text-xs font-medium border border-border"
           >
@@ -215,6 +217,9 @@ export function DuplicateDialoguePanel({ language }: { language: string }) {
         )}
       </div>
 
+      {running && stop.isError && (
+        <p role="alert" className="text-[11px] text-error">{t('repair.stop_failed')}</p>
+      )}
       {running && data && (
         <p className="flex items-center gap-2 text-[11px] text-muted">
           <Loader2 size={13} className="animate-spin" />

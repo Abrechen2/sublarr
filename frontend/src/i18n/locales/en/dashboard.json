@@ -72,6 +72,7 @@
     "done_editing": "Done"
   },
   "statusStripe": {
+    "unknown": "STATUS UNKNOWN",
     "active": "AUTOMATION ACTIVE",
     "idle": "READY",
     "paused": "PAUSED",

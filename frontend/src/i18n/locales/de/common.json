@@ -495,6 +495,7 @@
     "automation_active": "Automatisierung: aktiv",
     "automation_paused": "Automatisierung: pausiert",
     "automation_partial": "Automatisierung: teilweise pausiert",
+    "automation_unknown": "Automatikstatus nicht verfügbar",
     "automation_idle": "Automatisierung: bereit",
     "providers_throttled": "{{count}} Provider gedrosselt",
     "found": "Gefunden",
@@ -603,6 +604,8 @@
     "extract": "Extrahieren",
     "translate": "Übersetzen",
     "resetAttempts": "Suchversuche zurücksetzen",
+    "extract_queued": "Zur Extraktion eingereiht: {{count}}",
+    "extract_none": "Keine passenden Untertitel zum Extrahieren.",
     "extract_failed": "Batch-Extraktion fehlgeschlagen",
     "translate_failed": "Batch-Übersetzung fehlgeschlagen",
     "queued_translation": "{{count}} zur Übersetzung eingereiht",
@@ -1516,6 +1519,8 @@
     }
   },
   "repair": {
+    "check_failed": "Prüfung fehlgeschlagen. Bitte erneut prüfen.",
+    "stop_failed": "Stopp fehlgeschlagen. Der Vorgang läuft möglicherweise weiter.",
     "duplicate_dialogue": {
       "title": "Gleiche Dialoge in mehreren Folgen",
       "intro": "Zwei Folgen derselben Serie haben nie denselben Dialog. Hier stehen Untertitel-Dateien, deren gesprochene Zeilen in mehreren Folgen gleich oder fast gleich sind (Schilder und Typesetting zählen nicht) – eine davon gehört zu einer anderen Folge. Die Prüfung liest alle Untertitel der Bibliothek und läuft deshalb im Hintergrund; angezeigt wird das letzte Ergebnis, das Öffnen der Seite startet nichts. Mehrere Nachweise (Download-Protokoll, zweite Sprache, Laufzeit, ASS-Kopf, eingebettete Spur) nennen die falsche Datei; wo sie sich nicht einig sind, wählst du selbst. Erneut suchen verschiebt die Dateien in den Untertitel-Papierkorb (dort lassen sie sich wiederherstellen) und startet eine neue Suche.",
@@ -1662,6 +1667,7 @@
     "start_local": "Nur aus Sicherungen",
     "deferred": "Verschoben (Download nötig)",
     "stream_sweep": {
+      "confirm_batch": "{{scope}} · Bis zu {{videos}} Videos. Vorschau für {{shown}} Videos mit {{extract}} zu extrahierenden und {{remove}} zu entfernenden Spuren. Der Lauf kann weitere oder andere Dateien betreffen. Vor dem Entfernen wird eine Sicherung im Papierkorb angelegt.",
       "title": "Eingebettete Spuren aufräumen",
       "intro": "Legt von jedem Video die eingebetteten Text-Untertitel der Sprachen, die du behältst, als Sidecar neben die Datei – unabhängig von der Wanted-Liste. Alle Untertitelspuren anderer Sprachen (voll, SDH und Forced) werden direkt aus dem Container entfernt, ohne Datei, aber nie die letzte Untertitelspur. Das Original bleibt 7 Tage als Backup. Erst die Vorschau, dann ausführen.",
       "scope": "Umfang",
@@ -1737,6 +1743,7 @@
       "keep_note_empty": "Behalten werden die Sprachen deines Sprachprofils (Einstellungen → Sprachen). Alles andere wird entfernt – auch Forced- und SDH-Spuren anderer Sprachen."
     },
     "sign_cues": {
+      "partial": "Einige Dateien wurden übersprungen. Prüfe erneut, um die Liste zu aktualisieren.",
       "title": "Schilder-Zeilen in SRT-Untertiteln",
       "intro": "Manche SRT-Dateien enthalten die Übersetzung von Schildern und Einblendungen („Item-Box“, ein Ortsname) als eigene Zeilen, die sekundenlang über dem gesprochenen Text stehen und ihn verdecken. Die Prüfung liest alle SRT-Dateien im Hintergrund und sucht kurze Zeilen ohne Satzzeichen, die sich mit längerem Dialog überschneiden. Aus der SRT allein lässt sich ein Schild nicht beweisen: „Stark“ heißt, dass mindestens zwei Hinweise zusammenkommen (derselbe Text mehrfach, läuft über mehrere Sprechzeilen, Beschriftung wie „Name: Wert“, lange und langsam eingeblendet). „Möglich“ ist ein einzelner Hinweis. Unter jeder Zeile steht der Dialog, der gleichzeitig läuft. Abspann, Vorschau und Folgentitel werden ausgelassen, es können trotzdem Einblendungen dabei sein, die du behalten willst – schau sie dir an. Nichts ist vorausgewählt. Beim Bereinigen entfernt Sublarr nur die gewählten Zeilen und nur, wenn die Datei seit der Prüfung unverändert ist; die Originaldatei bleibt als Backup unter .sublarr/backups erhalten. Liegt zum Video ein passendes ASS (Datei oder eingebettete Spur, auch in anderer Sprache), prüft Sublarr damit, ob die Zeile dort als Schild gesetzt ist („ASS bestätigt“) oder als Dialog (dann nur „möglich“).",
       "scan": "Prüfen",
@@ -1772,6 +1779,7 @@
       "confirmed": "ASS bestätigt"
     },
     "audio_cleanup": {
+      "confirm_batch": "{{scope}} · Bis zu {{videos}} Videos. Die Vorschau zeigt {{remove}} zu entfernende Tonspuren in {{shown}} Videos. Der Lauf kann weitere oder andere Dateien ändern. Sicherungen landen im Papierkorb.",
       "title": "Audiospuren aufräumen",
       "intro": "Entfernt Audiospuren in Sprachen, die nicht auf der Behalten-Liste stehen (z. B. die Synchro-Spuren einer Mehrsprachen-Release), per Remux aus dem Container. Spuren ohne Sprache, als Original markierte Spuren und die letzte Audiospur bleiben immer; ein Video, das alle seine Spuren verlieren würde, wird nicht angefasst. Erst die Vorschau, dann ein Probelauf, dann ausführen. Backup im Trash.",
       "keep_list": "Diese Sprachen behalten:",

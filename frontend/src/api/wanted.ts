@@ -173,7 +173,7 @@ export async function cleanupSidecars(
 export async function startSeriesBatchSearch(
   seriesIds: number[],
   instance?: string | null,
-): Promise<{ queued: number }> {
+): Promise<{ status: string; total_items: number }> {
   // Ids repeat across Sonarr instances: name the one the series belong to (#69).
   const { data } = await api.post('/wanted/batch-search', {
     series_ids: seriesIds,
@@ -244,7 +244,10 @@ export interface ScannerStatus {
 }
 
 export async function getScannerStatus(): Promise<ScannerStatus> {
-  const { data } = await api.get('/wanted/scanner/status')
+  const { data } = await api.get<ScannerStatus>('/wanted/scanner/status')
+  if (typeof data?.is_scanning !== 'boolean' || typeof data?.is_searching !== 'boolean') {
+    throw new Error('Invalid scanner response')
+  }
   return data
 }
 

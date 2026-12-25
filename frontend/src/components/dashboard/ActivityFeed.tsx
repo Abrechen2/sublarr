@@ -18,7 +18,7 @@ export function ActivityFeed() {
       data-testid="activity-feed"
       // min-h keeps the feed readable when the dashboard stacks on phones;
       // md:min-h-0 restores the flex-shrink behavior of the two-column layout.
-      className="min-h-[360px] md:min-h-0"
+      className={entries.length ? 'min-h-[360px] md:min-h-0' : 'min-h-0'}
       style={{
         background: 'var(--bg-surface)',
         border: '1px solid var(--border)',

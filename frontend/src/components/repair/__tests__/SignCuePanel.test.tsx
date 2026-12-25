@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { MemoryRouter } from 'react-router-dom'
+import { RepairNav } from '../RepairNav'
 import { SignCuePanel } from '../SignCuePanel'
 
 vi.mock('react-i18next', () => ({
@@ -16,6 +18,8 @@ const mockCancel = vi.fn()
 const mockClean = vi.fn()
 vi.mock('@/api/system/repair', () => ({
   getSignCues: () => mockGet(),
+  getDuplicateDialogue: async () => ({ scanned: false, count: 0 }),
+  getLanguageAgreement: async () => ({ scanned: false, count: 0 }),
   runSignCues: (language?: string) => mockRun(language),
   cancelSignCues: () => mockCancel(),
   cleanSignCues: (items: unknown[]) => mockClean(items),
@@ -53,8 +57,7 @@ const result = (findings: unknown[], over: Record<string, unknown> = {}) => ({
   scanned: true, finished_at: '2026-12-06T10:00:00+00:00', job: idleJob, ...over,
 })
 
-function renderPanel() {
-  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+function renderPanel(qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <QueryClientProvider client={qc}>
       <SignCuePanel language="de" />
@@ -139,5 +142,53 @@ describe('SignCuePanel', () => {
     renderPanel()
     fireEvent.click(await screen.findByRole('button', { name: 'repair.sign_cues.scan' }))
     await waitFor(() => expect(mockRun).toHaveBeenCalledWith('de'))
+  })
+
+  it('discards positions and the open confirmation when the file hash changes', async () => {
+    const qc = new QueryClient()
+    mockGet.mockResolvedValue(result([finding()]))
+    renderPanel(qc)
+    fireEvent.click(await screen.findByLabelText('Show - S01E06.de.srt'))
+    fireEvent.click(screen.getByRole('button', { name: /repair.sign_cues.clean/ }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    qc.setQueryData(['repair-sign-cues'], result([finding({ sha256: 'b'.repeat(64) })]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.getByLabelText('Sakai 1:00')).not.toBeChecked()
+    expect(screen.getByRole('button', { name: /repair.sign_cues.clean/ })).toBeDisabled()
+    expect(mockClean).not.toHaveBeenCalled()
+  })
+
+  it('does not hide skipped files when only one file was cleaned', async () => {
+    mockGet.mockResolvedValue(result([finding(), finding({sidecar:'/tv/Other.de.srt'})]))
+    mockClean.mockResolvedValue({ cleaned: 1, changed: 1 })
+    renderPanel()
+    await screen.findByLabelText('Show - S01E06.de.srt')
+    fireEvent.click(screen.getByText('repair.sign_cues.pick_strong'))
+    fireEvent.click(screen.getByRole('button', { name: /repair.sign_cues.clean/ }))
+    fireEvent.click(await screen.findByText('repair.sign_cues.confirm_button'))
+    await screen.findByTestId('sign-cue-result')
+    expect(screen.getByText('repair.sign_cues.partial')).toBeInTheDocument()
+    expect(screen.getByLabelText('Other.de.srt')).not.toBeChecked()
+  })
+
+  it('uses the scan already fetched by the navigation and updates its badge', async () => {
+    const qc = new QueryClient()
+    mockGet.mockResolvedValue(result([finding()]))
+    const view = (show: boolean) => (
+      <QueryClientProvider client={qc}>
+        <MemoryRouter>
+          <RepairNav />
+          {show && <SignCuePanel language="de" />}
+        </MemoryRouter>
+      </QueryClientProvider>
+    )
+    const { rerender } = render(view(false))
+    const badge = await screen.findByTestId('repair-nav-count-sign-cues')
+    expect(badge).toHaveTextContent('1')
+    rerender(view(true))
+    await screen.findByText('Show - S01E06.de.srt')
+    expect(mockGet).toHaveBeenCalledTimes(1)
+    qc.setQueryData(['repair-sign-cues'], result([]))
+    await waitFor(() => expect(badge).toHaveTextContent('0'))
   })
 })

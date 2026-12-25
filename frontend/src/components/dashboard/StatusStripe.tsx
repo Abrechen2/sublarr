@@ -24,7 +24,9 @@ export function StatusStripe() {
         ? t('statusStripe.paused')
         : state === 'partial'
           ? t('statusStripe.partial')
-          : t('statusStripe.idle')
+          : state === 'unknown'
+            ? t('statusStripe.unknown')
+            : t('statusStripe.idle')
 
   const stateTitle =
     state === 'partial' || state === 'paused'
@@ -44,7 +46,7 @@ export function StatusStripe() {
       style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '16px',
+        gap: '6px 16px',
         padding: '7px 18px',
         background: 'var(--bg-surface)',
         border: '1px solid var(--border)',
@@ -91,9 +93,9 @@ export function StatusStripe() {
         {lastText}
       </span>
 
-      <div style={{ width: 1, height: 14, background: 'var(--border)', flexShrink: 0 }} />
+      <div className="hidden md:block" style={{ width: 1, height: 14, background: 'var(--border)', flexShrink: 0 }} />
 
-      <span data-testid="status-total" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+      <span data-testid="status-total" className="hidden md:inline" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
         <strong style={{ color: 'var(--text-primary)' }}>{formatNumber(stats?.total_subtitles)}</strong>{' '}
         {t('statusStripe.subtitles')}
       </span>
@@ -114,7 +116,7 @@ export function StatusStripe() {
         {t('statusStripe.today')}
       </span>
 
-      <span data-testid="status-missing" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
+      <span data-testid="status-missing" className="hidden md:inline" style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>
         <strong style={{ color: missingCount > 0 ? 'var(--warning)' : 'var(--text-primary)' }}>
           {formatNumber(missingCount)}
         </strong>{' '}

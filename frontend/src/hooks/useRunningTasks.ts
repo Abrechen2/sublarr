@@ -32,7 +32,15 @@ const IDLE_REFETCH_MS = 10000
 export function useRunningTasks() {
   return useQuery({
     queryKey: ['running-tasks'],
-    queryFn: async () => (await api.get<{ tasks: RunningTask[] }>('/system/running')).data,
+    queryFn: async () => {
+      const { data } = await api.get<{ tasks: RunningTask[]; partial?: boolean }>('/system/running')
+      // A reverse proxy may return an HTML login page with status 200.
+      if (!Array.isArray(data?.tasks) || !data.tasks.every(task =>
+        typeof task?.id === 'string' && (task.items == null || Array.isArray(task.items))
+      )) throw new Error('Invalid running task response')
+      return data
+    },
+    staleTime: 2000,
     refetchInterval: (query) =>
       query.state.data?.tasks.length ? BUSY_REFETCH_MS : IDLE_REFETCH_MS,
   })

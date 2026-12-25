@@ -40,6 +40,7 @@ export interface WaitingBatch {
 }
 
 export interface WaitingTasks {
+  partial?: boolean
   automation: { total: number; items: WaitingAutomationItem[] }
   translations: { total: number; items: WaitingTranslation[] }
   batches: WaitingBatch[]
@@ -62,8 +63,13 @@ export const WAITING_LIST_LIMIT = 10
 export function useWaitingTasks() {
   return useQuery({
     queryKey: ['waiting-tasks'],
-    queryFn: async () =>
-      (await api.get<WaitingTasks>('/system/waiting', { params: { limit: WAITING_LIST_LIMIT } })).data,
+    queryFn: async () => {
+      const { data } = await api.get<WaitingTasks>('/system/waiting', { params: { limit: WAITING_LIST_LIMIT } })
+      if (!Array.isArray(data?.batches) || ![data.automation, data.translations].every(queue =>
+        Number.isInteger(queue?.total) && queue.total >= 0 && Array.isArray(queue.items)
+      )) throw new Error('Invalid waiting task response')
+      return data
+    },
     refetchInterval: WAITING_REFETCH_MS,
   })
 }
@@ -71,8 +77,13 @@ export function useWaitingTasks() {
 export function useRecentJobs(limit = 20) {
   return useQuery({
     queryKey: ['recent-jobs', limit],
-    queryFn: async () =>
-      (await api.get<{ jobs: RecentJob[] }>('/jobs/recent', { params: { limit } })).data,
+    queryFn: async () => {
+      const { data } = await api.get<{ jobs: RecentJob[] }>('/jobs/recent', { params: { limit } })
+      if (!Array.isArray(data?.jobs) || !data.jobs.every(job => typeof job?.id === 'string')) {
+        throw new Error('Invalid recent jobs response')
+      }
+      return data
+    },
     refetchInterval: RECENT_REFETCH_MS,
   })
 }

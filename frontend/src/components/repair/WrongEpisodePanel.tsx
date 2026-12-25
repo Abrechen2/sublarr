@@ -21,6 +21,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
   const {
     data: scan,
     isFetching: scanning,
+    isError: scanFailed,
     refetch,
   } = useQuery({
     queryKey: ['repair-wrong-episodes', language],
@@ -42,6 +43,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
   // The done state belongs to the scan it acted on: another language, or a
   // new scan, can be requeued again (VM 191: the button stayed disabled).
   useEffect(() => {
+    setConfirming(false);
     resetRequeue();
     setUnticked(new Set());
   }, [language, resetRequeue]);
@@ -54,6 +56,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     });
 
   const rescan = () => {
+    setConfirming(false);
     resetRequeue();
     setUnticked(new Set());
     void refetch();
@@ -77,14 +80,14 @@ export function WrongEpisodePanel({ language }: { language: string }) {
       <div className="flex items-center gap-2">
         <button
           onClick={rescan}
-          disabled={scanning}
+          disabled={scanning || requeue.isPending}
           className="rounded px-3 py-1.5 text-xs font-medium border border-border disabled:opacity-50"
         >
           {scanning ? t('repair.scanning') : t('repair.wrong_episode.scan')}
         </button>
         <button
           onClick={() => setConfirming(true)}
-          disabled={picked.length === 0 || requeue.isPending || requeue.isSuccess}
+          disabled={scanning || scanFailed || picked.length === 0 || requeue.isPending || requeue.isSuccess}
           className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
           style={{ backgroundColor: 'var(--accent)' }}
         >
@@ -93,6 +96,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
         </button>
       </div>
 
+      {scanFailed && <p role="alert" className="text-[11px] text-error">{t('repair.check_failed')}</p>}
       {requeue.isSuccess && (
         <p className="text-[11px] text-success">{t('repair.wrong_episode.requeued')}</p>
       )}
@@ -100,7 +104,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
         <p className="text-[11px] text-error">{t('repair.wrong_episode.requeue_failed')}</p>
       )}
 
-      {scan && (
+      {scan && !scanFailed && !scanning && (
         <div className="rounded-md border border-border bg-page p-3 text-xs space-y-1.5">
           {scan.count === 0 ? (
             <p className="text-muted">{t('repair.wrong_episode.none')}</p>
@@ -144,7 +148,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
         </div>
       )}
       <ConfirmModal
-        open={confirming}
+        open={confirming && !scanFailed && !scanning && picked.length > 0}
         title={t('repair.wrong_episode.confirm_title')}
         message={t('repair.wrong_episode.confirm_message', { count: picked.length })}
         confirmLabel={t('repair.wrong_episode.confirm_button')}

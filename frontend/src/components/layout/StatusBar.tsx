@@ -30,7 +30,7 @@ export function StatusBar() {
       .map((p) => p.name)
   }, [providerHealth])
 
-  // Same 4-state derivation as the dashboard status stripe (useAutomationState)
+  // Same status derivation as the dashboard status stripe (useAutomationState)
   // so footer and dashboard can never contradict each other.
   const automationLabel =
     automationState === 'active'
@@ -39,7 +39,9 @@ export function StatusBar() {
         ? t('status.automation_paused', 'Automation: paused')
         : automationState === 'partial'
           ? t('status.automation_partial', 'Automation: partially paused')
-          : t('status.automation_idle', 'Automation: idle')
+          : automationState === 'unknown'
+            ? t('status.automation_unknown', 'Automation unavailable')
+            : t('status.automation_idle', 'Automation: idle')
 
   const automationTitle =
     automationState === 'paused' || automationState === 'partial'

@@ -553,6 +553,7 @@
     "selected": "{{count}} ausgewählt",
     "set_profile": "Profil setzen…",
     "clear": "Auswahl aufheben",
+    "batch_search_empty": "Keine offenen Suchaufträge für diese Auswahl.",
     "batch_search_queued": "Stapelsuche eingereiht",
     "batch_search_failed": "Stapelsuche fehlgeschlagen",
     "search_all_missing": "Alle fehlenden suchen",

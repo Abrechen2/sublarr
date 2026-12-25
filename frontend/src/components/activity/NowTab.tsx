@@ -1,3 +1,5 @@
+import './now.css'
+import { TaskStatus } from './TaskStatus'
 import { useTranslation } from 'react-i18next'
 import { useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
@@ -109,7 +111,8 @@ function WaitingSection() {
   const { t } = useTranslation('activity')
   const { t: tc } = useTranslation('common')
   const { t: ts } = useTranslation('settings')
-  const { data } = useWaitingTasks()
+  const { data, isPending, isError } = useWaitingTasks()
+  const incomplete = isPending || isError || data?.partial
   const cancelJob = useCancelJob()
   const queryClient = useQueryClient()
 
@@ -131,16 +134,16 @@ function WaitingSection() {
 
   return (
     <section className="space-y-2" data-testid="now-waiting">
-      <SectionHeading>{t('now.waiting', { count: total })}</SectionHeading>
-      {total === 0 && batches.length === 0 ? (
-        <p className="text-sm text-[var(--text-muted)]">{t('now.nothing_waiting')}</p>
-      ) : (
+      <SectionHeading>{incomplete ? t('now.waiting_title') : t('now.waiting', { count: total })}</SectionHeading>
+      <TaskStatus loading={isPending} error={isError} partial={data?.partial}
+        empty={!total && !batches.length ? t('now.nothing_waiting') : undefined} />
+      {(total > 0 || batches.length > 0) && (
         <div className="space-y-2">
           {automation.total > 0 && (
             <div className={`${cardClass} overflow-x-auto`}>
               <div className="mb-1.5 text-xs text-[var(--text-muted)]">{t('now.automation_queue')}</div>
-              <table className="w-full min-w-[36rem] text-sm">
-                <thead>
+              <table className="now-list w-full sm:min-w-[36rem] text-sm">
+                <thead className="max-sm:sr-only">
                   <tr className="text-left text-xs text-[var(--text-muted)]">
                     <th className="py-1 pr-3 font-medium">{t('now.col_series')}</th>
                     <th className="py-1 pr-3 font-medium">{t('now.col_episode')}</th>
@@ -161,7 +164,7 @@ function WaitingSection() {
                         />
                       </td>
                       <td className="py-1.5 pr-3"><LanguagePill code={item.target_language} /></td>
-                      <td className="py-1.5 text-xs text-[var(--text-muted)]">
+                      <td className="task-info py-1.5 text-xs text-[var(--text-muted)]">
                         {item.state === 'failed' && item.next_retry_at
                           ? t('now.retry_at', { when: relativeTime(item.next_retry_at, ts as TFn) })
                           : null}
@@ -194,7 +197,7 @@ function WaitingSection() {
                       aria-label={t('translations.cancel_job')}
                       title={t('translations.cancel_job')}
                       onClick={() => handleCancel(job.id)}
-                      disabled={cancelJob.isPending}
+                      disabled={cancelJob.isPending || isError}
                       className="shrink-0 p-1 rounded-md text-muted hover:text-error hover:bg-surface-hover transition-colors disabled:opacity-50"
                     >
                       <X size={14} />
@@ -229,8 +232,8 @@ function RecentTable({ jobs }: { jobs: RecentJob[] }) {
   const { t: ts } = useTranslation('settings')
   return (
     <div className={`${cardClass} overflow-x-auto`}>
-      <table className="w-full min-w-[36rem] text-sm">
-        <thead>
+      <table className="now-list w-full sm:min-w-[36rem] text-sm">
+        <thead className="max-sm:sr-only">
           <tr className="text-left text-xs text-[var(--text-muted)]">
             <th className="py-1 pr-3 font-medium">{t('now.col_status')}</th>
             <th className="py-1 pr-3 font-medium">{t('now.col_series')}</th>
@@ -246,12 +249,12 @@ function RecentTable({ jobs }: { jobs: RecentJob[] }) {
             const when = job.completed_at ?? job.created_at
             return (
               <tr key={job.id} data-testid={`now-recent-${job.id}`} className="border-t border-[var(--border)] align-top" title={job.file_name}>
-                <td className="py-1.5 pr-3"><Pill tone={tone}>{t(`now.status.${job.status}`, { defaultValue: job.status })}</Pill></td>
+                <td className="task-result py-1.5 pr-3"><Pill tone={tone}>{t(`now.status.${job.status}`, { defaultValue: job.status })}</Pill></td>
                 <td className="py-1.5 pr-3"><SeriesCell subject={job} /></td>
                 <td className="py-1.5 pr-3"><EpisodeCell subject={job} /></td>
-                <td className="py-1.5 pr-3"><CategoryPill category="translation" /></td>
-                <td className="py-1.5 pr-3"><ErrorInfo error={job.error} /></td>
-                <td className="py-1.5 text-right text-xs text-[var(--text-muted)]">
+                <td className="task-kind py-1.5 pr-3"><CategoryPill category="translation" /></td>
+                <td className="task-info py-1.5 pr-3"><ErrorInfo error={job.error} /></td>
+                <td className="task-time py-1.5 text-right text-xs text-[var(--text-muted)]">
                   {when ? relativeTime(when, ts as TFn) : null}
                 </td>
               </tr>
@@ -266,8 +269,8 @@ function RecentTable({ jobs }: { jobs: RecentJob[] }) {
 /** Activity "Now": what runs, what waits, and what just finished. */
 export function NowTab() {
   const { t } = useTranslation('activity')
-  const { data: running } = useRunningTasks()
-  const { data: recent } = useRecentJobs()
+  const { data: running, isPending: loadingRuns, isError: runsError } = useRunningTasks()
+  const { data: recent, isPending: loadingRecent, isError: recentError } = useRecentJobs()
   const tasks = running?.tasks ?? []
   const jobs = recent?.jobs ?? []
 
@@ -275,22 +278,18 @@ export function NowTab() {
     <div className="space-y-6" data-testid="now-tab">
       <section className="space-y-2" data-testid="now-running">
         <SectionHeading>{t('now.running')}</SectionHeading>
-        {tasks.length === 0 ? (
-          <p className="text-sm text-[var(--text-muted)]">{t('now.nothing_running')}</p>
-        ) : (
-          tasks.map((task) => <RunningCard key={task.id} task={task} />)
-        )}
+        <TaskStatus loading={loadingRuns} error={runsError} partial={running?.partial}
+          empty={!tasks.length ? t('now.nothing_running') : undefined} />
+        {tasks.map((task) => <RunningCard key={task.id} task={task} />)}
       </section>
 
       <WaitingSection />
 
       <section className="space-y-2" data-testid="now-recent">
         <SectionHeading>{t('now.recent')}</SectionHeading>
-        {jobs.length === 0 ? (
-          <p className="text-sm text-[var(--text-muted)]">{t('now.nothing_recent')}</p>
-        ) : (
-          <RecentTable jobs={jobs} />
-        )}
+        <TaskStatus loading={loadingRecent} error={recentError}
+          empty={!jobs.length ? t('now.nothing_recent') : undefined} />
+        {jobs.length > 0 && <RecentTable jobs={jobs} />}
       </section>
     </div>
   )

@@ -526,6 +526,10 @@
     "partial_translation_hint": "These lines share their subtitle event with a graphic. They stay in the source language because text and graphic cannot be put back together reliably afterwards."
   },
   "now": {
+    "waiting_title": "Waiting",
+    "loading": "Loading…",
+    "unavailable": "Refresh failed. Displayed data may be out of date.",
+    "partial": "Some tasks could not be loaded.",
     "downloading": "Downloading from {{provider}}",
     "embedded": "Embedded tracks",
     "lines": "{{done}} of {{total}} lines in this translation batch",
