@@ -491,7 +491,7 @@
 .st-raw textarea {
   font: 13px/1.5 monospace;
 }
-.studio button[aria-expanded='true'] {
+.studio button:not(.primary)[aria-expanded='true'] {
   color: var(--accent);
 }
 .studio .st-transport .st-row input[type='range'] {
