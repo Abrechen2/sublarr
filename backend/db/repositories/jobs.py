@@ -9,7 +9,7 @@ import logging
 import uuid
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import delete, func, select, union_all, update
+from sqlalchemy import bindparam, delete, func, select, union_all, update
 from sqlalchemy.exc import IntegrityError
 
 from db.models.core import DailyStats, Job, WantedItem
@@ -20,6 +20,31 @@ from db.repositories.base import BaseRepository
 LEGACY_EXTRACT_JOB_PREFIX = "batch-extract: "
 
 logger = logging.getLogger(__name__)
+
+
+def _finished_jobs_query():
+    # A global top N can contain at most N rows of each status. With a
+    # single IN predicate the planner can choose the status-only index and
+    # sort the entire history. Read three bounded index ranges first.
+    limit = bindparam("history_size")
+    order = (func.coalesce(Job.completed_at, Job.created_at).desc(), Job.id.desc())
+
+    def newest_ids(status: str):
+        top = (
+            select(Job.id)
+            .where(Job.status == status, Job.file_path.notlike(f"{LEGACY_EXTRACT_JOB_PREFIX}%"))
+            .order_by(*order)
+            .limit(limit)
+            .subquery()
+        )
+        return select(top.c.id)
+
+    ids = union_all(*(newest_ids(status) for status in ("completed", "failed", "cancelled")))
+    return select(Job).where(Job.id.in_(ids)).order_by(*order).limit(limit)
+
+
+# Reuse only the SQL expression. Each poll runs in its own current session.
+_FINISHED_JOBS_QUERY = _finished_jobs_query()
 
 
 class JobRepository(BaseRepository):
@@ -141,24 +166,7 @@ class JobRepository(BaseRepository):
         """
         if limit <= 0:
             return []
-        # A global top N can contain at most N rows of each status. An IN
-        # predicate with a common ORDER BY forces SQLite to sort the whole
-        # history even with an index. Read three bounded index ranges first.
-        order = (func.coalesce(Job.completed_at, Job.created_at).desc(), Job.id.desc())
-
-        def newest_ids(status: str):
-            top = (
-                select(Job.id)
-                .where(Job.status == status, Job.file_path.notlike(f"{LEGACY_EXTRACT_JOB_PREFIX}%"))
-                .order_by(*order)
-                .limit(limit)
-                .subquery()
-            )
-            return select(top.c.id)
-
-        ids = union_all(*(newest_ids(status) for status in ("completed", "failed", "cancelled")))
-        stmt = select(Job).where(Job.id.in_(ids)).order_by(*order).limit(limit)
-        rows = self.session.execute(stmt).scalars().all()
+        rows = self.session.execute(_FINISHED_JOBS_QUERY, {"history_size": limit}).scalars().all()
         return [self._row_to_job(r) for r in rows]
 
     def get_pending_job_count(self) -> int:

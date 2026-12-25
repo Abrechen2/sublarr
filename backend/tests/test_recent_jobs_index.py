@@ -84,3 +84,16 @@ def test_recent_uses_single_bounded_query_including_ties_and_missing_completion(
         assert sum("idx_jobs_status_finished" in row[3] for row in plan) == 3
     assert JobRepository().get_finished_jobs(0) == []
     assert [r["id"] for r in JobRepository().get_finished_jobs(200)] == ids
+
+    # The statement may be shared across polls, but neither results nor the
+    # previous request's limit should be retained.
+    db.session.add(
+        Job(
+            id="latest",
+            file_path="new.mkv",
+            created_at=now + timedelta(seconds=10),
+            status="completed",
+        )
+    )
+    db.session.commit()
+    assert [r["id"] for r in JobRepository().get_finished_jobs(1)] == ["latest"]
