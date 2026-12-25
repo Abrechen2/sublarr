@@ -18,8 +18,8 @@ export async function previewSubtitle(filePath: string): Promise<{ format: strin
   return data
 }
 
-export async function getSubtitleContent(filePath: string): Promise<SubtitleContent> {
-  const { data } = await api.get('/tools/content', { params: { file_path: filePath } })
+export async function getSubtitleContent(filePath: string, signal?: AbortSignal): Promise<SubtitleContent> {
+  const { data } = await api.get('/tools/content', { params: { file_path: filePath }, signal })
   return data
 }
 

@@ -115,6 +115,7 @@ export function findings(track: Track, parent?: Track) {
   const rows = track.doc.cues;
   const problems = rows.map(c => {
     const text = visible(c.text);
+    const lines = text.split('\n');
     const result: string[] = [];
     if (
       invalid(c) ||
@@ -124,17 +125,17 @@ export function findings(track: Track, parent?: Track) {
       result.push('invalid');
     if (c.from && origins.get(c.from)?.text !== c.baseline) result.push('changed');
     if (c.review) result.push('check');
-    if (
-      track.format === 'srt' &&
-      text.split('\n').some(line => !line.trim()) &&
-      !result.includes('invalid')
-    )
+    if (track.format === 'srt' && lines.some(line => !line.trim()) && !result.includes('invalid'))
       result.push('invalid');
     if (c.accepted) return result;
     if (mixedScriptWord(text)) result.push('mixedScript');
-    if (track.role === 'dialog' && countText(text) * 1000 > speed * (c.end - c.start))
-      result.push('fast');
-    if (text.split('\n').length > 2 || text.split('\n').some(x => countText(x) > width))
+    const length = lines.length === 1 || track.role === 'dialog' ? countText(text) : 0;
+    if (track.role === 'dialog' && length * 1000 > speed * (c.end - c.start)) result.push('fast');
+    if (
+      lines.length === 1
+        ? length > width
+        : lines.length > 2 || lines.some(x => countText(x) > width)
+    )
       result.push('long');
     if (track.role === 'dialog' || track.role === 'sdh') {
       if (leftover(text, track.lang)) result.push('english');

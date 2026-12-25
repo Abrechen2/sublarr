@@ -63,17 +63,27 @@ function subtract(speech: Span[], dialogue: Span[]) {
 export function analyze(track: Track, flags: string[][], source?: Track, evidence?: Evidence) {
   const rows = track.doc.cues;
   const dialogue = ['dialog', 'sdh'].includes(track.role);
-  const targets = dialogue ? rows.filter(spoken) : [];
-  const covered = merge(targets);
   const notices: Notice[] = [];
-  const linked = new Map<string, number[]>();
   rows.forEach((c, index) => {
-    if (c.from) linked.set(c.from, [...(linked.get(c.from) ?? []), index]);
     for (const code of flags[index] ?? [])
       notices.push({ start: c.start, end: c.end, code, index, text: visible(c.text) });
   });
   const checked =
     !!source && dialogue && ['dialog', 'sdh'].includes(source.role) && source.id !== track.id;
+  const byTime: { c: Cue; i: number }[] = [];
+  const linked = new Map<string, number[]>();
+  if (checked || (dialogue && evidence?.speech?.length)) {
+    rows.forEach((c, i) => {
+      if (!spoken(c)) return;
+      byTime.push({ c, i });
+      if (checked && c.from) {
+        const ids = linked.get(c.from);
+        if (ids) ids.push(i);
+        else linked.set(c.from, [i]);
+      }
+    });
+  }
+  const covered = merge(byTime.map(x => x.c));
   let missing = 0,
     compared = 0;
   if (source && checked) {
@@ -81,10 +91,7 @@ export function analyze(track: Track, flags: string[][], source?: Track, evidenc
       .map((c, i) => ({ c, i }))
       .filter(({ c }) => spoken(c))
       .sort((a, b) => a.c.start - b.c.start);
-    const byTime = rows
-      .map((c, i) => ({ c, i }))
-      .filter(({ c }) => spoken(c))
-      .sort((a, b) => a.c.start - b.c.start);
+    byTime.sort((a, b) => a.c.start - b.c.start);
     let cursor = 0,
       k = 0;
     const shifts = new Map<number, { delta: number; i: number }[]>();
@@ -96,8 +103,8 @@ export function analyze(track: Track, flags: string[][], source?: Track, evidenc
       while (cursor < covered.length && covered[cursor].end <= c.start) cursor++;
       while (k < byTime.length && byTime[k].c.end <= c.start) k++;
       const ids = c.id ? linked.get(c.id) : undefined;
-      const index = ids?.[0] ?? (byTime[k]?.c.start < c.end ? byTime[k].i : undefined);
-      if (!ids?.some(id => spoken(rows[id]))) {
+      let index = ids?.[0];
+      if (!ids) {
         let overlap = 0;
         for (let j = cursor; j < covered.length && covered[j].start < c.end; j++)
           overlap += Math.min(c.end, covered[j].end) - Math.max(c.start, covered[j].start);
@@ -105,6 +112,17 @@ export function analyze(track: Track, flags: string[][], source?: Track, evidenc
           missing++;
           notices.push({ ...base, code: 'missingLine' });
           continue;
+        }
+        // A trailing fragment from the previous sentence must not hide a better match.
+        let best = 0;
+        for (let j = k; j < byTime.length && byTime[j].c.start < c.end; j++) {
+          const candidate = byTime[j];
+          const duration = Math.min(c.end, candidate.c.end) - Math.max(c.start, candidate.c.start);
+          if (duration > best) {
+            index = candidate.i;
+            best = duration;
+            if (best === c.end - c.start) break;
+          }
         }
       }
       if (index === undefined) continue;

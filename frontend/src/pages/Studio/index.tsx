@@ -1,7 +1,7 @@
 import { useLibrary } from '@/hooks/useLibraryApi';
 import { api } from '@/api/core';
 import { encodings, decodeFile } from './language';
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect, useEffectEvent, useMemo, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation } from 'react-router-dom';
@@ -28,7 +28,7 @@ import { fetchEmbeddedSubtitle } from '@/api/settings';
 import { visible, readDoc, type TrackDoc } from './document';
 import { Recent } from './Recent';
 import type { Snapshot } from './workspace';
-import Editor from './Editor';
+import { useTitles, titleKey, type Title } from './useTitles';
 import './studio.css';
 
 export type Project = {
@@ -41,7 +41,7 @@ export type Project = {
   doc: TrackDoc;
   audio: string[];
 };
-type Title = { id: number; title: string; instance?: string | null; movie: boolean };
+const Editor = lazy(() => import('./Editor'));
 export default function Studio() {
   const config = useConfig();
   const { t } = useTranslation('common');
@@ -72,13 +72,14 @@ function Workspace() {
   const [limit, setLimit] = useState(60);
   const titleList = useRef<HTMLDivElement>(null);
   const series = useQuery({
-    queryKey: ['studio', 'episodes', title],
+    queryKey: ['series', title && !title.movie ? title.id : null, title?.instance ?? null],
     queryFn: () => getSeriesDetail(title!.id, title!.instance),
-    enabled: !!title && !title.movie,
+    enabled: !!title && !title.movie && !project,
+    staleTime: 30000,
   });
   const files = useQuery({
-    queryKey: ['studio', 'files', title, episode],
-    enabled: !!title && (title.movie || episode !== undefined),
+    queryKey: ['studio', 'files', title && titleKey(title), episode],
+    enabled: !project && !!title && (title.movie || episode !== undefined),
     queryFn: async () => {
       const instance = title!.instance;
       const [result, tracks] = await Promise.all([
@@ -114,15 +115,12 @@ function Workspace() {
     if (library.isLoading && library.data.movies.length && !library.data.series.length)
       setMoviesFirst(true);
   }, [library.isLoading, library.data]);
-  const allTitles = useMemo(() => {
-    const shows = library.data.series.map(x => ({ ...x, movie: false }));
-    const films = library.data.movies.map(x => ({ ...x, movie: true }));
-    return moviesFirst ? [...films, ...shows] : [...shows, ...films];
-  }, [library.data, moviesFirst]);
-  const titles = useMemo(() => {
-    const term = filter.toLowerCase();
-    return term ? allTitles.filter(x => x.title.toLowerCase().includes(term)) : allTitles;
-  }, [allTitles, filter]);
+  const titles = useTitles(library.data, filter, moviesFirst);
+  const [episodeLimit, showEpisodes] = useState(60);
+  const episodes = useMemo(
+    () => series.data?.episodes.filter(x => x.has_file) ?? [],
+    [series.data]
+  );
   // Grow on scroll or keyboard focus. Keep focused rows mounted.
   const revealMore = () => setLimit(Math.min(limit + 60, titles.length));
   const selected = series.data?.episodes.find(x => x.id === episode);
@@ -151,14 +149,15 @@ function Workspace() {
       setOpening(false);
     }
   }
+  const confirmMismatch = useEffectEvent(() => confirm(t('studio.mismatch')));
   useEffect(() => {
     if (!target?.path) return;
-    let cancelled = false;
+    const controller = new AbortController();
     const path = target.path;
     setOpening(true);
-    getSubtitleContent(path)
+    getSubtitleContent(path, controller.signal)
       .then(({ content }) => {
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         const doc = readDoc(content);
         let startIndex = 0;
         if (target.at !== undefined) {
@@ -170,7 +169,7 @@ function Workspace() {
               : []
           );
           if (matches.length !== 1) {
-            if (!confirm(t('studio.mismatch'))) return;
+            if (!confirmMismatch()) return;
             startIndex = doc.cues.reduce(
               (best, c, i) =>
                 Math.abs(c.start - target.at!) < Math.abs(doc.cues[best].start - target.at!)
@@ -190,25 +189,27 @@ function Workspace() {
         });
       })
       .catch(() => {
-        if (!cancelled) setError(true);
+        if (!controller.signal.aborted) setError(true);
       })
       .finally(() => {
-        if (!cancelled) setOpening(false);
+        if (!controller.signal.aborted) setOpening(false);
       });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [target, t]);
+  }, [target]);
   if (project)
     return (
-      <Editor
-        project={project}
-        resume={resume}
-        close={() => {
-          setProject(undefined);
-          setResume(undefined);
-        }}
-      />
+      <Suspense fallback={<p role="status">{t('studio.loading')}</p>}>
+        <Editor
+          project={project}
+          resume={resume}
+          close={() => {
+            setProject(undefined);
+            setResume(undefined);
+          }}
+        />
+      </Suspense>
     );
   const entries =
     files.data?.subtitles.filter(x => ['ass', 'srt'].includes(x.format.toLowerCase())) ?? [];
@@ -339,10 +340,11 @@ function Workspace() {
               {library.isError && <p role="alert">{t('studio.failed')}</p>}
               {titles.slice(0, limit).map((x, index) => (
                 <button
-                  key={String(x.movie) + x.id}
+                  key={titleKey(x)}
                   onFocus={index === limit - 1 && limit < titles.length ? revealMore : undefined}
-                  className={title?.id === x.id && title.movie === x.movie ? 'selected' : ''}
+                  className={title && titleKey(title) === titleKey(x) ? 'selected' : ''}
                   onClick={() => {
+                    if (!title || titleKey(title) !== titleKey(x)) showEpisodes(60);
                     setTitle(x);
                     setEpisode(undefined);
                   }}
@@ -370,22 +372,37 @@ function Workspace() {
             ) : series.isError ? (
               t('studio.failed')
             ) : (
-              <div className="st-scroll">
-                {series.data.episodes
-                  .filter(x => x.has_file)
-                  .map(x => (
-                    <button
-                      key={x.id}
-                      className={episode === x.id ? 'selected' : ''}
-                      onClick={() => setEpisode(x.id)}
-                    >
-                      <b>
-                        S{String(x.season).padStart(2, '0')}E{String(x.episode).padStart(2, '0')}
-                      </b>
-                      <span>{x.title}</span>
-                      <ChevronRight />
-                    </button>
-                  ))}
+              <div
+                className="st-scroll"
+                key={titleKey(title)}
+                onScroll={e => {
+                  const el = e.currentTarget;
+                  if (
+                    episodeLimit < episodes.length &&
+                    el.scrollTop + el.clientHeight >= el.scrollHeight - 300
+                  )
+                    showEpisodes(episodeLimit + 60);
+                }}
+              >
+                {episodes.slice(0, episodeLimit).map(x => (
+                  <button
+                    key={x.id}
+                    className={episode === x.id ? 'selected' : ''}
+                    onClick={() => setEpisode(x.id)}
+                  >
+                    <b>
+                      S{String(x.season).padStart(2, '0')}E{String(x.episode).padStart(2, '0')}
+                    </b>
+                    <span>{x.title}</span>
+                    <ChevronRight />
+                  </button>
+                ))}
+                {episodeLimit < episodes.length && (
+                  <button onClick={() => showEpisodes(episodeLimit + 60)}>
+                    {t('studio.moreAnalysis')}
+                  </button>
+                )}
+                {!episodes.length && t('studio.none')}
               </div>
             )}
           </div>

@@ -67,3 +67,15 @@ it('preserves multilingual text and checks German output', () => {
 });
 it('handles long files', () =>
   expect(analyze(make(10000), [], make(10000, 'en')).compared).toBe(10000));
+it('compares the matching dialogue instead of a short overlap or a linked sign', () => {
+  const source = make(1, 'en'),
+    target = make(2);
+  const [first, second] = target.doc.cues;
+  first.end = 80;
+  first.text = 'Nein';
+  second.start = 80;
+  expect(analyze(target, [], source).notices).toMatchObject([{ code: 'copiedLine', index: 1 }]);
+  first.text = '{\\pos(5,5)}Schild';
+  first.from = second.from = source.doc.cues[0].id;
+  expect(analyze(target, [], source).notices).toMatchObject([{ code: 'copiedLine', index: 1 }]);
+});

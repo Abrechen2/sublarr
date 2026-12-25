@@ -1,6 +1,6 @@
 import { ScanSearch } from 'lucide-react';
 import { Report, ModelReview, useEvidence } from './AnalysisPanel';
-import { analyze } from './analysis';
+import { useAnalysis } from './useAnalysis';
 import { StudioWave } from './StudioWave';
 import { DraftActions, StudioMedia } from './ProjectTools';
 import { getSubtitleContent } from '@/api/system/tools';
@@ -38,7 +38,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { useBook } from './useBook';
-import { change, addTrack, findings, splitLine, uid, type Snapshot, type Track } from './workspace';
+import { change, addTrack, splitLine, uid, type Snapshot, type Track } from './workspace';
 import { Design } from './Design';
 import { Assistant } from './Assistant';
 import { usePlayback } from './usePlayback';
@@ -97,7 +97,6 @@ export default function Editor({
   const input = useRef<HTMLTextAreaElement>(null);
   const dir = direction(track.lang, track.direction);
   const parent = book.tracks.find(tr => tr.id === track.parent);
-  const problems = useMemo(() => findings(track, parent), [track, parent]);
   const dirty = state !== 'stored';
   const [saved, setSaved] = useState(false);
   useEffect(() => setSaved(false), [book]);
@@ -201,10 +200,7 @@ export default function Editor({
   }
   const refTrack = book.tracks.find(x => x.id === compare && x !== track) ?? parent;
   const { evidence, speech, scenes } = useEvidence(project.video, player.audio);
-  const report = useMemo(
-    () => analyze(track, problems, refTrack, evidence),
-    [track, problems, refTrack, evidence]
-  );
+  const { problems, report } = useAnalysis(track, parent, refTrack, evidence);
   const refLine =
     refTrack?.doc.cues.find(c => c.id === cue.from || c.from === cue.id) ??
     refTrack?.doc.cues.find(c => c.start <= cue.start && c.end > cue.start);

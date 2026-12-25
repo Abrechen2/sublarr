@@ -1,5 +1,5 @@
 import { Season } from './Season';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Trash2, ArrowRight } from 'lucide-react';
 import { projects, save } from './storage';
@@ -14,6 +14,29 @@ export function Recent({ open }: { open: (s: Snapshot) => void }) {
       .then(set)
       .catch(() => error(true));
   }, []);
+  const summaries = useMemo(
+    () =>
+      items.map(s => {
+        const tr = current(s.book);
+        const issues = findings(
+          tr,
+          s.book.tracks.find(x => x.id === tr.parent)
+        );
+        return {
+          s,
+          tr,
+          first: issues.findIndex(x => x.length),
+          count: issues.filter(x => x.length).length,
+          keywords: (
+            s.project.name +
+            ' ' +
+            s.book.tracks.map(track => track.lang).join(' ')
+          ).toLowerCase(),
+        };
+      }),
+    [items]
+  );
+  const term = filter.toLowerCase();
   if (fail) return <p role="alert">{t('studio.storageError')}</p>;
   if (!items.length) return null;
   return (
@@ -33,19 +56,9 @@ export function Recent({ open }: { open: (s: Snapshot) => void }) {
         />
       )}
       <div className="st-scroll">
-        {items
-          .filter(s =>
-            (s.project.name + ' ' + s.book.tracks.map(tr => tr.lang).join(' '))
-              .toLowerCase()
-              .includes(filter.toLowerCase())
-          )
-          .map(s => {
-            const tr = current(s.book);
-            const issues = findings(
-              tr,
-              s.book.tracks.find(x => x.id === tr.parent)
-            );
-            const first = issues.findIndex(x => x.length);
+        {summaries
+          .filter(x => x.keywords.includes(term))
+          .map(({ s, tr, first, count }) => {
             return (
               <div key={s.id} className="st-row">
                 <button onClick={() => open(s)}>
@@ -69,7 +82,7 @@ export function Recent({ open }: { open: (s: Snapshot) => void }) {
                       })
                     }
                   >
-                    {t('studio.issues')} · {issues.filter(x => x.length).length}
+                    {t('studio.issues')} · {count}
                   </button>
                 )}
                 <button

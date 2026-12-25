@@ -55,10 +55,16 @@ export function Report({
   const [filter, set] = useState('');
   const [limit, more] = useState(40);
   const { notices } = report;
-  const counts = new Map<string, number>();
-  for (const n of notices) counts.set(n.code, (counts.get(n.code) ?? 0) + 1);
+  const counts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const n of notices) map.set(n.code, (map.get(n.code) ?? 0) + 1);
+    return map;
+  }, [notices]);
   const code = counts.has(filter) ? filter : '';
-  const rows = code ? notices.filter(r => r.code === code) : notices;
+  const rows = useMemo(
+    () => (code ? notices.filter(r => r.code === code) : notices),
+    [code, notices]
+  );
   return (
     <div className="qa-report">
       <div className="qa-summary">
