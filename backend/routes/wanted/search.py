@@ -6,13 +6,13 @@ Scanner-triggered routes (search-all, search-upgrades) and bulk actions
 
 import logging
 
-from flask import current_app, jsonify, request
+from flask import current_app, jsonify
 
 from events import emit_event
 from extensions import socketio
-from routes._instance import SERIES, validated_instance
 from routes.batch_state import wanted_batch_lock, wanted_batch_state
 from routes.wanted import _series_wanted, bp
+from routes.wanted.batch_scope import batch_scope, dispatch_batch
 from services.background_tasks import submit_background
 
 logger = logging.getLogger(__name__)
@@ -184,15 +184,10 @@ def wanted_batch_search():
         if wanted_batch_state["running"]:
             return jsonify({"error": "Wanted batch already running"}), 409
 
-        data = request.get_json(silent=True) or {}
-        # Ids repeat across Sonarr instances: series ids belong to this one (None = default).
-        instance = validated_instance(SERIES, data.get("instance"))
+        data = batch_scope("item_ids", "series_ids")
+        instance = data.get("instance")
         item_ids = data.get("item_ids")
         series_id = data.get("series_id")
-
-        # Reject explicitly provided empty item_ids list
-        if isinstance(item_ids, list) and len(item_ids) == 0:
-            return jsonify({"error": "No items provided"}), 400
 
         # If series_id provided, resolve to item IDs for that series
         if series_id and not item_ids:
@@ -207,8 +202,6 @@ def wanted_batch_search():
 
         # If series_ids (plural) provided, resolve to item IDs across all listed series
         series_ids = data.get("series_ids", [])
-        if isinstance(series_ids, list) and len(series_ids) == 0 and "series_ids" in data:
-            return jsonify({"error": "No items provided"}), 400
         if series_ids and not item_ids:
             collected: list[int] = []
             for sid in series_ids:
@@ -282,7 +275,7 @@ def wanted_batch_search():
                 except Exception as exc:
                     logger.warning("Notification send failed after wanted batch search: %s", exc)
 
-    submit_background(_run_batch)
+    dispatch_batch(wanted_batch_state, wanted_batch_lock, submit_background, _run_batch)
 
     return jsonify({"status": "started", "total_items": total}), 202
 

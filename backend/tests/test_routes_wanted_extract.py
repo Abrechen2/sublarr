@@ -1266,3 +1266,66 @@ class TestRunBatchProbe:
         with _batch_probe_lock:
             assert _batch_probe_state["extracted"] == 1
             assert _batch_probe_state["found"] == 0
+
+
+@pytest.mark.parametrize(
+    ("route", "body"),
+    [
+        ("batch-extract", '{"item_ids":[]}'),
+        ("batch-extract", '{"item_ids":"12"}'),
+        ("batch-extract", '{"auto_translate":"false"}'),
+        ("batch-extract", '{"series_id":null}'),
+        ("batch-probe", '{"item_ids":[1]}'),
+        ("batch-probe", '{"series_id":1,"instance":"missing-instance"}'),
+        ("batch-probe", '{"series_id":'),
+        ("batch-search", '{"series_ids":null}'),
+        ("batch-search", '{"item_ids":'),
+    ],
+)
+def test_invalid_scope_never_runs_an_unfiltered_batch(app_client, route, body):
+    from routes.batch_state import wanted_batch_state
+
+    app, client = app_client
+    _insert_wanted(app)
+    try:
+        with (
+            patch("routes.wanted.batch_probe.submit_background") as probe,
+            patch("routes.wanted.batch_extract.submit_background") as extract,
+            patch("routes.wanted.search.submit_background") as search,
+        ):
+            resp = client.post(
+                "/api/v1/wanted/" + route, data=body, content_type="application/json"
+            )
+            assert resp.status_code == 400
+            for submit in (probe, extract, search):
+                submit.assert_not_called()
+    finally:
+        wanted_batch_state["running"] = False
+
+
+def test_duplicate_ids_are_extracted_only_once(app_client):
+    app, client = app_client
+    item = _insert_wanted(app)
+    with patch("routes.wanted.batch_extract.submit_background") as submit:
+        resp = client.post("/api/v1/wanted/batch-extract", json={"item_ids": [item, item]})
+    assert resp.status_code == 202
+    assert submit.call_args.args[1] == [item]
+
+
+@pytest.mark.parametrize("route", ["batch-probe", "batch-extract", "batch-search"])
+def test_worker_submission_failure_releases_slot(app_client, route):
+    from routes.batch_state import wanted_batch_state
+
+    app, client = app_client
+    item = _insert_wanted(app)
+    module = route.replace("-", "_") if route != "batch-search" else "search"
+    payload = {} if route == "batch-probe" else {"item_ids": [item]}
+    try:
+        with patch(f"routes.wanted.{module}.submit_background", side_effect=RuntimeError("busy")):
+            response = client.post("/api/v1/wanted/" + route, json=payload)
+            assert response.status_code == 503
+        with patch(f"routes.wanted.{module}.submit_background"):
+            response = client.post("/api/v1/wanted/" + route, json=payload)
+            assert response.status_code == 202
+    finally:
+        wanted_batch_state["running"] = False

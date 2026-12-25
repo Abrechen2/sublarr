@@ -2,12 +2,13 @@
 
 import logging
 
-from flask import current_app, jsonify, request
+from flask import current_app, jsonify
 
 from events import emit_event
 from extensions import socketio
 from routes.batch_state import _batch_extract_lock, _batch_extract_state
 from routes.wanted import bp
+from routes.wanted.batch_scope import batch_scope, dispatch_batch
 from services.background_tasks import submit_background
 
 logger = logging.getLogger(__name__)
@@ -151,74 +152,47 @@ def batch_extract():
         400:
           description: item_ids missing or empty
     """
-    from db.wanted import get_wanted_item, get_wanted_items
-    from routes._instance import SERIES, validated_instance
+    from db.wanted import get_wanted_items, get_wanted_items_by_ids
+    from services.media_ids import resolve_series_ref
 
-    data = request.get_json(force=True, silent=True) or {}
-    item_ids = data.get("item_ids", [])
-    series_id = data.get("series_id")
-    auto_translate = bool(data.get("auto_translate", False))
-
-    # Allow caller to pass series_id to extract all wanted items for that series
-    if not item_ids and series_id:
-        page = get_wanted_items(
+    data = batch_scope("item_ids", "auto_translate")
+    auto_translate = data.get("auto_translate", False)
+    ids = data.get("item_ids")
+    if ids:
+        if len(ids) > _BATCH_EXTRACT_HARD_CAP:
+            return jsonify(
+                {
+                    "error": f"item_ids too large ({len(ids)}); max {_BATCH_EXTRACT_HARD_CAP} per batch"
+                }
+            ), 400
+        # Stay below SQLite's legacy parameter limit. Preserve selection order.
+        rows = {}
+        for start in range(0, len(ids), 500):
+            rows.update(get_wanted_items_by_ids(ids[start : start + 500]))
+        items = [rows[i] for i in ids if i in rows]
+    elif "series_id" in data:
+        ref = resolve_series_ref(data["series_id"])
+        items = get_wanted_items(
             page=1,
             per_page=500,
-            series_id=int(series_id),
-            instance_name=validated_instance(SERIES, data.get("instance")),
-        )
-        item_ids = [it["id"] for it in page.get("data", [])]
-
-    # Allow empty body to extract all wanted items with missing or embedded subtitles.
-    # Include items without any sub AND items probed as embedded_ass/embedded_srt.
-    # Exclude items that already have a sidecar (existing_sub = 'ass' or 'srt').
-    if not item_ids and not series_id:
-        page = get_wanted_items(page=1, per_page=2000)
-        item_ids = [
-            it["id"]
-            for it in page.get("data", [])
-            if it.get("existing_sub") in ("embedded_ass", "embedded_srt")
-            or not it.get("existing_sub")
+            series_id=ref.id,
+            standalone_series=ref.is_standalone,
+            instance_name=data.get("instance"),
+        ).get("data", [])
+    else:
+        items = get_wanted_items(page=1, per_page=2000).get("data", [])
+        items = [
+            it
+            for it in items
+            if not it.get("existing_sub") or it["existing_sub"] in ("embedded_ass", "embedded_srt")
         ]
 
-    # Audit C2-4: bound caller-supplied lists.
-    if len(item_ids) > _BATCH_EXTRACT_HARD_CAP:
-        return jsonify(
-            {
-                "error": (
-                    f"item_ids too large ({len(item_ids)}); max {_BATCH_EXTRACT_HARD_CAP} per batch"
-                )
-            }
-        ), 400
-
-    # Audit C2-5: skip items whose existing_sub is already a sidecar
-    # ('ass' / 'srt'). Re-extracting those wastes ffprobe + ffmpeg time
-    # and can race with provider downloads. The default-empty-list path
-    # already filtered, but an explicit item_ids list went through
-    # unfiltered.
-    if item_ids:
-        filtered: list[int] = []
-        skipped_existing = 0
-        for iid in item_ids:
-            try:
-                item = get_wanted_item(int(iid))
-            except Exception:
-                continue
-            if not item:
-                continue
-            if item.get("existing_sub") in ("ass", "srt"):
-                skipped_existing += 1
-                continue
-            filtered.append(int(iid))
-        if skipped_existing:
-            logger.info(
-                "[batch-extract] skipping %d item(s) that already have a sidecar",
-                skipped_existing,
-            )
-        item_ids = filtered
-
+    # Reuse the selected rows. The worker reloads each item at execution time.
+    item_ids = [it["id"] for it in items if it.get("existing_sub") not in ("ass", "srt")]
     if not item_ids:
-        return jsonify({"error": "No eligible items found", "status": "nothing_to_do"}), 200
+        return jsonify(
+            {"error": "No eligible items found", "status": "nothing_to_do", "total_items": 0}
+        ), 200
 
     # Audit Gemini-2026-05-09 R5: TOCTOU race. The previous version
     # checked ``running`` inside the lock but only set it inside the
@@ -232,7 +206,15 @@ def batch_extract():
         _batch_extract_state["running"] = True
 
     app = current_app._get_current_object()
-    submit_background(_run_batch_extract, item_ids, auto_translate, app)
+    dispatch_batch(
+        _batch_extract_state,
+        _batch_extract_lock,
+        submit_background,
+        _run_batch_extract,
+        item_ids,
+        auto_translate,
+        app,
+    )
     return jsonify({"status": "started", "total_items": len(item_ids)}), 202
 
 

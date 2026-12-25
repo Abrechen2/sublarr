@@ -18,13 +18,14 @@ import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from flask import current_app, jsonify, request
+from flask import current_app, jsonify
 
 from config import get_settings
 from events import emit_event
 from extensions import socketio
 from routes.batch_state import _batch_probe_lock, _batch_probe_state
 from routes.wanted import bp
+from routes.wanted.batch_scope import batch_scope, dispatch_batch
 from services.background_tasks import submit_background
 from services.embedded_extractor import (
     compute_keep_langs,
@@ -185,20 +186,24 @@ def _run_batch_probe(items, app):
     from services.media_io_gate import media_io_gate
     from services.standalone_library import wanted_item_path_refusal
 
-    max_workers = media_io_gate.cap_workers(getattr(get_settings(), "scan_metadata_max_workers", 4))
-    with app.app_context():
-        # A standalone file now outside its folder / the media folder is
-        # never probed or extracted (the row is kept).
-        items = [it for it in items if not wanted_item_path_refusal(it)]
-    _init_batch_probe_state(len(items))
     start_time = time.time()
     try:
-        with app.app_context(), ThreadPoolExecutor(max_workers=max_workers) as executor:
-            future_to_item = {
-                executor.submit(_gated_probe, item["file_path"]): item for item in items
-            }
-            for future in as_completed(future_to_item):
-                _process_probe_result(future_to_item[future], future)
+        max_workers = media_io_gate.cap_workers(
+            getattr(get_settings(), "scan_metadata_max_workers", 4)
+        )
+        with app.app_context():
+            items = [it for it in items if not wanted_item_path_refusal(it)]
+            _init_batch_probe_state(len(items))
+            # Retain only a small window of completed probe data while extraction runs.
+            window = max_workers * 2
+            with ThreadPoolExecutor(max_workers=max_workers) as executor:
+                for start in range(0, len(items), window):
+                    pending = {
+                        executor.submit(_gated_probe, item["file_path"]): item
+                        for item in items[start : start + window]
+                    }
+                    for future in as_completed(pending):
+                        _process_probe_result(pending.pop(future), future)
     finally:
         _finalize_batch_probe(start_time)
 
@@ -246,10 +251,10 @@ def batch_probe():
           description: Probe already running
     """
     from db.wanted import get_wanted_items
-    from routes._instance import SERIES, validated_instance
+    from services.media_ids import resolve_series_ref
 
-    data = request.get_json(force=True, silent=True) or {}
-    series_id = data.get("series_id")
+    data = batch_scope()
+    ref = resolve_series_ref(data["series_id"]) if "series_id" in data else None
 
     # Claim the slot before slow DB work to avoid race condition
     with _batch_probe_lock:
@@ -261,8 +266,9 @@ def batch_probe():
         page = get_wanted_items(
             page=1,
             per_page=5000,
-            series_id=series_id,
-            instance_name=validated_instance(SERIES, data.get("instance")),
+            series_id=ref.id if ref else None,
+            standalone_series=bool(ref and ref.is_standalone),
+            instance_name=data.get("instance"),
         )
         items = [it for it in page.get("data", []) if not it.get("existing_sub")]
     except Exception:
@@ -276,7 +282,9 @@ def batch_probe():
         return jsonify({"status": "nothing_to_probe", "total_items": 0})
 
     app = current_app._get_current_object()
-    submit_background(_run_batch_probe, items, app)
+    dispatch_batch(
+        _batch_probe_state, _batch_probe_lock, submit_background, _run_batch_probe, items, app
+    )
     return jsonify({"status": "started", "total_items": len(items)}), 202
 
 
