@@ -996,6 +996,12 @@ def validate_extract_target(file_path: str) -> str | None:
     return None
 
 
+def check_wanted_file(item: dict, file_path: str) -> None:
+    """A queued wanted ID may have been reused for a different file."""
+    if item.get("file_path") and item["file_path"] != file_path:
+        raise FileNotFoundError("Wanted item no longer belongs to the queued file")
+
+
 def extract_embedded_sub(
     item_id: int,
     file_path: str,
@@ -1056,6 +1062,7 @@ def extract_embedded_sub(
         # itself, so nothing user-facing changes.
         raise FileNotFoundError(f"Wanted item {item_id} no longer exists")
 
+    check_wanted_file(item, file_path)
     from services.standalone_library import wanted_item_path_refusal
 
     refusal = wanted_item_path_refusal({**item, "file_path": file_path or item.get("file_path")})

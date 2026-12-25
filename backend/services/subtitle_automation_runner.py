@@ -28,10 +28,12 @@ from datetime import UTC, datetime, timedelta
 from config import get_settings
 from db.models.core import SubtitleAutomationQueueEntry
 from db.repositories.subtitle_automation_queue import (
+    MAX_ATTEMPTS,
     SubtitleAutomationQueueRepository,
 )
 
 # Aliased import: tests patch "services.subtitle_automation_runner._extract_embedded_sub".
+from services.embedded_extractor import check_wanted_file
 from services.embedded_extractor import extract_embedded_sub as _extract_embedded_sub
 from services.scheduler.cancellation import abort_requested
 from services.video_sync import SyncSanityThresholdError
@@ -70,10 +72,9 @@ class CleanupUnverifiableError(RuntimeError):
     """
 
 
-#: A failure that survived this many attempts — five days on the 24h step —
-#: is booked terminal. Prod 2026-09-25: an .iso ffsubsync cannot read was on
-#: attempt 38, a backup name too long for the filesystem on 27.
-MAX_ATTEMPTS = 10
+class AutomationRefusalError(ValueError):
+    """The configured folder or media policy no longer permits this task."""
+
 
 # 5m → 15m → 1h → 6h → 24h, then capped.
 _BACKOFF_LADDER: tuple[timedelta, ...] = (
@@ -269,11 +270,27 @@ class SubtitleAutomationRunner:
             raise FileNotFoundError(
                 f"wanted item {wanted_item_id} no longer exists; dropping its translation"
             )
+        # Legacy translation jobs may store the source sidecar instead of
+        # its video. Resolve it only beside the same video and with an exact
+        # stem match. The target-exists guard needs the video path.
+        video = item.get("file_path")
+        if video and video != file_path:
+            from subtitle_filename import parse_subtitle_filename
+
+            sidecar = parse_subtitle_filename(file_path)
+            if (
+                sidecar
+                and not sidecar.is_backup
+                and os.path.dirname(file_path) == os.path.dirname(video)
+                and sidecar.base == os.path.splitext(os.path.basename(video))[0]
+            ):
+                file_path = video
+        check_wanted_file(item, file_path)
         from services.standalone_library import wanted_item_path_refusal
 
         refusal = wanted_item_path_refusal(item)
         if refusal:
-            raise ValueError(refusal)
+            raise AutomationRefusalError(refusal)
         result = _fallback_translate_file(
             {
                 "item": item,
@@ -469,14 +486,16 @@ class SubtitleAutomationRunner:
         task_type = claim.get("task_type") or "embedded_extract"
         # attempt_count BEFORE this attempt; mark_failed will increment it.
         prior_attempt = claim.get("attempt_count") or 0
-        refusal = _standalone_task_refusal(task_type, claim)
-        if refusal:
-            # Rechecked at execution: the folder may have changed since the
-            # task was queued. Closed out, the row is kept for the record.
-            logger.warning("subtitle_automation: %s for %s - not run", refusal, file_path)
-            self._repo.mark_failed(entry_id, error=refusal, next_retry_at=None)
-            return True
+        # Pass the claim's start time through every exit, including cancellation.
+        owner = (
+            {"claimed_at": datetime.fromisoformat(claim["last_started_at"])}
+            if claim.get("last_started_at")
+            else {}
+        )
         try:
+            refusal = _standalone_task_refusal(task_type, claim)
+            if refusal:
+                raise AutomationRefusalError(refusal)
             if task_type == SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE:
                 self._translate_sidecar(wanted_item_id, file_path, claim["target_language"])
             elif task_type == SubtitleAutomationQueueEntry.TASK_FOREIGN_TRACK_CLEANUP:
@@ -501,7 +520,7 @@ class SubtitleAutomationRunner:
                 wanted_item_id,
                 exc,
             )
-            self._repo.release_for_retry(entry_id, reason=str(exc))
+            self._repo.release_for_retry(entry_id, **owner, reason=str(exc))
             return True
         except NothingToTranslateError as exc:
             # Closed out, never retried: the source was read without trouble
@@ -513,7 +532,7 @@ class SubtitleAutomationRunner:
                 wanted_item_id,
                 exc,
             )
-            self._repo.mark_failed(entry_id, error=str(exc), next_retry_at=None)
+            self._repo.mark_failed(entry_id, **owner, error=str(exc), next_retry_at=None)
             return True
         except _TERMINAL_SYNC_ERRORS as exc:
             # A rejected shift is the same shift next time — the sanity gate
@@ -524,7 +543,7 @@ class SubtitleAutomationRunner:
                 wanted_item_id,
                 exc,
             )
-            self._repo.mark_failed(entry_id, error=str(exc), next_retry_at=None)
+            self._repo.mark_failed(entry_id, **owner, error=str(exc), next_retry_at=None)
             return True
         except CleanupUnverifiableError as exc:
             logger.warning(
@@ -533,16 +552,16 @@ class SubtitleAutomationRunner:
                 wanted_item_id,
                 exc,
             )
-            self._repo.mark_failed(entry_id, error=str(exc), next_retry_at=None)
+            self._repo.mark_failed(entry_id, **owner, error=str(exc), next_retry_at=None)
             return True
-        except FileNotFoundError as exc:
+        except (FileNotFoundError, AutomationRefusalError) as exc:
             logger.warning(
                 "subtitle_automation: %s for wanted_item=%s: %s; marking terminal failure",
                 task_type,
                 wanted_item_id,
                 exc,
             )
-            self._repo.mark_failed(entry_id, error=str(exc), next_retry_at=None)
+            self._repo.mark_failed(entry_id, **owner, error=str(exc), next_retry_at=None)
             return True
         except Exception as exc:
             if prior_attempt + 1 >= MAX_ATTEMPTS:
@@ -552,7 +571,7 @@ class SubtitleAutomationRunner:
                     prior_attempt + 1,
                     exc,
                 )
-                self._repo.mark_failed(entry_id, error=str(exc), next_retry_at=None)
+                self._repo.mark_failed(entry_id, **owner, error=str(exc), next_retry_at=None)
                 return True
             delay = compute_backoff(attempt=prior_attempt + 1)
             retry_at = datetime.now(UTC) + delay
@@ -563,9 +582,9 @@ class SubtitleAutomationRunner:
                 exc,
                 delay,
             )
-            self._repo.mark_failed(entry_id, error=str(exc), next_retry_at=retry_at)
+            self._repo.mark_failed(entry_id, **owner, error=str(exc), next_retry_at=retry_at)
             return True
-        self._repo.mark_done(entry_id)
+        self._repo.mark_done(entry_id, **owner)
         return True
 
     def _discard_disabled(self) -> None:

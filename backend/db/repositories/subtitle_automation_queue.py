@@ -27,11 +27,14 @@ import os
 import stat
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import case, func, or_, select
+from sqlalchemy import case, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 
 from db.models.core import SubtitleAutomationQueueEntry
 from db.repositories.base import BaseRepository
+
+# A worker crash and a reported failure spend the same retry budget.
+MAX_ATTEMPTS = 10
 
 # Shortest job first. An `auto_sync` is capped at 600s by ffsubsync, while a
 # `sidecar_translate` on this same queue has been measured at ~16 minutes.
@@ -226,7 +229,8 @@ class SubtitleAutomationQueueRepository(BaseRepository):
                         model.id == row_id,
                         model.state == existing.state,
                         model.updated_at == existing.updated_at,
-                        model.next_retry_at.is_(None),
+                        # Older workers retained the previous retry date on success.
+                        or_(model.state == "done", model.next_retry_at.is_(None)),
                     )
                     .update(
                         dict(
@@ -319,45 +323,45 @@ class SubtitleAutomationQueueRepository(BaseRepository):
             now = datetime.now(UTC)
         # Find a candidate. Order: pending with NULL next_retry_at first
         # (fresh work), then failed rows by earliest next_retry_at.
-        pending_clause = SubtitleAutomationQueueEntry.state == "pending"
-        retry_clause = (SubtitleAutomationQueueEntry.state == "failed") & (
-            SubtitleAutomationQueueEntry.next_retry_at <= now
+        model = SubtitleAutomationQueueEntry
+        eligible = or_(
+            model.state == "pending", (model.state == "failed") & (model.next_retry_at <= now)
         )
-        stmt = select(SubtitleAutomationQueueEntry).where(or_(pending_clause, retry_clause))
         if task_types is not None:
-            stmt = stmt.where(SubtitleAutomationQueueEntry.task_type.in_(sorted(task_types)))
-        stmt = stmt.order_by(
-            _TASK_PRIORITY,
-            SubtitleAutomationQueueEntry.next_retry_at.asc().nullsfirst(),
-            SubtitleAutomationQueueEntry.created_at.asc(),
-        ).limit(1)
-        candidate = self.session.execute(stmt).scalars().first()
+            eligible &= model.task_type.in_(sorted(task_types))
+        stmt = (
+            select(model.id)
+            .where(eligible)
+            .order_by(
+                _TASK_PRIORITY,
+                model.next_retry_at.asc().nullsfirst(),
+                model.created_at.asc(),
+                model.id.asc(),
+            )
+            .limit(1)
+        )
+        candidate = self.session.execute(stmt).scalar_one_or_none()
         if candidate is None:
             return None
-        prior_state = candidate.state
-        # Optimistic claim: only succeed if state hasn't changed between
-        # the SELECT and the UPDATE.
-        updated = (
-            self.session.query(SubtitleAutomationQueueEntry)
-            .filter(
-                SubtitleAutomationQueueEntry.id == candidate.id,
-                SubtitleAutomationQueueEntry.state == prior_state,
-            )
-            .update(
-                {
-                    "state": "running",
-                    "last_started_at": now,
-                    "updated_at": now,
-                },
-                synchronize_session=False,
-            )
+
+        # A concurrent worker can fail the row again between the SELECT
+        # and UPDATE. Recheck the deadline and allowed task types, not only
+        # state. Snapshot the winning claim before releasing the write lock,
+        # so a late worker cannot take another worker's start time as its own.
+        claim = (
+            update(model)
+            .where(model.id == candidate, eligible)
+            .values(state="running", next_retry_at=None, last_started_at=now, updated_at=now)
+            .execution_options(synchronize_session=False, populate_existing=True)
         )
+        if self.session.get_bind().dialect.update_returning:
+            row = self.session.execute(claim.returning(model)).scalar_one_or_none()
+        else:  # SQLite before 3.35
+            won = self.session.execute(claim).rowcount
+            row = self.session.get(model, candidate, populate_existing=True) if won else None
+        result = self._to_dict(row)
         self._commit()
-        if updated == 0:
-            # Another worker beat us to it. Caller may retry.
-            return None
-        self.session.expire_all()
-        return self.get_by_id(candidate.id)
+        return result
 
     def reclaim_orphaned(self, *, grace_minutes: int = 0) -> int:
         """Return `running` rows whose worker is gone to `pending`.
@@ -377,36 +381,36 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         0 is correct. `grace_minutes` exists for callers that run while a
         worker may be live and must not steal an in-flight claim.
 
-        `attempt_count` is incremented: an item that kills the process on
-        every boot would otherwise be retried forever, and the counter is
-        the only signal the backoff ladder has. The row goes back to
-        `pending` (not `failed`) with `next_retry_at` cleared, so the work
-        resumes on the next drain rather than waiting out a backoff it
-        never earned.
-
-        Returns the number of rows reclaimed.
+        A worker crash consumes one attempt. Requeue immediately unless the
+        retry budget is exhausted. An atomic update avoids overwriting work
+        completed during recovery and handles large backlogs in one query.
         """
-
         now = self._now()
         cutoff = now - timedelta(minutes=grace_minutes)
-
-        stale = (
-            self.session.query(SubtitleAutomationQueueEntry)
-            .filter(SubtitleAutomationQueueEntry.state == "running")
-            .filter(SubtitleAutomationQueueEntry.last_started_at <= cutoff)
-            .all()
-        )
-        for row in stale:
-            row.state = "pending"
-            row.attempt_count = (row.attempt_count or 0) + 1
-            row.next_retry_at = None
-            row.last_error = (
-                "Interrupted: claimed by a worker that no longer exists "
-                "(process restart or shutdown timeout). Requeued."
+        model = SubtitleAutomationQueueEntry
+        exhausted = model.attempt_count + 1 >= MAX_ATTEMPTS
+        reclaimed = (
+            self.session.query(model)
+            .filter(
+                model.state == "running",
+                func.coalesce(model.last_started_at, model.updated_at) <= cutoff,
             )
-            row.updated_at = now
+            .update(
+                {
+                    "state": case((exhausted, "failed"), else_="pending"),
+                    "attempt_count": model.attempt_count + 1,
+                    "next_retry_at": None,
+                    "last_error": case(
+                        (exhausted, "Interrupted: worker stopped. Attempt limit reached."),
+                        else_="Interrupted: worker stopped before finishing. Requeued.",
+                    ),
+                    "updated_at": now,
+                },
+                synchronize_session=False,
+            )
+        )
         self._commit()
-        return len(stale)
+        return reclaimed
 
     def discard_waiting(self, task_types: set[str]) -> int:
         """Drop rows of these types that are waiting for a worker.
@@ -485,20 +489,35 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         row = self.session.get(SubtitleAutomationQueueEntry, entry_id)
         return self._to_dict(row) if row else None
 
-    def mark_done(self, entry_id: int) -> None:
+    def _finish(
+        self,
+        entry_id: int,
+        state: str,
+        *,
+        claimed_at: datetime | None,
+        error: str | None = None,
+        next_retry_at: datetime | None = None,
+    ) -> None:
+        """A late worker must not finish another worker's newer claim."""
+        model = SubtitleAutomationQueueEntry
+        query = self.session.query(model).filter(model.id == entry_id)
+        if claimed_at is not None:
+            query = query.filter(model.state == "running", model.last_started_at == claimed_at)
         now = self._now()
-        self.session.query(SubtitleAutomationQueueEntry).filter(
-            SubtitleAutomationQueueEntry.id == entry_id
-        ).update(
-            {
-                "state": "done",
-                "last_finished_at": now,
-                "last_error": None,
-                "updated_at": now,
-            },
-            synchronize_session=False,
-        )
+        values = {
+            "state": state,
+            "last_finished_at": now,
+            "last_error": error[:1000] if error is not None else None,
+            "next_retry_at": next_retry_at,
+            "updated_at": now,
+        }
+        if state == "failed":
+            values["attempt_count"] = model.attempt_count + 1
+        query.update(values, synchronize_session=False)
         self._commit()
+
+    def mark_done(self, entry_id: int, *, claimed_at: datetime | None = None) -> None:
+        self._finish(entry_id, "done", claimed_at=claimed_at)
 
     def mark_failed(
         self,
@@ -506,20 +525,19 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         *,
         error: str,
         next_retry_at: datetime | None,
+        claimed_at: datetime | None = None,
     ) -> None:
-        now = self._now()
-        row = self.session.get(SubtitleAutomationQueueEntry, entry_id)
-        if row is None:
-            return
-        row.state = "failed"
-        row.attempt_count = (row.attempt_count or 0) + 1
-        row.last_finished_at = now
-        row.last_error = (error or "")[:1000]
-        row.next_retry_at = next_retry_at
-        row.updated_at = now
-        self._commit()
+        self._finish(
+            entry_id,
+            "failed",
+            error=error or "",
+            next_retry_at=next_retry_at,
+            claimed_at=claimed_at,
+        )
 
-    def release_for_retry(self, entry_id: int, *, reason: str) -> None:
+    def release_for_retry(
+        self, entry_id: int, *, reason: str, claimed_at: datetime | None = None
+    ) -> None:
         """Return a claimed row to ``pending`` without spending an attempt.
 
         For work that stopped because the *scheduler* ran out of time, not
@@ -534,16 +552,7 @@ class SubtitleAutomationQueueRepository(BaseRepository):
         it straight back up. A partly translated file resumes from the
         translation memory, which is written per batch.
         """
-        now = self._now()
-        row = self.session.get(SubtitleAutomationQueueEntry, entry_id)
-        if row is None:
-            return
-        row.state = "pending"
-        row.last_finished_at = now
-        row.last_error = (reason or "")[:1000]
-        row.next_retry_at = None
-        row.updated_at = now
-        self._commit()
+        self._finish(entry_id, "pending", error=reason or "", claimed_at=claimed_at)
 
     # ----- helpers --------------------------------------------------------
     def _now(self) -> datetime:
