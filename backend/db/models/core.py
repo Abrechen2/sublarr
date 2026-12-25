@@ -16,6 +16,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -44,6 +45,7 @@ class Job(db.Model):
     __table_args__ = (
         Index("idx_jobs_status", "status"),
         Index("idx_jobs_created", "created_at"),
+        Index("idx_jobs_status_finished", status, func.coalesce(completed_at, created_at), id),
     )
 
 

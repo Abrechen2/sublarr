@@ -87,6 +87,13 @@ def _al1(conn) -> int:
     return untracked_repair(conn)
 
 
+def _ja1(conn) -> int:
+    from db.migrations.versions.ja1_recent_jobs import ensure_index
+
+    ensure_index(conn)
+    return 0
+
+
 def _ts1(conn) -> int:
     from db.migrations.versions.ts1_retry_missing_dialogue import _recover
 
@@ -109,6 +116,7 @@ REPAIRS: list[tuple[str, Callable]] = [
     # action backfill of activity_log.
     ("al1_action_log", _al1),
     ("ts1_retry_missing_dialogue", _ts1),
+    ("ja1_recent_jobs", _ja1),
 ]
 
 
