@@ -85,6 +85,7 @@ class TestForeignTrackRemoval:
 
         probe = self._probe_with_many_langs()
         with (
+            patch("remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("remux.get_media_streams", return_value=probe),
             patch("remux.remove_subtitle_streams") as remove_mock,
         ):
@@ -107,6 +108,7 @@ class TestForeignTrackRemoval:
 
         probe = self._probe_with_many_langs()
         with (
+            patch("remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("remux.get_media_streams", return_value=probe),
             patch("remux.remove_subtitle_streams") as remove_mock,
         ):
@@ -145,6 +147,7 @@ class TestForeignTrackRemoval:
             ]
         }
         with (
+            patch("remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("remux.get_media_streams", return_value=probe),
             patch("remux.remove_subtitle_streams") as remove_mock,
         ):
@@ -172,6 +175,7 @@ class TestForeignTrackRemoval:
             ]
         }
         with (
+            patch("remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("remux.get_media_streams", return_value=probe),
             patch("remux.remove_subtitle_streams") as remove_mock,
         ):
@@ -189,6 +193,7 @@ class TestForeignTrackRemoval:
 
         probe = self._probe_with_many_langs()
         with (
+            patch("remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("remux.get_media_streams", return_value=probe),
             patch("remux.remove_subtitle_streams") as remove_mock,
         ):

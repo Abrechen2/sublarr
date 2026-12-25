@@ -163,8 +163,13 @@ def _layout(plan: AudioPlan) -> list[tuple]:
 def apply_plan(item: dict, *, dry_run: bool = True, now: float | None = None) -> VideoResult:
     """Do (or, with ``dry_run``, only plan) the cleanup for one video from a fresh probe."""
     video = item["file_path"]
+    identity = None
     if not dry_run:
         check_allowed()
+        # The second probe must still refer to the release seen by the first.
+        identity = sweep._identity(video)
+        if identity is None:
+            return VideoResult(video=video, status="failed", detail="identity_unavailable")
     plan = plan_video(item, use_cache=dry_run)
     result = VideoResult(video=video, plan=plan)
     if plan.error:
@@ -186,7 +191,9 @@ def apply_plan(item: dict, *, dry_run: bool = True, now: float | None = None) ->
         result.status, result.detail = "skipped", "in_use"
         return result
     try:
-        identity = sweep._identity(video)
+        if identity is None or sweep._identity(video) != identity:
+            result.status, result.detail = "skipped", "streams_changed"
+            return result
         again = plan_video(item, use_cache=False)
         if again.error or _layout(again) != _layout(plan) or identity != sweep._identity(video):
             result.status, result.detail = "skipped", "streams_changed"
@@ -198,6 +205,7 @@ def apply_plan(item: dict, *, dry_run: bool = True, now: float | None = None) ->
         backup = remove_audio_streams(
             video,
             [t.stream_index for t in again.removals],
+            expected_identity=identity,
             use_reflink=getattr(settings, "remux_use_reflink", True),
             trash_dir=getattr(settings, "remux_trash_dir", ".sublarr"),
         )

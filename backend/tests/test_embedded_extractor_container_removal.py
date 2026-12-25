@@ -84,7 +84,9 @@ class TestExtractAndCleanupContainerRemoval:
         video = tmp_path / "Ep.mkv"
         video.write_bytes(b"fake")
 
+        probe = _probe(_sub_stream(2, "eng"), _sub_stream(3, "jpn"))
         with (
+            patch("remux.get_media_streams", return_value=probe),
             patch("config.get_settings", return_value=_settings_mock()),
             patch("ass_probe.is_sdh_stream", return_value=False),
             patch("ass_utils.get_subtitle_stream_output_path", side_effect=_out_path_for(tmp_path)),
@@ -94,7 +96,7 @@ class TestExtractAndCleanupContainerRemoval:
         ):
             embedded_extractor.extract_and_cleanup(
                 str(video),
-                _probe(_sub_stream(2, "eng"), _sub_stream(3, "jpn")),
+                probe,
                 keep_langs={"en"},
                 remove_from_container=True,
             )
@@ -111,7 +113,9 @@ class TestExtractAndCleanupContainerRemoval:
         video = tmp_path / "Ep.mkv"
         video.write_bytes(b"fake")
 
+        probe = _probe(_sub_stream(2, "eng"), _sub_stream(3, "jpn"))
         with (
+            patch("remux.get_media_streams", return_value=probe),
             patch("config.get_settings", return_value=_settings_mock()),
             patch("ass_probe.is_sdh_stream", return_value=False),
             patch("ass_utils.get_subtitle_stream_output_path", side_effect=_out_path_for(tmp_path)),
@@ -120,7 +124,7 @@ class TestExtractAndCleanupContainerRemoval:
         ):
             embedded_extractor.extract_and_cleanup(
                 str(video),
-                _probe(_sub_stream(2, "eng"), _sub_stream(3, "jpn")),
+                probe,
                 keep_langs=set(),
                 remove_from_container=True,
             )
@@ -134,7 +138,9 @@ class TestExtractAndCleanupContainerRemoval:
         video = tmp_path / "Ep.mkv"
         video.write_bytes(b"fake")
 
+        probe = _probe(_sub_stream(2, "und"), _sub_stream(3, "jpn"))
         with (
+            patch("remux.get_media_streams", return_value=probe),
             patch("config.get_settings", return_value=_settings_mock()),
             patch("ass_probe.is_sdh_stream", return_value=False),
             patch("ass_utils.get_subtitle_stream_output_path", side_effect=_out_path_for(tmp_path)),
@@ -144,7 +150,7 @@ class TestExtractAndCleanupContainerRemoval:
         ):
             embedded_extractor.extract_and_cleanup(
                 str(video),
-                _probe(_sub_stream(2, "und"), _sub_stream(3, "jpn")),
+                probe,
                 keep_langs={"de"},
                 remove_from_container=True,
             )
@@ -162,7 +168,9 @@ class TestExtractAndCleanupContainerRemoval:
         existing = tmp_path / "Ep.jpn.0.ass"
         existing.write_text("dialogue", encoding="utf-8")
 
+        probe = _probe(_sub_stream(2, "jpn"))
         with (
+            patch("remux.get_media_streams", return_value=probe),
             patch("config.get_settings", return_value=_settings_mock()),
             patch("ass_probe.is_sdh_stream", return_value=False),
             patch("ass_utils.get_subtitle_stream_output_path", side_effect=_out_path_for(tmp_path)),
@@ -172,7 +180,7 @@ class TestExtractAndCleanupContainerRemoval:
         ):
             result = embedded_extractor.extract_and_cleanup(
                 str(video),
-                _probe(_sub_stream(2, "jpn")),
+                probe,
                 # ja is kept so the stream is considered at all: since the
                 # language filter, a foreign track is never extracted and
                 # therefore never a removal candidate either.

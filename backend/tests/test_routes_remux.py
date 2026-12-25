@@ -38,6 +38,7 @@ class TestSetTrackDefault:
     def test_set_default_audio_runs_mkvpropedit(self, client):
         with (
             patch("routes.remux._get_video_path", return_value="/media/x.mkv"),
+            patch("routes.remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("routes.remux.get_media_streams", return_value=self._streams()),
             patch("subprocess.run") as mock_run,
@@ -61,6 +62,7 @@ class TestSetTrackDefault:
         }
         with (
             patch("routes.remux._get_video_path", return_value="/media/x.mkv"),
+            patch("routes.remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("routes.remux.get_media_streams", return_value=streams),
             patch("subprocess.run") as mock_run,
@@ -76,6 +78,7 @@ class TestSetTrackDefault:
     def test_set_default_rejects_video_stream(self, client):
         with (
             patch("routes.remux._get_video_path", return_value="/media/x.mkv"),
+            patch("routes.remux.file_identity", return_value=(1, 2, 3, 4)),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("routes.remux.get_media_streams", return_value=self._streams()),
         ):
@@ -210,6 +213,12 @@ class TestHelpers:
 
 class TestRemoveTrackFromContainer:
     """POST remove-from-container endpoint."""
+
+    @pytest.fixture(autouse=True)
+    def _mock_identity(self):
+        # The mocked Sonarr paths in this group do not exist on disk.
+        with patch("routes.remux.file_identity", return_value=(1, 2, 3, 4)):
+            yield
 
     def setup_method(self):
         _reset_jobs()

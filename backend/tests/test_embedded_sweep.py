@@ -235,7 +235,9 @@ def _patch_pipeline(plan_for, *, track, removed, streams=None, vouch=True):
         patch.object(sweep, "_probe", return_value={"streams": streams or TWO_TRACKS}),
         patch("ass_utils.extract_subtitle_stream", side_effect=extract),
         patch.object(
-            sweep, "_remove_streams", side_effect=lambda v, s: removed.append(s) or "/bak"
+            sweep,
+            "_remove_streams",
+            side_effect=lambda v, s, *, expected_identity: removed.append(s) or "/bak",
         ),
         patch.object(sweep, "_extract_tracks", return_value=1),
         patch.object(sweep, "_vouch", return_value=vouch),
@@ -383,7 +385,7 @@ def test_remux_refusal_is_not_counted_as_removed(video, settings_on):
     ):
         plan = _two_track_plan(video)
         result = sweep.VideoResult(video=video)
-        sweep._remove_planned(plan, result)
+        sweep._remove_planned(plan, result, sweep.remux.file_identity(video))
     assert result.removed == 0 and result.detail == "remux_skipped"
 
 
@@ -566,3 +568,72 @@ def test_a_failed_second_plan_reports_a_failure_and_starts_no_remux(video, setti
             p.stop()
     assert removed == []
     assert (result.status, result.detail) == ("failed", "probe_failed")
+
+
+def test_subtitle_first_probe_must_not_authorize_a_replacement(video, settings_on, tmp_path):
+    """A same-layout import during the first probe invalidates extraction and removal."""
+    import os
+
+    def probe(path, *, use_cache):
+        assert not use_cache
+        if not (tmp_path / "old.mkv").exists():
+            st = os.stat(path)
+            os.rename(path, tmp_path / "old.mkv")
+            with open(path, "wb") as stream:
+                stream.write(b"y" * st.st_size)
+            os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        return {"streams": TWO_TRACKS}
+
+    with (
+        patch.object(sweep, "_probe", side_effect=probe),
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+        patch.object(sweep, "_extract_tracks") as extract,
+        patch("remux.remove_subtitle_streams") as remove,
+    ):
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    assert (result.status, result.detail) == ("skipped", "streams_changed")
+    extract.assert_not_called()
+    remove.assert_not_called()
+
+
+def test_subtitle_passes_the_original_file_identity_to_remux(video, settings_on, tmp_path):
+    import remux
+
+    expected = remux.file_identity(video)
+    real_remove = remux.remove_subtitle_streams
+
+    def swap_then_remove(*args, **kwargs):
+        replacement = tmp_path / "replacement.mkv"
+        replacement.write_bytes(b"new release")
+        replacement.replace(video)
+        return real_remove(*args, **kwargs)
+
+    with (
+        patch("ass_utils.run_ffprobe", return_value={"streams": TWO_TRACKS}) as probe,
+        patch.object(sweep, "resolve_rules", return_value=_rules("de")),
+        patch("ass_utils.get_media_streams") as scan,
+        patch("remux.remove_subtitle_streams", side_effect=swap_then_remove) as remove,
+        patch("remux._detect_backend") as backend,
+    ):
+        result = sweep.apply_plan(_item(video), extract=False, remove=True, dry_run=False)
+    assert result.status == "failed" and result.removed == 0
+    assert "changed" in result.detail
+    scan.assert_not_called()
+    backend.assert_not_called()
+    assert len(probe.call_args_list) >= 2
+    assert all(call.kwargs["use_cache"] is False for call in probe.call_args_list)
+    assert remove.call_args.kwargs["expected_identity"] == expected
+
+
+def test_subtitle_unverifiable_file_never_starts_sweep(video, settings_on):
+    import remux
+
+    with (
+        patch("remux.file_identity", side_effect=remux.RemuxError("unreadable")),
+        patch("remux.get_media_streams") as probe,
+        patch("remux.remove_subtitle_streams") as remove,
+    ):
+        result = sweep.apply_plan(_item(video), extract=True, remove=True, dry_run=False)
+    assert result.status == "failed"
+    probe.assert_not_called()
+    remove.assert_not_called()

@@ -25,6 +25,8 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field
 
+import remux
+
 logger = logging.getLogger(__name__)
 
 #: Codec -> sidecar format. Only text codecs can become a sidecar.
@@ -486,7 +488,9 @@ def _stream_info(track: TrackPlan) -> dict:
     }
 
 
-def _remove_streams(video: str, streams: list[tuple[int, int]]) -> str | None:
+def _remove_streams(
+    video: str, streams: list[tuple[int, int]], *, expected_identity: remux.FileIdentity
+) -> str | None:
     """Remux the streams out with a backup in the trash dir. None: the remux was skipped."""
     from config import get_settings
     from remux import remove_subtitle_streams
@@ -495,6 +499,7 @@ def _remove_streams(video: str, streams: list[tuple[int, int]]) -> str | None:
     return remove_subtitle_streams(
         video_path=video,
         streams=streams,
+        expected_identity=expected_identity,
         use_reflink=getattr(settings, "remux_use_reflink", True),
         trash_dir=getattr(settings, "remux_trash_dir", ".sublarr"),
     )
@@ -566,13 +571,12 @@ def _streams_unchanged(plan: VideoPlan) -> bool:
     return _layout(_tracks_of(streams)) == _layout(plan.tracks)
 
 
-def _identity(video: str) -> tuple | None:
-    """Size, modification time and inode: changes when the file was replaced or rewritten."""
+def _identity(video: str) -> remux.FileIdentity | None:
+    """An unverifiable path cannot authorize a sweep, even across two failed reads."""
     try:
-        st = os.stat(video)
-    except OSError:
+        return remux.file_identity(video)
+    except remux.RemuxError:
         return None
-    return (st.st_size, st.st_mtime_ns, st.st_ino)
 
 
 def _inside_library(video: str) -> bool:
@@ -587,19 +591,19 @@ def _inside_library(video: str) -> bool:
     return validate_extract_target(video) is None
 
 
-def _remove_planned(plan: VideoPlan, result: VideoResult, identity: tuple | None = None) -> None:
+def _remove_planned(plan: VideoPlan, result: VideoResult, identity: remux.FileIdentity) -> None:
     if plan.remove_blocked:
         result.detail = plan.remove_blocked
         return
     verified = [(t.stream_index, t.sub_index) for t in plan.tracks if t.remove]
     if not verified or len(verified) >= len(plan.tracks):
         return
-    if not _streams_unchanged(plan) or (identity is not None and _identity(plan.video) != identity):
+    if not _streams_unchanged(plan) or _identity(plan.video) != identity:
         # Another release (a Sonarr upgrade) can carry the same track layout: the plan was
         # made for the old file, so the new one stays as it is.
         result.status, result.detail = "skipped", "streams_changed"
         return
-    backup = _remove_streams(plan.video, verified)
+    backup = _remove_streams(plan.video, verified, expected_identity=identity)
     if backup is None:
         result.detail = "remux_skipped"
         return
@@ -632,8 +636,14 @@ def apply_plan(
     and a non-dry run needs the matching setting switched on.
     """
     video = item["file_path"]
+    identity = None
     if not dry_run:
         check_allowed(extract=extract, remove=remove)
+        # Bind the original file before even the first probe. A replacement can
+        # have exactly the same track layout as the release it supersedes.
+        identity = _identity(video)
+        if identity is None:
+            return VideoResult(video=video, status="failed", detail="identity_unavailable")
     plan = plan_video(item, use_cache=dry_run)
     result = VideoResult(video=video, plan=plan)
     if plan.error:
@@ -648,11 +658,13 @@ def apply_plan(
     if is_being_written(video, now):
         result.status, result.detail = "skipped", "recently_modified"
         return result
-    identity = _identity(video)
     if not _claim(video):
         result.status, result.detail = "skipped", "in_use"
         return result
     try:
+        if identity is None or _identity(video) != identity:
+            result.status, result.detail = "skipped", "streams_changed"
+            return result
         if extract:
             result.extracted = _extract_tracks(item, plan)
         if remove:
@@ -661,6 +673,8 @@ def apply_plan(
             result.plan = plan
             if plan.error:
                 result.status, result.detail = "failed", plan.error
+            elif _identity(video) != identity:
+                result.status, result.detail = "skipped", "streams_changed"
             else:
                 _remove_planned(plan, result, identity)
     except Exception as exc:  # noqa: BLE001 — a video that fails must not stop the batch

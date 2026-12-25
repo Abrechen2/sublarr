@@ -16,6 +16,7 @@ from routes.batch_state import series_extract_lock, series_extract_runs
 from services.action_log import record_action
 from services.action_log_undo import remux_bak_undo
 from services.background_tasks import submit_background
+from services.embedded_extractor import probe_for_removal
 
 bp = Blueprint("tracks", __name__, url_prefix="/api/v1")
 logger = logging.getLogger(__name__)
@@ -788,6 +789,7 @@ def batch_extract_series_tracks(series_id):
             skipped = 0
 
             total_files = len(video_paths)
+            cleanup_paths = []
 
             # Progress for the status bar and the Activity page (GET /system/running).
             with series_extract_lock:
@@ -817,7 +819,7 @@ def batch_extract_series_tracks(series_id):
                     continue
 
                 try:
-                    probe = get_media_streams(video_path)
+                    probe, identity = probe_for_removal(video_path)
                 except Exception as exc:
                     logger.warning(
                         "[batch-extract-tracks] probe failed for %s: %s", video_path, exc
@@ -907,13 +909,17 @@ def batch_extract_series_tracks(series_id):
                 if extracted_streams:
                     bak = None
                     try:
-                        bak = remove_subtitle_streams(video_path, extracted_streams)
-                        logger.info(
-                            "[batch-extract-tracks] removed %d stream(s) from %s (backup: %s)",
-                            len(extracted_streams),
-                            video_path,
-                            bak,
+                        bak = remove_subtitle_streams(
+                            video_path, extracted_streams, expected_identity=identity
                         )
+                        cleanup_paths.append(video_path)
+                        if bak is not None:
+                            logger.info(
+                                "[batch-extract-tracks] removed %d stream(s) from %s (backup: %s)",
+                                len(extracted_streams),
+                                video_path,
+                                bak,
+                            )
                     except RemuxError as exc:
                         logger.warning(
                             "[batch-extract-tracks] could not remove streams from %s: %s",
@@ -932,6 +938,8 @@ def batch_extract_series_tracks(series_id):
                         details={"series_id": series_id},
                         **remux_bak_undo(bak),
                     )
+                else:
+                    cleanup_paths.append(video_path)
 
                 emit_event(
                     "batch_extract_progress",
@@ -972,8 +980,8 @@ def batch_extract_series_tracks(series_id):
                 if _keep_raw:
                     _keep_langs = {l.strip() for l in _keep_raw.split(",") if l.strip()}
                     _keep_fmt = getattr(_settings, "auto_cleanup_keep_formats", "any").lower()
-                    # _cleanup_series_sidecars expects {id: {path: ...}} — build from video_paths
-                    _pseudo_files = {i: {"path": p} for i, p in enumerate(video_paths)}
+                    # Skip files whose probe or remux failed, including replaced videos.
+                    _pseudo_files = {i: {"path": p} for i, p in enumerate(cleanup_paths)}
                     _cleaned = _cleanup_series_sidecars(_pseudo_files, _keep_langs, _keep_fmt)
                     if _cleaned:
                         # The flat trash has no manifest the trash page could

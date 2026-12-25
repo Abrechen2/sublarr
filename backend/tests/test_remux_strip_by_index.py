@@ -48,6 +48,7 @@ def test_maps_subtitle_relative_index_to_global_track_id(tmp_path):
 
     with (
         patch("remux.get_media_streams", return_value=probe),
+        patch("remux._which", return_value=True),
         patch("remux._make_backup", return_value=str(tmp_path / "ep.mkv.bak")) as mk,
         patch("remux._remux_mkvmerge") as run,
         patch("remux._verify"),
@@ -83,6 +84,7 @@ def test_builds_mkvmerge_negative_track_selector(tmp_path):
 
     with (
         patch("remux.get_media_streams", return_value=probe),
+        patch("remux._which", return_value=True),
         patch("remux._make_backup", return_value=str(tmp_path / "ep.mkv.bak")) as mk,
         patch("remux._remux_mkvmerge") as run,
         patch("remux._verify"),
@@ -115,6 +117,7 @@ def test_out_of_range_indices_are_skipped_returns_none(tmp_path):
 
     with (
         patch("remux.get_media_streams", return_value=probe),
+        patch("remux._which", return_value=True),
         patch("remux._remux_mkvmerge") as run,
         patch("remux._verify"),
     ):

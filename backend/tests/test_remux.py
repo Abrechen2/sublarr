@@ -679,6 +679,7 @@ def test_remove_subtitle_streams_by_index_preserves_file_mode(tmp_path):
 
     with (
         patch("remux.get_media_streams", return_value=probe),
+        patch("remux._which", return_value=True),
         patch("remux.check_hardlink_policy", return_value=True),
         patch("remux._remux_mkvmerge", side_effect=_fake_remux_writing()),
         patch("remux._verify"),

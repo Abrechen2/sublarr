@@ -80,7 +80,7 @@ def restore_backup_file(bak_path: str, video_path: str) -> None:
             raise
         from utils.atomic_write import atomic_copyfile
 
-        atomic_copyfile(bak_path, video_path)
+        atomic_copyfile(bak_path, video_path, preserve_mode=True)
         try:
             os.remove(bak_path)
         except OSError as rm_exc:

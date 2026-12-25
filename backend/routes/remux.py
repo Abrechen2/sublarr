@@ -28,10 +28,9 @@ from concurrent.futures import ThreadPoolExecutor
 
 from flask import Blueprint, jsonify, request
 
-from ass_utils import get_media_streams
 from config import get_settings
 from error_utils import internal_error_response
-from remux import RemuxError, remove_subtitle_stream
+from remux import FileIdentity, RemuxError, file_identity, get_media_streams, remove_subtitle_stream
 from remux.backup_cleanup import cleanup_old_backups, list_backups
 from routes._instance import SERIES, request_instance
 from security_utils import is_safe_path
@@ -139,6 +138,7 @@ def _run_remux(
     *,
     ep_id: int | None = None,
     language: str | None = None,
+    expected_identity: FileIdentity | None = None,
 ) -> None:
     settings = get_settings()
     use_reflink = getattr(settings, "remux_use_reflink", True)
@@ -152,7 +152,11 @@ def _run_remux(
             subtitle_track_index=subtitle_track_index,
             use_reflink=use_reflink,
             trash_dir=trash_dir,
+            expected_identity=expected_identity,
         )
+        if bak_path is None:
+            _update_job(job_id, "failed", error="Track kept by the hardlink policy")
+            return
         _update_job(job_id, "completed", result={"backup_path": bak_path, "video_path": video_path})
         logger.info("Remux job %s completed — backup: %s", job_id, bak_path)
         # Own executor thread: no request context, so the trigger is explicit.
@@ -198,7 +202,8 @@ def remove_track_from_container(ep_id: int, index: int):
 
     # Verify that track index is a subtitle stream
     try:
-        probe = get_media_streams(video_path)
+        identity = file_identity(video_path)
+        probe = get_media_streams(video_path, use_cache=False)
     except RuntimeError as exc:
         logger.exception("Failed to probe video file: %s", exc)
         return jsonify({"error": "Failed to probe video file"}), 500
@@ -233,6 +238,7 @@ def remove_track_from_container(ep_id: int, index: int):
         # Negative ids are standalone episodes, not Sonarr episode ids.
         ep_id=ep_id if ep_id > 0 else None,
         language=(target.get("tags") or {}).get("language"),
+        expected_identity=identity,
     )
     return jsonify({"job_id": job_id, "status": "queued"}), 202
 
@@ -258,7 +264,8 @@ def set_track_default(ep_id: int, index: int):
         return jsonify({"error": "Video file not found on disk"}), 404
 
     try:
-        probe = get_media_streams(video_path)
+        identity = file_identity(video_path)
+        probe = get_media_streams(video_path, use_cache=False)
     except Exception:
         return jsonify({"error": "Failed to probe video file"}), 500
 
@@ -283,6 +290,8 @@ def set_track_default(ep_id: int, index: int):
 
     cmd = ["mkvpropedit", _safe_arg_path(video_path), *edits]
     try:
+        if file_identity(video_path) != identity:
+            return jsonify({"error": "Video changed during probe, reload the tracks"}), 409
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     except Exception as exc:
         logger.exception("mkvpropedit set-default failed: %s", exc)

@@ -17,6 +17,7 @@ def _probe():
 
 def _run(**kw):
     with (
+        patch.object(remux, "file_identity", return_value=(1, 2, 3, 4)),
         patch.object(remux, "check_hardlink_policy", return_value=True),
         patch.object(remux, "get_media_streams", return_value=_probe()),
         patch.object(remux, "remove_subtitle_streams", return_value="/bak") as strip,
@@ -73,6 +74,7 @@ def test_parity_und_is_kept_when_und_is_targeted_without_keep_und():
         ]
     }
     with (
+        patch.object(remux, "file_identity", return_value=(1, 2, 3, 4)),
         patch.object(remux, "check_hardlink_policy", return_value=True),
         patch.object(remux, "get_media_streams", return_value=probe),
         patch.object(remux, "remove_subtitle_streams", return_value="/bak") as strip,

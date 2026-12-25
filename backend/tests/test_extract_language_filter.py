@@ -89,6 +89,7 @@ def pipeline(tmp_path):
         trash = _fake_trash(tmp_path) if trash_ok else (lambda _path: False)
         with (
             patch("config.get_settings", return_value=_settings_mock()),
+            patch("remux.get_media_streams", return_value=_probe(*streams)),
             patch("ass_probe.is_sdh_stream", return_value=False),
             patch(
                 "ass_utils.get_subtitle_stream_output_path", side_effect=_canonical_path(tmp_path)

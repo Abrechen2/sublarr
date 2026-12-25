@@ -20,6 +20,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import threading
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
 
@@ -275,14 +276,21 @@ def _make_backup(video_path: str, use_reflink: bool, trash_dir: str = "") -> str
         # episodes of the same name from different season folders compete for
         # one path. Reserve it atomically before writing anything into it.
         bak_path = _reserve_backup_path(dest_dir, basename, timestamp)
-        if use_reflink and _try_reflink(video_path, bak_path):
-            # cp without -p leaves the reservation's own 0600 in place, while
-            # copy2 below carries the source mode over by itself.
-            shutil.copystat(video_path, bak_path)
-            logger.info("Remux: reflink backup in trash: %s", bak_path)
-        else:
-            shutil.copy2(video_path, bak_path)
-            logger.info("Remux: backup copied to trash: %s", bak_path)
+        try:
+            if use_reflink and _try_reflink(video_path, bak_path):
+                # cp without -p leaves the reservation's own 0600 in place, while
+                # copy2 below carries the source mode over by itself.
+                shutil.copystat(video_path, bak_path)
+                logger.info("Remux: reflink backup in trash: %s", bak_path)
+            else:
+                shutil.copy2(video_path, bak_path)
+                logger.info("Remux: backup copied to trash: %s", bak_path)
+        except OSError:
+            # Only this call's exclusive reservation is disposable. A partial
+            # copy must not consume the last space on a separate trash mount.
+            with contextlib_suppress(OSError):
+                os.unlink(bak_path)
+            raise
         _record_backup_origin(bak_path, video_path)
         return bak_path
     except OSError as exc:
@@ -740,23 +748,37 @@ def check_hardlink_policy(video_path: str) -> bool:
     return False
 
 
-def _identity(path: str) -> tuple[int, int, int]:
-    """Inode, size and mtime of the file: what it is, to tell a replacement from the file."""
+FileIdentity = tuple[int, int, int, int]
+
+# Only serialize the final check and rename within this worker. Never hold
+# this lock during a probe, remux or cross-device backup.
+_replace_lock = threading.Lock()
+
+
+def file_identity(path: str) -> FileIdentity:
+    """Identify the input before planning a destructive stream change."""
     try:
         st = os.stat(path)
     except OSError as exc:
         raise RemuxError(f"Cannot read {path}: {exc}") from exc
-    return st.st_ino, st.st_size, st.st_mtime_ns
+    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
 
 
-def _assert_unchanged(path: str, before: tuple[int, int, int]) -> None:
+def _assert_unchanged(path: str, before: FileIdentity) -> None:
     """Refuse the swap when the video was replaced or rewritten while it was remuxed.
 
     The remux takes minutes; a Sonarr upgrade can land meanwhile, and the remuxed copy of the
     old release must not overwrite it.
     """
-    if _identity(path) != before:
+    if file_identity(path) != before:
         raise RemuxError(f"{path} changed while it was remuxed; nothing was replaced")
+
+
+def _source_identity(path: str, expected: FileIdentity | None) -> FileIdentity:
+    if expected is None:
+        return file_identity(path)
+    _assert_unchanged(path, expected)
+    return expected
 
 
 def _remove_streams(
@@ -765,6 +787,8 @@ def _remove_streams(
     use_reflink: bool = True,
     trash_dir: str = ".sublarr",
     kind: str = "subtitle",
+    *,
+    expected_identity: FileIdentity | None = None,
 ) -> str | None:
     """Remove one or more subtitle (or, with ``kind="audio"``, audio) streams in one pass.
 
@@ -796,6 +820,7 @@ def _remove_streams(
     if not streams:
         raise RemuxError("No streams specified for removal")
 
+    identity = _source_identity(video_path, expected_identity)
     if not check_hardlink_policy(video_path):
         return None
 
@@ -808,7 +833,6 @@ def _remove_streams(
     stream_indices = [s[0] for s in streams]
     extra = {} if kind == "subtitle" else {"kind": kind}
 
-    identity = _identity(video_path)
     _sweep_orphaned_temps(video_dir)
     fd, tmp_path = _new_remux_temp(video_dir, suffix)
     os.close(fd)
@@ -835,10 +859,24 @@ def _remove_streams(
         _verify(video_path, tmp_path, n_removed=len(streams), **extra)
         _assert_unchanged(video_path, identity)
 
-        # Atomic swap: original → trash dir, temp → original
         bak_path = _make_backup(video_path, use_reflink, trash_dir)
-        _inherit_file_mode(video_path, tmp_path)
-        os.replace(tmp_path, video_path)
+        try:
+            _inherit_file_mode(video_path, tmp_path)
+            # Backups may copy a multi-GB file. An import can replace the
+            # source during that copy even if verification just passed.
+            with _replace_lock:
+                _assert_unchanged(video_path, identity)
+                os.replace(tmp_path, video_path)
+        except Exception:
+            # Drop only a redundant hardlink to the still-present source.
+            # After an import the backup may be the only copy of the old file.
+            from remux.backup_cleanup import remove_origin
+
+            with contextlib_suppress(OSError):
+                if os.path.samefile(video_path, bak_path):
+                    os.unlink(bak_path)
+                    remove_origin(bak_path)
+            raise
         logger.info("Remux: complete — %d stream(s) removed, backup at %s", len(streams), bak_path)
         return bak_path
 
@@ -854,9 +892,13 @@ def remove_subtitle_streams(
     streams: list[tuple[int, int]],
     use_reflink: bool = True,
     trash_dir: str = ".sublarr",
+    *,
+    expected_identity: FileIdentity | None = None,
 ) -> str | None:
     """Remove subtitle streams in one pass; see ``_remove_streams``."""
-    return _remove_streams(video_path, streams, use_reflink, trash_dir, "subtitle")
+    return _remove_streams(
+        video_path, streams, use_reflink, trash_dir, "subtitle", expected_identity=expected_identity
+    )
 
 
 def remove_audio_streams(
@@ -864,13 +906,22 @@ def remove_audio_streams(
     indices: list[int],
     use_reflink: bool = True,
     trash_dir: str = ".sublarr",
+    *,
+    expected_identity: FileIdentity | None = None,
 ) -> str | None:
     """Remove audio streams (global stream indices) in one pass, keeping a backup.
 
     The result is verified (exactly these audio streams gone, at least one left, video and
     subtitles unchanged, duration and size plausible) before it replaces the original.
     """
-    return _remove_streams(video_path, [(i, 0) for i in indices], use_reflink, trash_dir, "audio")
+    return _remove_streams(
+        video_path,
+        [(i, 0) for i in indices],
+        use_reflink,
+        trash_dir,
+        "audio",
+        expected_identity=expected_identity,
+    )
 
 
 def remove_subtitle_stream(
@@ -879,6 +930,8 @@ def remove_subtitle_stream(
     subtitle_track_index: int,
     use_reflink: bool = True,
     trash_dir: str = ".sublarr",
+    *,
+    expected_identity: FileIdentity | None = None,
 ) -> str | None:
     """Remove a single subtitle stream. Convenience wrapper around remove_subtitle_streams."""
     return remove_subtitle_streams(
@@ -886,18 +939,22 @@ def remove_subtitle_stream(
         streams=[(stream_index, subtitle_track_index)],
         use_reflink=use_reflink,
         trash_dir=trash_dir,
+        expected_identity=expected_identity,
     )
 
 
-def get_media_streams(*args, **kwargs):
-    """Thin re-export so tests can monkeypatch `remux.get_media_streams`.
+def get_media_streams(file_path: str, use_cache: bool = True) -> dict:
+    """Use container-wide ffprobe indices for stream removal.
 
-    Runtime implementation lives in `ass_utils`; we import at call time to
-    avoid a circular import (ass_utils imports remux helpers internally).
+    MediaInfo can omit video streams and renumber the remaining tracks. Keep
+    the configurable scan engine for read-only scans, never for a rewrite.
     """
-    from ass_utils import get_media_streams as _impl
+    from ass_utils import get_media_streams as scan
+    from ass_utils import run_ffprobe
 
-    return _impl(*args, **kwargs)
+    if use_cache:
+        return scan(file_path)
+    return run_ffprobe(file_path, use_cache=False)
 
 
 def make_event_counter(video_path: str, streams=None):
@@ -966,6 +1023,7 @@ def remove_foreign_subtitle_streams(
         )
         return None
 
+    identity = file_identity(video_path)
     # Early hardlink gate — avoids the probe and a misleading "stripping N
     # tracks" log line when the policy would refuse the rewrite anyway.
     if not check_hardlink_policy(video_path):
@@ -1013,6 +1071,7 @@ def remove_foreign_subtitle_streams(
         streams=streams_to_remove,
         use_reflink=use_reflink,
         trash_dir=trash_dir,
+        expected_identity=identity,
     )
 
 
@@ -1021,6 +1080,8 @@ def remove_subtitle_streams_by_index(
     drop_indices: list[int],
     use_reflink: bool = True,
     trash_dir: str = ".sublarr",
+    *,
+    expected_identity: FileIdentity | None = None,
 ) -> str | None:
     """Remux ``video_path`` dropping the given subtitle order-indices.
 
@@ -1043,6 +1104,7 @@ def remove_subtitle_streams_by_index(
     if not drop_indices:
         return None
 
+    identity = _source_identity(video_path, expected_identity)
     if not check_hardlink_policy(video_path):
         return None
 
@@ -1050,7 +1112,7 @@ def remove_subtitle_streams_by_index(
     # _remux_mkvmerge expects GLOBAL track IDs (matching mkvmerge --subtitle-tracks),
     # so we must translate before handing off (mirrors remove_foreign_subtitle_streams).
     try:
-        probe = get_media_streams(video_path)
+        probe = get_media_streams(video_path, use_cache=False)
     except Exception as exc:
         raise RemuxError(f"ffprobe failed on {video_path}: {exc}") from exc
 
@@ -1064,10 +1126,8 @@ def remove_subtitle_streams_by_index(
             sub_rel_to_global[sub_only_idx] = global_idx
         sub_only_idx += 1
 
-    global_indices = sorted(
-        sub_rel_to_global[i] for i in set(drop_indices) if i in sub_rel_to_global
-    )
-    if not global_indices:
+    streams = sorted((sub_rel_to_global[i], i) for i in set(drop_indices) if i in sub_rel_to_global)
+    if not streams:
         logger.debug(
             "remove_subtitle_streams_by_index: no supplied index %s resolves to a "
             "subtitle stream in %s — skipping",
@@ -1076,41 +1136,9 @@ def remove_subtitle_streams_by_index(
         )
         return None
 
-    video_dir = os.path.dirname(video_path)
-    suffix = os.path.splitext(video_path)[1]
-
-    identity = _identity(video_path)
-    _sweep_orphaned_temps(video_dir)
-    fd, tmp_path = _new_remux_temp(video_dir, suffix)
-    os.close(fd)
-
-    try:
-        logger.info(
-            "remove_subtitle_streams_by_index: stripping subtitle indices %s "
-            "(global track IDs %s) from %s",
-            sorted(set(drop_indices)),
-            global_indices,
-            video_path,
-        )
-        _remux_mkvmerge(video_path, global_indices, tmp_path)
-        _verify(video_path, tmp_path, n_removed=len(global_indices))
-        _assert_unchanged(video_path, identity)
-
-        bak_path = _make_backup(video_path, use_reflink, trash_dir)
-        _inherit_file_mode(video_path, tmp_path)
-        os.replace(tmp_path, video_path)
-        logger.info(
-            "remove_subtitle_streams_by_index: complete — %d stream(s) removed, backup at %s",
-            len(global_indices),
-            bak_path,
-        )
-        return bak_path
-
-    except Exception:
-        if os.path.exists(tmp_path):
-            with contextlib_suppress(OSError):
-                os.unlink(tmp_path)
-        raise
+    return remove_subtitle_streams(
+        video_path, streams, use_reflink, trash_dir, expected_identity=identity
+    )
 
 
 def contextlib_suppress(exc_type):

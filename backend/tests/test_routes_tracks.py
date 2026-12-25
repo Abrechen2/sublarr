@@ -986,11 +986,13 @@ class TestBatchExtractSeriesTracks:
         assert data["series_id"] == 1
         mock_submit.assert_called_once()
 
-    def test_background_extracts_subtitles(self, client):
+    def test_background_extracts_subtitles(self, client, tmp_path):
         """Full integration of background thread logic with Sonarr client."""
+        video = tmp_path / "ep01.mkv"
+        video.write_bytes(b"fixture")
         mock_client = MagicMock()
         mock_client.get_episode_files_by_series.return_value = {
-            1: {"path": "/media/ep01.mkv"},
+            1: {"path": str(video)},
         }
         mock_client.get_series_by_id.return_value = {"title": "Test Anime"}
 
@@ -1009,7 +1011,7 @@ class TestBatchExtractSeriesTracks:
         def _exists_for_extract(path):
             # Return True for the video path, False for sidecar pre-check,
             # True for sidecar post-check
-            if path == "/media/ep01.mkv":
+            if path == str(video):
                 return True
             _extract_calls["sidecar"] += 1
             return _extract_calls["sidecar"] > 1
@@ -1017,7 +1019,7 @@ class TestBatchExtractSeriesTracks:
         with (
             patch("sonarr_client.get_sonarr_client", return_value=mock_client),
             patch("routes.tracks.map_path", side_effect=lambda p: p),
-            patch("routes.tracks.get_media_streams", return_value={"streams": sub_streams}),
+            patch("remux.get_media_streams", return_value={"streams": sub_streams}),
             patch("routes.tracks.extract_subtitle_stream"),
             patch("routes.tracks.remove_subtitle_streams", return_value="/media/ep01.mkv.bak"),
             patch("routes.tracks.emit_event"),
@@ -1117,11 +1119,13 @@ class TestBatchExtractSeriesTracks:
         assert len(progress_calls) == 1
         assert progress_calls[0][0][1]["status"] == "skipped"
 
-    def test_background_probe_failure(self, client):
+    def test_background_probe_failure(self, client, tmp_path):
         """Probe failure for a file counts as failed."""
+        video = tmp_path / "bad.mkv"
+        video.write_bytes(b"fixture")
         mock_client = MagicMock()
         mock_client.get_episode_files_by_series.return_value = {
-            1: {"path": "/media/bad.mkv"},
+            1: {"path": str(video)},
         }
         mock_client.get_series_by_id.return_value = {"title": "Test"}
 
@@ -1129,7 +1133,7 @@ class TestBatchExtractSeriesTracks:
             patch("sonarr_client.get_sonarr_client", return_value=mock_client),
             patch("routes.tracks.map_path", side_effect=lambda p: p),
             patch(
-                "routes.tracks.get_media_streams",
+                "remux.get_media_streams",
                 side_effect=RuntimeError("corrupt file"),
             ),
             patch("routes.tracks.emit_event") as mock_emit,
@@ -1151,11 +1155,13 @@ class TestBatchExtractSeriesTracks:
         assert len(progress_calls) == 1
         assert progress_calls[0][0][1]["status"] == "failed"
 
-    def test_background_empty_sidecar_counted_as_failed(self, client):
+    def test_background_empty_sidecar_counted_as_failed(self, client, tmp_path):
         """When extracted sidecar is <10 bytes, it is removed and counted as failed."""
+        video = tmp_path / "ep.mkv"
+        video.write_bytes(b"fixture")
         mock_client = MagicMock()
         mock_client.get_episode_files_by_series.return_value = {
-            1: {"path": "/media/ep.mkv"},
+            1: {"path": str(video)},
         }
         mock_client.get_series_by_id.return_value = {"title": "Test"}
 
@@ -1174,7 +1180,7 @@ class TestBatchExtractSeriesTracks:
         extracted = {"done": False}
 
         def _exists_side(path):
-            return path == "/media/ep.mkv" or extracted["done"]
+            return path == str(video) or extracted["done"]
 
         def _extract(*_args):
             extracted["done"] = True
@@ -1182,7 +1188,7 @@ class TestBatchExtractSeriesTracks:
         with (
             patch("sonarr_client.get_sonarr_client", return_value=mock_client),
             patch("routes.tracks.map_path", side_effect=lambda p: p),
-            patch("routes.tracks.get_media_streams", return_value={"streams": sub_streams}),
+            patch("remux.get_media_streams", return_value={"streams": sub_streams}),
             patch("routes.tracks.extract_subtitle_stream", side_effect=_extract),
             patch("routes.tracks.os.path.exists", side_effect=_exists_side),
             patch("routes.tracks.os.path.getsize", return_value=5),  # <10 bytes
@@ -1207,11 +1213,13 @@ class TestBatchExtractSeriesTracks:
         # Extraction is not a translation: no row in the translation jobs table.
         mock_create_job.assert_not_called()
 
-    def test_background_extract_exception_counted_as_failed(self, client):
+    def test_background_extract_exception_counted_as_failed(self, client, tmp_path):
         """When extract_subtitle_stream raises, the track is counted as failed."""
+        video = tmp_path / "ep.mkv"
+        video.write_bytes(b"fixture")
         mock_client = MagicMock()
         mock_client.get_episode_files_by_series.return_value = {
-            1: {"path": "/media/ep.mkv"},
+            1: {"path": str(video)},
         }
         mock_client.get_series_by_id.return_value = {"title": "Test"}
 
@@ -1226,12 +1234,12 @@ class TestBatchExtractSeriesTracks:
         ]
 
         def _exists_extract_fail(path):
-            return path == "/media/ep.mkv"
+            return path == str(video)
 
         with (
             patch("sonarr_client.get_sonarr_client", return_value=mock_client),
             patch("routes.tracks.map_path", side_effect=lambda p: p),
-            patch("routes.tracks.get_media_streams", return_value={"streams": sub_streams}),
+            patch("remux.get_media_streams", return_value={"streams": sub_streams}),
             patch(
                 "routes.tracks.extract_subtitle_stream",
                 side_effect=RuntimeError("extract fail"),
@@ -1254,13 +1262,15 @@ class TestBatchExtractSeriesTracks:
         ]
         assert completed_calls[0][0][1]["failed"] == 1
 
-    def test_background_remux_error_does_not_crash(self, client):
+    def test_background_remux_error_does_not_crash(self, client, tmp_path):
         """RemuxError during stream removal is logged but does not abort."""
         from remux import RemuxError
 
+        video = tmp_path / "ep.mkv"
+        video.write_bytes(b"fixture")
         mock_client = MagicMock()
         mock_client.get_episode_files_by_series.return_value = {
-            1: {"path": "/media/ep.mkv"},
+            1: {"path": str(video)},
         }
         mock_client.get_series_by_id.return_value = {"title": "Test"}
 
@@ -1278,7 +1288,7 @@ class TestBatchExtractSeriesTracks:
         _extracted = {"done": False}
 
         def _exists_remux(path):
-            return path == "/media/ep.mkv" or _extracted["done"]
+            return path == str(video) or _extracted["done"]
 
         def _extract_remux(*_args):
             _extracted["done"] = True
@@ -1286,7 +1296,7 @@ class TestBatchExtractSeriesTracks:
         with (
             patch("sonarr_client.get_sonarr_client", return_value=mock_client),
             patch("routes.tracks.map_path", side_effect=lambda p: p),
-            patch("routes.tracks.get_media_streams", return_value={"streams": sub_streams}),
+            patch("remux.get_media_streams", return_value={"streams": sub_streams}),
             patch("routes.tracks.extract_subtitle_stream", side_effect=_extract_remux),
             patch("routes.tracks.os.path.exists", side_effect=_exists_remux),
             patch("routes.tracks.os.path.getsize", return_value=500),
@@ -1313,11 +1323,13 @@ class TestBatchExtractSeriesTracks:
         assert len(completed_calls) == 1
         assert completed_calls[0][0][1]["succeeded"] == 1
 
-    def test_background_auto_cleanup(self, client):
+    def test_background_auto_cleanup(self, client, tmp_path):
         """When auto_cleanup_after_extract is enabled, sidecars are cleaned."""
+        video = tmp_path / "ep.mkv"
+        video.write_bytes(b"fixture")
         mock_client = MagicMock()
         mock_client.get_episode_files_by_series.return_value = {
-            1: {"path": "/media/ep.mkv"},
+            1: {"path": str(video)},
         }
         mock_client.get_series_by_id.return_value = {"title": "Test"}
 
@@ -1325,7 +1337,7 @@ class TestBatchExtractSeriesTracks:
         with (
             patch("sonarr_client.get_sonarr_client", return_value=mock_client),
             patch("routes.tracks.map_path", side_effect=lambda p: p),
-            patch("routes.tracks.get_media_streams", return_value={"streams": []}),
+            patch("remux.get_media_streams", return_value={"streams": []}),
             patch("routes.tracks.os.path.exists", return_value=True),
             patch("routes.tracks.emit_event"),
             patch("db.jobs.create_job", return_value={"id": "j1"}),

@@ -91,7 +91,8 @@ def _embedded_pass(
 
     for video in _video_files(media_path):
         try:
-            probe = remux.get_media_streams(video)
+            identity = remux.file_identity(video)
+            probe = remux.get_media_streams(video, use_cache=dry_run)
         except Exception:
             continue
 
@@ -134,7 +135,9 @@ def _embedded_pass(
             out["would_strip_tracks"] = out.get("would_strip_tracks", 0) + len(drop)
         else:
             try:
-                backup = remux.remove_subtitle_streams_by_index(video, drop)
+                backup = remux.remove_subtitle_streams_by_index(
+                    video, drop, expected_identity=identity
+                )
             except Exception:
                 logger.exception("signs_cleanup: embedded strip failed for %s", video)
                 continue

@@ -70,6 +70,7 @@ def test_set_default_records_default_track_set(client, spy):
     }
     with (
         patch("routes.remux._get_video_path", return_value="/media/x.mkv"),
+        patch("routes.remux.file_identity", return_value=(1, 2, 3, 4)),
         patch("routes.remux.os.path.exists", return_value=True),
         patch("routes.remux.get_media_streams", return_value=streams),
         patch("subprocess.run", return_value=MagicMock(returncode=0, stderr="")),
@@ -184,10 +185,12 @@ def test_single_track_extract_records_extracted(client, tracks_spy):
 
 
 def test_series_batch_extract_records_one_row_per_video(client, tracks_spy, tmp_path):
+    video = tmp_path / "ep01.mkv"
+    video.write_bytes(b"fixture")
     bak = tmp_path / f"ep01.mkv.{int(time.time())}.bak"
     bak.write_bytes(b"x")
     mock_client = MagicMock()
-    mock_client.get_episode_files_by_series.return_value = {1: {"path": "/media/ep01.mkv"}}
+    mock_client.get_episode_files_by_series.return_value = {1: {"path": str(video)}}
     mock_client.get_series_by_id.return_value = {"title": "Test Anime"}
     streams = [
         {
@@ -201,12 +204,12 @@ def test_series_batch_extract_records_one_row_per_video(client, tracks_spy, tmp_
     extracted = {"done": False}
 
     def _exists(path):
-        return path == "/media/ep01.mkv" or extracted["done"]
+        return path == str(video) or extracted["done"]
 
     with (
         patch("sonarr_client.get_sonarr_client", return_value=mock_client),
         patch("routes.tracks.map_path", side_effect=lambda p: p),
-        patch("routes.tracks.get_media_streams", return_value={"streams": streams}),
+        patch("remux.get_media_streams", return_value={"streams": streams}),
         patch(
             "routes.tracks.extract_subtitle_stream",
             side_effect=lambda *a: extracted.update(done=True),
@@ -226,6 +229,6 @@ def test_series_batch_extract_records_one_row_per_video(client, tracks_spy, tmp_
     rows = [(a, kw) for a, kw in tracks_spy if a == "extracted"]
     assert len(rows) == 1
     kw = rows[0][1]
-    assert kw["file_path"] == "/media/ep01.mkv"
+    assert kw["file_path"] == str(video)
     assert kw["params"] == {"extracted_count": 1, "stripped": True}
     assert kw["undo_kind"] == "remux_bak" and kw["undo_ref"] == str(bak)

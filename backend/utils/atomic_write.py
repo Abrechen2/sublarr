@@ -165,7 +165,7 @@ def atomic_write_bytes(path: str, data: bytes) -> None:
         raise
 
 
-def atomic_copyfile(src: str, dst: str) -> None:
+def atomic_copyfile(src: str, dst: str, *, preserve_mode: bool = False) -> None:
     """Copy ``src``'s contents onto ``dst`` atomically, ignoring ``dst``'s metadata.
 
     ``shutil.copy2`` onto an *existing* dst owned by another uid (the PUID
@@ -175,8 +175,9 @@ def atomic_copyfile(src: str, dst: str) -> None:
     overwritten. The temp-file + ``os.replace`` route never opens dst at all;
     the rename needs only write permission on the directory.
 
-    Deliberately copies no metadata: a backup's mtime should say when the
-    backup was made, not when the source was.
+    The optional mode copy keeps a restored video's access permissions even
+    across filesystems. Sidecars retain the usual readability rules. The
+    destination always gets a fresh modification time.
     """
     fd, tmp_path = _same_dir_tempfile(dst)
     try:
@@ -184,7 +185,10 @@ def atomic_copyfile(src: str, dst: str) -> None:
             shutil.copyfileobj(inp, out)
             out.flush()
             os.fsync(out.fileno())
-        _make_world_readable(tmp_path)
+        if preserve_mode:
+            shutil.copymode(src, tmp_path)
+        else:
+            _make_world_readable(tmp_path)
         os.replace(tmp_path, dst)
     except BaseException:
         with contextlib.suppress(OSError):

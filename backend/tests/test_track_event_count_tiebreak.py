@@ -124,6 +124,7 @@ def _strip(probe, counter):
     with (
         patch.object(remux, "make_event_counter", make),
         patch.object(remux, "get_media_streams", return_value=probe),
+        patch.object(remux, "file_identity", return_value=(1, 2, 3, 4)),
         patch.object(remux, "check_hardlink_policy", return_value=True),
         patch.object(remux, "remove_subtitle_streams", side_effect=fake_remove),
     ):

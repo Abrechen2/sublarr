@@ -32,6 +32,7 @@ from dataclasses import dataclass
 
 from flask import current_app
 
+import remux
 from config import get_settings
 from db.activity import log_activity
 from db.models.activity import EVENT_EXTRACT
@@ -576,10 +577,20 @@ def filter_streams_safe_to_remove(
     return safe
 
 
+def probe_for_removal(file_path: str) -> tuple[dict, remux.FileIdentity]:
+    """Bind the stream indices to the exact file probed, including batch jobs."""
+    identity = remux.file_identity(file_path)
+    data = remux.get_media_streams(file_path, use_cache=False)
+    if remux.file_identity(file_path) != identity:
+        raise RemuxError("Video changed during subtitle probe")
+    return data, identity
+
+
 def remove_streams_from_container(
     file_path: str,
     streams_to_remove: list[tuple[int, int]],
     *,
+    expected_identity: remux.FileIdentity,
     log_label: str = "extractor",
 ) -> None:
     """Remove all extracted subtitle streams from the video container.
@@ -596,6 +607,7 @@ def remove_streams_from_container(
         bak = remove_subtitle_streams(
             video_path=file_path,
             streams=streams_to_remove,
+            expected_identity=expected_identity,
             use_reflink=getattr(settings, "remux_use_reflink", True),
             trash_dir=getattr(settings, "remux_trash_dir", ".sublarr"),
         )
@@ -608,7 +620,10 @@ def remove_streams_from_container(
             len(streams_to_remove),
             bak,
         )
-    except (RemuxError, Exception) as remux_exc:
+    except Exception as remux_exc:
+        # A replacement must not inherit cleanup decisions for the old video.
+        if remux.file_identity(file_path) != expected_identity:
+            raise RemuxError("Video changed during subtitle extraction") from remux_exc
         logger.warning(
             "[%s]: container removal failed: %s",
             log_label,
@@ -816,7 +831,7 @@ def _pick_primary(
 
 def extract_and_cleanup(
     file_path: str,
-    probe_data: dict,
+    probe_data: dict | None,
     keep_langs: set[str],
     *,
     target_language: str | None = None,
@@ -840,7 +855,8 @@ def extract_and_cleanup(
 
     Args:
         file_path: Absolute path to the video file.
-        probe_data: Pre-computed ffprobe output for ``file_path``.
+        probe_data: Optional pre-computed probe. Container rewrites always
+            select their streams from a fresh, identity-bound probe.
         keep_langs: Normalised ISO 639-1 language codes to retain (e.g.
             the profile's target_languages, plus source_language when
             auto-translation is enabled). Decides what gets extracted and
@@ -861,6 +877,13 @@ def extract_and_cleanup(
     Returns:
         ExtractResult — see dataclass docstring.
     """
+    from ass_utils import get_media_streams
+
+    identity = None
+    if remove_from_container:
+        probe_data, identity = probe_for_removal(file_path)
+    elif probe_data is None:
+        probe_data = get_media_streams(file_path, use_cache=True)
     sub_streams = collect_subtitle_streams(probe_data)
     if not sub_streams:
         return ExtractResult(
@@ -885,7 +908,7 @@ def extract_and_cleanup(
         file_path, wanted_streams, log_label=log_label
     )
 
-    if remove_from_container:
+    if identity is not None:
         # The opt-in used to strip foreign tracks by extracting them first and
         # trashing the sidecar. They are no longer extracted, so they are named
         # here directly — otherwise the setting would silently stop doing the
@@ -900,7 +923,11 @@ def extract_and_cleanup(
             if s.get("stream_index") is not None
         ]
         safe_to_remove = filter_streams_safe_to_remove(sub_streams, candidates, keep_langs)
-        remove_streams_from_container(file_path, safe_to_remove, log_label=log_label)
+        if remux.file_identity(file_path) != identity:
+            raise RemuxError("Video changed during subtitle extraction")
+        remove_streams_from_container(
+            file_path, safe_to_remove, expected_identity=identity, log_label=log_label
+        )
     elif streams_to_remove:
         logger.debug(
             "[%s]: container removal disabled — keeping %d extracted stream(s) in %s",
@@ -1047,7 +1074,6 @@ def extract_embedded_sub(
     # Lazy imports below are intentional: tests patch these at their source
     # modules (e.g. ``patch("ass_utils.get_media_streams")``,
     # ``patch("config.get_settings")``) and rely on call-time resolution.
-    from ass_utils import get_media_streams
     from config import get_settings as _get_settings
     from db.wanted import get_wanted_item, update_existing_sub, update_wanted_status
 
@@ -1088,8 +1114,6 @@ def extract_embedded_sub(
     profile = resolve_profile_for_item(item, settings)
     keep_langs = compute_keep_langs(profile, settings)
 
-    probe_data = get_media_streams(file_path, use_cache=True)
-
     if remove_from_container is None:
         remove_from_container = bool(
             getattr(settings, "embedded_extract_remove_from_container", False)
@@ -1097,7 +1121,7 @@ def extract_embedded_sub(
 
     result = extract_and_cleanup(
         file_path=file_path,
-        probe_data=probe_data,
+        probe_data=None,
         keep_langs=keep_langs,
         target_language=target_language,
         log_label=f"auto-extract item {item_id}",

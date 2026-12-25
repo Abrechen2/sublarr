@@ -272,3 +272,76 @@ def test_the_remux_check_still_refuses_a_cut_audio_remux(tmp_path):
         pytest.raises(RemuxVerificationError),
     ):
         verify(str(a), str(b), n_removed=2, kind="audio")
+
+
+def test_audio_first_probe_must_not_authorize_a_replacement(item, allowed, tmp_path):
+    """The replacement has identical streams, size and timestamps but a new inode."""
+    import os
+
+    streams = [_audio(1, "jpn"), _audio(2, "fre")]
+    first = True
+
+    def probe(path, *, use_cache):
+        nonlocal first
+        if not first:
+            return {"streams": streams}
+        first = False
+        assert not use_cache
+        st = os.stat(path)
+        replacement = tmp_path / "replacement.mkv"
+        replacement.write_bytes(b"y" * st.st_size)
+        os.utime(replacement, ns=(st.st_atime_ns, st.st_mtime_ns))
+        replacement.replace(path)
+        return {"streams": streams}
+
+    with (
+        patch.object(ac.sweep, "_probe", side_effect=probe),
+        patch("remux.remove_audio_streams") as remove,
+    ):
+        result = ac.apply_plan(item, dry_run=False)
+    assert (result.status, result.detail) == ("skipped", "streams_changed")
+    remove.assert_not_called()
+
+
+def test_audio_passes_the_original_file_identity_to_remux(item, allowed, tmp_path):
+    import remux
+
+    video = item["file_path"]
+    expected = remux.file_identity(video)
+    streams = [_audio(1, "jpn"), _audio(2, "fre")]
+    real_remove = remux.remove_audio_streams
+
+    def swap_then_remove(*args, **kwargs):
+        replacement = tmp_path / "replacement.mkv"
+        replacement.write_bytes(b"new release")
+        replacement.replace(video)
+        return real_remove(*args, **kwargs)
+
+    with (
+        patch("ass_utils.run_ffprobe", return_value={"streams": streams}) as probe,
+        patch("ass_utils.get_media_streams") as scan,
+        patch("remux.remove_audio_streams", side_effect=swap_then_remove) as remove,
+        patch("remux._detect_backend") as backend,
+    ):
+        result = ac.apply_plan(item, dry_run=False)
+    assert result.status == "failed" and result.removed == 0
+    assert "changed" in result.detail
+    scan.assert_not_called()
+    backend.assert_not_called()
+    assert len(probe.call_args_list) >= 2
+    assert all(call.kwargs["use_cache"] is False for call in probe.call_args_list)
+    assert remove.call_args.kwargs["expected_identity"] == expected
+
+
+def test_audio_unverifiable_file_never_starts_cleanup(item, allowed):
+    import remux
+
+    with (
+        patch("remux.file_identity", side_effect=remux.RemuxError("unreadable")),
+        patch("remux.get_media_streams") as probe,
+        patch("remux.remove_audio_streams") as remove,
+    ):
+        result = ac.apply_plan(item, dry_run=False)
+    assert result.status == "failed"
+    probe.assert_not_called()
+    remove.assert_not_called()
