@@ -76,8 +76,8 @@ describe('AboutSettings', () => {
   })
 
   it('never advertises unrelated highlights for an unknown release', () => {
-    renderWithProviders(<AboutSettings />, '2.0.1-rc.1')
-    expect(screen.getByTestId('version-badge')).toHaveTextContent('2.0.1-rc.1')
+    renderWithProviders(<AboutSettings />, '2.0.99-rc.1')
+    expect(screen.getByTestId('version-badge')).toHaveTextContent('2.0.99-rc.1')
     expect(screen.queryByRole('button', { name: /what's new/i })).not.toBeInTheDocument()
   })
 
