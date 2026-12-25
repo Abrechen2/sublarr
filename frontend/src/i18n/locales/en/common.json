@@ -1203,6 +1203,14 @@
     }
   },
   "whatsnew": {
+    "v201": {
+      "login_title": "Login with a fresh password",
+      "login_desc": "Switching it off asks for the current password and deletes it. Switching it on asks for a new one.",
+      "dialogue_title": "Missing dialogue gets searched",
+      "dialogue_desc": "If only signs or songs are there, Sublarr keeps looking for the spoken subtitles.",
+      "safety_title": "More careful with your files",
+      "safety_desc": "Track removal and repairs check the video again and stop if it has been replaced meanwhile."
+    },
     "v200": {
       "studio_title": "Subtitle Studio",
       "studio_desc": "Enable Studio in Settings → Subtitles. Start with a Whisper transcript, translate it and adjust text and timing alongside the video.",

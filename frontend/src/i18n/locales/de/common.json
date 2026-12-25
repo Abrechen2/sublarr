@@ -1203,6 +1203,14 @@
     }
   },
   "whatsnew": {
+    "v201": {
+      "login_title": "Login mit frischem Passwort",
+      "login_desc": "Ausschalten verlangt das aktuelle Passwort und löscht es. Beim Einschalten vergibst du ein neues.",
+      "dialogue_title": "Fehlende Dialoge werden gesucht",
+      "dialogue_desc": "Liegen nur Schilder oder Songs vor, sucht Sublarr weiter nach den gesprochenen Untertiteln.",
+      "safety_title": "Vorsichtiger mit deinen Dateien",
+      "safety_desc": "Spurentfernung und Reparaturen prüfen das Video erneut und brechen ab, wenn es inzwischen ersetzt wurde."
+    },
     "v200": {
       "studio_title": "Untertitel-Studio",
       "studio_desc": "Aktiviere das Studio unter Einstellungen → Untertitel. Erstelle mit Whisper einen Entwurf, übersetze ihn und korrigiere Text und Timing direkt am Video.",

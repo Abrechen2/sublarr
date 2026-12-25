@@ -7,17 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
+## [2.0.1] - 2026-12-25
 
-- When a local subtitle contains only signs or songs, the search for dialogue now keeps the title, season, episode, provider profile and external IDs. The translator checks ASS and SRT candidates from one search per source language.
-- Unchanged signs-only subtitles no longer block a regular provider search. On upgrade, matching failed Wanted items get an earlier search slot spread across twelve hours. Existing media files and subtitles are left in place by the upgrade.
-- Scheduled automation considers the next scheduled run and the time already spent per file before claiming more work. A long individual job can still finish after the next tick.
+A maintenance release: login handling, the search for missing dialogue, protection for files while
+they are being rewritten, and less load on large libraries and small hardware. The database is
+migrated on first start.
+
+### Security
 
 - **An old password no longer comes back with the login switch.** Switching login off now asks for
-  the current password and deletes it. Switching it on asks for a new one, entered twice, and keeps the browser that set it
-  signed in. Before, the switch reused whatever had been set earlier and showed the login screen at
-  once. `POST /api/v1/auth/toggle` now needs `new_password` when it switches login on
-  and `password` when it switches login off.
+  the current password and deletes it. Switching it on asks for a new one, entered twice, and keeps
+  the browser that set it signed in. Before, the switch reused whatever had been set earlier and
+  showed the login screen at once. `POST /api/v1/auth/toggle` now needs `new_password` when it
+  switches login on and `password` when it switches login off.
+
+### Fixed
+
+- **Missing dialogue is searched for again.** When a local subtitle holds only signs or songs, the
+  search keeps the title, season, episode, provider profile and external IDs, and the translator
+  checks ASS and SRT candidates from one search per source language. An unchanged signs-only file no
+  longer blocks the regular provider search. On upgrade, matching failed Wanted items get an earlier
+  search slot, spread over twelve hours. Existing media and subtitle files are not touched.
+- **Track removal checks the video again.** A video replaced while Sublarr was working on it is left
+  alone and excluded from the following automatic cleanup, instead of losing the wrong track.
+- **Sign removal keeps the container.** Repairing an MP4 no longer changes its format, and backups
+  keep their permissions. A full backup volume no longer leaves partial files behind.
+- **Automation retries** and workers that finish late no longer overwrite the current task or a
+  replaced file.
+- **Scheduled automation** considers the next run and the time already spent per file before it
+  claims more work. A single long job can still finish after the next tick.
+- **Translation search** keeps bracketed movie titles and strips only the language labels added by
+  the scanner.
+- **Repair actions** match what their preview showed and report jobs that did not finish, on desktop
+  and phones.
+- **Invalid Wanted batch scopes** are rejected, and a batch that fails to start no longer blocks the
+  next one.
+- **Detailed health** no longer reports a translation backend error when translation is switched off.
+- **Subtitle Studio:** navigation stays responsive, overlapping-dialogue checks, episode selection
+  and scan cancellation work, and the export button stays readable while its panel is open.
+
+### Changed
+
+- **Less load on large libraries.** Scanner work and batch probes are bounded, and the activity,
+  scheduler and recent-job views read the database in fewer, indexed queries. The activity view says
+  so when only part of it could be loaded.
 
 ## [2.0.0] - 2026-12-24
 
