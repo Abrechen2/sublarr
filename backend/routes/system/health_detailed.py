@@ -10,13 +10,17 @@ from routes.system import bp
 logger = logging.getLogger(__name__)
 
 
-def _ollama_in_backend_chain() -> bool:
+def _ollama_in_backend_chain(translation_enabled: bool) -> bool:
     """True when Ollama is the configured translation backend or its fallback.
 
     Mirrors the resolution order translator._helpers uses: the config entries
     win over the Pydantic default. Returns True on any failure so a config
     lookup problem cannot silently hide a genuinely broken Ollama.
     """
+    # The default backend name is present even on a fresh install with
+    # translation disabled. It cannot make the rest of the app unhealthy.
+    if not translation_enabled:
+        return False
     try:
         from db.config import get_config_entry
 
@@ -112,7 +116,7 @@ def health_detailed():
     # translating at all) has an unreachable Ollama by definition; counting that
     # as a fault made /health/detailed answer 503 for those users forever, which
     # is also what the UI surfaces as a console error on every page load.
-    ollama_is_configured = _ollama_in_backend_chain()
+    ollama_is_configured = _ollama_in_backend_chain(s.translation_enabled)
     try:
         ollama_ok, ollama_msg = check_ollama_health()
         subsystems["ollama"] = {
@@ -218,11 +222,12 @@ def health_detailed():
             else True,
             "backends": backends_health,
         }
-        if not subsystems["translation_backends"]["healthy"]:
+        if s.translation_enabled and not subsystems["translation_backends"]["healthy"]:
             overall_healthy = False
     except Exception as exc:
         subsystems["translation_backends"] = {"healthy": False, "message": public_error_text(exc)}
-        overall_healthy = False
+        if s.translation_enabled:
+            overall_healthy = False
 
     # Media Servers
     try:

@@ -697,6 +697,40 @@ class TestHealthDetailedEndpoint:
         assert data["subsystems"]["database"]["healthy"] is False
         assert "db gone" in data["subsystems"]["database"]["message"]
 
+    @pytest.mark.parametrize(
+        ("enabled", "primary", "fallback", "expected"),
+        [
+            (False, None, None, False),
+            (False, "deepl", "ollama", False),
+            (True, None, None, True),
+            (True, "deepl", "ollama", True),
+            (True, "deepl", None, False),
+        ],
+    )
+    def test_ollama_health_follows_translation_switch_and_chain(
+        self, client, enabled, primary, fallback, expected
+    ):
+        from copy import copy
+
+        from config import get_settings
+
+        settings = copy(get_settings())
+        settings.translation_enabled = enabled
+        entries = {"translation_default_backend": primary, "translation_default_fallback": fallback}
+        patches = _make_detailed_patches(
+            **{
+                "config.get_settings": MagicMock(return_value=settings),
+                "db.config.get_config_entry": MagicMock(side_effect=entries.get),
+                "ollama_client.check_ollama_health": MagicMock(return_value=(False, "offline")),
+            }
+        )
+        with _apply_patches(patches):
+            response = client.get("/api/v1/health/detailed")
+        assert response.status_code == (503 if expected else 200)
+        ollama = response.get_json()["subsystems"]["ollama"]
+        assert ollama["healthy"] is False
+        assert ollama["in_use"] is expected
+
     def test_detailed_ollama_unhealthy_while_in_use(self, client):
         """An unreachable Ollama degrades overall health — but only if it is used."""
         patches = _make_detailed_patches(

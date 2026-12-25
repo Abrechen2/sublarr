@@ -14,34 +14,34 @@ from tests.fixtures.provider_responses import (
 class TestProviderSearch:
     """Tests for provider search functionality."""
 
-    @pytest.mark.skip(
-        reason="endpoint not yet implemented: /api/v1/providers/search POST with form data is unverified"
-    )
-    @patch("providers.opensubtitles.OpenSubtitlesProvider.search")
-    def test_provider_search_success(self, mock_search, client):
-        """Test successful provider search via the /api/v1/providers/search endpoint."""
-        from providers.base import SubtitleResult
+    @patch("providers.get_provider_manager")
+    def test_provider_search_success(self, manager, client):
+        """Exercise the current JSON request and a real typed result without a network call."""
+        from providers.base import SubtitleFormat, SubtitleResult
 
-        # Mock successful search result
-        mock_result = SubtitleResult(
-            provider_name="opensubtitles",
-            subtitle_id="12345",
-            language="en",
-            format="ass",
-            score=250,
-            download_url="https://example.com/sub.ass",
-        )
-        mock_search.return_value = [mock_result]
-
+        manager.return_value.search.return_value = [
+            SubtitleResult(
+                provider_name="opensubtitles",
+                subtitle_id="12345",
+                language="en",
+                format=SubtitleFormat.ASS,
+                filename="Episode.en.ass",
+                score=250,
+            )
+        ]
         response = client.post(
             "/api/v1/providers/search",
-            data={
-                "query": "Attack on Titan",
-                "language": "en",
-            },
+            json={"series_title": "Test series", "language": "en", "format": "ass"},
         )
-        # Endpoint must exist and return success or validation error — not 501
-        assert response.status_code in [200, 400, 422]
+        assert response.status_code == 200
+        args, kwargs = manager.return_value.search.call_args
+        assert args[0].series_title == "Test series"
+        assert args[0].languages == ["en"]
+        assert kwargs["format_filter"] == SubtitleFormat.ASS
+        data = response.get_json()
+        assert data["total"] == 1
+        assert data["results"][0]["subtitle_id"] == "12345"
+        assert data["results"][0]["format"] == "ass"
 
     @patch("providers.opensubtitles.OpenSubtitlesProvider.search")
     def test_provider_search_empty(self, mock_search, client):
