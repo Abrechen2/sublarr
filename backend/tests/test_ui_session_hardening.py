@@ -12,6 +12,7 @@ from flask import Flask, jsonify
 import auth
 import config
 import ui_auth
+from extensions import limiter
 
 API_KEY = "k" * 64
 LAN = {"REMOTE_ADDR": "192.168.1.10"}
@@ -35,6 +36,9 @@ def store(monkeypatch):
     monkeypatch.setattr(ui_auth, "_save_config_entry", save)
     monkeypatch.setattr(config, "get_settings", lambda: _Settings())
     monkeypatch.setattr(auth, "get_settings", lambda: _Settings())
+    # The limiter is global: an app built by an earlier test in this process
+    # leaves it on, and these tests sign in more often than its limits allow.
+    monkeypatch.setattr(limiter, "enabled", False)
     ui_auth._invalidate_cache()
     ui_auth._setup_token = None
     yield entries
@@ -112,11 +116,110 @@ def test_free_session_does_not_travel_out_of_the_lan(app, store):
 
 def test_free_session_ends_when_auth_is_enabled(app, store):
     _disabled(store)
+    other = app.test_client()
+    with app.test_client() as c:
+        other.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        c.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": True, "new_password": "new-password-1"},
+            environ_base=LAN,
+        )
+        assert r.status_code == 200
+        assert other.get("/api/v1/config", environ_base=LAN).status_code == 401
+        # whoever just chose the password stays signed in
+        assert c.get("/api/v1/config", environ_base=LAN).status_code == 200
+
+
+# -- #134: switching sign-in off forgets the password ----------------------
+
+
+def _signed_in(client, password="correct-horse"):
+    r = client.post("/api/v1/auth/login", json={"password": password}, environ_base=LAN)
+    assert r.status_code == 200
+
+
+def test_disabling_deletes_the_password(app, store):
+    _enabled(store)
+    with app.test_client() as c:
+        _signed_in(c)
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": False, "password": "correct-horse"},
+            environ_base=LAN,
+        )
+        assert r.status_code == 200
+    assert store["ui_password_hash"] == "disabled"
+    assert store["ui_auth_enabled"] == "false"
+
+
+@pytest.mark.parametrize("body", [{}, {"password": "wrong-password"}, {"password": 12345678}])
+def test_disabling_needs_the_current_password(app, store, body):
+    """Off and on again would otherwise replace a password nobody knew."""
+    _enabled(store)
+    with app.test_client() as c:
+        _signed_in(c)
+        r = c.post("/api/v1/auth/toggle", json={"enabled": False, **body}, environ_base=LAN)
+        assert r.status_code == 403
+        assert r.get_json()["password_required"] is True
+    assert store["ui_auth_enabled"] == "true"
+
+
+@pytest.mark.parametrize("new_password", [None, "", "1234567", 12345678])
+def test_enabling_needs_a_new_password(app, store, new_password):
+    """A password from long ago must not come back with the switch."""
+    _enabled(store)
+    store["ui_auth_enabled"] = "false"
+    body = {"enabled": True}
+    if new_password is not None:
+        body["new_password"] = new_password
     with app.test_client() as c:
         c.post("/api/v1/auth/login", json={}, environ_base=LAN)
-        r = c.post("/api/v1/auth/toggle", json={"enabled": True}, environ_base=LAN)
+        r = c.post("/api/v1/auth/toggle", json=body, environ_base=LAN)
+        assert r.status_code == 400
+    assert store["ui_auth_enabled"] == "false"
+
+
+def test_enabling_replaces_a_stale_password(app, store):
+    _enabled(store, "old-password")
+    store["ui_auth_enabled"] = "false"
+    with app.test_client() as c:
+        c.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": True, "new_password": "new-password-1"},
+            environ_base=LAN,
+        )
         assert r.status_code == 200
-        assert c.get("/api/v1/config", environ_base=LAN).status_code == 401
+    with app.test_client() as c:
+        old = c.post("/api/v1/auth/login", json={"password": "old-password"}, environ_base=LAN)
+        assert old.status_code == 401
+        _signed_in(c, "new-password-1")
+
+
+def test_api_key_alone_cannot_choose_a_password(app, store):
+    _disabled(store)
+    with app.test_client() as c:
+        r = c.post(
+            "/api/v1/auth/toggle",
+            json={"enabled": True, "new_password": "new-password-1"},
+            headers={"X-Api-Key": API_KEY},
+            environ_base=LAN,
+        )
+        assert r.status_code == 403
+    assert store["ui_password_hash"] == "disabled"
+
+
+def test_change_password_without_a_password_is_refused_not_a_crash(app, store):
+    _disabled(store)
+    with app.test_client() as c:
+        c.post("/api/v1/auth/login", json={}, environ_base=LAN)
+        r = c.post(
+            "/api/v1/auth/change-password",
+            json={"current_password": "anything", "new_password": "new-password-1"},
+            environ_base=LAN,
+        )
+        assert r.status_code == 401
 
 
 def test_a_forged_session_without_generation_is_refused(app, store):
@@ -293,7 +396,6 @@ def test_request_is_local_network(addr, headers, local):
 def test_toggle_is_rate_limited_like_login():
     """/toggle checks the password when called with the API key (#71)."""
     import routes.auth_ui  # noqa: F401 — registers the decorated routes
-    from extensions import limiter
 
     decorated = limiter.limit_manager._decorated_limits
     assert "routes.auth_ui.toggle.toggle" in decorated

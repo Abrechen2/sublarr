@@ -269,10 +269,15 @@ def test_toggle_disable_with_session(app, monkeypatch):
     saved = {}
     monkeypatch.setattr(ui_auth, "_save_config_entry", lambda k, v: saved.update({k: v}))
     monkeypatch.setattr(ui_auth, "_has_valid_api_key", lambda: False)
+    monkeypatch.setattr(ui_auth, "is_ui_auth_enabled", lambda: True)
+    pw_hash = ui_auth.hash_password("correct-horse")
+    monkeypatch.setattr(
+        ui_auth, "_get_config_entry", lambda k: pw_hash if k == "ui_password_hash" else None
+    )
     with app.test_client() as client:
         with client.session_transaction() as sess:
             grant_ui_session(sess)
-        r = client.post("/api/v1/auth/toggle", json={"enabled": False})
+        r = client.post("/api/v1/auth/toggle", json={"enabled": False, "password": "correct-horse"})
         assert r.status_code == 200
         assert saved.get("ui_auth_enabled") == "false"
 

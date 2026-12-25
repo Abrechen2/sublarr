@@ -349,8 +349,9 @@ export async function changePassword(currentPassword: string, newPassword: strin
   await api.post('/auth/change-password', { current_password: currentPassword, new_password: newPassword })
 }
 
-export async function toggleAuth(enabled: boolean): Promise<void> {
-  await api.post('/auth/toggle', { enabled })
+/** Switching on takes a new password; switching off takes the current one and deletes it. */
+export async function toggleAuth(enabled: boolean, password: string): Promise<void> {
+  await api.post('/auth/toggle', enabled ? { enabled, new_password: password } : { enabled, password })
 }
 
 /** Fetch the streaming_enabled flag from config. */

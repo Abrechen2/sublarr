@@ -23,20 +23,52 @@ export function SecurityTab() {
   const [confirmPw, setConfirmPw] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [pwError, setPwError] = useState('')
+  // The switch only opens a password form; `asking` says it is open.
+  const [asking, setAsking] = useState(false)
+  const [offPw, setOffPw] = useState('')
+
+  function resetPwFields() {
+    setCurrentPw(''); setNewPw(''); setConfirmPw(''); setOffPw(''); setPwError('')
+  }
 
   const { mutate: doToggle, isPending: toggling } = useMutation({
-    mutationFn: (enabled: boolean) => toggleAuth(enabled),
+    mutationFn: (enabled: boolean) => toggleAuth(enabled, enabled ? newPw : offPw),
     onSuccess: (_, enabled) => {
+      setAsking(false)
+      resetPwFields()
       queryClient.invalidateQueries({ queryKey: ['auth-status'] })
       toast(enabled ? t('security_tab.auth_enabled') : t('security_tab.auth_disabled'), 'success')
     },
-    onError: () => toast(t('security_tab.auth_update_failed'), 'error'),
+    onError: (err: unknown) => {
+      const msg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
+      toast(msg ?? t('security_tab.auth_update_failed'), 'error')
+    },
   })
+
+  const authOn = auth?.enabled ?? false
+
+  function handleSwitch(on: boolean) {
+    resetPwFields()
+    setAsking(on !== authOn)
+  }
+
+  function newPasswordIsValid(): boolean {
+    setPwError('')
+    if (newPw.length < 8) { setPwError(t('security_tab.pw_too_short')); return false }
+    if (newPw !== confirmPw) { setPwError(t('security_tab.pw_mismatch')); return false }
+    return true
+  }
+
+  function handleSwitchSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    if (authOn) doToggle(false)
+    else if (newPasswordIsValid()) doToggle(true)
+  }
 
   const { mutate: doChangePw, isPending: changingPw } = useMutation({
     mutationFn: () => changePassword(currentPw, newPw),
     onSuccess: () => {
-      setCurrentPw(''); setNewPw(''); setConfirmPw(''); setPwError('')
+      resetPwFields()
       toast(t('security_tab.password_changed'), 'success')
     },
     onError: (err: unknown) => {
@@ -47,10 +79,7 @@ export function SecurityTab() {
 
   function handleChangePw(e: React.FormEvent) {
     e.preventDefault()
-    setPwError('')
-    if (newPw.length < 8) { setPwError(t('security_tab.pw_too_short')); return }
-    if (newPw !== confirmPw) { setPwError(t('security_tab.pw_mismatch')); return }
-    doChangePw()
+    if (newPasswordIsValid()) doChangePw()
   }
 
   const inputStyle = {
@@ -76,11 +105,41 @@ export function SecurityTab() {
       <SettingsCard title={t('security.ui_auth_title')} icon={Shield}>
         <SettingRow label={t('security.require_login')}
           description={t('security.require_login_desc')}>
-          <Toggle checked={auth?.enabled ?? false} onChange={(v) => doToggle(v)} disabled={toggling} />
+          <Toggle checked={asking ? !authOn : authOn} onChange={handleSwitch} disabled={toggling} />
         </SettingRow>
+        {asking && (
+          <form onSubmit={handleSwitchSubmit} className="space-y-3 pt-3">
+            {authOn ? (
+              <div>
+                <label htmlFor="disable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.current_password')}</label>
+                <input id="disable-pw" type="password" autoComplete="current-password" autoFocus
+                  value={offPw} onChange={(e) => setOffPw(e.target.value)} style={inputStyle} />
+              </div>
+            ) : (
+              <>
+                <div>
+                  <label htmlFor="enable-pw" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.new_password')}</label>
+                  <input id="enable-pw" type="password" autoComplete="new-password" autoFocus
+                    value={newPw} onChange={(e) => setNewPw(e.target.value)} style={inputStyle} />
+                </div>
+                <div>
+                  <label htmlFor="enable-pw-confirm" className="mb-1 block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('security.confirm_new_password')}</label>
+                  <input id="enable-pw-confirm" type="password" autoComplete="new-password"
+                    value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} style={inputStyle} />
+                </div>
+              </>
+            )}
+            {pwError && <p role="alert" className="text-xs" style={{ color: 'var(--color-error)' }}>{pwError}</p>}
+            <button type="submit" disabled={toggling || (authOn ? !offPw : !newPw || !confirmPw)}
+              className="rounded-lg px-4 py-1.5 text-sm font-semibold transition-opacity disabled:opacity-50"
+              style={{ backgroundColor: 'var(--accent)', color: '#fff' }}>
+              {toggling ? t('security_tab.saving') : authOn ? t('security_tab.disable_login') : t('security_tab.enable_login')}
+            </button>
+          </form>
+        )}
       </SettingsCard>
 
-      {auth?.enabled && (
+      {authOn && !asking && (
         <SettingsCard title={t('security.change_password_title')} icon={Shield}>
           <form onSubmit={handleChangePw} className="space-y-3 pt-1">
             <div>

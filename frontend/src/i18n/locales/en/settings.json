@@ -789,7 +789,7 @@
   "security": {
     "ui_auth_title": "UI Authentication",
     "require_login": "Require login",
-    "require_login_desc": "Protect the web UI with a password. API key authentication is unaffected.",
+    "require_login_desc": "Protect the web UI with a password. Switching it off deletes the password. API key authentication is unaffected.",
     "change_password_title": "Change Password",
     "current_password": "Current Password",
     "new_password": "New Password",
@@ -2026,6 +2026,8 @@
     "rate_limiting_session": "Rate Limiting & Session",
     "session_timeout": "Session Timeout (minutes)",
     "auth_enabled": "UI authentication enabled",
+    "enable_login": "Turn on login",
+    "disable_login": "Turn off login",
     "auth_disabled": "UI authentication disabled",
     "auth_update_failed": "Failed to update authentication setting",
     "password_changed": "Password changed",
