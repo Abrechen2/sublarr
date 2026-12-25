@@ -106,3 +106,49 @@ def test_stats_7d_present_on_list(app, client):
     for j in resp.get_json()["jobs"]:
         assert "stats_7d" in j
         assert set(j["stats_7d"].keys()) >= {"ok", "error", "timeout", "missed"}
+
+
+def test_job_list_batches_reads_and_preserves_last_run(app, client):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import event
+
+    from db.models.scheduler import JobRun
+    from extensions import db
+
+    _ensure_bootstrap(app)
+    with app.app_context():
+        scheduler = app.extensions["scheduler"]
+        ids = sorted(scheduler._registered_ids)
+        assert len(ids) > 2
+        now = datetime.now(UTC)
+        db.session.add_all(
+            [
+                JobRun(job_id=ids[0], started_at=now, status="ok"),
+                JobRun(job_id=ids[0], started_at=now - timedelta(hours=1), status="error"),
+                JobRun(job_id=ids[1], started_at=now, status="timeout"),
+            ]
+        )
+        db.session.commit()
+        calls = []
+        engine = db.engine
+
+        def record(conn, cursor, statement, params, ctx, many):
+            if "scheduler_job_runs" in statement:
+                calls.append(statement)
+
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            response = client.get("/api/v1/scheduler/jobs")
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+        assert response.status_code == 200
+        jobs = {j["id"]: j for j in response.get_json()["jobs"]}
+        assert sorted(jobs) == ids
+        assert jobs[ids[0]]["last_run"]["status"] == "ok"
+        assert jobs[ids[1]]["last_run"]["status"] == "timeout"
+        assert jobs[ids[2]]["last_run"] is None
+        assert len(calls) <= 2
+        for job_id in ids[:3]:
+            single = client.get("/api/v1/scheduler/jobs/" + job_id).get_json()
+            assert jobs[job_id] == single

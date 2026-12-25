@@ -142,3 +142,22 @@ def test_live_media_and_progress_are_scoped_to_the_worker(client, monkeypatch):
         assert not live_activity.snapshot("translation")
         assert "done" not in _tasks(client)["translation"]["items"][0]
     assert "items" not in _tasks(client)["wanted_search"]
+
+
+def test_partial_results_never_look_like_an_idle_server(client, monkeypatch):
+    from routes.system import running, waiting
+
+    def broken(*args):
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(running, "_translations", broken)
+    monkeypatch.setattr(running, "_undos", lambda: [{"id": "action_undo"}])
+    monkeypatch.setattr(waiting, "_automation", broken)
+    monkeypatch.setattr(waiting, "_batches", lambda: [{"id": "batch_search"}])
+
+    response = client.get("/api/v1/system/running").get_json()
+    assert response["partial"]
+    assert {"id": "action_undo"} in response["tasks"]
+    queue = client.get("/api/v1/system/waiting").get_json()
+    assert queue["partial"]
+    assert queue["batches"] == [{"id": "batch_search"}]

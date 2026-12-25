@@ -100,10 +100,27 @@ def _stats_7d_all() -> dict[str, dict[str, int]]:
     return result
 
 
-def _last_run_for(job_id: str) -> dict | None:
-    row = db.session.execute(
-        sa.select(JobRun).where(JobRun.job_id == job_id).order_by(JobRun.started_at.desc()).limit(1)
-    ).scalar_one_or_none()
+def _last_runs(ids: list[str]) -> dict[str, JobRun]:
+    """One indexed lookup per requested job in one round trip, even on long histories."""
+    if not ids:
+        return {}
+    requested = (
+        sa.values(sa.column("job_id", sa.String)).data([(jid,) for jid in ids]).cte("requested")
+    )
+    runs = JobRun.__table__.alias("runs")
+    latest = (
+        sa.select(runs.c.id)
+        .where(runs.c.job_id == requested.c.job_id)
+        .order_by(runs.c.started_at.desc(), runs.c.id.desc())
+        .limit(1)
+        .correlate(requested)
+        .scalar_subquery()
+    )
+    stmt = sa.select(JobRun).select_from(requested.join(JobRun, JobRun.id == latest))
+    return {row.job_id: row for row in db.session.scalars(stmt)}
+
+
+def _run_summary(row: JobRun | None) -> dict | None:
     if row is None:
         return None
     return {
@@ -116,8 +133,7 @@ def _last_run_for(job_id: str) -> dict | None:
     }
 
 
-def _job_to_dict(scheduler, spec_id: str) -> dict:
-    aps_job = scheduler._scheduler.get_job(spec_id)
+def _job_to_dict(scheduler, spec_id: str, aps_job, last_run: JobRun | None) -> dict:
     spec = scheduler._spec_by_id(spec_id)
     stats = _stats_7d_all().get(
         spec_id,
@@ -133,10 +149,12 @@ def _job_to_dict(scheduler, spec_id: str) -> dict:
         "description": spec.description,
         "owner_module": spec.owner_module,
         "trigger": serialize_trigger(aps_job.trigger if aps_job else spec.default_trigger),
-        "trigger_is_default": scheduler.trigger_is_default(spec.id),
+        "trigger_is_default": scheduler.matches_default_trigger(
+            spec.id, aps_job.trigger if aps_job else None
+        ),
         "paused": paused,
         "next_run_time": next_run,
-        "last_run": _last_run_for(spec_id),
+        "last_run": _run_summary(last_run),
         "stats_7d": stats,
     }
 
@@ -146,8 +164,16 @@ def list_jobs():
     s = _get_scheduler()
     if s is None:
         return _scheduler_down_response()
-    jobs = [_job_to_dict(s, jid) for jid in sorted(s._registered_ids)]
+    ids = sorted(s._registered_ids)
+    scheduled = {job.id: job for job in s._scheduler.get_jobs()}
+    last = _last_runs(ids)
+    jobs = [_job_to_dict(s, jid, scheduled.get(jid), last.get(jid)) for jid in ids]
     return jsonify({"jobs": jobs}), 200
+
+
+def _single_job(scheduler, job_id: str) -> dict:
+    job = scheduler._scheduler.get_job(job_id)
+    return _job_to_dict(scheduler, job_id, job, _last_runs([job_id]).get(job_id))
 
 
 @bp.route("/jobs/<job_id>", methods=["GET"])
@@ -165,7 +191,7 @@ def get_job(job_id: str):
             ),
             404,
         )
-    return jsonify(_job_to_dict(s, job_id)), 200
+    return jsonify(_single_job(s, job_id)), 200
 
 
 @bp.route("/jobs/<job_id>/runs", methods=["GET"])
@@ -404,7 +430,7 @@ def modify(job_id: str):
         )
     s.modify_trigger(job_id, aps_trigger)
     _audit_log(job_id, "patch-trigger")
-    return jsonify(_job_to_dict(s, job_id)), 200
+    return jsonify(_single_job(s, job_id)), 200
 
 
 @bp.route("/jobs/<job_id>/reset-default", methods=["POST"])
@@ -425,4 +451,4 @@ def reset_default(job_id: str):
         )
     s.reset_to_default(job_id)
     _audit_log(job_id, "reset-default")
-    return jsonify(_job_to_dict(s, job_id)), 200
+    return jsonify(_single_job(s, job_id)), 200

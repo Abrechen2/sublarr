@@ -206,6 +206,7 @@ def running_tasks():
           description: '{"tasks": [{"id", "done", "total", "started_at", "dry_run"}]}'
     """
     tasks: dict[str, dict] = {}
+    partial = False
     for source in (
         _scheduler_jobs,
         _repair_jobs,
@@ -222,5 +223,6 @@ def running_tasks():
                 if task.get("items"):
                     current["items"] = task["items"]
         except Exception:  # noqa: BLE001 — one broken source must not hide the others
+            partial = True
             logger.warning("running tasks: %s failed", source.__name__, exc_info=True)
-    return jsonify({"tasks": list(tasks.values())}), 200
+    return jsonify({"tasks": list(tasks.values()), "partial": partial}), 200

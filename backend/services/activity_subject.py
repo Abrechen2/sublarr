@@ -45,9 +45,18 @@ def subjects_for(paths: Iterable[str]) -> dict[str, dict]:
     from extensions import db
 
     wanted = sorted({p for p in paths if p})
-    known: dict[str, WantedItem] = {}
+    known = {}
     if wanted:
-        rows = db.session.query(WantedItem).filter(WantedItem.file_path.in_(wanted)).all()
+        rows = (
+            db.session.query(
+                WantedItem.file_path,
+                WantedItem.title,
+                WantedItem.season_episode,
+                WantedItem.item_type,
+            )
+            .filter(WantedItem.file_path.in_(wanted))
+            .all()
+        )
         known = {row.file_path: row for row in rows}
 
     result: dict[str, dict] = {}

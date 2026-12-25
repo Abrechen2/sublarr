@@ -444,10 +444,13 @@ class SublarrScheduler:
         """
         self._require_registered(job_id)
         job = self._ensure_scheduler().get_job(job_id)
-        if job is None:
-            return False
-        default = self._spec_by_id(job_id).default_trigger
-        return repr(job.trigger) == repr(default)
+        return self.matches_default_trigger(job_id, job.trigger if job else None)
+
+    def matches_default_trigger(self, job_id: str, trigger: BaseTrigger | None) -> bool:
+        """Compare an already loaded trigger without a second job-store read."""
+        return trigger is not None and repr(trigger) == repr(
+            self._spec_by_id(job_id).default_trigger
+        )
 
     def reconcile_trigger_classes(self) -> int:
         """Reset jobs whose persisted trigger CLASS drifted from the default.

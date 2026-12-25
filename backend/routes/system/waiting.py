@@ -121,5 +121,6 @@ def waiting_tasks():
         try:
             body[key] = read()
         except Exception:  # noqa: BLE001 — one broken source must not hide the others
+            body["partial"] = True
             logger.warning("waiting tasks: %s failed", key, exc_info=True)
     return jsonify(body), 200
