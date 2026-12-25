@@ -336,6 +336,59 @@ def select_best_subtitle_stream(ffprobe_data, format_filter=None):
     return None
 
 
+class MediaChangedError(RuntimeError):
+    """The probe no longer describes the file at the requested path."""
+
+
+def _fingerprint(info: os.stat_result):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _valid_probe_data(data):
+    # A JSON error object must not masquerade as a verified empty stream list.
+    return (
+        isinstance(data, dict)
+        and isinstance(data.get("streams"), list)
+        and all(isinstance(stream, dict) for stream in data["streams"])
+    )
+
+
+def _cached_probe(file_path, read):
+    """Never associate streams from the old container with a replacement's mtime."""
+    from db.cache import get_ffprobe_cache, set_ffprobe_cache
+
+    try:
+        before = os.stat(file_path)
+    except OSError:
+        # Keep the engine's own diagnostics but never cache an unverified read.
+        return read()
+
+    try:
+        cached = get_ffprobe_cache(file_path, before.st_mtime)
+        if _valid_probe_data(cached):
+            return cached
+    except Exception as exc:
+        logger.debug("Cache check failed for %s: %s", file_path, exc)
+
+    try:
+        data = read()
+    finally:
+        # A remux or import can invalidate even a failed probe. Treat that
+        # case as transient too, rather than recording a broken container.
+        try:
+            after = os.stat(file_path)
+        except OSError as exc:
+            raise MediaChangedError(f"Media changed during probe: {file_path}") from exc
+        if _fingerprint(before) != _fingerprint(after):
+            raise MediaChangedError(f"Media changed during probe: {file_path}")
+
+    try:
+        set_ffprobe_cache(file_path, before.st_mtime, data)
+    except Exception as exc:
+        logger.debug("Cache store failed for %s: %s", file_path, exc)
+    return data
+
+
 def run_ffprobe(file_path, use_cache=True):
     """Run ffprobe and return parsed JSON data for audio and subtitle streams.
 
@@ -352,19 +405,12 @@ def run_ffprobe(file_path, use_cache=True):
     Raises:
         RuntimeError: If ffprobe fails, times out, or returns invalid JSON
     """
-    from db.cache import get_ffprobe_cache, set_ffprobe_cache
-
-    # Check cache if enabled
     if use_cache:
-        try:
-            mtime = os.path.getmtime(file_path)
-            cached = get_ffprobe_cache(file_path, mtime)
-            if cached:
-                logger.debug("Using cached ffprobe data for %s", file_path)
-                return cached
-        except (OSError, Exception) as e:
-            logger.debug("Cache check failed for %s: %s", file_path, e)
+        return _cached_probe(file_path, lambda: _read_ffprobe(file_path))
+    return _read_ffprobe(file_path)
 
+
+def _read_ffprobe(file_path):
     # Run ffprobe — no -select_streams filter so both audio and subtitle streams
     # are returned. Consumers filter by codec_type themselves. Previously this used
     # -select_streams s which caused has_target_language_audio() to never find
@@ -400,14 +446,8 @@ def run_ffprobe(file_path, use_cache=True):
     except json.JSONDecodeError as e:
         raise RuntimeError(f"ffprobe returned invalid JSON: {e}")
 
-    # Cache the result
-    if use_cache:
-        try:
-            mtime = os.path.getmtime(file_path)
-            set_ffprobe_cache(file_path, mtime, probe_data)
-        except (OSError, Exception) as e:
-            logger.debug("Cache store failed for %s: %s", file_path, e)
-
+    if not _valid_probe_data(probe_data):
+        raise RuntimeError("ffprobe returned an invalid stream list")
     return probe_data
 
 
@@ -429,32 +469,10 @@ def get_media_streams(file_path, use_cache=True):
         RuntimeError: On probe failure (engine-specific errors propagate).
         FileNotFoundError: If engine=mediainfo and mediainfo is not installed.
     """
-    from db.cache import get_ffprobe_cache, set_ffprobe_cache
-
-    settings = get_settings()
-    engine = getattr(settings, "scan_metadata_engine", "auto")
-
-    # Cache check — shared across all engines (same format, engine-agnostic)
+    engine = getattr(get_settings(), "scan_metadata_engine", "auto")
     if use_cache:
-        try:
-            mtime = os.path.getmtime(file_path)
-            cached = get_ffprobe_cache(file_path, mtime)
-            if cached:
-                logger.debug("Cache hit for %s (engine=%s)", file_path, engine)
-                return cached
-        except (OSError, Exception) as e:
-            logger.debug("Cache check failed for %s: %s", file_path, e)
-
-    probe_data = _run_engine(file_path, engine)
-
-    if use_cache:
-        try:
-            mtime = os.path.getmtime(file_path)
-            set_ffprobe_cache(file_path, mtime, probe_data)
-        except (OSError, Exception) as e:
-            logger.debug("Cache store failed for %s: %s", file_path, e)
-
-    return probe_data
+        return _cached_probe(file_path, lambda: _run_engine(file_path, engine))
+    return _run_engine(file_path, engine)
 
 
 def _run_engine(file_path, engine):

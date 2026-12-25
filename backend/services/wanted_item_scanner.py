@@ -7,8 +7,10 @@ preferences. Used by WantedScanner.
 
 import logging
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from ass_probe import MediaChangedError
 from ass_utils import (
     get_all_subtitle_streams,
     get_media_streams,
@@ -33,7 +35,7 @@ from db.wanted import (
     upsert_wanted_item,
 )
 from services.arr_exclusions import episode_excluded, movie_exclusion, series_exclusion, tag_labels
-from services.scheduler.cancellation import abort_requested
+from services.scheduler.cancellation import abort_requested, current_event
 from services.suspect_sidecars import existing_ignoring_suspects, note_sparse_sidecar
 from translator import (
     detect_existing_target_for_lang,
@@ -91,6 +93,22 @@ def _note_analyzing(path: str) -> None:
         logger.warning("Could not flag %s as analyzing: %s", path, e)
 
 
+def _gated_probe(path: str):
+    from services.media_io_gate import media_io_gate
+
+    # Every probe holds a gate slot: sizing the pool alone would let two
+    # concurrent batches (two webhook scans) run 2x the limit.
+    #
+    # PROBE_WAIT_S, not the background hour: a probe that cannot get in
+    # has a real answer (PROBE_REFUSED, handled below and upsert-safe),
+    # while waiting costs the whole scan its tick. Behind a long remux
+    # every probe in the batch queues on the same slot, so the hour is
+    # not one wait but the scan's entire budget.
+    timeout = min(media_io_gate.PROBE_WAIT_S, media_io_gate.default_wait_s())
+    with media_io_gate.slot("metadata probe", timeout=timeout):
+        return get_media_streams(path, True)
+
+
 def batch_probe(paths: list[str]) -> dict[str, object]:
     """Run metadata probing on multiple paths in parallel.
 
@@ -104,42 +122,41 @@ def batch_probe(paths: list[str]) -> dict[str, object]:
 
     max_workers = media_io_gate.cap_workers(getattr(get_settings(), "scan_metadata_max_workers", 4))
 
-    def _gated_probe(path: str):
-        # Every probe holds a gate slot: sizing the pool alone would let two
-        # concurrent batches (two webhook scans) run 2x the limit.
-        #
-        # PROBE_WAIT_S, not the background hour: a probe that cannot get in
-        # has a real answer (PROBE_REFUSED, handled below and upsert-safe),
-        # while waiting costs the whole scan its tick. Behind a long remux
-        # every probe in the batch queues on the same slot, so the hour is
-        # not one wait but the scan's entire budget.
-        with media_io_gate.slot("metadata probe", timeout=media_io_gate.PROBE_WAIT_S):
-            return get_media_streams(path, True)
+    # Multi-episode files share a path. Run one loop per worker rather
+    # than building a future and copying the log context for every episode.
+    # A stop leaves untouched paths as refused, never as absent.
+    results = dict.fromkeys(paths, PROBE_REFUSED)
+    todo = iter(results)
+    lock = threading.Lock()
+    stop = current_event()
 
-    results = {}
-    with ThreadPoolExecutor(max_workers=max_workers) as executor:
-        # Label-only submit: the probes log under the scan's run label but do
-        # NOT inherit its stop signal — with it, the media gate refused a
-        # cancelled scan's queued probes (see utils/context_executor.py).
-        future_to_path = {submit_with_run_label(executor, _gated_probe, p): p for p in paths}
-        for future in as_completed(future_to_path):
-            path = future_to_path[future]
-            if abort_requested():
-                # The caller discards a stopped batch; probes not yet started
-                # are dropped instead of run (minutes on a slow disk or a Pi).
-                for pending in future_to_path:
-                    if pending.cancel():
-                        results[future_to_path[pending]] = PROBE_REFUSED
-            if future.cancelled():
-                continue
+    def worker():
+        while True:
+            with lock:
+                path = next(todo, None)
+            if path is None:
+                return
             try:
-                results[path] = future.result()
-            except MediaGateBusyError as e:
-                logger.debug("probe not run for %s: %s", path, e)
-                results[path] = PROBE_REFUSED
+                data = _gated_probe(path)
+            except (MediaGateBusyError, MediaChangedError) as e:
+                logger.debug("probe deferred for %s: %s", path, e)
+                data = PROBE_REFUSED
             except Exception as e:
                 logger.debug("probe failed for %s: %s", path, e)
-                results[path] = None
+                data = None
+            with lock:
+                results[path] = data
+            # Keep cancellation out of the media gate itself. Only stop
+            # between complete probes, preserving the run label in workers.
+            if stop is not None and stop.is_set():
+                return
+
+    with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        workers = [
+            submit_with_run_label(executor, worker) for _ in range(min(max_workers, len(results)))
+        ]
+        for future in as_completed(workers):
+            future.result()
     return results
 
 
@@ -390,10 +407,19 @@ def scan_radarr_movie(
 
     probe_data = None
     if settings.use_embedded_subs and mapped_path.lower().endswith((".mkv", ".mp4", ".m4v")):
+        from services.media_io_gate import MediaGateBusyError
+
         try:
-            probe_data = get_media_streams(mapped_path, use_cache=True)
+            probe_data = _gated_probe(mapped_path)
+        except (MediaGateBusyError, MediaChangedError) as e:
+            logger.debug("Wanted scan: movie probe deferred for %s: %s", mapped_path, e)
+            if not abort_requested():
+                _note_analyzing(mapped_path)
+            return added, updated, scanned_paths
         except Exception as e:
             logger.debug("ffprobe failed for %s: %s", mapped_path, e)
+        if abort_requested():
+            return added, updated, scanned_paths
     probe_state, probe_reason = classify_probe(
         mapped_path, probe_data, probing=bool(settings.use_embedded_subs)
     )
