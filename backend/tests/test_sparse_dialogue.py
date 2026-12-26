@@ -378,7 +378,7 @@ def _translate_file_env(tmp_path, monkeypatch, *, stream=None, external=None, pr
         lambda *_a, **_k: (provider, "ass", 300, "en") if provider else (None, None, 0, None),
     )
     tried = []
-    full = {provider, str(tmp_path / "ep.en.srt")}
+    full = {provider, str(tmp_path / "ep.en.srt"), str(tmp_path / "ep.english.srt")}
 
     def _source(name):
         def _translate(_mkv, source, *_a, **_kw):
@@ -480,6 +480,26 @@ def test_a_machine_translated_srt_beside_the_signs_ass_is_not_a_source(tmp_path,
     core.translate_file(str(video))
 
     assert tried == [str(tmp_path / "ep.en.ass")]
+
+
+@pytest.mark.parametrize("full_name", ["ep.en.srt", "ep.english.srt"])
+def test_a_signs_only_sidecar_falls_back_to_any_tag_of_the_same_language(
+    tmp_path, monkeypatch, full_name
+):
+    """Prod 2026-12-27: ``.eng.ass`` (signs) hid the full ``.en.srt`` beside it."""
+    import translator._helpers as helpers
+    import translator.core as core
+
+    signs = tmp_path / "ep.eng.ass"
+    signs.write_bytes(SIGNS_ONLY)
+    full = tmp_path / full_name
+    full.write_bytes(_srt(400))
+    video, tried = _translate_file_env(tmp_path, monkeypatch, external=str(signs))
+    monkeypatch.setattr(core, "find_any_source_sub", helpers.find_any_source_sub)
+
+    core.translate_file(str(video), target_language="de", target_language_name="German")
+
+    assert tried == [str(signs), str(full)]
 
 
 # --- source discovery -----------------------------------------------------------

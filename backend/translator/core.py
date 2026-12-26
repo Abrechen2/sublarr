@@ -1,5 +1,6 @@
 """Core translation pipeline: translate_file, translate_ass, translate_srt_*, etc."""
 
+import itertools
 import logging
 import os
 import sys
@@ -20,6 +21,7 @@ from translator._helpers import (  # noqa: F401 — re-exported for patches
     check_disk_space,
     find_any_source_sub,
     find_external_source_sub,
+    find_source_subs,
 )
 from translator.ass_flow import (  # noqa: F401 — re-exported for patches
     _translate_external_ass,
@@ -64,15 +66,6 @@ def _is_refused_source(result, case, source) -> bool:
         return False
     logger.info("Case %s: %s holds no dialogue to translate, trying the next source", case, source)
     return True
-
-
-def _usable_sibling_source(path, mkv_path) -> bool:
-    """Whether the SRT beside a refused ASS may serve as the source."""
-    if not os.path.isfile(path):
-        return False
-    from services.mt_sidecars import machine_translation_paths
-
-    return os.path.normcase(os.path.normpath(path)) not in machine_translation_paths(mkv_path)
 
 
 def _pkg():
@@ -341,49 +334,43 @@ def _translate_file(
         allow_other=any_source,
     )
     if ext_src:
-        if ext_src.lower().endswith(".ass"):
-            logger.info("Case C2b: Translating external source ASS (%s) to target ASS", ext_lang)
-            result = _translate_external_ass(
-                mkv_path,
-                ext_src,
-                target_language=tgt_lang,
-                target_language_name=tgt_name,
-                arr_context=arr_context,
-                source_language=ext_lang,
-            )
-        else:
-            logger.info("Case C2b: Translating external source SRT (%s) to target SRT", ext_lang)
-            result = translate_srt_from_file(
-                mkv_path,
-                ext_src,
-                target_language=tgt_lang,
-                arr_context=arr_context,
-                source_language=ext_lang,
-            )
-        sparse = _is_refused_source(result, "C2b", ext_src)
-        if sparse:
+        # A refused sidecar (signs only) must not hide a full one of the same
+        # language under another tag or format: ".eng.ass" beside ".en.srt".
+        others = (
+            path
+            for path, lang in find_source_subs(mkv_path, tgt_lang, source_pref)
+            if lang == ext_lang and path != ext_src
+        )
+        for path in itertools.chain([ext_src], others):
+            if path.lower().endswith(".ass"):
+                logger.info(
+                    "Case C2b: Translating external source ASS (%s) to target ASS", ext_lang
+                )
+                result = _translate_external_ass(
+                    mkv_path,
+                    path,
+                    target_language=tgt_lang,
+                    target_language_name=tgt_name,
+                    arr_context=arr_context,
+                    source_language=ext_lang,
+                )
+            else:
+                logger.info(
+                    "Case C2b: Translating external source SRT (%s) to target SRT", ext_lang
+                )
+                result = translate_srt_from_file(
+                    mkv_path,
+                    path,
+                    target_language=tgt_lang,
+                    arr_context=arr_context,
+                    source_language=ext_lang,
+                )
+            if not _is_refused_source(result, "C2b", path):
+                if result and result["success"]:
+                    _record_config_hash_for_result(result, mkv_path)
+                    _notify_integrations(arr_context, file_path=mkv_path)
+                return result
             refused = refused or result
-        sibling_srt = os.path.splitext(ext_src)[0] + ".srt"
-        if (
-            sparse
-            and ext_src.lower().endswith(".ass")
-            and _usable_sibling_source(sibling_srt, mkv_path)
-        ):
-            # Discovery prefers ASS; the same language's SRT may be the full one.
-            logger.info("Case C2b: Translating %s instead", sibling_srt)
-            result = translate_srt_from_file(
-                mkv_path,
-                sibling_srt,
-                target_language=tgt_lang,
-                arr_context=arr_context,
-                source_language=ext_lang,
-            )
-            sparse = _is_refused_source(result, "C2b", sibling_srt)
-        if not sparse:
-            if result and result["success"]:
-                _record_config_hash_for_result(result, mkv_path)
-                _notify_integrations(arr_context, file_path=mkv_path)
-            return result
 
     # C3: Provider search for a source subtitle → translate. When multi-language
     # provider search is enabled, try the full configured preference order;

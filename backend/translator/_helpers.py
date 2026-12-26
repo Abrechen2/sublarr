@@ -480,7 +480,16 @@ def source_language_candidates(settings, target_language=None):
 
 
 def find_any_source_sub(mkv_path, target_language=None, preferred_languages=None, allow_other=True):
-    """Find an external subtitle to translate FROM.
+    """The best external subtitle to translate FROM, or ``(None, None)``.
+
+    The first of ``find_source_subs``.
+    """
+    found = find_source_subs(mkv_path, target_language, preferred_languages)
+    return found[0] if found else (None, None)
+
+
+def find_source_subs(mkv_path, target_language=None, preferred_languages=None):
+    """Every external subtitle that may be translated FROM, best first.
 
     Unlike ``find_external_source_sub`` (which only matches the configured source
     language), this enables translating the missing target FROM a source sub
@@ -493,13 +502,16 @@ def find_any_source_sub(mkv_path, target_language=None, preferred_languages=None
     Modifier-only sidecars (``.forced.srt``, ``.sdh.srt``) without a language
     token are ignored.
 
-    A language outside the list is never used, whatever ``allow_other`` says.
+    A language outside the list is never used.
     Prod 2026-09-05: with no English sidecar present the old "any recognised
     language" fallback took ``sorted(found)[0]`` — Arabic, then Vietnamese —
-    and 24 episodes were translated vi → de. ``allow_other`` is kept for the
-    callers that pass it; it no longer widens the search.
+    and 24 episodes were translated vi → de. ``find_any_source_sub`` still
+    accepts ``allow_other`` for its callers; it no longer widens the search.
 
-    Returns ``(path, source_language)`` or ``(None, None)``.
+    A language can have several sidecars (``.eng.ass`` beside ``.en.srt``);
+    all are listed, ASS before SRT, so a caller can pass over a signs track.
+
+    Returns ``[(path, source_language), ...]``.
     """
     import glob as _glob
 
@@ -524,11 +536,11 @@ def find_any_source_sub(mkv_path, target_language=None, preferred_languages=None
 
     machine_translated = machine_translation_paths(mkv_path)
 
-    found: dict[str, str] = {}  # lang -> path (first match wins)
+    found: dict[str, list[str]] = {}  # lang -> paths, ASS first
     for fmt in ("ass", "srt"):
         # Escape the base so filename brackets (e.g. "[imdb-tt…]") aren't parsed
         # as glob character classes; the ".*.<fmt>" tail stays a real glob.
-        for path in _glob.glob(f"{_glob.escape(base)}.*.{fmt}"):
+        for path in sorted(_glob.glob(f"{_glob.escape(base)}.*.{fmt}")):
             remainder = path[len(base) + 1 : -(len(fmt) + 1)]
             tag = remainder.split(".")[0].lower()
             if tag not in _REVERSE_LANGUAGE_TAGS:
@@ -543,23 +555,21 @@ def find_any_source_sub(mkv_path, target_language=None, preferred_languages=None
             if os.path.normcase(os.path.normpath(path)) in machine_translated:
                 logger.debug("Skipping machine translation as a source: %s", path)
                 continue
-            found.setdefault(lang, path)
+            found.setdefault(lang, []).append(path)
 
-    if not found:
-        return None, None
     # Honour the configured preference order; nothing outside it qualifies.
-    for lang in prefs:
-        if lang in found:
-            # DEBUG: runs per episode per scan (prod: thousands of lines a day).
-            logger.debug("Found preferred source subtitle (%s): %s", lang, found[lang])
-            return found[lang], lang
-    logger.debug(
-        "Sidecars next to %s are in %s — none is a configured source language (%s)",
-        mkv_path,
-        sorted(found),
-        prefs,
-    )
-    return None, None
+    ordered = [(path, lang) for lang in dict.fromkeys(prefs) for path in found.get(lang, [])]
+    if ordered:
+        # DEBUG: runs per episode per scan (prod: thousands of lines a day).
+        logger.debug("Found preferred source subtitle (%s): %s", ordered[0][1], ordered[0][0])
+    elif found:
+        logger.debug(
+            "Sidecars next to %s are in %s — none is a configured source language (%s)",
+            mkv_path,
+            sorted(found),
+            prefs,
+        )
+    return ordered
 
 
 def _skip_result(reason, output_path=None):

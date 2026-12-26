@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A signs track no longer hides the full subtitle beside it.** When the sidecar picked as
+  translation source holds only signs, every other sidecar of that language is tried, whatever its
+  tag or format (`.eng.ass` beside `.en.srt`). Before, only the SRT with the identical name was.
+
 ## [2.0.1] - 2026-12-25
 
 A maintenance release: login handling, the search for missing dialogue, protection for files while
