@@ -51,7 +51,7 @@ body:
     attributes:
       label: Sublarr version
       description: Shown in the sidebar / Settings → System.
-      placeholder: "2.0.0"
+      placeholder: "x.y.z"
     validations:
       required: true
 

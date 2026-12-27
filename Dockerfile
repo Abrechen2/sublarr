@@ -32,7 +32,7 @@ FROM python:3.12-slim
 # Or use scripts/docker-build.sh to get version suggestions and build.
 ARG VERSION=
 LABEL org.opencontainers.image.title="Sublarr"
-LABEL org.opencontainers.image.description="Standalone Subtitle Manager & Translator for Anime/Media"
+LABEL org.opencontainers.image.description="Self-hosted subtitle manager for anime and media libraries"
 LABEL org.opencontainers.image.source="https://github.com/Abrechen2/sublarr"
 LABEL org.opencontainers.image.licenses="GPL-3.0"
 LABEL org.opencontainers.image.version="${VERSION}"

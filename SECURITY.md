@@ -19,8 +19,8 @@ We aim to acknowledge reports within 48 hours and provide a fix within 7 days fo
 
 | Version | Supported |
 |---------|-----------|
-| 2.0.x | Yes — current stable |
-| 1.x | No — please upgrade to 2.0 |
+| Latest release | Yes |
+| Older releases | No, please upgrade |
 
 ## Security Architecture
 
@@ -36,14 +36,14 @@ Sublarr supports two authentication mechanisms:
 
 ### Rate Limiting
 
-- Login endpoint: 5 requests/minute per IP
-- API key auth failures: 20 failures/60s per IP
+- Login endpoint: rate limited per IP (up to 10 requests per minute)
+- Repeated API key failures are blocked per IP
 - Powered by `flask-limiter` with in-memory or Redis backend
 
 ### Input Validation
 
 - **Path traversal prevention:** `is_safe_path()` applied on all file/path endpoints. Validates paths resolve within allowed directories using `os.path.realpath()`.
-- **SSRF protection:** `validate_service_url()` blocks `file://`, `ftp://`, cloud metadata IPs (169.254.x.x), link-local addresses, and custom blocked hosts. Applied to all config URL fields and webhook URLs.
+- **SSRF protection:** `validate_service_url()` blocks `file://`, `ftp://`, cloud metadata, loopback and link-local addresses.
 - **Git URL validation:** `validate_git_url()` enforces HTTPS-only and domain allowlist (`github.com`, `gitlab.com`, `codeberg.org`) for plugin installations.
 - **Config validation:** Enum fields validate against allowed values, string fields enforce max length (4096 chars).
 
@@ -56,15 +56,16 @@ Sublarr supports two authentication mechanisms:
 
 ### File Handling
 
-- **ZIP bomb protection:** 50 MB max uncompressed size, 100:1 compression ratio limit via `safe_zip_extract()`.
+- **ZIP bomb protection:** archives are limited in extracted size and compression ratio.
 - **ZIP Slip prevention:** All archive members validated against the target directory before extraction.
 - **Subtitle sanitization:** ASS/SSA Lua script stripping, drawing-mode removal, SRT/VTT HTML tag sanitization.
 
 ### Cryptography
 
-- **Password hashing:** bcrypt via `werkzeug.security.generate_password_hash()` / `check_password_hash()`
+- **Password hashing:** bcrypt
 - **Timing-safe comparison:** `hmac.compare_digest()` for API key and webhook signature verification
-- **Webhook signatures:** HMAC-SHA256 with per-instance secret keys
+- **Outgoing webhooks:** signed with HMAC-SHA256 when a secret is set
+- **Incoming webhooks:** require the webhook secret (or, while still allowed, the API key)
 
 ### HTTP Security Headers
 
@@ -77,57 +78,13 @@ Applied to all responses via `@app.after_request`:
 
 ### Network Security
 
-- **Webhook URL validation:** Blocks RFC1918 ranges and localhost to prevent SSRF
+- **Service URL validation:** Loopback, link-local and cloud metadata addresses are blocked. Private LAN addresses are allowed, because Sonarr, Radarr and Ollama usually run there
 - **Provider download URLs:** Domain allowlist per provider to prevent SSRF via compromised provider APIs
 - **Docker container:** Runs as non-root user (`sublarr`), single exposed port (5765)
 
 ### Circuit Breaker
 
 Per-provider and per-backend failure isolation using a CLOSED → OPEN → HALF_OPEN state machine with configurable threshold and cooldown. Prevents cascading failures from affecting the entire system.
-
-## Penetration Testing History
-
-Sublarr has undergone three rounds of authorized penetration testing:
-
-| Round | Date | Version | Tester | Findings |
-|-------|------|---------|--------|----------|
-| 1 | 2026-03-16 | 0.30.0-beta | Kali Linux | 11 findings (F-01 to F-11) |
-| 2 | 2026-03-16 | 0.30.0-beta | Kali Linux | 5 findings (F-12 to F-16) |
-| 3 | 2026-03-22 | 0.34.0-beta | BlackArch | 9 findings (F-17 to F-25) |
-
-### Resolution Status
-
-| Severity | Total | Fixed | Accepted | Open |
-|----------|-------|-------|----------|------|
-| CRITICAL | 4 | 4 | 0 | 0 |
-| HIGH | 5 | 5 | 0 | 0 |
-| MEDIUM-HIGH | 4 | 4 | 0 | 0 |
-| MEDIUM | 5 | 4 | 1 (F-05) | 0 |
-| LOW | 4 | 2 | 2 (F-08, F-15) | 0 |
-| INFO | 3 | 0 | 3 | 0 |
-
-All CRITICAL, HIGH, and MEDIUM-HIGH findings have been fixed as of v0.35.0-beta.
-
-## Accepted Risks
-
-| ID | Description | Rationale |
-|----|-------------|-----------|
-| F-05 | Webhook middleware exemption | By design — webhook paths use per-handler HMAC verification instead of global API key auth. Documented in `auth.py`. |
-| F-08 | Socket.IO handshake unauthenticated | EIO4 open frame leaks only transport parameters (pingTimeout, pingInterval). Namespace connect is correctly rejected without auth. |
-| F-15 | Internal network topology in config | Sublarr is an internal self-hosted tool. Config endpoint is auth-gated. Internal IPs in config values are expected and necessary for operation. |
-
-## Confirmed Safe
-
-The following attack vectors have been tested and confirmed mitigated:
-
-- SQL Injection (parameterized queries)
-- Path Traversal (`is_safe_path()` on all file endpoints)
-- Command Injection (no user data in shell calls)
-- ZIP Slip (`safe_zip_extract()` validates all members)
-- CORS Misconfiguration (no wildcard origin, no credentials)
-- CSRF (JSON-only POST endpoints, CORS blocks cross-origin)
-- Timing Attacks (`hmac.compare_digest()`)
-- HTTP TRACE (disabled, returns 405)
 
 ## Security Configuration Checklist
 

@@ -142,6 +142,6 @@ the main provider settings (without the `customapi_` prefix): `base_url`,
 - Only `http`/`https` URLs are accepted. Private LAN addresses are
   allowed (that's the point), but cloud-metadata endpoints and link-local
   addresses are always blocked.
-- Downloads are streamed with a 50 MB cap and validated as subtitle
+- Downloads are streamed with a size cap and validated as subtitle
   content before being saved.
 - The API key is encrypted at rest like all other provider credentials.

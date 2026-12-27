@@ -1,6 +1,6 @@
 # Sublarr — Roadmap
 
-> The current release line is **v2.0.x**. This page describes direction, not a
+> This page describes direction, not a
 > commitment — items may shift, merge, or drop. The full release history lives
 > in the [CHANGELOG](CHANGELOG.md).
 

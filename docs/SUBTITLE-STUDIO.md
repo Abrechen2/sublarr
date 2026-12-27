@@ -1,6 +1,6 @@
 # Subtitle Studio
 
-New in Sublarr 2.0, Studio lets you create, translate and check subtitles alongside the video. Enable **Settings → Subtitles → Subtitle Studio** and open **Studio** in the sidebar. The regular editor remains available for quick edits.
+Studio lets you create, translate and check subtitles alongside the video. Enable **Settings → Subtitles → Subtitle Studio** and open **Studio** in the sidebar. The regular editor remains available for quick edits.
 
 ## Create your first track
 
@@ -20,14 +20,14 @@ New in Sublarr 2.0, Studio lets you create, translate and check subtitles alongs
 
 ## Check the rest of a season
 
-Open **Check subtitles** in Library or Repair. Select a season, a target and optionally a reference. The check reads external ASS and SRT files sequentially, up to 4 MiB and 20,000 cues per file. It reports incomplete checks separately and leaves the files untouched. You can cancel between files. With Studio enabled, select a finding to open the corresponding scene.
+Open **Check subtitles** in Library or Repair. Select a season, a target and optionally a reference. The check reads external ASS and SRT files sequentially, within per-file size and cue limits. It reports incomplete checks separately and leaves the files untouched. You can cancel between files. With Studio enabled, select a finding to open the corresponding scene.
 
 ## Performance and model profiles
 
 In Settings → Subtitles → Studio, choose a performance mode. Automatic prefers Eco
 when the container has at most two CPUs or 2 GiB of memory. Eco prefers Tiny.
-The modes limit bundled Whisper threads (1/4/8), concurrent translation or
-proofreading requests per process (1/2/2), and translation batch sizes (4/8/16).
+The modes limit bundled Whisper threads, concurrent translation or
+proofreading requests, and translation batch sizes.
 Provider limits and the Whisper memory check still apply. These controls do not
 resize a separate model server or change background automation.
 
@@ -44,10 +44,9 @@ This option prepares local metadata and does not upload subtitles.
 
 ### External subtitle discovery
 
-A local library scan of a synthetic movie on Plex Media Server 1.43.6.11212,
-Jellyfin 12.4.0 and Emby 4.10.3.0 found all four sidecars below. All three
-reported the expected language, codec and forced flag. The test inspected
-stream metadata, not client rendering, default selection or playback.
+Current Plex, Jellyfin and Emby servers detect the sidecars below with the
+expected language, codec and forced flag (stream metadata only; client
+rendering and default selection were not tested).
 
 | Suffix after the video stem | Language | Forced |
 | --- | --- | --- |

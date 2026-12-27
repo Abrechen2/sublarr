@@ -2,19 +2,15 @@
 
 Subtitle manager for Sonarr and Radarr. It finds, checks and repairs subtitles for your library, with a focus on anime and on getting the right subtitle for the right episode.
 
-![Sublarr tour](https://raw.githubusercontent.com/Abrechen2/sublarr/master/assets/screenshots/tour.gif)
+![Series view](https://raw.githubusercontent.com/Abrechen2/sublarr/master/assets/screenshots/series-detail.webp)
 
 ## Features
 
-- **28 built-in provider integrations**, including OpenSubtitles, SubDL, AnimeTosho, Jimaku and Kitsunekko, plus 43 opt-in providers from the Bazarr+ catalog
-- **Right episode, every time:** every download is checked for season and episode, and a repair scan finds saved subtitles that belong to another episode
-- **Anime-aware matching** with Sonarr's absolute episode numbers, ASS-first scoring
-- **Sync** with ffsubsync and alass
-- **Encoding repair:** non-UTF-8 subtitles keep their letters, broken characters ("�") are restored
-- **Media servers:** refreshes Jellyfin, Plex and Emby after a download
-- **Translation (optional):** Ollama, DeepL, LibreTranslate, OpenAI-compatible APIs and more when no subtitle exists in your language
-- **Bazarr migration:** imports connections, language profiles and blacklist
-- Single container, SQLite by default; amd64 and arm64
+- **Dozens of subtitle providers**, built in or opt-in
+- **Right episode:** results for another season or episode are dropped, and a repair scan finds saved subtitles that belong to another episode
+- **Anime-aware matching** with absolute episode numbers and ASS-first scoring
+- **Sync and repair:** ffsubsync and alass, legacy encodings read correctly
+- **Fits your stack:** Sonarr, Radarr, Jellyfin, Emby, Plex, Kodi; optional translation and Subtitle Studio
 
 ## Quick start
 
@@ -27,11 +23,10 @@ services:
       - "5765:5765"
     volumes:
       - ./config:/config        # database, backups, logs
-      - /path/to/media:/media   # your media library (same path as Jellyfin/Emby sees)
+      - /path/to/media:/media   # your media library (same path your media server sees)
     environment:
       - PUID=1000
       - PGID=1000
-      - SUBLARR_MEDIA_PATH=/media
     restart: unless-stopped
 ```
 
@@ -49,9 +44,10 @@ The same images are on GHCR: `ghcr.io/abrechen2/sublarr`.
 
 ## Links
 
-- Website and docs: https://sublarr.de
+- Website and docs: https://sublarr.de/en/
+- Privacy: https://www.abrechen2.de/en/sublarr/privacy/
 - Source and issues: https://github.com/Abrechen2/sublarr
 - Changelog: https://github.com/Abrechen2/sublarr/blob/master/CHANGELOG.md
 - Discord: https://discord.gg/WjatsKzHXz
 
-License: GPL-3.0 · A project by [`<abrechen2 />`](https://www.abrechen2.de/)
+License: GPL-3.0 · A project by [`<abrechen2 />`](https://www.abrechen2.de/en/)

@@ -23,7 +23,7 @@ All endpoints use the prefix `/api/v1/`. Authentication is via `X-Api-Key` heade
 |--------|------|------|-------------|
 | GET | `/library` | Yes | List all series (Sonarr) and movies (Radarr) with profile assignments and missing counts. Params: `sonarr_instance`, `radarr_instance` (name of a configured instance; unknown or absent = default). Every title carries its `instance` |
 | GET | `/library/instances` | Yes | Names of the configured Sonarr/Radarr instances, the default of each and the webhook URL path per instance |
-| GET | `/library/series/<series_id>` | Yes | [PLEASE VERIFY] Series detail with episodes |
+| GET | `/library/series/<series_id>` | Yes | Series detail with episodes |
 | GET | `/library/episodes/<ep_id>/subtitles` | Yes | List subtitle sidecar files for one episode |
 | GET | `/library/series/<series_id>/subtitles` | Yes | List subtitle sidecars for all episodes in a series |
 | DELETE | `/library/subtitles` | Yes | Move one or more sidecar files to trash |
@@ -63,22 +63,20 @@ All endpoints use the prefix `/api/v1/`. Authentication is via `X-Api-Key` heade
 | GET | `/status/<job_id>` | Yes | — | Get translation job status |
 | GET | `/jobs` | Yes | — | List translation jobs |
 | POST | `/jobs/<job_id>/retry` | Yes | — | Retry a failed translation job |
-| POST | `/translate/batch` | Yes | 5/min | Batch translate multiple files |
-| GET | `/translate/batch/status` | Yes | — | Batch translation status |
-| POST | `/translate/retranslate/<job_id>` | Yes | — | Re-translate a completed job |
-| POST | `/translate/retranslate/batch` | Yes | — | Batch re-translate |
-| GET | `/translate/retranslate/status` | Yes | — | Re-translate batch status |
-| GET | `/translate/backends` | Yes | — | List available translation backends and status |
-| POST | `/translate/backends/test/<name>` | Yes | — | Test a specific backend |
-| GET | `/translate/backends/<name>/config` | Yes | — | Get backend config |
-| PUT | `/translate/backends/<name>/config` | Yes | — | Update backend config |
-| GET | `/translate/backends/templates` | Yes | — | Get backend config templates |
-| POST | `/translate/backends/ollama/pull` | Yes | — | Pull an Ollama model |
-| GET | `/translate/backends/stats` | Yes | — | Backend performance stats |
-| GET | `/translate/translation-memory/stats` | Yes | — | Translation memory cache stats |
-| DELETE | `/translate/translation-memory/cache` | Yes | — | Clear translation memory cache |
-
-Note: Translation routes are registered under the `/api/v1/translate` blueprint. [PLEASE VERIFY] exact prefix for nested routes like `/backends` and `/translation-memory`.
+| POST | `/batch` | Yes | 5/min | Batch translate multiple files |
+| GET | `/batch/status` | Yes | — | Batch translation status |
+| POST | `/retranslate/<job_id>` | Yes | — | Re-translate a completed job |
+| POST | `/retranslate/batch` | Yes | — | Batch re-translate |
+| GET | `/retranslate/status` | Yes | — | Re-translate batch status |
+| GET | `/backends` | Yes | — | List available translation backends and status |
+| POST | `/backends/test/<name>` | Yes | — | Test a specific backend |
+| GET | `/backends/<name>/config` | Yes | — | Get backend config |
+| PUT | `/backends/<name>/config` | Yes | — | Update backend config |
+| GET | `/backends/templates` | Yes | — | Get backend config templates |
+| POST | `/backends/ollama/pull` | Yes | — | Pull an Ollama model |
+| GET | `/backends/stats` | Yes | — | Backend performance stats |
+| GET | `/translation-memory/stats` | Yes | — | Translation memory cache stats |
+| DELETE | `/translation-memory/cache` | Yes | — | Clear translation memory cache |
 
 ---
 
@@ -115,9 +113,10 @@ Webhook auth: the caller sends the webhook secret in the `X-Api-Key` header. The
 | POST | `/tools/remove-hi` | Yes | Remove hearing-impaired markers from a subtitle file |
 | POST | `/tools/adjust-timing` | Yes | Adjust subtitle timing (offset) |
 | POST | `/tools/common-fixes` | Yes | Apply common subtitle fixes |
-| POST | `/tools/preview` | Yes | Preview subtitle content |
-| POST | `/tools/content` | Yes | [PLEASE VERIFY] Get subtitle content |
-| POST | `/tools/backup` | Yes | Create subtitle backup |
+| GET | `/tools/preview` | Yes | Preview subtitle content |
+| GET | `/tools/content` | Yes | Get subtitle content |
+| PUT | `/tools/content` | Yes | Save edited subtitle content |
+| GET | `/tools/backup` | Yes | Read the backup of a subtitle |
 | POST | `/tools/validate` | Yes | Validate subtitle file |
 | POST | `/tools/parse` | Yes | Parse subtitle file |
 | POST | `/tools/health-check` | Yes | Subtitle health check |
@@ -129,7 +128,7 @@ Webhook auth: the caller sends the webhook secret in the `X-Api-Key` header. The
 | POST | `/tools/remove-credits` | Yes | Detect and remove credit lines |
 | POST | `/tools/detect-opening-ending` | Yes | Detect OP/ED regions in subtitle file |
 | POST | `/tools/advanced-sync` | Yes | Advanced sync with chapter range support |
-| GET | `/tools/quality-trends` | Yes | [PLEASE VERIFY] Subtitle quality trend data |
+| GET | `/tools/quality-trends` | Yes | Subtitle quality trend data |
 
 ---
 
@@ -140,8 +139,8 @@ Webhook auth: the caller sends the webhook secret in the `X-Api-Key` header. The
 | GET | `/config` | Yes | Get current configuration (secrets masked with `***configured***`) |
 | PUT | `/config` | Yes | Update configuration values. Validates enum fields and URL fields (SSRF protection) |
 | POST | `/settings/path-mapping/test` | Yes | Test a Sonarr/Radarr path mapping |
-| POST | `/config/export` | Yes | [PLEASE VERIFY] Export configuration |
-| POST | `/config/import` | Yes | [PLEASE VERIFY] Import configuration |
+| GET | `/config/export` | Yes | Export configuration |
+| POST | `/config/import` | Yes | Import configuration |
 
 ---
 
@@ -186,7 +185,7 @@ History rows (`GET /history`) carry the verdict inline as `ai_quality` (`verdict
 | POST | `/tasks/cleanup/trigger` | Yes | Trigger cleanup task |
 | POST | `/tasks/upgrade-scan/trigger` | Yes | Trigger upgrade scan task |
 | POST | `/tasks/cleanup-jobs` | Yes | Clean up old translation jobs |
-| GET | `/notifications/test` | Yes | [PLEASE VERIFY] Test notification delivery |
+| POST | `/notifications/test` | Yes | Test notification delivery |
 | GET | `/notifications/status` | Yes | Notification system status |
 | GET | `/openapi.json` | Yes | OpenAPI spec (auto-generated) |
 
@@ -288,13 +287,13 @@ These routes exist but are not documented in detail here. See the corresponding 
 | `filter_presets.py` | `/filter-presets` | Saved filter preset CRUD |
 | `fansub_prefs.py` | `/fansub-prefs` | Per-series fansub group preferences |
 | `anidb_mapping.py` | `/anidb` | AniDB-TVDB mapping management |
-| `tracks.py` | `/tracks` | [PLEASE VERIFY] Media track info |
-| `remux.py` | `/remux` | [PLEASE VERIFY] Remux operations |
+| `tracks.py` | `/tracks` | Media track info |
+| `remux.py` | `/remux` | Remux operations |
 | `nfo.py` | `/nfo` | NFO metadata endpoints |
 | `mediaservers.py` | `/mediaservers` | Media server (Jellyfin/Emby) management |
 | `integrations.py` | `/integrations` | External integration management |
 | `notifications_mgmt.py` | `/notifications` | Notification channel management |
 | `spell.py` | `/spell` | Spell checking |
-| `cleanup.py` | `/cleanup` | [PLEASE VERIFY] Cleanup operations |
-| `video.py` | `/video` | [PLEASE VERIFY] Video file operations |
+| `cleanup.py` | `/cleanup` | Cleanup operations |
+| `video.py` | `/video` | Video file operations |
 | `series_audio.py` | `/series-audio` | Per-series audio track preferences |

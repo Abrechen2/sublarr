@@ -3,8 +3,7 @@
 Sublarr records everything it does to the library, automatic or manual, in
 one table: `activity_log`. Activity → History reads it, the statistics will
 count from it, and each row can say how to revert it. This note is the
-contract for code that writes rows (package C), reverts them (package D) and
-keeps versioned backups (package E).
+contract for code that writes rows, reverts them and keeps versioned backups.
 
 ## Schema (`backend/db/models/activity.py`, migration `al1_action_log`)
 
@@ -86,7 +85,7 @@ record_action(
 - `db.activity.log_activity(event_type, ...)` remains as a wrapper for old
   writers; it maps the old event type to an action.
 
-## Writers and volume (package C)
+## Writers and volume
 
 Every library-changing path records at the one place where the effect
 happens. Rules that keep the log small:
@@ -210,7 +209,7 @@ the numeric part in `scheduler_job_runs.result_json` (migration
 the counts of successful runs except state keys (`total`, `total_wanted`,
 durations); `last_result` is the newest successful run's result.
 
-## Versioned backups and the trash (package E)
+## Versioned backups and the trash
 
 **Subtitle versions** (`services/subtitle_versions.py`). The single-slot
 `.sublarr/backups/<name>.bak.<ext>` keeps the state before Sublarr first
