@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Standalone Library posters for NFO-backed titles.** Series and movies whose `tvshow.nfo` / `movie.nfo`
+  already carries TMDB/TVDB IDs no longer show a placeholder when there is no poster image next to the
+  NFO (for example Jellyfin/Kodi libraries that keep artwork in their own metadata folder). The scanner
+  now fetches the poster from those IDs on the next scan while still skipping the full metadata lookup.
+
 ## [2.0.1] - 2026-12-25
 
 A maintenance release: login handling, the search for missing dialogue, protection for files while

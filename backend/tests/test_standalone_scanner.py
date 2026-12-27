@@ -524,10 +524,12 @@ class TestProcessSeriesGroup:
             "season_count": 2,
             "metadata_source": "tmdb",
         }
+        resolver.resolve_series_poster.return_value = "http://img/poster.jpg"
+        resolver.resolve_movie_poster.return_value = "http://img/movie.jpg"
         return StandaloneScanner(metadata_resolver=resolver), resolver
 
-    def test_nfo_with_ids_skips_resolver(self):
-        """When NFO has tvdb_id, the online resolver is NOT called."""
+    def test_nfo_with_ids_skips_resolver_but_fetches_poster(self):
+        """NFO IDs skip full metadata lookup, but a missing local poster is fetched online."""
         scanner, resolver = self._make_scanner()
         files = [
             {"file_path": "/media/Show/S01/ep01.mkv", "title": "Show", "season": 1, "episode": 1},
@@ -547,7 +549,7 @@ class TestProcessSeriesGroup:
         with (
             patch("standalone.nfo_parser.parse_series_nfo", return_value=nfo),
             patch("standalone.nfo_parser.find_local_poster", return_value=None),
-            patch("db.standalone.upsert_standalone_series", return_value=42),
+            patch("db.standalone.upsert_standalone_series", return_value=42) as mock_upsert,
             patch("db.wanted.upsert_wanted_item"),
             patch.object(scanner, "_get_target_languages", return_value=["de"]),
             patch.object(scanner, "_check_existing_subtitle", return_value=None),
@@ -555,9 +557,45 @@ class TestProcessSeriesGroup:
         ):
             wanted = scanner._process_series_group("show", files, folder)
 
-            # Resolver should NOT have been called (NFO had tvdb_id)
+            # Full metadata resolver is skipped (NFO had tvdb_id), but the
+            # missing local poster is resolved from the NFO IDs.
             resolver.resolve_series.assert_not_called()
+            resolver.resolve_series_poster.assert_called_once_with(
+                "Show NFO", year=2023, is_anime=False, tmdb_id=None, tvdb_id=99
+            )
+            assert mock_upsert.call_args.kwargs["poster_url"] == "http://img/poster.jpg"
             assert wanted == 1
+
+    def test_nfo_with_local_poster_skips_online_poster_lookup(self):
+        scanner, resolver = self._make_scanner()
+        files = [
+            {"file_path": "/media/Show/S01/ep01.mkv", "title": "Show", "season": 1, "episode": 1},
+        ]
+        folder = {"path": "/media/Show"}
+        nfo = {
+            "title": "Show NFO",
+            "tvdb_id": 99,
+            "tmdb_id": None,
+            "imdb_id": "",
+            "anilist_id": None,
+            "local_poster": "/media/Show/poster.jpg",
+            "year": 2023,
+            "is_anime": False,
+        }
+
+        with (
+            patch("standalone.nfo_parser.parse_series_nfo", return_value=nfo),
+            patch("db.standalone.upsert_standalone_series", return_value=42) as mock_upsert,
+            patch("db.wanted.upsert_wanted_item"),
+            patch.object(scanner, "_get_target_languages", return_value=["de"]),
+            patch.object(scanner, "_check_existing_subtitle", return_value=None),
+            patch.object(scanner, "_find_common_parent", return_value="/media/Show"),
+        ):
+            scanner._process_series_group("show", files, folder)
+
+            resolver.resolve_series.assert_not_called()
+            resolver.resolve_series_poster.assert_not_called()
+            assert mock_upsert.call_args.kwargs["poster_url"] == "/media/Show/poster.jpg"
 
     def test_nfo_with_title_only_calls_resolver(self):
         """When NFO has title but no IDs, resolver is called to enrich."""
@@ -701,9 +739,10 @@ class TestProcessMovie:
             "poster_url": "http://img/movie.jpg",
             "metadata_source": "tmdb",
         }
+        resolver.resolve_movie_poster.return_value = "http://img/movie.jpg"
         return StandaloneScanner(metadata_resolver=resolver), resolver
 
-    def test_nfo_with_tmdb_id_skips_resolver(self):
+    def test_nfo_with_tmdb_id_skips_resolver_but_fetches_poster(self):
         scanner, resolver = self._make_scanner()
         parsed = {"title": "Movie", "year": 2024}
         nfo = {
@@ -717,7 +756,7 @@ class TestProcessMovie:
         with (
             patch("standalone.nfo_parser.parse_movie_nfo", return_value=nfo),
             patch("standalone.nfo_parser.find_local_poster", return_value=None),
-            patch("db.standalone.upsert_standalone_movie", return_value=10),
+            patch("db.standalone.upsert_standalone_movie", return_value=10) as mock_upsert,
             patch("db.wanted.upsert_wanted_item"),
             patch.object(scanner, "_get_target_languages", return_value=["de"]),
             patch.object(scanner, "_check_existing_subtitle", return_value=None),
@@ -726,7 +765,34 @@ class TestProcessMovie:
                 parsed, "/media/Movie/movie.mkv", {"path": "/media/Movie"}
             )
             resolver.resolve_movie.assert_not_called()
+            resolver.resolve_movie_poster.assert_called_once_with(
+                "Movie NFO", year=2024, tmdb_id=999
+            )
+            assert mock_upsert.call_args.kwargs["poster_url"] == "http://img/movie.jpg"
             assert wanted == 1
+
+    def test_nfo_with_local_poster_skips_online_poster_lookup(self):
+        scanner, resolver = self._make_scanner()
+        parsed = {"title": "Movie", "year": 2024}
+        nfo = {
+            "title": "Movie NFO",
+            "tmdb_id": 999,
+            "imdb_id": "tt999",
+            "local_poster": "/media/Movie/poster.jpg",
+            "year": 2024,
+        }
+
+        with (
+            patch("standalone.nfo_parser.parse_movie_nfo", return_value=nfo),
+            patch("db.standalone.upsert_standalone_movie", return_value=10) as mock_upsert,
+            patch("db.wanted.upsert_wanted_item"),
+            patch.object(scanner, "_get_target_languages", return_value=["de"]),
+            patch.object(scanner, "_check_existing_subtitle", return_value=None),
+        ):
+            scanner._process_movie(parsed, "/media/Movie/movie.mkv", {"path": "/media/Movie"})
+            resolver.resolve_movie.assert_not_called()
+            resolver.resolve_movie_poster.assert_not_called()
+            assert mock_upsert.call_args.kwargs["poster_url"] == "/media/Movie/poster.jpg"
 
     def test_nfo_without_ids_calls_resolver(self):
         scanner, resolver = self._make_scanner()

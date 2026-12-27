@@ -236,6 +236,105 @@ class MetadataResolver:
         self._set_cached(cache_key, result)
         return result
 
+    @staticmethod
+    def _poster_cache_key(
+        media_type: str,
+        title: str,
+        year: int | None,
+        tmdb_id: int | None,
+        tvdb_id: int | None,
+    ) -> str:
+        if tmdb_id:
+            return f"{media_type}-poster:tmdb:{tmdb_id}"
+        if media_type == "series" and tvdb_id:
+            return f"{media_type}-poster:tvdb:{tvdb_id}"
+        return f"{media_type}-poster:{(title or '').lower()}:{year or ''}"
+
+    def resolve_series_poster(
+        self,
+        title: str = "",
+        year: int | None = None,
+        is_anime: bool = False,
+        tmdb_id: int | None = None,
+        tvdb_id: int | None = None,
+    ) -> str | None:
+        """Resolve only the poster URL for a series.
+
+        Used when an NFO supplied the IDs (so the full metadata resolver is
+        skipped) but no poster image sits next to the NFO. Prefers a direct
+        lookup by ID, then falls back to a title search. Successful lookups
+        are cached like full metadata; misses are not cached so a temporary
+        API outage does not hide the poster for a month.
+        """
+        cache_key = self._poster_cache_key("series", title, year, tmdb_id, tvdb_id)
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            return cached.get("poster_url")
+
+        poster_url = None
+        source = ""
+
+        if self._tmdb:
+            details = self._tmdb.get_tv_details(tmdb_id) if tmdb_id else None
+            poster_path = details.get("poster_path") if details else None
+            if poster_path:
+                poster_url = f"{TMDB_POSTER_BASE}{poster_path}"
+                source = "tmdb"
+            elif title:
+                result = self._try_tmdb_series(title, year)
+                if result and result.get("poster_url"):
+                    poster_url = result["poster_url"]
+                    source = result.get("metadata_source", "tmdb")
+
+        if not poster_url and self._tvdb:
+            details = self._tvdb.get_series(tvdb_id) if tvdb_id else None
+            if details:
+                poster_url = (
+                    details.get("image") or details.get("image_url") or details.get("thumbnail")
+                )
+                source = "tvdb"
+            if not poster_url and title:
+                result = self._try_tvdb_series(title, year)
+                if result and result.get("poster_url"):
+                    poster_url = result["poster_url"]
+                    source = result.get("metadata_source", "tvdb")
+
+        if not poster_url and is_anime and title:
+            result = self._try_anilist_series(title)
+            if result and result.get("poster_url"):
+                poster_url = result["poster_url"]
+                source = result.get("metadata_source", "anilist")
+
+        if poster_url:
+            self._set_cached(
+                cache_key, {"poster_url": poster_url, "metadata_source": source or "tmdb"}
+            )
+        return poster_url
+
+    def resolve_movie_poster(
+        self, title: str = "", year: int | None = None, tmdb_id: int | None = None
+    ) -> str | None:
+        """Resolve only the poster URL for a movie (see ``resolve_series_poster``)."""
+        cache_key = self._poster_cache_key("movie", title, year, tmdb_id, None)
+        cached = self._get_cached(cache_key)
+        if cached is not None:
+            return cached.get("poster_url")
+
+        poster_url = None
+        if self._tmdb:
+            details = self._tmdb.get_movie_details(tmdb_id) if tmdb_id else None
+            poster_path = details.get("poster_path") if details else None
+            if poster_path:
+                poster_url = f"{TMDB_POSTER_BASE}{poster_path}"
+            elif title:
+                result = self._try_tmdb_movie(title, year)
+                if result and result.get("poster_url"):
+                    poster_url = result["poster_url"]
+
+        if poster_url:
+            self._set_cached(cache_key, {"poster_url": poster_url, "metadata_source": "tmdb"})
+        return poster_url
+
     def _try_anilist_series(self, title: str) -> dict | None:
         """Attempt AniList anime search and normalize result."""
         search_result = self._anilist.search_anime(title)
