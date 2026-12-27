@@ -80,6 +80,7 @@ def _build_default_jobs() -> list[JobSpec]:
     """
     from anidb_sync import anidb_sync_tick
     from cleanup_scheduler import cleanup_tick
+    from library_cache import REFRESH_INTERVAL_MINUTES, refresh_library_caches
     from services.audit_jobs import duplicate_dialogue_scan_tick
     from services.disk_warning import disk_warning_tick
     from services.dubtitle.sweep import dubtitle_scan_tick
@@ -151,6 +152,16 @@ def _build_default_jobs() -> list[JobSpec]:
             timeout_s=60,
             owner_module="services.provider_degradation",
             description="Notice a provider that stopped working without failing loudly.",
+        ),
+        JobSpec(
+            id="library_listing_refresh",
+            func=refresh_library_caches,
+            # Keeps the cached Sonarr/Radarr listing from ever expiring, so opening
+            # the Studio never waits on the arr instance (#129).
+            default_trigger=IntervalTrigger(minutes=REFRESH_INTERVAL_MINUTES),
+            timeout_s=120,
+            owner_module="library_cache",
+            description="Refresh the cached Sonarr/Radarr library listing.",
         ),
         JobSpec(
             id="disk_warning_check",

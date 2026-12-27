@@ -125,6 +125,25 @@ def instance_for_webhook(kind: str, payload: dict | None, url_instance: str | No
     return None
 
 
+def refresh_library_listing(kind: str, payload: dict | None, url_instance: str | None) -> None:
+    """Refresh the cached library listing of the instance that just reported a change.
+
+    Runs in the background; the Studio keeps getting the current list meanwhile and the
+    next request sees the new series or movie. Never lets a failure reach the webhook.
+    """
+    try:
+        instance = instance_for_webhook(kind, payload, url_instance)
+        if kind == "movie":
+            from radarr_client import get_radarr_client as get_client
+        else:
+            from sonarr_client import get_sonarr_client as get_client
+        from library_cache import refresh_library_cache_of
+
+        refresh_library_cache_of(get_client(instance))
+    except Exception:  # noqa: BLE001 — a cache refresh must never fail a webhook
+        logger.debug("library listing refresh after webhook failed", exc_info=True)
+
+
 def resolve_webhook_instance(
     kind: str, payload: dict | None, url_instance: str | None
 ) -> tuple[str | None, str | None]:

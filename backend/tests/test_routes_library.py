@@ -724,3 +724,37 @@ def test_library_kind_fetches_only_requested_collection(client, monkeypatch):
     radarr.get_library_info.assert_called_once()
     assert client.get("/api/v1/library?kind=other").status_code == 400
     assert client.get("/api/v1/library").get_json() == {**movies, "series": shows["series"]}
+
+
+def test_sonarr_webhook_refreshes_the_cached_listing(client, monkeypatch):
+    """A new series reported by Sonarr shows up without waiting for the cache to age."""
+    import time
+
+    sonarr = MagicMock()
+    sonarr.library_cache = LibraryListCache()
+    sonarr.get_library_info.return_value = [{"id": 1, "title": "Old"}]
+    monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *a, **kw: sonarr)
+    monkeypatch.setattr("radarr_client.get_radarr_client", lambda *a, **kw: None)
+    assert [s["title"] for s in client.get("/api/v1/library?kind=series").get_json()["series"]] == [
+        "Old"
+    ]
+    sonarr.get_library_info.return_value = [
+        {"id": 1, "title": "Old"},
+        {"id": 2, "title": "New"},
+    ]
+    settings = MagicMock(api_key="test-api-key", webhook_secret="", webhook_legacy_auth=True)
+    with patch("config.get_settings", return_value=settings):
+        resp = client.post(
+            "/api/v1/webhook/sonarr",
+            json={"eventType": "SeriesAdd"},
+            headers={"X-Api-Key": "test-api-key"},
+        )
+    assert resp.status_code == 200
+    for _ in range(100):
+        titles = [
+            s["title"] for s in client.get("/api/v1/library?kind=series").get_json()["series"]
+        ]
+        if "New" in titles:
+            break
+        time.sleep(0.01)
+    assert "New" in titles

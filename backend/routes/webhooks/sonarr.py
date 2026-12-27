@@ -8,6 +8,7 @@ from routes.webhooks import (
     _spawn_pipeline,
     bp,
     logger,
+    refresh_library_listing,
     resolve_webhook_instance,
     webhook_authorized,
 )
@@ -97,6 +98,8 @@ def webhook_sonarr():
 
     if event_type == "Test":
         return jsonify({"status": "ok", "message": "Test received"}), 200
+
+    refresh_library_listing("series", data, request.args.get("instance"))
 
     if event_type != "Download":
         return jsonify({"status": "ignored", "event": event_type}), 200
