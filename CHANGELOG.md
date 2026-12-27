@@ -17,9 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The shipped compose files start again.** They dropped the capabilities needed to switch to the
   runtime user, so the container restarted in a loop. With a `PUID`/`PGID` other than the default,
   the read-only filesystem no longer stops the start either.
-
-### Fixed
-
 - **A signs track no longer hides the full subtitle beside it.** When the sidecar picked as
   translation source holds only signs, every other sidecar of that language is tried, whatever its
   tag or format (`.eng.ass` beside `.en.srt`). Before, only the SRT with the identical name was. On upgrade, translations that had failed this
