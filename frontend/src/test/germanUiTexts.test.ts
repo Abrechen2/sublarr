@@ -114,3 +114,58 @@ describe('German UI texts', () => {
     expect(sourceFiles(SRC).flatMap(hardcodedTexts)).toEqual([])
   })
 })
+
+/** Namespaces each `t` of a file is bound to by `useTranslation('ns')`. */
+function boundNamespaces(source: ts.SourceFile): Map<string, string[]> {
+  const bound = new Map<string, string[]>()
+  const visit = (node: ts.Node) => {
+    if (
+      ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer &&
+      ts.isCallExpression(node.initializer) && node.initializer.expression.getText() === 'useTranslation'
+    ) {
+      const [ns] = node.initializer.arguments
+      for (const element of node.name.elements) {
+        if ((element.propertyName ?? element.name).getText() !== 't') continue
+        const name = element.name.getText()
+        bound.set(name, [...(bound.get(name) ?? []), ns && ts.isStringLiteralLike(ns) ? ns.text : 'common'])
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return bound
+}
+
+/** `t('key', 'English default')` calls whose key no German catalog answers. */
+function untranslatedDefaults(file: string, german: Set<string>): string[] {
+  const source = ts.createSourceFile(file, readFileSync(file, 'utf-8'), ts.ScriptTarget.Latest, true)
+  const bound = boundNamespaces(source)
+  // A `t` handed in as a parameter: its namespace is not visible here, any one counts.
+  const anywhere = new Set([...german].map((k) => k.slice(k.indexOf(':') + 1)))
+  const found: string[] = []
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && /^t([A-Z]\w*)?$/.test(node.expression.getText())) {
+      const [key, fallback] = node.arguments
+      if (key && fallback && ts.isStringLiteralLike(key) && ts.isStringLiteralLike(fallback) && /[a-z]{2}/i.test(fallback.text)) {
+        const [explicit, path] = key.text.includes(':') ? key.text.split(':') : [undefined, key.text]
+        const base = path.replace(/_(one|other)$/, '')
+        const spaces = explicit ? [explicit] : bound.get(node.expression.getText())
+        const has = (k: string) => (spaces ? spaces.some((ns) => german.has(`${ns}:${k}`)) : anywhere.has(k))
+        if (![base, `${base}_one`, `${base}_other`].some(has)) {
+          const line = source.getLineAndCharacterOfPosition(node.getStart()).line + 1
+          found.push(`${relative(SRC, file)}:${line} ${key.text}`)
+        }
+      }
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(source)
+  return found
+}
+
+describe('German UI texts: inline defaults', () => {
+  it('every key with an English default has a German entry', () => {
+    const german = new Set(catalog('de').keys())
+    expect(sourceFiles(SRC).flatMap((file) => untranslatedDefaults(file, german))).toEqual([])
+  })
+})

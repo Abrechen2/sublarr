@@ -87,6 +87,7 @@ function MovieHero({ movie }: { movie: MovieDetail }) {
 
 function MovieWantedSection({ movieId, instance }: { movieId: number; instance?: string | null }) {
   const { t } = useTranslation('library')
+  const { t: tStatus } = useTranslation('common')
   // A negative id is a standalone movie; a positive one is a Radarr movie of `instance` (#69).
   const standalone = movieId < 0
   const { data: wanted, isLoading } = useWantedItems(
@@ -145,7 +146,7 @@ function MovieWantedSection({ movieId, instance }: { movieId: number; instance?:
                   {item.target_language.toUpperCase()}
                 </span>
                 <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  {item.status}
+                  {tStatus(`status.${item.status}`, item.status)}
                   {item.search_count > 0 && ` · ${item.search_count} ${t('movie_detail.searches')}`}
                 </span>
               </div>

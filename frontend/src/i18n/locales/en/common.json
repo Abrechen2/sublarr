@@ -969,10 +969,12 @@
     },
     "hooks": {
       "outgoing": {
-        "title": "Outgoing Hooks"
+        "title": "Outgoing Hooks",
+        "description": "Run local scripts when events occur."
       },
       "logs": {
-        "title": "Hook Logs"
+        "title": "Hook Logs",
+        "description": "Execution history for all outgoing hooks."
       }
     }
   },
@@ -2707,5 +2709,12 @@
   },
   "errors": {
     "save_failed": "Failed to save"
+  },
+  "post_processing_tab": {
+    "trigger": {
+      "after_download": "After download",
+      "after_translate": "After translation",
+      "after_sync": "After sync"
+    }
   }
 }

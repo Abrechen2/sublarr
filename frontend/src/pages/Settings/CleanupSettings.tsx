@@ -437,7 +437,7 @@ export function CleanupSettings() {
         >
           {/* Dedup header */}
           <div
-            className="flex items-center gap-4 px-5 py-4"
+            className="flex flex-wrap items-center gap-4 px-5 py-4"
             style={{ borderBottom: '1px solid var(--border)' }}
           >
             <div
@@ -446,7 +446,7 @@ export function CleanupSettings() {
             >
               <Layers size={18} style={{ color: '#a78bfa' }} />
             </div>
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-[180px]">
               <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
                 {t('cleanup.dedup.scanner_title')}
               </div>

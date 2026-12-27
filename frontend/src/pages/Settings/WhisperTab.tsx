@@ -68,7 +68,7 @@ function WhisperBackendCard({
         className="w-full flex items-center justify-between gap-3 p-4 text-left transition-colors"
         style={{ backgroundColor: expanded ? 'var(--bg-surface-hover)' : undefined }}
       >
-        <div className="flex items-center gap-3 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
           <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
             {backend.display_name}
           </span>

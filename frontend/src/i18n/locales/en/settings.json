@@ -1692,6 +1692,10 @@
       "wanted_revive": {
         "name": "Revive given-up items",
         "desc": "Gives given-up items a second chance, for example when a new provider was added."
+      },
+      "duplicate_dialogue_scan": {
+        "name": "Duplicate dialogue scan",
+        "desc": "Weekly scan for episodes whose subtitles hold the same text. Only runs when the check is switched on."
       }
     },
     "actions_menu": "More actions",
@@ -2203,6 +2207,27 @@
         "autoCleanupHint": "Remove duplicate and redundant subtitle files automatically after extract.",
         "title": "Processing Pipeline",
         "description": "Control post-download processing: translation, synchronisation, and cleanup."
+      },
+      "searchScan": {
+        "description": "Configure how often Sublarr searches for missing subtitles and scans the library.",
+        "interval": "Wanted Search Interval (hours)",
+        "intervalHint": "How often (in hours) Sublarr searches for missing subtitles.",
+        "searchOnStartup": "Search on Startup",
+        "searchOnStartupHint": "Run a wanted search every time Sublarr starts."
+      },
+      "upgradeRules": {
+        "description": "Define when and how existing subtitles should be replaced with better ones.",
+        "checkInterval": "Upgrade Scan Interval (hours)",
+        "checkIntervalHint": "How often (in hours) existing subtitles are checked for upgrade candidates.",
+        "enabled": "Auto-Upgrade Enabled",
+        "enabledHint": "Automatically replace existing subtitles when a higher-scoring one is found.",
+        "threshold": "Minimum Score Delta",
+        "thresholdHint": "Minimum score improvement required before replacing an existing subtitle."
+      },
+      "scheduledTasks": {
+        "description": "Overview of background tasks managed by Sublarr.",
+        "summary": "Background tasks such as wanted searches and upgrade checks run on configurable intervals.",
+        "hint": "Scheduled task details and run history can be viewed on the Tasks page."
       }
     },
     "breadcrumb": {
@@ -2291,7 +2316,38 @@
       },
       "embeddedExtraction": {
         "maxAssSubtitleSize": "Maximum ASS/SSA subtitle size (MiB)",
-        "maxAssSubtitleSizeHint": "Files above this size are rejected by the subtitle sanitizer. Default: 20 MiB; allowed range: 1–50 MiB. SRT/VTT remain capped at 5 MiB."
+        "maxAssSubtitleSizeHint": "Files above this size are rejected by the subtitle sanitizer. Default: 20 MiB; allowed range: 1–50 MiB. SRT/VTT remain capped at 5 MiB.",
+        "saved": "Setting saved",
+        "saveFailed": "Failed to save",
+        "autoExtract": "Auto-Extract Embedded Subtitles",
+        "autoExtractHint": "Automatically extract embedded subtitle tracks during the wanted scan.",
+        "useEmbeddedSubs": "Use Embedded Subtitles",
+        "useEmbeddedSubsHint": "Check for embedded subtitle streams in MKV files before searching providers.",
+        "hiRemoval": "HI Removal on Extraction",
+        "hiRemovalHint": "Strip hearing-impaired tags from extracted subtitle tracks.",
+        "skipSrtOnNoAss": "Skip SRT if No ASS Found",
+        "skipSrtOnNoAssHint": "Skip SRT extraction steps if no ASS/SSA track was found in the first two steps.",
+        "description": "Extract subtitle tracks embedded directly in video files.",
+        "summary": "Configure automatic embedded subtitle extraction triggered by webhook events."
+      },
+      "formatPage": {
+        "title": "Format & Naming",
+        "subtitle": "Subtitle format preferences, file naming conventions, scan filters, and embedded track extraction."
+      },
+      "languagesPage": {
+        "title": "Languages & Profiles",
+        "subtitle": "Configure which subtitle languages Sublarr searches for and how multi-language setups are managed."
+      },
+      "languageProfiles": {
+        "title": "Language Profiles",
+        "description": "Define reusable language and translation settings for series and movies. The default profile applies to all items without an explicit assignment."
+      },
+      "scoringPage": {
+        "title": "Scoring",
+        "subtitle": "Configure how subtitles are ranked and selected — weights, presets, release groups, and per-language thresholds."
+      },
+      "scoring": {
+        "description": "Configure how subtitles are ranked and selected from providers."
       }
     },
     "system": {
@@ -2331,6 +2387,20 @@
       "syncEngine": {
         "description": "Choose the default synchronisation engine and configure automatic sync behaviour.",
         "summary": "Controls which subtitle synchronisation engine is used and when automatic sync runs."
+      }
+    },
+    "categories": {
+      "automation": {
+        "title": "Automation",
+        "description": "Search scheduling, upgrade rules, pipeline, and sidecar settings"
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "Channels, events, hooks, and quiet hours settings"
+      },
+      "system": {
+        "title": "System",
+        "description": "Security, backups, logs, and advanced system configuration"
       }
     }
   },
@@ -2982,6 +3052,12 @@
     "sign_cues": {
       "title": "Sign cues in SRT subtitles",
       "text": "Cues for signs and on-screen text (“Item box”) that stay on screen over the speech are removed. Only what you tick, and only if the file is unchanged since the scan. The original stays as a backup."
+    },
+    "chip": {
+      "videoBackup": "Video backup (Trash)",
+      "searchingAgain": "Searching again (Wanted)",
+      "dialogueOfE03": "dialogue of E03",
+      "sameDialogue": "same dialogue"
     }
   }
 }

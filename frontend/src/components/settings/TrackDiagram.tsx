@@ -21,7 +21,20 @@ const TONE: Record<DiagramChip['tone'], string> = {
   backup: 'var(--cat-delete)',
 }
 
+/** The words inside a chip label; track and file names stay as they are. */
+const CHIP_WORDS: ReadonlyArray<readonly [string, string]> = [
+  ['Video-Backup (Trash)', 'videoBackup'],
+  ['Searching again (Wanted)', 'searchingAgain'],
+  ['dialogue of E03', 'dialogueOfE03'],
+  ['same dialogue', 'sameDialogue'],
+]
+
 function Chip({ chip }: { readonly chip: DiagramChip }) {
+  const { t } = useTranslation('settings')
+  const label = CHIP_WORDS.reduce(
+    (text, [english, key]) => text.replace(english, () => t(`explainers.chip.${key}`, english)),
+    chip.label,
+  )
   const color = TONE[chip.tone]
   const gone = chip.state === 'removed'
   return (
@@ -36,7 +49,7 @@ function Chip({ chip }: { readonly chip: DiagramChip }) {
         opacity: chip.state === 'unused' ? 0.55 : 1,
       }}
     >
-      {chip.label}
+      {label}
     </span>
   )
 }

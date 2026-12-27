@@ -147,6 +147,16 @@
     "repairFailed": "failed",
     "repairOpen": "Open repair",
     "running": "Running now",
-    "runningIdle": "Nothing is running"
+    "runningIdle": "Nothing is running",
+    "service": {
+      "mediaServers": "Media servers",
+      "providers": "Providers",
+      "noneConfigured": "none configured",
+      "serviceError": "error",
+      "healthyOf": "{{healthy}}/{{total}} healthy",
+      "providersHealthy": "healthy ({{active}}/{{total}} active)",
+      "providersDegraded": "degraded ({{active}}/{{total}} active)",
+      "unhealthy": "unhealthy: {{message}}"
+    }
   }
 }

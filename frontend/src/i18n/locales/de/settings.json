@@ -413,7 +413,7 @@
     "footer": {
       "subtitle_backups": {
         "title": "Untertitel-Backup-Verwaltung",
-        "description": "Manuelle Übersicht aller .bak-Dateien — Wiederherstellen, Orphans löschen, Trockenlauf.",
+        "description": "Manuelle Übersicht aller .bak-Dateien — Wiederherstellen, verwaiste löschen, Trockenlauf.",
         "open": "Öffnen"
       }
     },
@@ -1683,6 +1683,10 @@
       "wanted_revive": {
         "name": "Aufgegebene neu versuchen",
         "desc": "Gibt aufgegebenen Einträgen eine zweite Chance, zum Beispiel wenn ein neuer Anbieter dazugekommen ist."
+      },
+      "duplicate_dialogue_scan": {
+        "name": "Suche nach gleichen Dialogen",
+        "desc": "Wöchentliche Suche nach Folgen mit identischem Untertiteltext. Läuft nur, wenn die Prüfung eingeschaltet ist."
       }
     },
     "actions_menu": "Weitere Aktionen",
@@ -2203,6 +2207,27 @@
         "autoCleanupHint": "Doppelte und überflüssige Untertitel-Dateien automatisch nach dem Extract entfernen.",
         "title": "Verarbeitungs-Pipeline",
         "description": "Steuere Post-Download-Verarbeitung: Übersetzung, Synchronisation und Bereinigung."
+      },
+      "searchScan": {
+        "description": "Legt fest, wie oft Sublarr nach fehlenden Untertiteln sucht und die Bibliothek scannt.",
+        "interval": "Suchintervall (Stunden)",
+        "intervalHint": "Wie oft (in Stunden) Sublarr nach fehlenden Untertiteln sucht.",
+        "searchOnStartup": "Beim Start suchen",
+        "searchOnStartupHint": "Sucht bei jedem Start von Sublarr nach fehlenden Untertiteln."
+      },
+      "upgradeRules": {
+        "description": "Legt fest, wann und wie vorhandene Untertitel durch bessere ersetzt werden.",
+        "checkInterval": "Intervall der Upgrade-Prüfung (Stunden)",
+        "checkIntervalHint": "Wie oft (in Stunden) vorhandene Untertitel auf bessere Kandidaten geprüft werden.",
+        "enabled": "Automatisches Upgrade aktiv",
+        "enabledHint": "Ersetzt vorhandene Untertitel automatisch, wenn ein höher bewerteter gefunden wird.",
+        "threshold": "Mindestabstand im Score",
+        "thresholdHint": "Um so viele Punkte muss ein Untertitel besser sein, bevor er einen vorhandenen ersetzt."
+      },
+      "scheduledTasks": {
+        "description": "Übersicht der Hintergrundaufgaben, die Sublarr verwaltet.",
+        "summary": "Hintergrundaufgaben wie die Suche nach fehlenden Untertiteln und die Upgrade-Prüfung laufen in einstellbaren Abständen.",
+        "hint": "Details und Verlauf der geplanten Aufgaben stehen auf der Aufgaben-Seite."
       }
     },
     "breadcrumb": {
@@ -2291,7 +2316,38 @@
       },
       "embeddedExtraction": {
         "maxAssSubtitleSize": "Maximale Größe von ASS/SSA-Untertiteln (MiB)",
-        "maxAssSubtitleSizeHint": "Dateien über dieser Größe weist der Untertitel-Sanitizer zurück. Standard: 20 MiB; zulässiger Bereich: 1–50 MiB. SRT/VTT bleiben auf 5 MiB begrenzt."
+        "maxAssSubtitleSizeHint": "Dateien über dieser Größe weist der Untertitel-Sanitizer zurück. Standard: 20 MiB; zulässiger Bereich: 1–50 MiB. SRT/VTT bleiben auf 5 MiB begrenzt.",
+        "saved": "Einstellung gespeichert",
+        "saveFailed": "Speichern fehlgeschlagen",
+        "autoExtract": "Eingebettete Untertitel automatisch extrahieren",
+        "autoExtractHint": "Extrahiert beim Scan nach fehlenden Untertiteln automatisch die eingebetteten Untertitelspuren.",
+        "useEmbeddedSubs": "Eingebettete Untertitel verwenden",
+        "useEmbeddedSubsHint": "Prüft vor der Providersuche, ob die MKV-Datei eingebettete Untertitelspuren enthält.",
+        "hiRemoval": "HI beim Extrahieren entfernen",
+        "hiRemovalHint": "Entfernt Hinweise für Hörgeschädigte aus extrahierten Untertitelspuren.",
+        "skipSrtOnNoAss": "SRT überspringen, wenn kein ASS gefunden",
+        "skipSrtOnNoAssHint": "Überspringt die SRT-Extraktion, wenn in den ersten beiden Schritten keine ASS/SSA-Spur gefunden wurde.",
+        "description": "Extrahiert Untertitelspuren, die in Videodateien eingebettet sind.",
+        "summary": "Automatische Extraktion eingebetteter Untertitel bei Webhook-Ereignissen einrichten."
+      },
+      "formatPage": {
+        "title": "Format & Benennung",
+        "subtitle": "Untertitelformat, Dateibenennung, Scan-Filter und Extraktion eingebetteter Spuren."
+      },
+      "languagesPage": {
+        "title": "Sprachen & Profile",
+        "subtitle": "Legt fest, nach welchen Untertitelsprachen Sublarr sucht und wie Mehrsprachen-Setups verwaltet werden."
+      },
+      "languageProfiles": {
+        "title": "Sprachprofile",
+        "description": "Wiederverwendbare Sprach- und Übersetzungseinstellungen für Serien und Filme. Das Standardprofil gilt für alle Einträge ohne eigene Zuweisung."
+      },
+      "scoringPage": {
+        "title": "Bewertung",
+        "subtitle": "Legt fest, wie Untertitel bewertet und ausgewählt werden — Gewichtungen, Vorlagen, Release-Gruppen und Schwellen je Sprache."
+      },
+      "scoring": {
+        "description": "Legt fest, wie Untertitel der Provider bewertet und ausgewählt werden."
       }
     },
     "system": {
@@ -2332,6 +2388,20 @@
         "description": "Standard-Sync-Engine wählen und automatisches Sync-Verhalten konfigurieren.",
         "summary": "Steuert, welche Untertitel-Sync-Engine verwendet wird und wann Auto-Sync läuft."
       }
+    },
+    "categories": {
+      "automation": {
+        "title": "Automatisierung",
+        "description": "Suchplanung, Upgrade-Regeln, Pipeline und Sidecar-Einstellungen"
+      },
+      "notifications": {
+        "title": "Benachrichtigungen",
+        "description": "Kanäle, Ereignisse, Hooks und Ruhezeiten"
+      },
+      "system": {
+        "title": "System",
+        "description": "Sicherheit, Backups, Protokolle und erweiterte Systemkonfiguration"
+      }
     }
   },
   "common": {
@@ -2350,12 +2420,12 @@
     "back_to_cleanup": "Zurück zur Bereinigung",
     "stat": {
       "total": "Gesamt",
-      "orphans": "Orphans",
+      "orphans": "Verwaiste",
       "size": "Speicher"
     },
     "bulk": {
       "label": "Bulk-Aktionen",
-      "purge_orphans": "Orphans löschen ({{count}})",
+      "purge_orphans": "Verwaiste löschen ({{count}})",
       "purge_aged": "Älter als {{days}}d löschen",
       "retention_disabled": "Aufbewahrung deaktiviert",
       "dry_run": "Trockenlauf"
@@ -2365,7 +2435,7 @@
     },
     "filter": {
       "all": "Alle",
-      "orphans": "Orphans"
+      "orphans": "Verwaiste"
     },
     "column": {
       "language": "Sprache",
@@ -2397,7 +2467,7 @@
     "confirm_delete": "Backup endgültig löschen?\n{{path}}",
     "deleted": "Backup gelöscht",
     "delete_failed": "Löschen fehlgeschlagen",
-    "orphan_badge": "Orphan",
+    "orphan_badge": "Verwaist",
     "toast": {
       "purged": "{{deleted}} Backups gelöscht ({{orphans}} Verwaiste)",
       "purge_failed": "Bereinigung fehlgeschlagen"
@@ -2982,6 +3052,12 @@
     "sign_cues": {
       "title": "Schilder in SRT-Untertiteln",
       "text": "Zeilen für Schilder und Bildschirmtext („Item-Box“), die sekundenlang über dem Gesprochenen stehen, werden entfernt. Nur was du ankreuzt, und nur wenn die Datei seit dem Scan unverändert ist. Das Original bleibt als Sicherung."
+    },
+    "chip": {
+      "videoBackup": "Video-Backup (Papierkorb)",
+      "searchingAgain": "Sucht erneut (Gesucht)",
+      "dialogueOfE03": "Dialog von E03",
+      "sameDialogue": "gleicher Dialog"
     }
   }
 }

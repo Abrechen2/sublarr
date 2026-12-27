@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the labels the server sends (scoring rules and presets, events, processing steps, provider and
   backend settings) no longer show in English. "Scoring" is now "Bewertung", "Common Fixes"
   "Häufige Korrekturen" and "Health-Check" "Qualitätsprüfung". Tests keep new English texts out.
+- **Settings pages fit a phone screen.** Explanation popovers, the duplicate scanner, the Bazarr path
+  field and the transcription badges no longer run off the edge or collapse.
 - **A signs track no longer hides the full subtitle beside it.** When the sidecar picked as
   translation source holds only signs, every other sidecar of that language is tried, whatever its
   tag or format (`.eng.ass` beside `.en.srt`). Before, only the SRT with the identical name was. On upgrade, translations that had failed this

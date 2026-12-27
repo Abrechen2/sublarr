@@ -81,13 +81,13 @@ function BazarrMigrationSection() {
         <label className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
           {t('integrations.bazarr.dbPath')}
         </label>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <input
             type="text"
             value={dbPath}
             onChange={(e) => setDbPath(e.target.value)}
             placeholder="/config/bazarr.db"
-            className="flex-1 px-3 py-2 rounded-md text-sm focus:outline-none"
+            className="flex-1 min-w-[180px] px-3 py-2 rounded-md text-sm focus:outline-none"
             style={{
               backgroundColor: 'var(--bg-primary)',
               border: '1px solid var(--border)',

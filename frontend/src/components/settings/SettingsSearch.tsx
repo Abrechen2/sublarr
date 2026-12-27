@@ -4,7 +4,7 @@
  * Renders a search input with dropdown results that navigate to the
  * matching settings category page on click.
  */
-import { useState, useRef, useEffect, useCallback } from 'react'
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -16,24 +16,24 @@ interface SettingsSearchProps {
 }
 
 export function SettingsSearch({ className }: SettingsSearchProps) {
-  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
-  const [results, setResults] = useState<readonly SettingsEntry[]>([])
   const [isOpen, setIsOpen] = useState(false)
   const [activeIndex, setActiveIndex] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
-  // Update results when query changes
+  const results = useMemo(
+    () => searchSettings(query, (entry) => tc(`texts.settingsRegistry.${entry.id}`)),
+    [query, tc],
+  )
+
   useEffect(() => {
-    const found = searchSettings(query, (entry) => tc(`texts.settingsRegistry.${entry.id}`))
-    setResults(found)
     setActiveIndex(-1)
     setIsOpen(query.length > 0)
-  }, [query, tc])
+  }, [query])
 
   // Close on click outside
   useEffect(() => {
@@ -180,7 +180,7 @@ export function SettingsSearch({ className }: SettingsSearchProps) {
             color: 'var(--text-muted)',
           }}
         >
-          {tText('texts.settingsSearch.noSettingsFound')}
+          {tc('texts.settingsSearch.noSettingsFound')}
         </div>
       )}
     </div>

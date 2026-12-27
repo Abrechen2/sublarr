@@ -15,6 +15,7 @@ export function ExplainerButton({ topic }: { readonly topic: ExplainerTopic }) {
   const [open, setOpen] = useState(false)
   const [flipUp, setFlipUp] = useState(false)
   const [alignRight, setAlignRight] = useState(false)
+  const [shiftRight, setShiftRight] = useState(0)
   const wrapRef = useRef<HTMLSpanElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
   const panelId = useId()
@@ -29,7 +30,11 @@ export function ExplainerButton({ topic }: { readonly topic: ExplainerTopic }) {
     const fitsBelow = trigger.bottom + 8 + height <= window.innerHeight - BOTTOM_RESERVE_PX
     setFlipUp(!fitsBelow && trigger.top - 8 - height >= 0)
     // Same for the right edge: a button near it opens the panel towards the left.
-    setAlignRight(trigger.left + panelRef.current.offsetWidth > window.innerWidth - SIDE_MARGIN_PX)
+    const width = panelRef.current.offsetWidth
+    const toLeft = trigger.left + width > window.innerWidth - SIDE_MARGIN_PX
+    setAlignRight(toLeft)
+    // On a narrow screen neither side has room: move it back inside the window.
+    setShiftRight(toLeft ? Math.max(0, SIDE_MARGIN_PX - (trigger.right - width)) : 0)
   }, [open])
 
   useEffect(() => {
@@ -71,6 +76,7 @@ export function ExplainerButton({ topic }: { readonly topic: ExplainerTopic }) {
           role="dialog"
           aria-label={t(`explainers.${topic}.title`)}
           data-testid={`explainer-panel-${topic}`}
+          style={shiftRight ? { right: -shiftRight } : undefined}
           className={`absolute ${alignRight ? 'right-0' : 'left-0'} z-30 ${flipUp ? 'bottom-full mb-2' : 'top-full mt-2'} w-[min(560px,86vw)] rounded-lg border border-[var(--border)] bg-[var(--bg-surface)] p-3.5 flex flex-col gap-2.5 shadow-lg`}
         >
           <p className="m-0 text-[13px] font-semibold text-[var(--text-primary)]">

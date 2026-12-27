@@ -969,10 +969,12 @@
     },
     "hooks": {
       "outgoing": {
-        "title": "Ausgehende Hooks"
+        "title": "Ausgehende Hooks",
+        "description": "Führt lokale Skripte aus, wenn Ereignisse eintreten."
       },
       "logs": {
-        "title": "Hook-Logs"
+        "title": "Hook-Logs",
+        "description": "Ausführungsverlauf aller ausgehenden Hooks."
       }
     }
   },
@@ -2707,5 +2709,12 @@
   },
   "errors": {
     "save_failed": "Speichern fehlgeschlagen"
+  },
+  "post_processing_tab": {
+    "trigger": {
+      "after_download": "Nach dem Download",
+      "after_translate": "Nach der Übersetzung",
+      "after_sync": "Nach der Synchronisierung"
+    }
   }
 }

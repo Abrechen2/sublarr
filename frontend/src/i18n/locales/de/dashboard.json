@@ -147,6 +147,16 @@
     "repairFailed": "fehlgeschlagen",
     "repairOpen": "Reparatur öffnen",
     "running": "Läuft gerade",
-    "runningIdle": "Gerade läuft nichts"
+    "runningIdle": "Gerade läuft nichts",
+    "service": {
+      "mediaServers": "Medienserver",
+      "providers": "Provider",
+      "noneConfigured": "nicht eingerichtet",
+      "serviceError": "Fehler",
+      "healthyOf": "{{healthy}}/{{total}} in Ordnung",
+      "providersHealthy": "in Ordnung ({{active}}/{{total}} aktiv)",
+      "providersDegraded": "eingeschränkt ({{active}}/{{total}} aktiv)",
+      "unhealthy": "Fehler: {{message}}"
+    }
   }
 }

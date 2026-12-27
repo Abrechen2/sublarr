@@ -2,6 +2,7 @@ import { TaskStatus } from '@/components/activity/TaskStatus'
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import {
   useProviders,
   useHealth,
@@ -272,6 +273,34 @@ function formatServiceName(key: string): string {
   return name.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
+/** The health route sends these names and states in English. */
+function serviceName(key: string, t: TFunction): string {
+  if (key === 'media_servers') return t('sidebar.service.mediaServers')
+  if (key === 'providers') return t('sidebar.service.providers')
+  return formatServiceName(key)
+}
+
+const SERVICE_STATES: ReadonlyArray<readonly [RegExp, string, readonly string[]]> = [
+  [/^none configured$/, 'noneConfigured', []],
+  [/^error$/, 'serviceError', []],
+  [/^(\d+)\/(\d+) healthy$/, 'healthyOf', ['healthy', 'total']],
+  [/^healthy \((\d+)\/(\d+) active\)$/, 'providersHealthy', ['active', 'total']],
+  [/^degraded \((\d+)\/(\d+) active\)$/, 'providersDegraded', ['active', 'total']],
+  [/^unhealthy: (.*)$/, 'unhealthy', ['message']],
+]
+
+/** An unknown state (e.g. a server's own version string) passes through. */
+function serviceState(status: string, t: TFunction): string {
+  for (const [pattern, key, names] of SERVICE_STATES) {
+    const match = pattern.exec(status)
+    if (match) {
+      const values = Object.fromEntries(names.map((name, i) => [name, match[i + 1]]))
+      return t(`sidebar.service.${key}`, values)
+    }
+  }
+  return status
+}
+
 function ServiceStatusPanel() {
   const { t } = useTranslation('dashboard')
   const { data: health, isLoading } = useHealth()
@@ -324,12 +353,12 @@ function ServiceStatusPanel() {
               }}
             />
             <span style={{ flex: 1, fontSize: '12px', color: 'var(--text-secondary)' }}>
-              {formatServiceName(name)}
+              {serviceName(name, t)}
             </span>
             <span
               style={{ fontSize: '11px', color: isOk ? 'var(--text-muted)' : 'var(--error)' }}
             >
-              {isNotConfigured ? '—' : typeof status === 'string' ? status : 'OK'}
+              {isNotConfigured ? '—' : typeof status === 'string' ? serviceState(status, t) : 'OK'}
             </span>
           </div>
         )

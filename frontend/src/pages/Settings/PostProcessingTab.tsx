@@ -217,7 +217,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
 
   return (
     <div className="bg-surface border border-border rounded-md p-4 mb-6">
-      <h2 className="font-medium mb-3 capitalize">{trigger.replace('_', ' ')}</h2>
+      <h2 className="font-medium mb-3">{tText(`post_processing_tab.trigger.${trigger}`)}</h2>
       {configured.length === 0 ? (
         <p className="text-muted text-sm mb-3">
           {tText('texts.postProcessingTab.noOpsConfiguredForThis')}
