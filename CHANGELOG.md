@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.2] - 2026-12-27
+
+A maintenance release: translation of episodes with a signs-only subtitle, a fast Studio library,
+a fully German interface and compose files that start again.
+
 ### Changed
 
 - **No default plugin registry.** The preset address no longer existed; the plugin list is now empty

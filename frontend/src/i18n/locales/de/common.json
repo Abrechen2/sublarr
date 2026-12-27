@@ -1205,6 +1205,14 @@
     }
   },
   "whatsnew": {
+    "v202": {
+      "signs_title": "Schilder verdecken nichts mehr",
+      "signs_desc": "Enthält eine Untertiteldatei nur Schilder, übersetzt Sublarr aus der vollständigen daneben.",
+      "library_title": "Studio-Bibliothek öffnet schnell",
+      "library_desc": "Die Serien- und Filmliste wird zwischengespeichert und im Hintergrund aktualisiert.",
+      "german_title": "Oberfläche durchgehend deutsch",
+      "german_desc": "Auch Meldungen und Einstellungen vom Server sind übersetzt und passen aufs Handy."
+    },
     "v201": {
       "login_title": "Login mit frischem Passwort",
       "login_desc": "Ausschalten verlangt das aktuelle Passwort und löscht es. Beim Einschalten vergibst du ein neues.",

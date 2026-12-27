@@ -1205,6 +1205,14 @@
     }
   },
   "whatsnew": {
+    "v202": {
+      "signs_title": "Signs no longer hide the dialogue",
+      "signs_desc": "If a subtitle file holds only signs, Sublarr translates from the full one beside it.",
+      "library_title": "The Studio library opens fast",
+      "library_desc": "The series and movie list is kept in memory and refreshed in the background.",
+      "german_title": "A fully German interface",
+      "german_desc": "Server messages and settings are translated too, and settings fit a phone screen."
+    },
     "v201": {
       "login_title": "Login with a fresh password",
       "login_desc": "Switching it off asks for the current password and deletes it. Switching it on asks for a new one.",
