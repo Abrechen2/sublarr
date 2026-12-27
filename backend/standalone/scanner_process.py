@@ -60,6 +60,39 @@ class _StandaloneProcessMixin:
         # logs it and skips the title).
         return _wanted_kinds(get_profile_for_item(owner) or {})
 
+    def _nfo_poster(
+        self,
+        nfo: dict,
+        title: str,
+        year: int | None,
+        *,
+        is_anime: bool = False,
+        is_movie: bool = False,
+    ) -> str:
+        """Poster URL for an NFO-backed title.
+
+        Prefer the local poster found next to the NFO. NFOs that carry provider
+        IDs skip the full metadata resolver, but that left ``poster_url`` empty
+        when no image file sits beside the NFO (common for Jellyfin/Kodi
+        libraries that keep artwork in their own database). Resolve just the
+        artwork from the IDs (or title) so the Library card still has a poster.
+        """
+        local_poster = nfo.get("local_poster") or ""
+        if local_poster:
+            return local_poster
+        resolver = self._get_resolver()
+        if is_movie:
+            poster = resolver.resolve_movie_poster(title, year=year, tmdb_id=nfo.get("tmdb_id"))
+        else:
+            poster = resolver.resolve_series_poster(
+                title,
+                year=year,
+                is_anime=is_anime,
+                tmdb_id=nfo.get("tmdb_id"),
+                tvdb_id=nfo.get("tvdb_id"),
+            )
+        return poster or ""
+
     def _upsert_wanted_for_language(
         self,
         *,
@@ -172,8 +205,9 @@ class _StandaloneProcessMixin:
             nfo_is_anime = nfo.get("is_anime", is_anime)
 
             if nfo.get("tvdb_id") or nfo.get("tmdb_id"):
-                # NFO has IDs — no online lookup needed
-                poster_url = nfo.get("local_poster") or ""
+                # NFO has IDs — skip the full metadata lookup, but still fill
+                # in a remote poster when no local image sits beside the NFO.
+                poster_url = self._nfo_poster(nfo, nfo_title, nfo_year, is_anime=nfo_is_anime)
                 meta: dict = {}
             else:
                 # NFO has title but no IDs — enrich via resolver
@@ -300,8 +334,9 @@ class _StandaloneProcessMixin:
             nfo_year = nfo.get("year") or year
 
             if nfo.get("tmdb_id"):
-                # NFO has IDs — no online lookup needed
-                poster_url = nfo.get("local_poster") or ""
+                # NFO has IDs — skip the full metadata lookup, but still fill
+                # in a remote poster when no local image sits beside the NFO.
+                poster_url = self._nfo_poster(nfo, nfo_title, nfo_year, is_movie=True)
                 tmdb_id = nfo["tmdb_id"]
                 imdb_id = nfo.get("imdb_id", "")
             else:
@@ -431,8 +466,12 @@ class _StandaloneProcessMixin:
                     nfo_is_anime = nfo.get("is_anime", is_anime)
 
                     if nfo.get("tvdb_id") or nfo.get("tmdb_id"):
-                        # NFO has IDs — no online lookup needed
-                        poster_url = nfo.get("local_poster") or ""
+                        # NFO has IDs — skip the full metadata lookup, but still
+                        # fill in a remote poster when no local image sits beside
+                        # the NFO.
+                        poster_url = self._nfo_poster(
+                            nfo, nfo_title, nfo_year, is_anime=nfo_is_anime
+                        )
                         meta: dict = {}
                     else:
                         # NFO has title but no IDs — enrich via resolver

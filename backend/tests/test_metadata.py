@@ -587,6 +587,80 @@ class TestResolveMovie:
 
 
 # ---------------------------------------------------------------------------
+# resolve_*_poster
+# ---------------------------------------------------------------------------
+
+
+class TestResolvePoster:
+    def _patch_cache(self, resolver, cached_val=None):
+        resolver._get_cached = MagicMock(return_value=cached_val)
+        resolver._set_cached = MagicMock()
+
+    def test_series_poster_by_tmdb_id(self, resolver):
+        self._patch_cache(resolver)
+        resolver._tmdb_instance = MagicMock()
+        resolver._tmdb_instance.get_tv_details.return_value = {"poster_path": "/show.jpg"}
+
+        assert (
+            resolver.resolve_series_poster("Show", year=2024, tmdb_id=123, tvdb_id=456)
+            == f"{TMDB_POSTER_BASE}/show.jpg"
+        )
+        resolver._tmdb_instance.get_tv_details.assert_called_once_with(123)
+        resolver._tmdb_instance.search_tv.assert_not_called()
+        resolver._set_cached.assert_called_once()
+
+    def test_series_poster_by_tvdb_id_when_tmdb_has_no_poster(self, resolver):
+        self._patch_cache(resolver)
+        resolver._tmdb_instance = MagicMock()
+        resolver._tmdb_instance.get_tv_details.return_value = None
+        resolver._tmdb_instance.search_tv.return_value = None
+        resolver._tvdb_instance = MagicMock()
+        resolver._tvdb_instance.get_series.return_value = {"image": "https://tvdb/show.jpg"}
+
+        assert resolver.resolve_series_poster("Show", tvdb_id=456) == "https://tvdb/show.jpg"
+        resolver._tvdb_instance.get_series.assert_called_once_with(456)
+        resolver._set_cached.assert_called_once()
+
+    def test_series_poster_cache_hit_skips_clients(self, resolver):
+        self._patch_cache(resolver, {"poster_url": "https://cached/poster.jpg"})
+        resolver._tmdb_instance = MagicMock()
+
+        assert resolver.resolve_series_poster("Show", tmdb_id=123) == "https://cached/poster.jpg"
+        resolver._tmdb_instance.get_tv_details.assert_not_called()
+        resolver._set_cached.assert_not_called()
+
+    def test_series_poster_no_keys_returns_none(self, resolver_no_keys):
+        self._patch_cache(resolver_no_keys)
+        assert resolver_no_keys.resolve_series_poster("Show", tmdb_id=123) is None
+        resolver_no_keys._set_cached.assert_not_called()
+
+    def test_movie_poster_by_tmdb_id(self, resolver):
+        self._patch_cache(resolver)
+        resolver._tmdb_instance = MagicMock()
+        resolver._tmdb_instance.get_movie_details.return_value = {"poster_path": "/movie.jpg"}
+
+        assert (
+            resolver.resolve_movie_poster("Movie", year=2024, tmdb_id=77)
+            == f"{TMDB_POSTER_BASE}/movie.jpg"
+        )
+        resolver._tmdb_instance.get_movie_details.assert_called_once_with(77)
+        resolver._tmdb_instance.search_movie.assert_not_called()
+        resolver._set_cached.assert_called_once()
+
+    def test_movie_poster_falls_back_to_title_search(self, resolver):
+        self._patch_cache(resolver)
+        resolver._tmdb_instance = MagicMock()
+        resolver._tmdb_instance.search_movie.return_value = {"id": 8, "poster_path": "/found.jpg"}
+        resolver._tmdb_instance.get_movie_details.return_value = None
+        resolver._tmdb_instance.get_movie_external_ids.return_value = None
+
+        assert resolver.resolve_movie_poster("Movie", year=2024) == (
+            f"{TMDB_POSTER_BASE}/found.jpg"
+        )
+        resolver._tmdb_instance.search_movie.assert_called_once_with("Movie", year=2024)
+
+
+# ---------------------------------------------------------------------------
 # _try_* helper methods
 # ---------------------------------------------------------------------------
 

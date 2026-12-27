@@ -31,6 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   translation source holds only signs, every other sidecar of that language is tried, whatever its
   tag or format (`.eng.ass` beside `.en.srt`). Before, only the SRT with the identical name was. On upgrade, translations that had failed this
   way are queued once more.
+- **Standalone Library posters for NFO-backed titles.** Series and movies whose `tvshow.nfo` / `movie.nfo`
+  already carries TMDB/TVDB IDs no longer show a placeholder when there is no poster image next to the
+  NFO (for example Jellyfin/Kodi libraries that keep artwork in their own metadata folder). The scanner
+  now fetches the poster from those IDs on the next scan while still skipping the full metadata lookup.
 
 ## [2.0.1] - 2026-12-25
 
