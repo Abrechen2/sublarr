@@ -100,6 +100,12 @@ def _ts1(conn) -> int:
     return _recover(conn, datetime.now(UTC))
 
 
+def _rs1(conn) -> int:
+    from db.migrations.versions.rs1_reopen_refused_sidecars import reopen
+
+    return reopen(conn)
+
+
 # (Alembic revision id, repair) — in migration order. Add every future data
 # migration here as well, or untracked installs never receive it.
 REPAIRS: list[tuple[str, Callable]] = [
@@ -117,6 +123,7 @@ REPAIRS: list[tuple[str, Callable]] = [
     ("al1_action_log", _al1),
     ("ts1_retry_missing_dialogue", _ts1),
     ("ja1_recent_jobs", _ja1),
+    ("rs1_reopen_refused_sidecars", _rs1),
 ]
 
 

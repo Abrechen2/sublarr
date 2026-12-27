@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A signs track no longer hides the full subtitle beside it.** When the sidecar picked as
   translation source holds only signs, every other sidecar of that language is tried, whatever its
-  tag or format (`.eng.ass` beside `.en.srt`). Before, only the SRT with the identical name was.
+  tag or format (`.eng.ass` beside `.en.srt`). Before, only the SRT with the identical name was. On upgrade, translations that had failed this
+  way are queued once more.
 
 ## [2.0.1] - 2026-12-25
 
