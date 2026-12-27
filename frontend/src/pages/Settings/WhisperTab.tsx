@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -114,7 +115,7 @@ function WhisperBackendCard({
               {backend.config_fields.map((field) => (
                 <div key={field.key} className="space-y-1">
                   <label className="flex items-center gap-1 text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                    {field.label}
+                    {serverText(field.label)}
                     {field.required && <span style={{ color: 'var(--error)' }}>*</span>}
                   </label>
                   <div className="flex items-center gap-1.5">
@@ -143,7 +144,7 @@ function WhisperBackendCard({
                     )}
                   </div>
                   {field.help && (
-                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{field.help}</p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{serverText(field.help)}</p>
                   )}
                 </div>
               ))}

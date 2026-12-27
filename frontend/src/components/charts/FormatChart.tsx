@@ -4,6 +4,7 @@ import {
   type PieLabelRenderProps,
 } from 'recharts'
 import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
+import { useTranslation } from 'react-i18next'
 
 interface Props {
   data: Record<string, number>
@@ -17,6 +18,7 @@ const FORMAT_COLORS: Record<string, string> = {
 const FALLBACK_COLOR = 'var(--text-muted)'
 
 export function FormatChart({ data }: Props) {
+  const { t: tText } = useTranslation('common')
   const chartData = useMemo(() =>
     Object.entries(data)
       .filter(([, count]) => count > 0)
@@ -29,7 +31,7 @@ export function FormatChart({ data }: Props) {
   if (chartData.length === 0) {
     return (
       <div className="flex items-center justify-center h-[250px] text-sm" style={{ color: 'var(--text-muted)' }}>
-        No format data yet
+        {tText('texts.formatChart.noFormatDataYet')}
       </div>
     )
   }

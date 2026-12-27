@@ -7,6 +7,7 @@ import { useFfprobeStats, useFfprobeCleanup, useDbVacuum } from '@/hooks/useSyst
 // ─── CacheTab ─────────────────────────────────────────────────────────────────
 
 export function CacheTab() {
+  const { t: tText } = useTranslation('common')
   const { data: stats } = useFfprobeStats()
   const { t } = useTranslation('settings')
   const cleanup = useFfprobeCleanup()
@@ -18,7 +19,7 @@ export function CacheTab() {
       {/* ffprobe cache */}
       <SettingRow
         label={t('cache_tab.ffprobe_label')}
-        description={`${stats?.count ?? '…'} entries cached`}
+        description={tText('texts.cacheTab.cached', { n: stats?.count ?? '…' })}
       >
         <button
           className="btn-secondary flex items-center gap-1.5 text-sm px-3 py-1.5 rounded"

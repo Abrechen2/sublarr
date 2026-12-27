@@ -69,13 +69,16 @@ export const SETTINGS_REGISTRY: readonly SettingsEntry[] = [
  * Search the settings registry by query string.
  * Matches against label and keywords (case-insensitive).
  */
-export function searchSettings(query: string): readonly SettingsEntry[] {
+export function searchSettings(
+  query: string,
+  labelOf: (entry: SettingsEntry) => string = (entry) => entry.label,
+): readonly SettingsEntry[] {
   if (!query.trim()) return []
 
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
 
   return SETTINGS_REGISTRY.filter((entry) => {
-    const searchable = [entry.label.toLowerCase(), ...entry.keywords]
+    const searchable = [entry.label.toLowerCase(), labelOf(entry).toLowerCase(), ...entry.keywords]
     return terms.every((term) => searchable.some((s) => s.includes(term)))
   })
 }

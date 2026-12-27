@@ -11,6 +11,7 @@ interface Props {
 }
 
 export function ProviderChart({ data }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('statistics')
   const chartData = useMemo(() =>
     Object.entries(data).map(([name, stats]) => ({
@@ -24,7 +25,7 @@ export function ProviderChart({ data }: Props) {
   if (chartData.length === 0) {
     return (
       <div className="flex items-center justify-center h-[250px] text-sm" style={{ color: 'var(--text-muted)' }}>
-        No provider data yet
+        {tText('texts.providerChart.noProviderDataYet')}
       </div>
     )
   }

@@ -16,6 +16,7 @@
  *   - ?   : help overlay
  */
 
+import i18n from '@/i18n'
 export type WaveformAction =
   | 'playPause'
   | 'loopCue'
@@ -60,7 +61,7 @@ export interface WaveformShortcut {
 }
 
 export const WAVEFORM_SHORTCUTS: readonly WaveformShortcut[] = [
-  { keys: 'space', display: 'Space', action: 'playPause', labelKey: 'playPause', group: 'playback' },
+  { keys: 'space', get display() { return i18n.t('common:texts.keymap.space') }, action: 'playPause', labelKey: 'playPause', group: 'playback' },
   { keys: 'l', display: 'L', action: 'loopCue', labelKey: 'loopCue', group: 'playback' },
   { keys: 's', display: 'S', action: 'setStart', labelKey: 'setStart', group: 'timing' },
   { keys: 'd', display: 'D', action: 'setEnd', labelKey: 'setEnd', group: 'timing' },

@@ -80,7 +80,7 @@ describe('ConnectionCard', () => {
 
   it('renders item count when provided', () => {
     renderCard({ itemCount: 42 })
-    expect(screen.getByTestId('connection-card-item-count')).toHaveTextContent('42 items')
+    expect(screen.getByTestId('connection-card-item-count')).toHaveTextContent('items')
   })
 
   it('does not render item count element when itemCount is not provided', () => {

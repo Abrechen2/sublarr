@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useTemplateVariables, useEventCatalog } from '@/hooks/useApi'
@@ -35,6 +36,7 @@ function highlightJinja(text: string): React.ReactNode[] {
 }
 
 export function TemplateEditor({ template, onChange }: TemplateEditorProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const { data: catalogData } = useEventCatalog()
   const { data: variablesData } = useTemplateVariables(template.event_type ?? undefined)
@@ -109,7 +111,7 @@ export function TemplateEditor({ template, onChange }: TemplateEditorProps) {
             >
               <option value="">{t('notifications.all_events')}</option>
               {eventTypes.map((evt) => (
-                <option key={evt.name} value={evt.name}>{evt.label || evt.name}</option>
+                <option key={evt.name} value={evt.name}>{serverText(evt.label) || evt.name}</option>
               ))}
             </select>
             <ChevronDown
@@ -235,7 +237,7 @@ export function TemplateEditor({ template, onChange }: TemplateEditorProps) {
         )}
         {showVars && variables.length === 0 && (
           <p className="mt-2 text-xs" style={{ color: 'var(--text-muted)' }}>
-            Select an event type to see available variables.
+            {tText('texts.templateEditor.selectAnEventTypeTo')}
           </p>
         )}
       </div>

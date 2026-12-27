@@ -46,6 +46,7 @@ export function WantedToolbar({
   onOpenMtPending,
   onExport,
 }: WantedToolbarProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('library')
   const { t: tc } = useTranslation('common')
   const [exportOpen, setExportOpen] = useState(false)
@@ -167,7 +168,7 @@ export function WantedToolbar({
             }}
           >
             <Languages size={14} />
-            Batch Translate
+            {tText('texts.wantedToolbar.batchTranslate')}
           </button>
         )}
         <button

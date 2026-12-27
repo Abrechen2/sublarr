@@ -1,13 +1,15 @@
+import { useTranslation } from 'react-i18next'
 interface ScoreBadgeProps {
   score: number | null;
   className?: string;
 }
 
 export function ScoreBadge({ score, className = '' }: ScoreBadgeProps) {
+  const { t: tText } = useTranslation('common')
   if (score === null) {
     return (
       <span className={`text-xs font-bold px-2.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--error-bg)] text-[var(--error)] ${className}`}>
-        Missing
+        {tText('texts.scoreBadge.missing')}
       </span>
     );
   }

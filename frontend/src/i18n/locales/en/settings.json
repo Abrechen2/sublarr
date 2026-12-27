@@ -1077,7 +1077,8 @@
     "modifier_hint": "Score modifier for all {{name}} results.",
     "no_providers_configured": "No providers configured.",
     "mt_detection_thresholds": "MT Detection Thresholds",
-    "mt_detection_desc": "Fine-tune the penalty and confidence threshold for machine-translation detection."
+    "mt_detection_desc": "Fine-tune the penalty and confidence threshold for machine-translation detection.",
+    "default_value": "def: {{value}}"
   },
   "backup_tab": {
     "scope_note": "Sublarr does not run scheduled backups on its own. Back up /config (SQLite) or the PostgreSQL database yourself. If /config sits in a named Docker volume, many backup tools skip it.",
@@ -2276,7 +2277,9 @@
         "creditThreshold": "Credit Threshold (seconds)",
         "creditThresholdHint": "Duration in seconds used to detect credit/OP/ED segments during subtitle processing.",
         "opWindow": "OP/ED Window (seconds)",
-        "opWindowHint": "Seconds from the start/end of the file considered as the opening/ending window."
+        "opWindowHint": "Seconds from the start/end of the file considered as the opening/ending window.",
+        "description": "Set global fansub group preferences applied across all library items.",
+        "summary": "Preferred and excluded fansub groups for subtitle selection. Per-series overrides take priority."
       },
       "perLanguageScores": {
         "title": "Per-Language Score Thresholds",

@@ -4,6 +4,7 @@
  * Extracted from EventsTab.tsx (pure file split, no functional changes).
  * Import as `EventsHooksTab` for backwards compatibility via EventsTab.tsx barrel.
  */
+import { serverText } from '@/lib/serverText'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -152,7 +153,7 @@ export function EventsHooksTab() {
                     className="px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   >
                     <option value="">{t('events_hooks_page.select_event')}</option>
-                    {events.map((ev) => <option key={ev.name} value={ev.name}>{ev.label}</option>)}
+                    {events.map((ev) => <option key={ev.name} value={ev.name}>{serverText(ev.label)}</option>)}
                   </select>
                 </div>
                 <div className="grid grid-cols-[1fr_auto] gap-2">
@@ -261,7 +262,7 @@ export function EventsHooksTab() {
                   >
                     <option value="">{t('events_hooks_page.select_event')}</option>
                     <option value="*">{t('hooks.all_events')}</option>
-                    {events.map((ev) => <option key={ev.name} value={ev.name}>{ev.label}</option>)}
+                    {events.map((ev) => <option key={ev.name} value={ev.name}>{serverText(ev.label)}</option>)}
                   </select>
                 </div>
                 <input

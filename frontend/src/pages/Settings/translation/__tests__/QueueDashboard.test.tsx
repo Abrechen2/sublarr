@@ -102,7 +102,7 @@ describe('QueueDashboard', () => {
       expect(screen.getByText('show.s01e01.mkv')).toBeInTheDocument()
     })
     expect(screen.getByText(/12\.5s/)).toBeInTheDocument()
-    expect(screen.getByText(/428 lines/)).toBeInTheDocument()
+    expect(screen.getByText(/428 texts\.recentJobRow\.lines/)).toBeInTheDocument()
   })
 
   it('shows cancel button on active jobs', async () => {

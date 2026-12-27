@@ -40,6 +40,7 @@ export default function SubtitlePreview({
   onSeekRequest,
   className = '',
 }: SubtitlePreviewProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('editor')
   const editorRef = useRef<ReactCodeMirrorRef>(null)
 
@@ -166,9 +167,9 @@ export default function SubtitlePreview({
             <span
               className="px-2 py-0.5 rounded text-xs font-medium"
               style={{ backgroundColor: color.bg, color: color.text }}
-              title={`Average translation quality: ${avg}%${low > 0 ? `, ${low} low-quality line${low > 1 ? 's' : ''}` : ''}`}
+              title={tText('texts.subtitlePreview.quality', { avg }) + (low > 0 ? `, ${tText('texts.subtitlePreview.lowLines', { count: low })}` : '')}
             >
-              Q: {avg}%{low > 0 ? ` · ${low} low` : ''}
+              Q: {avg}%{low > 0 ? ` · ${tText('texts.subtitlePreview.low', { n: low })}` : ''}
             </span>
           )
         })()}

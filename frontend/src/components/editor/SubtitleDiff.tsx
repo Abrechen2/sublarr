@@ -5,6 +5,7 @@ import { applySubtitleDiff, computeSubtitleDiff } from '../../api/client'
 import { useSubtitleBackup } from '../../hooks/useApi'
 import { httpStatus } from '../../lib/apiError'
 import type { SubtitleDiffEntry, SubtitleDiffResult } from '../../lib/types'
+import i18n from '@/i18n'
 
 // ── Types ───────────────────────────────────────────────────────────────────────
 
@@ -20,10 +21,10 @@ interface SubtitleDiffProps {
 }
 
 const TYPE_BADGE: Record<string, { label: string; color: string }> = {
-  unchanged: { label: 'Unchanged', color: 'var(--text-muted)' },
-  modified: { label: 'Modified', color: 'var(--warning, #f59e0b)' },
-  added: { label: 'Added', color: 'var(--success, #10b981)' },
-  removed: { label: 'Removed', color: 'var(--error, #ef4444)' },
+  unchanged: { get label() { return i18n.t('common:texts.subtitleDiff.unchanged') }, color: 'var(--text-muted)' },
+  modified: { get label() { return i18n.t('common:texts.subtitleDiff.modified') }, color: 'var(--warning, #f59e0b)' },
+  added: { get label() { return i18n.t('common:texts.subtitleDiff.added') }, color: 'var(--success, #10b981)' },
+  removed: { get label() { return i18n.t('common:texts.subtitleDiff.removed') }, color: 'var(--error, #ef4444)' },
 }
 
 function formatTime(seconds: number): string {

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * HealthRail — the right-edge "what needs attention" rail for Settings pages.
@@ -45,6 +46,7 @@ export function HealthRail({
   title = 'Health',
   collapseOk = true,
 }: HealthRailProps) {
+  const { t: tText } = useTranslation('common')
   const problems = items.filter((i) => i.severity !== 'ok')
   const okItems = items.filter((i) => i.severity === 'ok')
   const showOkDetail = !collapseOk
@@ -80,7 +82,7 @@ export function HealthRail({
                       data-testid="health-fix-link"
                       className="text-[10px] text-[var(--accent)] hover:text-[var(--accent-dim)] mt-1"
                     >
-                      {item.fix.label ?? 'Fix →'}
+                      {item.fix.label ?? tText('texts.healthRail.fix')}
                     </button>
                   )}
                 </div>
@@ -116,7 +118,7 @@ export function HealthRail({
                 <div className="flex items-start gap-2">
                   <span className="text-[11px] text-[var(--success)]">✓</span>
                   <div className="text-[11px]">
-                    {okCount} item{okCount > 1 ? 's' : ''} healthy
+                    {tText('texts.healthRail.healthy', { count: okCount })}
                   </div>
                 </div>
               </div>
@@ -127,7 +129,7 @@ export function HealthRail({
             data-testid="health-empty"
             className="text-[11px] text-muted p-2"
           >
-            Nothing to report.
+            {tText('texts.healthRail.nothingToReport')}
           </div>
         )}
       </div>

@@ -43,12 +43,13 @@ export function ChapterTab({
   onShowConfirm,
   onCancelConfirm,
 }: ChapterTabProps) {
+  const { t: tText } = useTranslation('common')
   const { t: tc } = useTranslation('common')
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div>
         <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
-          Chapter
+          {tText('texts.chapterTab.chapter')}
         </label>
         <select
           value={selectedChapterId ?? ''}
@@ -74,7 +75,7 @@ export function ChapterTab({
 
       <div>
         <label style={{ display: 'block', fontSize: 12, color: 'var(--text-muted)', marginBottom: 4 }}>
-          Offset (ms)
+          {tText('texts.chapterTab.offsetMs')}
         </label>
         <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <input
@@ -128,13 +129,13 @@ export function ChapterTab({
           ) : (
             <Eye size={12} />
           )}
-          Preview
+          {tText('texts.chapterTab.preview')}
         </button>
 
         {showConfirm ? (
           <div className="flex items-center gap-2">
             <span className="text-xs" style={{ color: 'var(--warning)' }}>
-              This will modify the file. A backup will be created.
+              {tText('texts.chapterTab.thisWillModifyTheFile')}
             </span>
             <button
               onClick={onApply}
@@ -147,14 +148,14 @@ export function ChapterTab({
               ) : (
                 <Check size={12} />
               )}
-              Confirm
+              {tText('texts.chapterTab.confirm')}
             </button>
             <button
               onClick={onCancelConfirm}
               className="px-2 py-1.5 rounded text-xs"
               style={{ color: 'var(--text-muted)' }}
             >
-              Cancel
+              {tText('texts.chapterTab.cancel')}
             </button>
           </div>
         ) : (
@@ -168,7 +169,7 @@ export function ChapterTab({
             }}
           >
             <Check size={12} />
-            Apply
+            {tText('texts.chapterTab.apply')}
           </button>
         )}
       </div>

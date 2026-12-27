@@ -110,7 +110,7 @@
   },
   "budget": {
     "title": "API-Budget heute",
-    "reset_in": "Reset in {{time}}",
+    "reset_in": "Zurückgesetzt in {{time}}",
     "disabled": "API-Budget-Überwachung ist deaktiviert",
     "loading": "Lade Budget-Status…",
     "learning_active": "Lernt — Limits angepasst um {{factor}}%",
@@ -121,7 +121,7 @@
   "sidebar": {
     "providers": "Provider-Status",
     "successRateTooltip": "Download-Erfolgsquote (erfolgreiche Downloads / Suchen, gesamt) — sagt nichts über die Erreichbarkeit aus",
-    "services": "Services",
+    "services": "Dienste",
     "disk": "Speicher",
     "diskFiles": "Dateien",
     "diskDuplicates": "Duplikate",

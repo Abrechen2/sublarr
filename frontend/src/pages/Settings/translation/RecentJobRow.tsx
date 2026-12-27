@@ -8,6 +8,7 @@ function formatFilename(path: string): string {
 }
 
 export function RecentJobRow({ job }: { job: TranslationRecentJob }) {
+  const { t: tText } = useTranslation('common')
   const { t: _t } = useTranslation('settings')
   const ok = job.status === 'ok'
   const costUsd = (job.cost_micro_usd / 1_000_000).toFixed(4)
@@ -27,7 +28,7 @@ export function RecentJobRow({ job }: { job: TranslationRecentJob }) {
       </span>
       <span className="text-xs font-mono text-muted">{job.backend}</span>
       <span className="text-xs text-muted">
-        {job.duration_s.toFixed(1)}s · ${costUsd} · {job.lines} lines
+        {job.duration_s.toFixed(1)}s · ${costUsd} · {job.lines} {tText('texts.recentJobRow.lines')}
       </span>
       {job.error_type && (
         <span className="text-xs text-error">{job.error_type}</span>

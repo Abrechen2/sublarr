@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { useUpdateConfig } from '@/hooks/useApi'
 
 export function LanguageSwitcher() {
+  const { t: tText } = useTranslation('common')
   const { i18n } = useTranslation()
   const { mutate: updateConfig } = useUpdateConfig()
   const currentLang = i18n.language?.startsWith('de') ? 'de' : 'en'
@@ -19,7 +20,7 @@ export function LanguageSwitcher() {
     <button
       data-testid="language-switcher"
       onClick={toggleLanguage}
-      aria-label={`Switch language to ${currentLang === 'en' ? 'Deutsch' : 'English'}`}
+      aria-label={tText('texts.languageSwitcher.switchTo', { language: currentLang === 'en' ? 'Deutsch' : 'English' })}
       title={currentLang === 'en' ? 'Deutsch' : 'English'}
       className="flex items-center justify-center rounded-md transition-colors duration-150"
       style={{

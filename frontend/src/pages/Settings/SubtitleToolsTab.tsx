@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSubtitleTool, usePreviewSubtitle } from '@/hooks/useApi'
@@ -38,7 +39,7 @@ export function SubtitleToolsTab() {
         toast(t('subtitle_tools_tab.tool_success', { tool }))
       },
       onError: () => {
-        setToolResult((prev) => ({ ...prev, [resultKey]: 'Failed' }))
+        setToolResult((prev) => ({ ...prev, [resultKey]: i18n.t('common:texts.subtitleToolsTab.failed') }))
         toast(t('subtitle_tools_tab.tool_failed', { tool }), 'error')
       },
     })
@@ -93,7 +94,7 @@ export function SubtitleToolsTab() {
           </button>
         </div>
         {toolResult.hi && (
-          <p className="text-xs mt-2" style={{ color: toolResult.hi === 'Failed' ? 'var(--error)' : 'var(--success)' }}>
+          <p className="text-xs mt-2" style={{ color: toolResult.hi === i18n.t('common:texts.subtitleToolsTab.failed') ? 'var(--error)' : 'var(--success)' }}>
             {t('subtitle_tools_tab.result', { value: toolResult.hi })}
           </p>
         )}
@@ -128,7 +129,7 @@ export function SubtitleToolsTab() {
           </button>
         </div>
         {toolResult.timing && (
-          <p className="text-xs mt-2" style={{ color: toolResult.timing === 'Failed' ? 'var(--error)' : 'var(--success)' }}>{t('subtitle_tools_tab.result', { value: toolResult.timing })}</p>
+          <p className="text-xs mt-2" style={{ color: toolResult.timing === i18n.t('common:texts.subtitleToolsTab.failed') ? 'var(--error)' : 'var(--success)' }}>{t('subtitle_tools_tab.result', { value: toolResult.timing })}</p>
         )}
       </div>
 
@@ -162,7 +163,7 @@ export function SubtitleToolsTab() {
           {t('subtitle_tools_tab.apply_fixes')}
         </button>
         {toolResult.fixes && (
-          <p className="text-xs mt-2" style={{ color: toolResult.fixes === 'Failed' ? 'var(--error)' : 'var(--success)' }}>{t('subtitle_tools_tab.result', { value: toolResult.fixes })}</p>
+          <p className="text-xs mt-2" style={{ color: toolResult.fixes === i18n.t('common:texts.subtitleToolsTab.failed') ? 'var(--error)' : 'var(--success)' }}>{t('subtitle_tools_tab.result', { value: toolResult.fixes })}</p>
         )}
       </div>
 

@@ -119,6 +119,7 @@ function BulkSyncPanel({
   onProgress: (d: SyncBatchProgress) => void
   onComplete: (d: SyncBatchComplete) => void
 }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('library')
   const [scope, setScope] = useState<'series' | 'library'>('library')
   const [selectedSeriesId, setSelectedSeriesId] = useState<number | ''>('')
@@ -245,9 +246,9 @@ function BulkSyncPanel({
           <div className="flex items-center justify-between text-xs text-secondary">
             <span>
               {syncState.current}/{syncState.total} &nbsp;&mdash;&nbsp;
-              <span className="text-success">{syncState.completed} synced</span>
+              <span className="text-success">{syncState.completed} {tText('texts.state.synced')}</span>
               {syncState.failed > 0 && (
-                <> &nbsp;/&nbsp; <span className="text-error">{syncState.failed} failed</span></>
+                <> &nbsp;/&nbsp; <span className="text-error">{syncState.failed} {tText('texts.state.failed')}</span></>
               )}
             </span>
             <span className="font-mono">{pct}%</span>

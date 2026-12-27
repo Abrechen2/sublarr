@@ -1,5 +1,6 @@
 import { Loader2, Wand2, X } from 'lucide-react'
 import { useBackendTemplates } from '@/hooks/useApi'
+import { useTranslation } from 'react-i18next'
 
 // ─── Template Picker Modal ────────────────────────────────────────────────────
 
@@ -10,6 +11,7 @@ export function TemplatePickerModal({
   onClose: () => void
   onApply: (backendName: string, config: Record<string, string>) => void
 }) {
+  const { t: tText } = useTranslation('common')
   const { data, isLoading } = useBackendTemplates()
   const templates = data?.templates ?? []
 
@@ -32,7 +34,7 @@ export function TemplatePickerModal({
           <div className="flex items-center gap-2">
             <Wand2 size={16} style={{ color: 'var(--accent)' }} />
             <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-              Add from Template
+              {tText('texts.templatePickerModal.addFromTemplate')}
             </span>
           </div>
           <button
@@ -54,7 +56,7 @@ export function TemplatePickerModal({
 
           {!isLoading && templates.length === 0 && (
             <div className="text-center py-8 text-sm" style={{ color: 'var(--text-muted)' }}>
-              No templates available.
+              {tText('texts.templatePickerModal.noTemplatesAvailable')}
             </div>
           )}
 
@@ -101,7 +103,7 @@ export function TemplatePickerModal({
           className="px-5 py-3 text-xs"
           style={{ borderTop: '1px solid var(--border)', color: 'var(--text-muted)' }}
         >
-          Selecting a template pre-fills base URL, model, and context window. Add your API key after applying.
+          {tText('texts.templatePickerModal.selectingATemplatePreFills')}
         </div>
       </div>
     </div>

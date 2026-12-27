@@ -15,6 +15,7 @@
  *     `minGapMs` so the cue cannot invert or collapse.
  */
 
+import i18n from '@/i18n'
 import { useEffect, useRef, useState, useCallback } from 'react'
 import WaveSurfer from 'wavesurfer.js'
 import RegionsPlugin from 'wavesurfer.js/plugins/regions'
@@ -739,7 +740,7 @@ export function useWaveformRegions({
         ov.start,
         ov.end,
         'rgba(239, 68, 68, 0.55)', // red-500 @ 55 %
-        `Overlap: cues ${ov.prevId} ↔ ${ov.nextId}`,
+        i18n.t('common:texts.waveform.overlap', { a: ov.prevId, b: ov.nextId }),
         'overlap',
       )
     }
@@ -748,7 +749,7 @@ export function useWaveformRegions({
         tg.start,
         tg.end,
         'rgba(245, 158, 11, 0.55)', // amber-500 @ 55 %
-        `Tight gap (<${gapToleranceMs} ms): cues ${tg.prevId} → ${tg.nextId}`,
+        i18n.t('common:texts.waveform.tightGap', { ms: gapToleranceMs, a: tg.prevId, b: tg.nextId }),
         'tightGap',
       )
     }

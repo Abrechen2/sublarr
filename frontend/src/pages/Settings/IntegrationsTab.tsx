@@ -53,6 +53,7 @@ function Section({ title, icon, children, defaultOpen = true }: {
 // ─── Bazarr Migration Section ───────────────────────────────────────────────
 
 function BazarrMigrationSection() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const [dbPath, setDbPath] = useState('')
   const mappingReport = useBazarrMappingReport()
@@ -122,13 +123,13 @@ function BazarrMigrationSection() {
               <div>
                 {t('integrations.bazarr.version_label')}{' '}
                 <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
-                  {report.compatibility.bazarr_version || 'Unknown'}
+                  {report.compatibility.bazarr_version || tText('texts.integrationsTab.unknown')}
                 </span>
               </div>
               <div>
                 {t('integrations.bazarr.schema_version_label')}{' '}
                 <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>
-                  {report.compatibility.schema_version || 'Unknown'}
+                  {report.compatibility.schema_version || tText('texts.integrationsTab.unknown')}
                 </span>
               </div>
             </div>
@@ -193,7 +194,7 @@ function BazarrMigrationSection() {
                     >
                       <span style={{ color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}>{table}</span>
                       <span style={{ color: 'var(--text-muted)' }}>
-                        {detail ? `${detail.row_count} rows, ${detail.columns.length} cols` : 'N/A'}
+                        {detail ? tText('texts.integrationsTab.rowsCols', { rows: detail.row_count, cols: detail.columns.length }) : 'N/A'}
                       </span>
                     </div>
                   )
@@ -387,6 +388,7 @@ function HealthConnectionBadge({ healthy }: { healthy: boolean }) {
 }
 
 function HealthServiceCard({ name, check }: { name: string; check: ExtendedHealthCheck }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   return (
     <div className="rounded-md p-3 space-y-2" style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border)' }}>
@@ -412,11 +414,11 @@ function HealthServiceCard({ name, check }: { name: string; check: ExtendedHealt
       {check.library_access.accessible && (
         <div className="text-xs" style={{ color: 'var(--text-secondary)' }}>
           <span style={{ color: 'var(--text-muted)' }}>{t('integrations.health.libraryAccess')}:</span>{' '}
-          {check.library_access.series_count != null && <span>{check.library_access.series_count} series </span>}
-          {check.library_access.movie_count != null && <span>{check.library_access.movie_count} movies </span>}
-          {check.library_access.library_count != null && <span>{check.library_access.library_count} libraries </span>}
-          {check.library_access.section_count != null && <span>{check.library_access.section_count} sections </span>}
-          {check.library_access.video_sources_count != null && <span>{check.library_access.video_sources_count} sources</span>}
+          {check.library_access.series_count != null && <span>{check.library_access.series_count} {tText('texts.integrationsTab.series')} </span>}
+          {check.library_access.movie_count != null && <span>{check.library_access.movie_count} {tText('texts.integrationsTab.movies')} </span>}
+          {check.library_access.library_count != null && <span>{check.library_access.library_count} {tText('texts.integrationsTab.libraries')} </span>}
+          {check.library_access.section_count != null && <span>{check.library_access.section_count} {tText('texts.integrationsTab.sections')} </span>}
+          {check.library_access.video_sources_count != null && <span>{check.library_access.video_sources_count} {tText('texts.integrationsTab.sources')}</span>}
         </div>
       )}
 

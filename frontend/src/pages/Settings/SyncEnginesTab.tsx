@@ -39,6 +39,7 @@ function formatOffset(ms: number | null): string {
 }
 
 export function SyncEnginesTab() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const enginesQuery = useQuery({
     queryKey: ['sync-engines', 'engines'],
@@ -59,7 +60,7 @@ export function SyncEnginesTab() {
   if (enginesQuery.isError) {
     return (
       <SettingsDetailLayout title={t('sync_engines_tab.title')}>
-        <ErrorState message="Error loading sync engine configuration." />
+        <ErrorState message={tText('texts.syncEnginesTab.errorLoadingSyncEngineConfiguration')} />
       </SettingsDetailLayout>
     )
   }
@@ -71,7 +72,7 @@ export function SyncEnginesTab() {
   return (
     <SettingsDetailLayout
       title={t('sync_engines_tab.title')}
-      subtitle="Ordered fallback chain for subtitle synchronization. The orchestrator tries each engine in turn and accepts the first sane result."
+      subtitle={tText('texts.syncEnginesTab.orderedFallbackChainForSubtitle')}
     >
       <div className="max-w-3xl space-y-6">
         <section className="bg-surface border border-border rounded-md p-4">
@@ -94,19 +95,18 @@ export function SyncEnginesTab() {
                       borderColor: engine.available ? 'var(--success)' : 'var(--error)',
                     }}
                   >
-                    {engine.available ? 'available' : 'unavailable'}
+                    {engine.available ? tText('texts.state.available') : tText('texts.state.unavailable')}
                   </span>
                   <span className="text-xs text-muted hidden md:inline">
-                    timeout {engine.timeout_s}s
+                    {tText('texts.syncEnginesTab.timeout')} {engine.timeout_s}s
                   </span>
                 </li>
               ))}
             </ol>
           )}
           <p className="text-xs text-muted mt-3">
-            Sanity threshold:{' '}
-            <code>{sanityMs} ms</code>. Engines whose computed offset exceeds this limit
-            are rejected and the next engine in the chain is tried.
+            {tText('texts.syncEnginesTab.sanityThreshold')}{' '}
+            <code>{sanityMs} ms</code>{tText('texts.syncEnginesTab.enginesWhoseComputedOffsetExceeds')}
           </p>
         </section>
 
@@ -116,8 +116,7 @@ export function SyncEnginesTab() {
             <p className="text-muted text-sm">{t('sync_engines_tab.loading_runs')}</p>
           ) : runs.length === 0 ? (
             <p className="text-muted text-sm">
-              No sync runs recorded yet. Every engine attempt (success, skip, error)
-              will appear here.
+              {tText('texts.syncEnginesTab.noSyncRunsRecordedYet')}
             </p>
           ) : (
             <ScrollList size="sm" testId="sync-runs-list">
@@ -133,12 +132,12 @@ export function SyncEnginesTab() {
                         {run.status}
                       </span>
                       <span className="text-xs text-muted">
-                        offset {formatOffset(run.offset_ms)} · {run.duration_ms} ms ·{' '}
+                        {tText('texts.syncEnginesTab.offset')} {formatOffset(run.offset_ms)} · {run.duration_ms} ms ·{' '}
                         {formatDate(run.created_at)}
                       </span>
                     </div>
                     {run.reason && (
-                      <p className="text-xs text-muted mt-1">reason: {run.reason}</p>
+                      <p className="text-xs text-muted mt-1">{tText('texts.syncEnginesTab.reason')} {run.reason}</p>
                     )}
                   </li>
                 ))}

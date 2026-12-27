@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Settings2 } from 'lucide-react'
@@ -21,9 +22,9 @@ interface Props {
 }
 
 const MOD_LABELS: Record<keyof Config, string> = {
-  hi_removal: 'HI-Removal',
-  common_fixes: 'Common Fixes',
-  credit_removal: 'Credit-Removal',
+  get hi_removal() { return i18n.t('common:texts.processingOverride.hiRemoval') },
+  get common_fixes() { return i18n.t('common:texts.processingOverride.commonFixes') },
+  get credit_removal() { return i18n.t('common:texts.processingOverride.creditRemoval') },
   auto_sync: 'Auto-Sync',
 }
 

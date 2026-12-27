@@ -25,6 +25,7 @@ import type { LibraryInstanceSelection } from '@/api/library'
 import { toast } from '@/components/shared/Toast'
 import i18n from '@/i18n'
 import type { BatchAction, SubtitleBackupCleanupRequest } from '@/lib/types'
+import { useTranslation } from 'react-i18next'
 
 // ─── Library ─────────────────────────────────────────────────────────────────
 
@@ -444,14 +445,15 @@ export function useMovieSubtitles(movieId: number | null, instance?: string | nu
 // ─── Remux ────────────────────────────────────────────────────────────────────
 
 export function useRemoveTrackFromContainer() {
+  const { t: tText } = useTranslation('common')
   return useMutation({
     mutationFn: ({ epId, trackIndex, subtitleTrackIndex }: {
       epId: number
       trackIndex: number
       subtitleTrackIndex?: number
     }) => removeTrackFromContainer(epId, trackIndex, subtitleTrackIndex),
-    onSuccess: (r) => toast(`Remux job started: ${r.job_id}`),
-    onError: () => toast('Failed to start remux job', 'error'),
+    onSuccess: (r) => toast(i18n.t('common:texts.useLibraryApi.remuxStarted') + `: ${r.job_id}`),
+    onError: () => toast(tText('texts.useLibraryApi.failedToStartRemuxJob'), 'error'),
   })
 }
 

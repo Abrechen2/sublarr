@@ -13,7 +13,7 @@
     "mediaservers": "Medienserver (Optional)",
     "scan": "Erster Scan",
     "library": "Bibliothekstyp",
-    "performance": "Performance",
+    "performance": "Leistung",
     "language": "Sprachen",
     "automation": "Automatisierung",
     "translation": "Übersetzung"
@@ -218,16 +218,16 @@
   },
   "library_step": {
     "description": "Was enthält deine Bibliothek hauptsächlich?",
-    "question": "Was möchtest du hauptsächlich verwalten? Sublarr wählt dazu passende Scoring-Voreinstellungen.",
+    "question": "Was möchtest du hauptsächlich verwalten? Sublarr wählt dazu passende Bewertungs-Voreinstellungen.",
     "anime_title": "Anime",
-    "anime_description": "ASS-first-Scoring mit Fansub-Gruppen-Unterstützung — das klassische Sublarr-Setup.",
+    "anime_description": "ASS-first-Bewertung mit Fansub-Gruppen-Unterstützung — das klassische Sublarr-Setup.",
     "movies_title": "Filme",
     "movies_description": "Hash- und Titel/Jahr-Treffer stärker gewichtet — für Filmbibliotheken.",
     "mixed_title": "Gemischte Bibliothek",
     "mixed_description": "Serien und Filme zusammen — behält die ausgewogenen Standardwerte.",
-    "help": "Das setzt nur sinnvolle Scoring-Standards. Alles bleibt später unter Einstellungen → Scoring anpassbar.",
-    "preset_applied": "Scoring-Preset \"{{preset}}\" angewendet",
-    "preset_failed": "Scoring-Preset konnte nicht angewendet werden — Standardwerte bleiben aktiv"
+    "help": "Das setzt nur sinnvolle Bewertungs-Standards. Alles bleibt später unter Einstellungen → Bewertung anpassbar.",
+    "preset_applied": "Bewertungs-Preset \"{{preset}}\" angewendet",
+    "preset_failed": "Bewertungs-Preset konnte nicht angewendet werden — Standardwerte bleiben aktiv"
   },
   "performance_step": {
     "description": "Wie viel soll Sublarr pro Suchlauf abarbeiten?",

@@ -17,6 +17,7 @@ interface SubtitleComparisonProps {
 }
 
 export function SubtitleComparison({ filePaths, onClose }: SubtitleComparisonProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   const compareMutation = useCompareSubtitles()
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -94,7 +95,7 @@ export function SubtitleComparison({ filePaths, onClose }: SubtitleComparisonPro
               color: 'var(--text-secondary)',
             }}
           >
-            Retry
+            {tText('texts.subtitleComparison.retry')}
           </button>
         </div>
       </div>
@@ -131,6 +132,7 @@ function ComparisonHeader({
   onClose?: () => void
   panelCount?: number
 }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('editor')
   return (
     <div
@@ -141,11 +143,11 @@ function ComparisonHeader({
       }}
     >
       <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-        Comparison View
+        {tText('texts.subtitleComparison.comparisonView')}
       </span>
       {panelCount !== undefined && (
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          ({panelCount} panels)
+          {tText('texts.subtitleComparison.panels', { count: panelCount })}
         </span>
       )}
       <div className="flex-1" />

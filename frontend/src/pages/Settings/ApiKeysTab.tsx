@@ -25,6 +25,7 @@ function ServiceKeyCard({
   onUpdate: (service: string, keyName: string, value: string) => void
   onTest: (service: string) => void
 }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
   const [editingKey, setEditingKey] = useState<string | null>(null)
@@ -144,7 +145,7 @@ function ServiceKeyCard({
                       ? key.masked_value
                       : key.status === 'configured'
                         ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022'
-                        : '(not set)'}
+                        : tText('texts.apiKeysTab.notSet')}
                   </code>
                   {key.status === 'configured' && (
                     <button

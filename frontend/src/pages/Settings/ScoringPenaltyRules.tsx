@@ -5,6 +5,7 @@
  * current weight) with an inline number input + slider to override the
  * weight. Setting a weight to 0 disables the rule in the pipeline.
  */
+import { serverText } from '@/lib/serverText'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Loader2, Save } from 'lucide-react'
@@ -51,7 +52,7 @@ export function ScoringPenaltyRules() {
     updateRule.mutate(
       { ruleId: rule.rule_id, weight },
       {
-        onSuccess: () => toast(tc('settings:scoring_penalty.toast_rule_saved', { name: rule.label || rule.rule_id })),
+        onSuccess: () => toast(tc('settings:scoring_penalty.toast_rule_saved', { name: serverText(rule.label) || rule.rule_id })),
         onError: () => toast(tc('settings:scoring_penalty.toast_rule_save_failed'), 'error'),
       },
     )
@@ -75,8 +76,8 @@ export function ScoringPenaltyRules() {
         return (
           <FormGroup
             key={rule.rule_id}
-            label={rule.label || rule.rule_id}
-            hint={rule.description}
+            label={serverText(rule.label) || rule.rule_id}
+            hint={serverText(rule.description)}
             data-testid={`form-group-penalty-rule-${rule.rule_id}`}
           >
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>

@@ -99,11 +99,12 @@ function buildEntries(t: TFn): { pages: SearchEntry[]; all: SearchEntry[] } {
     const help = f.descriptionKey
       ? `${t(`settings:${f.descriptionKey}`, { lng: 'de' })} ${t(`settings:${f.descriptionKey}`, { lng: 'en' })}`
       : ''
+    const label = t(`texts.settingsFields.${f.key}`)
     return {
       type: 'setting',
-      label: f.label,
+      label,
       sublabel: group ? t(`settings_search.groups.${group}`) : f.tab,
-      searchText: [f.label, help, f.tab].join(' ').toLowerCase(),
+      searchText: [label, f.label, help, f.tab].join(' ').toLowerCase(),
       href: TAB_TO_ROUTE[f.tab] ?? '/settings/general',
       fieldKey: f.key,
     }

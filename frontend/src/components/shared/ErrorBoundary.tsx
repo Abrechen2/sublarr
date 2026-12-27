@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
+import i18n from '@/i18n'
 
 interface Props {
   children: ReactNode
@@ -50,10 +51,10 @@ export class ErrorBoundary extends Component<Props, State> {
               <AlertTriangle size={24} style={{ color: 'var(--warning)' }} />
             </div>
             <h1 className="text-lg font-bold mb-2" style={{ color: 'var(--text-primary)' }}>
-              Something went wrong
+              {i18n.t('common:texts.errorBoundary.somethingWentWrong')}
             </h1>
             <p className="text-sm mb-4" style={{ color: 'var(--text-secondary)' }}>
-              An unexpected error occurred. Please reload the page.
+              {i18n.t('common:texts.errorBoundary.anUnexpectedErrorOccurredPlease')}
             </p>
             {this.state.error && (
               <pre
@@ -74,7 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
               style={{ backgroundColor: 'var(--accent)' }}
             >
               <RefreshCw size={14} />
-              Reload Page
+              {i18n.t('common:texts.errorBoundary.reloadPage')}
             </button>
           </div>
         </div>

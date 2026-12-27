@@ -23,6 +23,7 @@ interface SyncModalProps {
 type JobStatus = 'idle' | 'starting' | 'queued' | 'running' | 'completed' | 'failed'
 
 export function SyncModal({ episodeId, subtitlePath, videoPath, onClose, onComplete }: SyncModalProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   const [engines, setEngines] = useState<Record<string, boolean>>({})
   const [engine, setEngine] = useState<'ffsubsync' | 'alass'>('ffsubsync')
@@ -161,7 +162,7 @@ export function SyncModal({ episodeId, subtitlePath, videoPath, onClose, onCompl
           {/* Engine selector */}
           <div>
             <p className="text-xs font-medium mb-2" style={{ color: 'var(--text-secondary)' }}>
-              Engine
+              {tText('texts.syncModal.engine')}
             </p>
             <div className="flex gap-2">
               {(['ffsubsync', 'alass'] as const).map((e) => (

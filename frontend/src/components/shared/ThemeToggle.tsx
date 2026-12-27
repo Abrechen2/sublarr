@@ -28,7 +28,7 @@ export function ThemeToggle() {
     <button
       data-testid="theme-toggle"
       onClick={cycleTheme}
-      aria-label={`Theme: ${label}`}
+      aria-label={t('texts.themeToggle.theme', { label })}
       title={label}
       className="flex items-center justify-center rounded-md transition-colors duration-150"
       style={{

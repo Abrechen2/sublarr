@@ -1,4 +1,5 @@
 import { AlertTriangle } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 const HIGH_RISK = new Set(['filesystem', 'subprocess'])
 
@@ -9,6 +10,7 @@ interface Props {
 }
 
 export function CapabilityWarningModal({ plugin, onConfirm, onCancel }: Props) {
+  const { t: tText } = useTranslation('common')
   const risky = plugin.capabilities.filter((c) => HIGH_RISK.has(c))
 
   return (
@@ -26,11 +28,11 @@ export function CapabilityWarningModal({ plugin, onConfirm, onCancel }: Props) {
         <div className="flex items-center gap-3 mb-4">
           <AlertTriangle className="w-6 h-6 text-yellow-400 shrink-0" />
           <h2 id="cap-warning-title" className="text-lg font-semibold">
-            Community Plugin — Elevated Permissions
+            {tText('texts.capabilityWarningModal.communityPluginElevatedPermissions')}
           </h2>
         </div>
         <p className="text-gray-300 text-sm mb-3">
-          <strong>{plugin.display_name}</strong> declares the following capabilities:
+          <strong>{plugin.display_name}</strong> {tText('texts.capabilityWarningModal.declaresTheFollowingCapabilities')}
         </p>
         <ul className="mb-4 space-y-1">
           {risky.map((cap) => (
@@ -40,7 +42,7 @@ export function CapabilityWarningModal({ plugin, onConfirm, onCancel }: Props) {
           ))}
         </ul>
         <p className="text-gray-400 text-sm mb-6">
-          Community code runs inside the Sublarr process. Only install if you trust the source.
+          {tText('texts.capabilityWarningModal.communityCodeRunsInsideThe')}
         </p>
         <div className="flex gap-3 justify-end">
           <button
@@ -48,13 +50,13 @@ export function CapabilityWarningModal({ plugin, onConfirm, onCancel }: Props) {
             onClick={onCancel}
             className="px-4 py-2 bg-gray-700 hover:bg-gray-600 text-white rounded"
           >
-            Cancel
+            {tText('texts.capabilityWarningModal.cancel')}
           </button>
           <button
             onClick={onConfirm}
             className="px-4 py-2 bg-yellow-600 hover:bg-yellow-500 text-white rounded"
           >
-            Install anyway
+            {tText('texts.capabilityWarningModal.installAnyway')}
           </button>
         </div>
       </div>

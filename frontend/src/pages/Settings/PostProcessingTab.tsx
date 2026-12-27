@@ -1,3 +1,5 @@
+import i18n from '@/i18n'
+import { serverText } from '@/lib/serverText'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -46,6 +48,7 @@ interface OpConfigFormProps {
 }
 
 function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
+  const { t: tText } = useTranslation('common')
   const qc = useQueryClient()
   const cfgQuery = useQuery({
     queryKey: ['post-processing', 'op-config', opId],
@@ -65,7 +68,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
       onClose()
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Save failed'
+      const msg = err instanceof Error ? err.message : i18n.t('common:texts.postProcessingTab.saveFailed')
       setError(msg)
     },
   })
@@ -73,7 +76,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
   if (cfgQuery.isLoading) {
     return (
       <div className="mt-2 p-3 bg-page rounded border border-border text-xs text-muted">
-        Loading…
+        {tText('texts.postProcessingTab.loading')}
       </div>
     )
   }
@@ -83,7 +86,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
         className="mt-2 p-3 bg-page rounded border border-border text-xs"
         style={{ color: 'var(--error)' }}
       >
-        Failed to load config
+        {tText('texts.postProcessingTab.failedToLoadConfig')}
       </div>
     )
   }
@@ -92,7 +95,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
   if (schema.length === 0) {
     return (
       <div className="mt-2 p-3 bg-page rounded border border-border text-xs text-muted">
-        No configuration for this op.
+        {tText('texts.postProcessingTab.noConfigurationForThisOp')}
       </div>
     )
   }
@@ -113,7 +116,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
     <form
       className="mt-2 p-3 bg-page rounded border border-border space-y-2"
       onSubmit={onSubmit}
-      aria-label={`configure ${opId}`}
+      aria-label={tText('texts.postProcessingTab.configureOp', { op: opId })}
     >
       {schema.map((entry) => {
         const inputType =
@@ -125,7 +128,7 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
         return (
           <div key={entry.key} className="flex flex-col gap-1">
             <label className="text-xs text-muted" htmlFor={`${opId}-${entry.key}`}>
-              {entry.label}
+              {serverText(entry.label)}
               {entry.required ? ' *' : ''}
             </label>
             <input
@@ -152,14 +155,14 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
           className="text-xs px-3 py-1 rounded border border-border bg-surface hover:bg-surface-hover"
           disabled={mut.isPending}
         >
-          {mut.isPending ? 'Saving…' : 'Save'}
+          {mut.isPending ? tText('texts.postProcessingTab.saving') : tText('texts.postProcessingTab.save')}
         </button>
         <button
           type="button"
           className="text-xs px-3 py-1 rounded border border-border"
           onClick={onClose}
         >
-          Cancel
+          {tText('texts.postProcessingTab.cancel')}
         </button>
       </div>
     </form>
@@ -186,6 +189,7 @@ const OPS_WITH_CONFIG = new Set<string>([
 ])
 
 function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionProps) {
+  const { t: tText } = useTranslation('common')
   const available = ops.map((op) => op.op_id)
   const opById = new Map(ops.map((op) => [op.op_id, op] as const))
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null)
@@ -216,7 +220,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
       <h2 className="font-medium mb-3 capitalize">{trigger.replace('_', ' ')}</h2>
       {configured.length === 0 ? (
         <p className="text-muted text-sm mb-3">
-          No ops configured for this trigger.
+          {tText('texts.postProcessingTab.noOpsConfiguredForThis')}
         </p>
       ) : (
         <ul className="space-y-2 mb-3">
@@ -234,7 +238,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                   <code className="text-sm flex-1">{opId}</code>
                   {meta && (
                     <span className="text-xs text-muted hidden md:inline">
-                      {meta.label}
+                      {serverText(meta.label)}
                     </span>
                   )}
                   {hasConfig && (
@@ -242,10 +246,10 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                       type="button"
                       className="text-xs px-2 py-1 rounded border border-border hover:bg-surface-hover"
                       onClick={() => setExpandedIdx(isExpanded ? null : idx)}
-                      aria-label={`configure ${opId}`}
+                      aria-label={tText('texts.postProcessingTab.configureOp', { op: opId })}
                       aria-expanded={isExpanded}
                     >
-                      {isExpanded ? 'Close' : 'Configure'}
+                      {isExpanded ? tText('texts.postProcessingTab.close') : tText('texts.postProcessingTab.configure')}
                     </button>
                   )}
                   <button
@@ -253,7 +257,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                     className="text-xs px-2 py-1 rounded border border-border hover:bg-surface-hover"
                     onClick={() => move(idx, -1)}
                     disabled={idx === 0}
-                    aria-label={`move ${opId} up`}
+                    aria-label={tText('texts.postProcessingTab.moveUp', { op: opId })}
                   >
                     ↑
                   </button>
@@ -262,7 +266,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                     className="text-xs px-2 py-1 rounded border border-border hover:bg-surface-hover"
                     onClick={() => move(idx, 1)}
                     disabled={idx === configured.length - 1}
-                    aria-label={`move ${opId} down`}
+                    aria-label={tText('texts.postProcessingTab.moveDown', { op: opId })}
                   >
                     ↓
                   </button>
@@ -271,9 +275,9 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                     className="text-xs px-2 py-1 rounded border"
                     style={{ color: 'var(--error)', borderColor: 'var(--error)' }}
                     onClick={() => remove(idx)}
-                    aria-label={`remove ${opId}`}
+                    aria-label={tText('texts.postProcessingTab.removeOp', { op: opId })}
                   >
-                    remove
+                    {tText('texts.postProcessingTab.remove')}
                   </button>
                 </div>
                 {isExpanded && hasConfig && (
@@ -291,12 +295,12 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
           add(e.target.value)
           e.currentTarget.value = ''
         }}
-        aria-label={`add op to ${trigger}`}
+        aria-label={tText('texts.postProcessingTab.addOpTo', { trigger })}
       >
-        <option value="">+ add op…</option>
+        <option value="">{tText('texts.postProcessingTab.addOp')}</option>
         {ops.map((op) => (
           <option key={op.op_id} value={op.op_id}>
-            {op.label}
+            {serverText(op.label)}
           </option>
         ))}
       </select>
@@ -305,6 +309,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
 }
 
 export function PostProcessingTab() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const qc = useQueryClient()
   const opsQuery = useQuery({
@@ -331,7 +336,7 @@ export function PostProcessingTab() {
   if (opsQuery.isError || cfgQuery.isError) {
     return (
       <SettingsDetailLayout title={t('post_processing_tab.title')}>
-        <ErrorState message="Error loading post-processing config." />
+        <ErrorState message={tText('texts.postProcessingTab.errorLoadingPostProcessingConfig')} />
       </SettingsDetailLayout>
     )
   }

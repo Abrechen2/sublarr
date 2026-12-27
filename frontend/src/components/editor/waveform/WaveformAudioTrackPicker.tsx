@@ -12,6 +12,7 @@
  */
 
 import type { AudioTrack } from '@/api/system/tools'
+import { useTranslation } from 'react-i18next'
 
 export interface WaveformAudioTrackPickerProps {
   tracks: AudioTrack[]
@@ -38,11 +39,12 @@ export function WaveformAudioTrackPicker({
   selectedAudioIdx,
   onChange,
 }: WaveformAudioTrackPickerProps) {
+  const { t: tText } = useTranslation('common')
   if (tracks.length <= 1) return null
 
   return (
     <label className="flex items-center gap-1.5 text-xs text-muted">
-      Track:
+      {tText('texts.waveformAudioTrackPicker.track')}
       <select
         value={selectedAudioIdx}
         onChange={(e) => onChange(Number(e.target.value))}

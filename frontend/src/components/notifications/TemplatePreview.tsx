@@ -10,6 +10,7 @@ interface TemplatePreviewProps {
 }
 
 export function TemplatePreview({ templateId, titleTemplate, bodyTemplate }: TemplatePreviewProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const preview = usePreviewNotificationTemplate()
   const [renderedTitle, setRenderedTitle] = useState<string>('')
@@ -74,7 +75,7 @@ export function TemplatePreview({ templateId, titleTemplate, bodyTemplate }: Tem
             {preview.isPending ? (
               <Loader2 size={14} className="animate-spin inline" />
             ) : (
-              renderedTitle || 'Notification Title'
+              renderedTitle || tText('texts.templatePreview.notificationTitle')
             )}
           </span>
         </div>
@@ -84,7 +85,7 @@ export function TemplatePreview({ templateId, titleTemplate, bodyTemplate }: Tem
           style={{ backgroundColor: 'var(--bg-surface)' }}
         >
           <p className="text-sm whitespace-pre-wrap" style={{ color: 'var(--text-primary)' }}>
-            {renderedBody || 'Notification body will appear here...'}
+            {renderedBody || tText('texts.templatePreview.notificationBodyWillAppearHere')}
           </p>
         </div>
         {/* Footer */}
@@ -92,7 +93,7 @@ export function TemplatePreview({ templateId, titleTemplate, bodyTemplate }: Tem
           className="px-4 py-1.5 text-[10px]"
           style={{ backgroundColor: 'var(--bg-primary)', color: 'var(--text-muted)' }}
         >
-          Sublarr Notification Preview
+          {tText('texts.templatePreview.sublarrNotificationPreview')}
         </div>
       </div>
     </div>

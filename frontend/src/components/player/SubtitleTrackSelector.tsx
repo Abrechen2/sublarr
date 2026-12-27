@@ -9,6 +9,7 @@ interface Props {
 }
 
 export function SubtitleTrackSelector({ tracks, activeIndex, onChange }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   if (tracks.length === 0) return null
 
@@ -23,7 +24,7 @@ export function SubtitleTrackSelector({ tracks, activeIndex, onChange }: Props) 
         className="appearance-none bg-transparent text-sm text-[var(--text-muted)] pr-6 cursor-pointer hover:text-[var(--text-primary)] transition-colors"
         aria-label={t('subtitle_track_label')}
       >
-        <option value={-1}>Off</option>
+        <option value={-1}>{tText('texts.subtitleTrackSelector.off')}</option>
         {tracks.map((t, i) => (
           <option key={t.path} value={i}>
             {t.label}

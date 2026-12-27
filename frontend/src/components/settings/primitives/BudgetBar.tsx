@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 
 /**
  * BudgetBar — live quota indicator for per-provider rate limits.
@@ -35,6 +36,7 @@ export function BudgetBar({
   hardStop = true,
   extras,
 }: BudgetBarProps) {
+  const { t: tText } = useTranslation('common')
   const safeTotal = Math.max(total, 1)
   const pctRaw = (used / safeTotal) * 100
   const pct = Math.max(0, Math.min(100, pctRaw))
@@ -75,11 +77,11 @@ export function BudgetBar({
 
       <div className="flex gap-4 mt-2 text-[10px] text-muted flex-wrap">
         <span>
-          Remaining: <strong className="text-foreground">{formatNumber(remaining)}</strong>
+          {tText('texts.budgetBar.remaining')} <strong className="text-foreground">{formatNumber(remaining)}</strong>
         </span>
         {resetsIn && (
           <span>
-            Reset in: <strong className="text-foreground">{resetsIn}</strong>
+            {tText('texts.budgetBar.resetIn')} <strong className="text-foreground">{resetsIn}</strong>
           </span>
         )}
         <span
@@ -89,7 +91,7 @@ export function BudgetBar({
               : 'bg-[rgba(232,163,61,0.12)] text-[var(--warning)]'
           }`}
         >
-          {hardStop ? '● hard stop' : '⚠ warn only'}
+          {hardStop ? tText('texts.budgetBar.hardStop') : tText('texts.budgetBar.warnOnly')}
         </span>
         {extras}
       </div>

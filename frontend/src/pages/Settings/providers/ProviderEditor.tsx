@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
@@ -397,8 +398,8 @@ export function ProviderEditor({
               return (
                 <SettingRow
                   key={field.key}
-                  label={field.label}
-                  description={field.help || getFieldDescription(field.key, field.label, ts)}
+                  label={serverText(field.label)}
+                  description={serverText(field.help) || getFieldDescription(field.key, field.label, ts)}
                   htmlFor={inputId}
                 >
                   <div className="w-full">

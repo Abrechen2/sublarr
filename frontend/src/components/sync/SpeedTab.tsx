@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * Speed tab — multiply subtitle timing by a speed factor.
  */
@@ -8,10 +9,11 @@ interface SpeedTabProps {
 }
 
 export function SpeedTab({ speedFactor, onSpeedChange }: SpeedTabProps) {
+  const { t: tText } = useTranslation('common')
   return (
     <div className="space-y-2">
       <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-        Speed Factor
+        {tText('texts.speedTab.speedFactor')}
       </label>
       <div className="space-y-2">
         <input

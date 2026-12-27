@@ -7,6 +7,7 @@
 
 import { useState } from 'react'
 import { Columns2, Check } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface AvailableFile {
   path: string
@@ -26,6 +27,7 @@ export function ComparisonSelector({
   onClose,
   maxPanels = 4,
 }: ComparisonSelectorProps) {
+  const { t: tText } = useTranslation('common')
   const [selected, setSelected] = useState<Set<string>>(new Set())
 
   const toggleFile = (path: string) => {
@@ -55,11 +57,11 @@ export function ComparisonSelector({
         <div className="flex items-center gap-2">
           <Columns2 size={16} style={{ color: 'var(--accent)' }} />
           <span className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-            Select Files to Compare
+            {tText('texts.comparisonSelector.selectFilesToCompare')}
           </span>
         </div>
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-          {selected.size} of {Math.min(availableFiles.length, maxPanels)} selected
+          {tText('texts.comparisonSelector.selectedOf', { selected: selected.size, max: Math.min(availableFiles.length, maxPanels) })}
         </span>
       </div>
 
@@ -94,7 +96,7 @@ export function ComparisonSelector({
 
         {availableFiles.length === 0 && (
           <div className="text-center py-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-            No subtitle files available for comparison.
+            {tText('texts.comparisonSelector.noSubtitleFilesAvailableFor')}
           </div>
         )}
       </div>
@@ -110,7 +112,7 @@ export function ComparisonSelector({
             className="px-3 py-1.5 rounded text-xs font-medium transition-colors"
             style={{ color: 'var(--text-muted)' }}
           >
-            Cancel
+            {tText('texts.comparisonSelector.cancel')}
           </button>
         )}
         <button
@@ -124,7 +126,7 @@ export function ComparisonSelector({
           }}
         >
           <Columns2 size={12} />
-          Compare ({selected.size})
+          {tText('texts.comparisonSelector.compare', { n: selected.size })}
         </button>
       </div>
     </div>

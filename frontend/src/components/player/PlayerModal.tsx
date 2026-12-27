@@ -23,6 +23,7 @@ export function PlayerModal({
   onClose,
   onSeekReady,
 }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   const [activeIndex, setActiveIndex] = useState<number | null>(
     subtitleTracks.length > 0 ? initialTrackIndex : null,
@@ -85,7 +86,7 @@ export function PlayerModal({
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
           <h2 id="player-modal-title" className="text-sm font-medium text-[var(--text-primary)] truncate">
-            Preview
+            {tText('texts.playerModal.preview')}
           </h2>
           <div className="flex items-center gap-4">
             {subtitleTracks.length > 0 && (

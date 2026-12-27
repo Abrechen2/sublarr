@@ -7,6 +7,7 @@
  */
 
 import type { SubtitleCue } from '@/lib/types'
+import { useTranslation } from 'react-i18next'
 
 interface SubtitleTimelineProps {
   cues: SubtitleCue[]
@@ -49,13 +50,14 @@ export default function SubtitleTimeline({
   styles,
   className = '',
 }: SubtitleTimelineProps) {
+  const { t: tText } = useTranslation('common')
   if (totalDuration === 0 || cues.length === 0) {
     return (
       <div
         className={`relative h-8 rounded overflow-hidden flex items-center justify-center text-xs ${className}`}
         style={{ backgroundColor: 'var(--bg-elevated)', color: 'var(--text-muted)' }}
       >
-        No cues
+        {tText('texts.subtitleTimeline.noCues')}
       </div>
     )
   }

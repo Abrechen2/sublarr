@@ -28,6 +28,7 @@ export function OCRExtractor({
   onExtracted,
   className = '',
 }: OCRExtractorProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   const [isExtracting, setIsExtracting] = useState(false)
   const [previewFrame, setPreviewFrame] = useState<OCRPreviewResult | null>(null)
@@ -108,7 +109,7 @@ export function OCRExtractor({
             <div className="mb-2">
               <img
                 src={withBase(`/api/v1/ocr/preview?file_path=${encodeURIComponent(filePath)}&timestamp=${timestamp}&download=true`)}
-                alt="OCR Preview"
+                alt={tText('texts.oCRExtractor.ocrPreview')}
                 className="max-w-full h-auto rounded"
               />
             </div>

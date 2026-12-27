@@ -211,7 +211,7 @@ function CategoryCard({
             color: 'var(--text-muted)',
           }}
         >
-          {category.badge}
+          {t(`texts.settingsBadge.${category.id}`)}
         </div>
       )}
 

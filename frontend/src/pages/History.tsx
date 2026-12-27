@@ -21,6 +21,7 @@ import type { FilterDef, ActiveFilter } from '@/components/filters/FilterBar'
 import { BatchActionBar } from '@/components/batch/BatchActionBar'
 import { useSelectionStore } from '@/stores/selectionStore'
 import type { FilterCondition } from '@/lib/types'
+import i18n from '@/i18n'
 
 const PROVIDER_FILTERS = ['all', 'animetosho', 'jimaku', 'opensubtitles', 'subdl'] as const
 
@@ -268,8 +269,8 @@ const HISTORY_FILTERS: FilterDef[] = [
     { value: 'ass', label: 'ASS' },
     { value: 'srt', label: 'SRT' },
   ]},
-  { key: 'language', label: 'Language', type: 'text' as const },
-  { key: 'file_path', label: 'File Path', type: 'text' as const },
+  { key: 'language', get label() { return i18n.t('common:texts.history.language') }, type: 'text' as const },
+  { key: 'file_path', get label() { return i18n.t('common:texts.history.filePath') }, type: 'text' as const },
 ]
 
 function SummaryCard({ icon: Icon, label, value, color }: {

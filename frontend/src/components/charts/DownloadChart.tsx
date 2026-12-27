@@ -2,6 +2,7 @@ import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from 'recharts'
 import { CHART_TOOLTIP_WRAPPER_STYLE } from '@/lib/chartTooltip'
+import { useTranslation } from 'react-i18next'
 
 interface DownloadData {
   provider_name: string
@@ -14,10 +15,11 @@ interface Props {
 }
 
 export function DownloadChart({ data }: Props) {
+  const { t: tText } = useTranslation('common')
   if (data.length === 0) {
     return (
       <div className="flex items-center justify-center h-[250px] text-sm" style={{ color: 'var(--text-muted)' }}>
-        No download data yet
+        {tText('texts.downloadChart.noDownloadDataYet')}
       </div>
     )
   }

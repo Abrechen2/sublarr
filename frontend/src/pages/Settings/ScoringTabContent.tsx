@@ -6,6 +6,7 @@
  * This is the legacy ScoringTab — the redesigned version lives in ScoringTab.tsx.
  * Import via EventsTab.tsx barrel for LegacySettings backwards compatibility.
  */
+import { serverText } from '@/lib/serverText'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -401,7 +402,7 @@ export function ScoringTab() {
             >
               <option value="">{t('scoring.select_preset')}</option>
               {(presets ?? []).map((p: { name: string; description: string }) => (
-                <option key={p.name} value={p.name}>{p.name} — {p.description}</option>
+                <option key={p.name} value={p.name}>{serverText(p.name)} — {serverText(p.description)}</option>
               ))}
             </select>
           </div>

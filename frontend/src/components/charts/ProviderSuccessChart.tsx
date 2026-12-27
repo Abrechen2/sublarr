@@ -16,6 +16,7 @@ interface Props {
 }
 
 export function ProviderSuccessChart({ data, height = 250 }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('statistics')
   if (data.length === 0) {
     return (
@@ -23,7 +24,7 @@ export function ProviderSuccessChart({ data, height = 250 }: Props) {
         className="flex items-center justify-center text-sm"
         style={{ color: 'var(--text-muted)', height }}
       >
-        No provider data yet
+        {tText('texts.providerSuccessChart.noProviderDataYet')}
       </div>
     )
   }

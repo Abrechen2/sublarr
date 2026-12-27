@@ -9,15 +9,15 @@
     "detected": "Erkannt: {{cpu}} Cores · {{ram}} GB RAM",
     "recommended_badge": "Empfohlen",
     "light": {
-      "title": "Light",
+      "title": "Leicht",
       "desc": "Schwache Hardware (Pi, NAS). 100 Items/Lauf."
     },
     "balanced": {
-      "title": "Balanced",
+      "title": "Ausgewogen",
       "desc": "Mittelklasse. 500 Items/Lauf. Empfohlen für die meisten."
     },
     "aggressive": {
-      "title": "Aggressive",
+      "title": "Aggressiv",
       "desc": "Starker Server. 2000 Items/Lauf."
     },
     "custom_link": "Benutzerdefiniert (erweiterte Einstellungen)",

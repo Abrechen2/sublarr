@@ -11,6 +11,7 @@ interface Props {
 }
 
 export function QualityTrendChart({ data, height = 250 }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('statistics')
   if (data.length === 0) {
     return (
@@ -18,7 +19,7 @@ export function QualityTrendChart({ data, height = 250 }: Props) {
         className="flex items-center justify-center text-sm"
         style={{ color: 'var(--text-muted)', height }}
       >
-        No quality data yet
+        {tText('texts.qualityTrendChart.noQualityDataYet')}
       </div>
     )
   }

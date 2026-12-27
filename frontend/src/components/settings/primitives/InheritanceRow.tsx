@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react'
+import i18n from '@/i18n'
+import { useTranslation } from 'react-i18next'
 
 /**
  * InheritanceRow — a single resolved setting with its inheritance chain.
@@ -48,23 +50,23 @@ interface PillStyle {
 const PILL_STYLES: Record<InheritanceSource, PillStyle> = {
   overridden: {
     cls: 'bg-[rgba(232,163,61,0.12)] text-[var(--warning)]',
-    label: 'overridden',
+    get label() { return i18n.t('common:texts.inheritanceRow.overridden') },
   },
   inherited: {
     cls: 'bg-[rgba(29,184,212,0.10)] text-[var(--accent)]',
-    label: 'inherited',
+    get label() { return i18n.t('common:texts.inheritanceRow.inherited') },
   },
   set: {
     cls: 'bg-[rgba(29,184,212,0.10)] text-[var(--accent)]',
-    label: 'set here',
+    get label() { return i18n.t('common:texts.inheritanceRow.setHere') },
   },
   default: {
     cls: 'bg-[var(--bg-primary)] text-[var(--text-muted)] border border-[var(--border)]',
-    label: 'default',
+    get label() { return i18n.t('common:texts.inheritanceRow.default') },
   },
   'n/a': {
     cls: 'bg-[var(--bg-primary)] text-[var(--text-muted)] border border-[var(--border)]',
-    label: 'n/a',
+    get label() { return i18n.t('common:texts.inheritanceRow.na') },
   },
 }
 
@@ -75,8 +77,9 @@ export function InheritanceRow({
   effective,
   controls,
   onOverride,
-  overrideLabel = 'Override →',
+  overrideLabel,
 }: InheritanceRowProps) {
+  const { t: tText } = useTranslation('common')
   const pill = PILL_STYLES[source]
   const isMuted = source === 'n/a'
   const showFrom = inheritedFrom && source === 'inherited'
@@ -95,10 +98,10 @@ export function InheritanceRow({
           <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${pill.cls}`}>
             {pill.label}
           </span>
-          {showFrom && <span className="text-[10px] text-muted">from {inheritedFrom}</span>}
+          {showFrom && <span className="text-[10px] text-muted">{tText('texts.inheritanceRow.from', { source: inheritedFrom })}</span>}
         </div>
         <div className="text-[12px] text-foreground">
-          effective: <strong>{effective}</strong>
+          {tText('texts.inheritanceRow.effective')} <strong>{effective}</strong>
         </div>
         {controls && <div className="mt-2">{controls}</div>}
       </div>
@@ -110,7 +113,7 @@ export function InheritanceRow({
           data-testid="inheritance-override-btn"
           className="text-[11px] text-[var(--accent)] hover:text-[var(--accent-dim)] flex-shrink-0"
         >
-          {overrideLabel}
+          {overrideLabel ?? tText('texts.inheritanceRow.override')}
         </button>
       )}
     </div>

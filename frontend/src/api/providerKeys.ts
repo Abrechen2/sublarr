@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { api } from './client'
 
 export interface ProviderKey {
@@ -74,6 +75,6 @@ export async function testConnection(
     if (axiosErr.response?.data && typeof axiosErr.response.data === 'object') {
       return axiosErr.response.data
     }
-    return { ok: false, message: 'Request failed' }
+    return { ok: false, message: i18n.t('common:texts.api.requestFailed') }
   }
 }

@@ -41,7 +41,7 @@
     "media_servers": "Medienserver",
     "whisper": "Whisper",
     "events_hooks": "Events & Hooks",
-    "scoring": "Scoring",
+    "scoring": "Bewertung",
     "backup": "Backup",
     "subtitle_tools": "Untertitel-Werkzeuge",
     "cleanup": "Bereinigung",
@@ -383,7 +383,7 @@
       "all_added": "Alle Provider sind bereits in der Liste.",
       "badge_free": "Gratis",
       "badge_api_key": "API Key",
-      "badge_login": "Login"
+      "badge_login": "Anmeldung"
     }
   },
   "config_export": {
@@ -642,7 +642,7 @@
   "category_translation": "Übersetzung",
   "category_providers": "Provider",
   "category_jobs": "Hintergrundjobs",
-  "category_auth": "Auth",
+  "category_auth": "Anmeldung",
   "log_rotation_saved_live": "Rotationseinstellungen sofort übernommen",
   "show_timestamps": "Zeitstempel anzeigen",
   "wrap_lines": "Lange Zeilen umbrechen",
@@ -673,7 +673,7 @@
   "support_bool_yes": "Ja",
   "support_bool_no": "Nein",
   "support_section_database": "Datenbank",
-  "support_section_scheduler": "Scheduler",
+  "support_section_scheduler": "Zeitplaner",
   "support_section_queues": "Warteschlangen",
   "hooks": {
     "shell_hooks": "Shell-Hooks",
@@ -744,14 +744,14 @@
     "mt_on_original_found_auto_replace": "Automatisch ersetzen (die maschinelle Übersetzung geht in den Papierkorb)",
     "mt_min_original_score_label": "Mindest-Score für das Original",
     "mt_min_original_score_help": "Die maschinelle Übersetzung selbst hat immer Score 0, daher akzeptiert der Standardwert 1 jeden echten Treffer. Erhöhe diesen Wert, um einen stärkeren Kandidaten zu verlangen, bevor er die maschinelle Übersetzung ersetzt (oder als Ersatz vorgeschlagen wird).",
-    "provider_scoring_title": "Provider & Scoring",
+    "provider_scoring_title": "Provider & Bewertung",
     "enabled_providers_label": "Provider für dieses Profil",
     "enabled_providers_placeholder": "Provider hinzufügen",
     "enabled_providers_inherit_desc": "Keine Auswahl — Suchen verwenden alle global aktivierten Provider.",
     "enabled_providers_restricted_desc": "Suchen für Einträge mit diesem Profil fragen nur die {{count}} ausgewählten Provider ab.",
-    "scoring_preset_label": "Scoring-Preset",
+    "scoring_preset_label": "Bewertungs-Preset",
     "scoring_preset_global": "Globale Gewichte (Standard)",
-    "scoring_preset_help": "Überschreibt die globalen Scoring-Gewichte für Einträge mit diesem Profil, z. B. stärkere ASS-/Release-Group-Präferenz für Anime.",
+    "scoring_preset_help": "Überschreibt die globalen Bewertungsgewichte für Einträge mit diesem Profil, z. B. stärkere ASS-/Release-Group-Präferenz für Anime.",
     "combine_enabled_label": "Automatisch kombinieren",
     "combine_enabled_help": "Fügt die gewählten Sprachen nach Download/Extract zu einer zweisprachigen Datei zusammen. Fehlt eine Sprache, wird still übersprungen (keine Übersetzung).",
     "combine_format_label": "Format",
@@ -842,7 +842,7 @@
     "no_backends": "Keine Whisper-Backends registriert. Installiere faster-whisper oder konfiguriere Subgen, um Speech-to-Text zu aktivieren."
   },
   "subtitle_tools_tab": {
-    "common_fixes": "Allgemeine Korrektionen",
+    "common_fixes": "Häufige Korrekturen",
     "preview_subtitle": "Untertitel-Vorschau",
     "file_path_placeholder": "Dateipfad (z.B. /media/show/sub.srt)",
     "file_path_label": "Dateipfad",
@@ -962,10 +962,10 @@
     "prefer_ass": "ASS gegenüber SRT bevorzugen",
     "prefer_ass_hint": "Immer von SRT auf ASS upgraden wenn ein besserer ASS-Untertitel verfügbar ist.",
     "auto_repair": "Automatische Reparatur",
-    "auto_repair_hint": "Prüft das Timing neuer Downloads am Video (verschiebt versetzte, lehnt fremde Schnitte ab), behandelt Untertitel mit nur Schildern/Credits als fehlend und repariert vorhandene Untertitel mit falschem Timing beim Health-Sweep. Ersetzte Dateien landen im Papierkorb.",
+    "auto_repair_hint": "Prüft das Timing neuer Downloads am Video (verschiebt versetzte, lehnt fremde Schnitte ab), behandelt Untertitel mit nur Schildern/Credits als fehlend und repariert vorhandene Untertitel mit falschem Timing beim Prüflauf. Ersetzte Dateien landen im Papierkorb.",
     "upgrade_quarantine": "Alte Untertitel bei Video-Upgrade beiseitelegen",
     "upgrade_quarantine_hint": "Meldet Sonarr oder Radarr, dass ein neues Release das Video ersetzt hat, verschiebt Sublarr die Untertitel, die es selbst dafür gespeichert hat, in den Papierkorb und sucht neu. Eingebettete Spuren des neuen Videos zählen als vorhanden. Untertitel ohne Sublarr-Herkunft bleiben liegen.",
-    "auto_common_fixes": "Auto Common Fixes",
+    "auto_common_fixes": "Häufige Korrekturen automatisch",
     "auto_common_fixes_hint": "Häufige Untertitel-Formatierungskorrekturen automatisch nach dem Download anwenden.",
     "auto_hi_removal": "Auto HI-Entfernung",
     "auto_hi_removal_hint": "Hörgeschädigten-Tags aus Untertiteln automatisch nach dem Download entfernen.",
@@ -1001,7 +1001,7 @@
     "trash_retention_hint": "Gelöschte Untertitel für diese Anzahl von Tagen im Papierkorb behalten bevor sie endgültig gelöscht werden.",
     "processing_pipeline": {
       "heading": "Post-Download Verarbeitung",
-      "common_fixes": "Common Fixes",
+      "common_fixes": "Häufige Korrekturen",
       "hi_removal": "HI-Removal",
       "credit_removal": "Credit-Removal",
       "auto_sync": "Auto-Sync",
@@ -1034,7 +1034,7 @@
   },
   "scoring_tab": {
     "presets_title": "Schnellstart: Preset anwenden",
-    "presets_desc": "Ein Klick um ein abgestimmtes Scoring-Profil anzuwenden. Deine aktuellen Gewichtungen werden ersetzt.",
+    "presets_desc": "Ein Klick um ein abgestimmtes Bewertungsprofil anzuwenden. Deine aktuellen Gewichtungen werden ersetzt.",
     "what_matters_title": "Was am meisten zählt",
     "what_matters_desc": "Die wirkungsvollsten Einstellungen für Untertitel-Qualität. Diese zuerst ändern.",
     "prefer_ass": "ASS/SSA-Format bevorzugen",
@@ -1056,9 +1056,9 @@
     "toast_mt_penalty_updated": "MT-Strafe aktualisiert",
     "toast_preset_applied": "Preset \"{{name}}\" angewendet",
     "toast_preset_apply_failed": "Preset konnte nicht angewendet werden",
-    "toast_weights_saved": "Scoring-Gewichte gespeichert",
+    "toast_weights_saved": "Bewertungsgewichte gespeichert",
     "toast_save_failed": "Speichern fehlgeschlagen",
-    "confirm_reset_weights": "Alle Scoring-Gewichte auf Werkseinstellungen zurücksetzen?",
+    "confirm_reset_weights": "Alle Bewertungsgewichte auf Werkseinstellungen zurücksetzen?",
     "toast_weights_reset": "Gewichte auf Standard zurückgesetzt",
     "toast_reset_failed": "Zurücksetzen fehlgeschlagen",
     "toast_modifiers_saved": "Provider-Modifikatoren gespeichert",
@@ -1067,7 +1067,7 @@
     "save": "Speichern",
     "preferred_groups_hint": "Komma-getrennte Release-Gruppen, die einen Score-Bonus von +{{bonus}} erhalten (z. B. SubsPlease, Erai-raws). Leer lassen zum Deaktivieren.",
     "advanced_title": "Erweitert: Gewichte feinabstimmen",
-    "advanced_desc": "Einzelne Scoring-Kriterien für Episoden und Filme anpassen",
+    "advanced_desc": "Einzelne Bewertungskriterien für Episoden und Filme anpassen",
     "reset_to_defaults": "Auf Standard zurücksetzen",
     "save_weights": "Gewichte speichern",
     "episode_weights": "Episoden-Gewichte",
@@ -1077,7 +1077,8 @@
     "modifier_hint": "Score-Modifikator für alle {{name}}-Ergebnisse.",
     "no_providers_configured": "Keine Provider konfiguriert.",
     "mt_detection_thresholds": "MT-Erkennungsschwellen",
-    "mt_detection_desc": "Strafe und Konfidenzschwelle für die Erkennung maschineller Übersetzung feinabstimmen."
+    "mt_detection_desc": "Strafe und Konfidenzschwelle für die Erkennung maschineller Übersetzung feinabstimmen.",
+    "default_value": "Std.: {{value}}"
   },
   "backup_tab": {
     "scope_note": "Sublarr legt von sich aus keine geplanten Sicherungen an. Sichere /config (SQLite) oder die PostgreSQL-Datenbank selbst. Liegt /config in einem benannten Docker-Volume, überspringen viele Backup-Werkzeuge es.",
@@ -1390,7 +1391,7 @@
     "subtitle": "Speech-to-Text-Backends zur Untertitel-Generierung aus Audio"
   },
   "post_processing_page": {
-    "title": "Post-Processing",
+    "title": "Nachbearbeitung",
     "subtitle": "Automatisch Fixes, Sync und Bereinigung nach dem Untertitel-Download"
   },
   "notifications_page": {
@@ -1446,7 +1447,7 @@
     "max_cues_desc": "Wie viele Zeilen pro Datei geprüft werden (10–60). Mehr Zeilen = besseres Urteil, langsamere Prüfung."
   },
   "subtitles_scoring_page": {
-    "scoring_section": "Scoring",
+    "scoring_section": "Bewertung",
     "per_language_section": "Sprach-spezifische Scores",
     "fansub_section": "Fansub-Präferenzen"
   },
@@ -1522,7 +1523,7 @@
     "clear": "Leeren"
   },
   "scheduler": {
-    "title": "Scheduler",
+    "title": "Zeitplaner",
     "subtitle": "Geplante Hintergrund-Jobs verwalten",
     "every_seconds": "Alle {{n}} Sekunden",
     "every_minutes": "Alle {{n}} Minuten",
@@ -1754,7 +1755,7 @@
     "mt_confidence_threshold": "MT-Confidence-Schwelle",
     "load_preset": "Preset laden",
     "select_preset": "Preset auswählen…",
-    "scoring_weights": "Scoring-Gewichte",
+    "scoring_weights": "Bewertungsgewichte",
     "provider_modifiers": "Provider-Modifier",
     "no_providers": "Keine Provider verfügbar."
   },
@@ -1783,7 +1784,7 @@
     "circuit_breaker_threshold": "Circuit-Breaker Schwelle",
     "circuit_breaker_cooldown": "Circuit-Breaker Cooldown (s)",
     "global_section": "Globale Provider-Einstellungen",
-    "marketplace_section": "Marketplace",
+    "marketplace_section": "Marktplatz",
     "anticaptcha_section": "Anti-Captcha",
     "cache_section": "Cache-Verwaltung",
     "advanced_section": "Provider-Engine",
@@ -2251,7 +2252,7 @@
         "description": "Gilt über alle konfigurierten Untertitel-Provider — Hidden-Liste, Dedup, Priorisierung, Rate-Limits, Timeouts und Cache-TTL."
       },
       "marketplace": {
-        "title": "Marketplace",
+        "title": "Marktplatz",
         "description": "Community- und offizielle Untertitel-Provider-Plugins durchsuchen und installieren."
       },
       "anticaptcha": {
@@ -2276,7 +2277,9 @@
         "creditThreshold": "Credit-Schwelle (Sekunden)",
         "creditThresholdHint": "Dauer in Sekunden zur Erkennung von Credit/OP/ED-Segmenten beim Untertitel-Processing.",
         "opWindow": "OP/ED-Fenster (Sekunden)",
-        "opWindowHint": "Sekunden vom Datei-Start/Ende, die als Opening/Ending-Fenster gelten."
+        "opWindowHint": "Sekunden vom Datei-Start/Ende, die als Opening/Ending-Fenster gelten.",
+        "description": "Globale Fansub-Gruppen-Vorlieben für alle Bibliothekseinträge festlegen.",
+        "summary": "Bevorzugte und ausgeschlossene Fansub-Gruppen für die Untertitelauswahl. Einstellungen je Serie haben Vorrang."
       },
       "perLanguageScores": {
         "title": "Sprachspezifische Score-Schwellwerte",
@@ -2343,7 +2346,7 @@
   },
   "subtitle_backups": {
     "title": "Untertitel-Backups",
-    "subtitle": "Backups (.bak.srt/.bak.ass) aus HI-Entfernung, Common-Fixes und Editor-Bearbeitungen",
+    "subtitle": "Backups (.bak.srt/.bak.ass) aus HI-Entfernung, häufigen Korrekturen und Editor-Bearbeitungen",
     "back_to_cleanup": "Zurück zur Bereinigung",
     "stat": {
       "total": "Gesamt",
@@ -2413,14 +2416,14 @@
     "mt_detection_desc": "Untertitel, die als maschinell übersetzt erkannt werden, erhalten einen Score-Abzug. Setze die Strafe auf 0 zum Deaktivieren. Schwelle: minimale Konfidenz (0-100), die zur Anwendung der Strafe erforderlich ist.",
     "mt_penalty_hint": "Wird auf maschinell übersetzte Untertitel angewendet (-50 bis 0; 0 = deaktiviert)",
     "mt_threshold_hint": "Minimale Konfidenz % (0-100), um als maschinell übersetzt zu markieren",
-    "toast_weights_saved": "Scoring-Gewichte gespeichert",
+    "toast_weights_saved": "Bewertungsgewichte gespeichert",
     "toast_weights_save_failed": "Gewichte konnten nicht gespeichert werden",
-    "confirm_reset_weights": "Alle Scoring-Gewichte auf Standard zurücksetzen?",
-    "toast_weights_reset": "Scoring-Gewichte auf Standard zurückgesetzt",
+    "confirm_reset_weights": "Alle Bewertungsgewichte auf Standard zurücksetzen?",
+    "toast_weights_reset": "Bewertungsgewichte auf Standard zurückgesetzt",
     "toast_weights_reset_failed": "Gewichte konnten nicht zurückgesetzt werden",
     "toast_modifiers_saved": "Provider-Modifikatoren gespeichert",
     "toast_modifiers_save_failed": "Modifikatoren konnten nicht gespeichert werden",
-    "confirm_apply_preset": "Preset \"{{name}}\" anwenden? Dies überschreibt die aktuellen Scoring-Gewichte.",
+    "confirm_apply_preset": "Preset \"{{name}}\" anwenden? Dies überschreibt die aktuellen Bewertungsgewichte.",
     "toast_preset_applied": "Preset \"{{name}}\" angewendet",
     "toast_preset_apply_failed": "Preset konnte nicht angewendet werden",
     "toast_invalid_json": "Ungültiges JSON",
@@ -2428,7 +2431,7 @@
     "label_hearing_impaired": "Hörgeschädigt",
     "label_release_group": "Release-Gruppe",
     "label_audio_codec": "Audio-Codec",
-    "preset_desc": "Wende ein gebündeltes Scoring-Profil an oder importiere ein eigenes JSON-Preset.",
+    "preset_desc": "Wende ein gebündeltes Bewertungsprofil an oder importiere ein eigenes JSON-Preset.",
     "apply": "Anwenden",
     "custom_json": "Eigenes JSON",
     "import_apply": "Importieren & Anwenden",
@@ -2468,7 +2471,7 @@
   "scoring_custom": {
     "title": "Eigene Regex-Regeln",
     "loading": "Regeln werden geladen...",
-    "section_desc": "Eigene Scoring-Bedingungen im Sonarr-Stil: Der Regex jeder Regel wird (case-insensitiv) gegen die Release-Info eines Ergebnisses geprüft; ein Treffer addiert das Gewicht der Regel zum Score. Negative Gewichte bestrafen.",
+    "section_desc": "Eigene Bewertungsbedingungen im Sonarr-Stil: Der Regex jeder Regel wird (case-insensitiv) gegen die Release-Info eines Ergebnisses geprüft; ein Treffer addiert das Gewicht der Regel zum Score. Negative Gewichte bestrafen.",
     "empty": "Noch keine eigenen Regeln. Füge unten eine hinzu — z. B. Muster \"dual[ .-]?audio\" mit Gewicht +15.",
     "name_placeholder": "Regelname",
     "pattern_placeholder": "Regex, z. B. dual[ .-]?audio",
@@ -2707,7 +2710,7 @@
     "provider_reranking_max_modifier": "Maximaler absoluter Score-Modifier der durch Re-ranking vergeben wird.",
     "upgrade_enabled": "Automatisch bessere Untertitel suchen wenn Score-Schwellenwert nicht erreicht.",
     "upgrade_prefer_ass": "ASS-Format (mit Styling) gegenüber SRT bevorzugen.",
-    "auto_repair_enabled": "Prüft das Timing neuer Downloads am Video (verschiebt versetzte, lehnt fremde Schnitte ab), behandelt Untertitel mit nur Schildern/Credits als fehlend und repariert vorhandene Untertitel mit falschem Timing beim Health-Sweep. Ersetzte Dateien landen im Papierkorb.",
+    "auto_repair_enabled": "Prüft das Timing neuer Downloads am Video (verschiebt versetzte, lehnt fremde Schnitte ab), behandelt Untertitel mit nur Schildern/Credits als fehlend und repariert vorhandene Untertitel mit falschem Timing beim Prüflauf. Ersetzte Dateien landen im Papierkorb.",
     "upgrade_quarantine_sidecars": "Verschiebt bei einem Video-Upgrade (Sonarr/Radarr) die von Sublarr gespeicherten Untertitel des alten Videos in den Papierkorb und sucht neu. Aus, solange du es nicht einschaltest.",
     "upgrade_min_score_delta": "Mindest-Score-Unterschied um einen Upgrade-Download zu rechtfertigen.",
     "upgrade_window_days": "Upgrade-Versuche nur innerhalb dieses Zeitfensters nach dem Release.",

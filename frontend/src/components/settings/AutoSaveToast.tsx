@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { CheckCircle2 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -16,8 +17,8 @@ export function AutoSaveToast({
   visible,
   onUndo,
   onDismiss,
-  message = 'Setting saved',
-  undoLabel = 'Undo',
+  message = i18n.t('common:texts.autoSave.saved'),
+  undoLabel = i18n.t('common:texts.autoSave.undo'),
   dismissAfterMs = 3000,
   className,
 }: AutoSaveToastProps) {

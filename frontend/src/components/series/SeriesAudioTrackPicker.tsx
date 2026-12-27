@@ -20,6 +20,7 @@ interface Props {
 }
 
 export function SeriesAudioTrackPicker({ seriesId, episodes }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('library')
   const [open, setOpen] = useState(false)
 
@@ -39,10 +40,10 @@ export function SeriesAudioTrackPicker({ seriesId, episodes }: Props) {
 
   function label() {
     if (prefLoading) return '…'
-    if (currentIndex === null) return 'Auto'
+    if (currentIndex === null) return tText('texts.seriesAudioTrackPicker.auto')
     const track = audioTracks.find(t => t.sub_index === currentIndex)
     if (track) return trackLabel(track.sub_index, track.language, track.title)
-    return `Track ${currentIndex}`
+    return tText('texts.seriesAudioTrackPicker.track', { n: currentIndex })
   }
 
   function trackLabel(subIndex: number, language: string, title: string) {
@@ -106,7 +107,7 @@ export function SeriesAudioTrackPicker({ seriesId, episodes }: Props) {
           >
             {tracksLoading && (
               <div className="flex items-center gap-2 px-3 py-2" style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }}>
-                <Loader2 size={12} className="animate-spin" /> Loading tracks…
+                <Loader2 size={12} className="animate-spin" /> {tText('texts.seriesAudioTrackPicker.loadingTracks')}
               </div>
             )}
 
@@ -129,7 +130,7 @@ export function SeriesAudioTrackPicker({ seriesId, episodes }: Props) {
                 ))}
                 {audioTracks.length === 0 && (
                   <div style={{ padding: '6px 12px', fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                    No audio tracks found
+                    {tText('texts.seriesAudioTrackPicker.noAudioTracksFound')}
                   </div>
                 )}
               </>

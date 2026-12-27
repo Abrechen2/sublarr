@@ -207,11 +207,11 @@ export const FIELDS: FieldConfig[] = [
     descriptionKey: 'settings_fields.standalone_skip_extras',
     advanced: true },
   // Automation — Sidecar Cleanup
-  { key: 'auto_cleanup_after_extract', label: 'Nach Extraktion bereinigen', type: 'toggle', tab: 'Automation',
+  { key: 'auto_cleanup_after_extract', label: 'Clean up after extraction', type: 'toggle', tab: 'Automation',
     descriptionKey: 'settings_fields.auto_cleanup_after_extract' },
-  { key: 'auto_cleanup_keep_languages', label: 'Behalte Sprachen (Codes)', type: 'text', placeholder: 'de,en', tab: 'Automation',
+  { key: 'auto_cleanup_keep_languages', label: 'Keep Languages (codes)', type: 'text', placeholder: 'de,en', tab: 'Automation',
     descriptionKey: 'settings_fields.auto_cleanup_keep_languages' },
-  { key: 'auto_cleanup_keep_formats', label: 'Bevorzugtes Format', type: 'text', placeholder: 'any', tab: 'Automation',
+  { key: 'auto_cleanup_keep_formats', label: 'Preferred Format', type: 'text', placeholder: 'any', tab: 'Automation',
     descriptionKey: 'settings_fields.auto_cleanup_keep_formats',
     advanced: true },
   // Automation — Subtitle Trash

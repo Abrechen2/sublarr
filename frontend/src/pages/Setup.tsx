@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -8,6 +9,7 @@ import { toast } from '@/components/shared/Toast'
 import { notifyAuthChanged } from '@/contexts/socketReconnect'
 
 export function SetupPage() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('onboarding')
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -34,7 +36,7 @@ export function SetupPage() {
         toast(t('setup.token_required'), 'error')
         return
       }
-      const msg = data?.error ?? 'Setup failed'
+      const msg = data?.error ?? i18n.t('common:texts.setup.failed')
       // "Already configured" means auth is already set up (e.g. AUTH_ENABLED=false in env) — just navigate
       if (msg.includes('Already configured')) {
         await queryClient.invalidateQueries({ queryKey: ['auth-status'], refetchType: 'all' })
@@ -49,8 +51,8 @@ export function SetupPage() {
   function handleSetPassword(e: React.FormEvent) {
     e.preventDefault()
     setError('')
-    if (password.length < 8) { setError('Password must be at least 8 characters.'); return }
-    if (password !== confirm) { setError('Passwords do not match.'); return }
+    if (password.length < 8) { setError(tText('texts.setup.passwordMustBeAtLeast')); return }
+    if (password !== confirm) { setError(tText('texts.setup.passwordsDoNotMatch')); return }
     doSetup({ action: 'set_password', password, ...tokenField() })
   }
 

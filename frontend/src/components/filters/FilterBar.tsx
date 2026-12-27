@@ -30,6 +30,7 @@ interface FilterBarProps {
 export type { FilterDef, ActiveFilter }
 
 export function FilterBar({ scope, filters, activeFilters, onFiltersChange, onPresetLoad, className }: FilterBarProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   const [addingFilter, setAddingFilter] = useState(false)
   const [pendingKey, setPendingKey] = useState('')
@@ -78,7 +79,7 @@ export function FilterBar({ scope, filters, activeFilters, onFiltersChange, onPr
           <button
             onClick={() => removeFilter(f.key)}
             className="ml-0.5 hover:text-foreground"
-            aria-label={`Remove ${f.label} filter`}
+            aria-label={tText('texts.filterBar.removeFilter', { label: f.label })}
           >
             <X className="h-3 w-3" />
           </button>

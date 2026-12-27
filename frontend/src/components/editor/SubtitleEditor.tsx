@@ -11,6 +11,7 @@
  * - Unsaved changes guard (beforeunload)
  */
 
+import i18n from '@/i18n'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { VALIDATION_TONE_CLASSES, validationStatus } from './validationStatus'
@@ -52,6 +53,7 @@ export function SubtitleEditor({
   onClose,
   onDiffView,
 }: SubtitleEditorProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('editor')
   const [content, setContent] = useState(initialContent)
   const [hasChanges, setHasChanges] = useState(false)
@@ -116,7 +118,7 @@ export function SubtitleEditor({
     } catch {
       setValidationResult({
         valid: false,
-        error: 'Validation request failed',
+        error: i18n.t('common:texts.subtitleEditor.validationFailed'),
         warnings: [],
       })
     } finally {
@@ -369,7 +371,7 @@ export function SubtitleEditor({
 
         {/* Line / char counts */}
         <span className="text-xs text-slate-500">
-          {lineCount} lines, {charCount.toLocaleString()} chars
+          {tText('texts.subtitleEditor.stats', { lines: lineCount, chars: charCount.toLocaleString() })}
         </span>
 
         {/* Validation status */}

@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import i18next from 'i18next'
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
@@ -59,7 +60,7 @@ const PROVIDER_DISPLAY_NAMES: Record<string, string> = {
   subf2m: 'Subf2m',
   subsource: 'SubSource',
   tvsubtitles: 'TVsubtitles',
-  embedded: 'Embedded',
+  get embedded() { return i18n.t('common:texts.providerNames.embedded') },
   whisper: 'Whisper',
 }
 

@@ -100,6 +100,7 @@ export function ConnectionCard({
   testMessage,
   'data-testid': testId = 'connection-card',
 }: ConnectionCardProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   const [expanded, setExpanded] = useState(false)
   const [showPasswords, setShowPasswords] = useState<Record<string, boolean>>({})
@@ -174,7 +175,7 @@ export function ConnectionCard({
               className="text-xs"
               style={{ color: 'var(--text-muted)' }}
             >
-              {itemCount} items
+              {tText('texts.connectionCard.items', { count: itemCount })}
             </span>
           )}
         </div>
@@ -292,7 +293,7 @@ export function ConnectionCard({
                         color: 'var(--text-muted)',
                         backgroundColor: 'var(--bg-primary)',
                       }}
-                      title={shown ? 'Hide' : 'Show'}
+                      title={shown ? tText('texts.connectionCard.hide') : tText('texts.connectionCard.show')}
                     >
                       {shown ? <EyeOff size={12} /> : <Eye size={12} />}
                     </button>

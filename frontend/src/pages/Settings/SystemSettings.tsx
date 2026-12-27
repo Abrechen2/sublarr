@@ -147,6 +147,7 @@ const SECTIONS: readonly FormSectionDef[] = [
 // ─── SystemSettings Page ──────────────────────────────────────────────────────
 
 export function SystemSettings() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const { t: tSettings } = useTranslation('settings')
   const { hash } = useLocation()
@@ -330,7 +331,7 @@ export function SystemSettings() {
           to="/settings/system/diagnostics"
           style={{ fontSize: '12px', color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: 4 }}
         >
-          Open <ExternalLink size={11} />
+          {tText('texts.systemSettings.open')} <ExternalLink size={11} />
         </Link>
       </div>
 
@@ -360,7 +361,7 @@ export function SystemSettings() {
           to="/settings/connections/metadata"
           style={{ fontSize: '12px', color: 'var(--accent)' }}
         >
-          Configure →
+          {tText('texts.systemSettings.configure')}
         </Link>
       </div>
 
@@ -390,7 +391,7 @@ export function SystemSettings() {
           to="/settings/subtitles/stream-management"
           style={{ fontSize: '12px', color: 'var(--accent)' }}
         >
-          Configure →
+          {tText('texts.systemSettings.configure')}
         </Link>
       </div>
     </SettingsDetailLayout>

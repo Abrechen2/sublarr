@@ -6,6 +6,7 @@
  * 2. Events & Hooks        – event catalog, hooks, webhooks, and hook logs
  * 3. Quiet Hours (advanced – collapsed by default) – suppress notifications during time periods
  */
+import i18n from '@/i18n'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Webhook, Moon, History, Loader2 } from 'lucide-react'
@@ -88,7 +89,7 @@ const quietInputStyle: React.CSSProperties = {
 const QH_DEFAULTS = {
   start: '23:00',
   end: '07:00',
-  name: 'Quiet Hours',
+  get name() { return i18n.t('common:texts.notifications.quietHours') },
   days_of_week: '[0,1,2,3,4,5,6]',
   exception_events: '["error"]',
 }

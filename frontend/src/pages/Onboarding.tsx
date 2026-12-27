@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
@@ -1085,7 +1086,7 @@ export default function Onboarding() {
                       return (
                         <div key={field.key} className="space-y-1">
                           <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-                            {field.label} {field.required && <span style={{ color: 'var(--error)' }}>*</span>}
+                            {serverText(field.label)} {field.required && <span style={{ color: 'var(--error)' }}>*</span>}
                           </label>
                           <div className="flex items-center gap-1.5">
                             <input

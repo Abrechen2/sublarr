@@ -27,6 +27,7 @@ export function AudioWaveform({
   onTimeSelect,
   className = '',
 }: AudioWaveformProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('editor')
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -263,7 +264,7 @@ export function AudioWaveform({
         <button
           onClick={() => setIsFullscreen(!isFullscreen)}
           className="p-1 hover:bg-gray-800 rounded"
-          title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+          title={isFullscreen ? tText('texts.audioWaveform.exitFullscreen') : tText('texts.audioWaveform.fullscreen')}
         >
           {isFullscreen ? (
             <Minimize2 className="w-4 h-4" />
@@ -285,7 +286,7 @@ export function AudioWaveform({
 
       {/* Info */}
       <div className="p-2 text-xs text-gray-500 border-t border-gray-700">
-        Duration: {formatTime(waveformData.duration)} | Samples: {waveformData.samples} |{' '}
+        {tText('texts.audioWaveform.duration')} {formatTime(waveformData.duration)} {tText('texts.audioWaveform.samples')} {waveformData.samples} |{' '}
         {waveformData.sample_rate} Hz
       </div>
     </div>

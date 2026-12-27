@@ -7,6 +7,7 @@
  * 3. Release Group Filter — visible by default (most commonly configured)
  * 4. Advanced — full weight sliders + provider modifiers, collapsed by default
  */
+import { serverText } from '@/lib/serverText'
 import { useState, useEffect, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Save, Loader2, RotateCcw, ChevronDown, ChevronUp } from 'lucide-react'
@@ -60,7 +61,7 @@ const WEIGHT_HINTS: Record<string, string> = {
 }
 
 function wLabel(key: string) {
-  return WEIGHT_LABELS[key] ?? key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return serverText(WEIGHT_LABELS[key]) ?? key.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
 // ─── WeightSliderRow ──────────────────────────────────────────────────────────
@@ -73,11 +74,12 @@ interface WeightSliderRowProps {
 }
 
 function WeightSliderRow({ weightKey, value, defaultValue, onChange }: WeightSliderRowProps) {
+  const { t } = useTranslation('settings')
   const color = value > 0 ? 'var(--success)' : value < 0 ? 'var(--error)' : 'var(--text-muted)'
   return (
     <FormGroup
       label={wLabel(weightKey)}
-      hint={WEIGHT_HINTS[weightKey] ?? ''}
+      hint={serverText(WEIGHT_HINTS[weightKey]) ?? ''}
       data-testid={`form-group-weight-${weightKey}`}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -105,7 +107,7 @@ function WeightSliderRow({ weightKey, value, defaultValue, onChange }: WeightSli
         />
         {defaultValue !== undefined && defaultValue !== value && (
           <span style={{ fontSize: 10, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-            def: {defaultValue}
+            {t('scoring_tab.default_value', { value: defaultValue })}
           </span>
         )}
       </div>
@@ -233,7 +235,7 @@ export function ScoringTab() {
         setWeightsInit(false)
         setModsInit(false)
         setApplyingPreset(null)
-        toast(t('scoring_tab.toast_preset_applied', { name: preset.name }))
+        toast(t('scoring_tab.toast_preset_applied', { name: serverText(preset.name) }))
       },
       onError: () => { setApplyingPreset(null); toast(t('scoring_tab.toast_preset_apply_failed'), 'error') },
     })
@@ -310,7 +312,7 @@ export function ScoringTab() {
                   data-testid={`btn-preset-${p.name.toLowerCase().replace(/\s+/g, '-')}`}
                   onClick={() => handlePresetClick(p)}
                   disabled={importPreset.isPending}
-                  title={p.description}
+                  title={serverText(p.description)}
                   style={{
                     display: 'flex', flexDirection: 'column', alignItems: 'flex-start',
                     gap: 2, padding: '10px 14px', borderRadius: 8, cursor: 'pointer',
@@ -325,10 +327,10 @@ export function ScoringTab() {
                     <Loader2 size={13} className="animate-spin" style={{ color: 'var(--accent)' }} />
                   ) : (
                     <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)' }}>
-                      {p.name}
+                      {serverText(p.name)}
                     </span>
                   )}
-                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{p.description}</span>
+                  <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{serverText(p.description)}</span>
                 </button>
               )
             })}

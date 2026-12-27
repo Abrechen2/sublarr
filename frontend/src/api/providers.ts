@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { api } from './core'
 import type {
   ProviderInfo, ProviderStats, ProviderHealthItem, ProviderLeaderboard,
@@ -33,7 +34,7 @@ export async function testProvider(
   return {
     provider: data.provider,
     healthy: data.health_check?.healthy ?? false,
-    message: data.health_check?.message ?? 'No response',
+    message: data.health_check?.message ?? i18n.t('common:texts.api.noResponse'),
     download: data.download_test,
   }
 }

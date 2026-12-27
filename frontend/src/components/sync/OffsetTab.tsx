@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * Offset tab — shift all subtitle timestamps by N milliseconds.
  */
@@ -8,10 +9,11 @@ interface OffsetTabProps {
 }
 
 export function OffsetTab({ offsetMs, onOffsetChange }: OffsetTabProps) {
+  const { t: tText } = useTranslation('common')
   return (
     <div className="space-y-2">
       <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
-        Offset (milliseconds)
+        {tText('texts.offsetTab.offsetMilliseconds')}
       </label>
       <div className="flex items-center gap-2">
         <button

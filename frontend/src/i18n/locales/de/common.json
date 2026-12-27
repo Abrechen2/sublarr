@@ -449,7 +449,7 @@
     "settings": "Einstellungen",
     "logs": "Protokolle",
     "statistics": "Statistiken",
-    "health": "Health",
+    "health": "Zustand",
     "tasks": "Aufgaben",
     "plugins": "Plugins",
     "trash": "Papierkorb",
@@ -656,14 +656,14 @@
       "general": "App & Oberfläche",
       "connections": "Sonarr, Radarr & Medienserver",
       "metadata": "Metadaten",
-      "scoring": "Scoring",
+      "scoring": "Bewertung",
       "format": "Format & Benennung",
       "cleanup": "Bereinigung",
       "stream_management": "Stream-Verwaltung",
       "providers": "Provider & Zugangsdaten",
       "transcription": "Transkription",
       "automation": "Suche, Scan & Upgrades",
-      "post_processing": "Post-Processing",
+      "post_processing": "Nachbearbeitung",
       "translation": "Backends & Glossar",
       "notifications": "Kanäle & Vorlagen",
       "system": "Sicherheit, Backup & Logs",
@@ -748,7 +748,7 @@
     "refresh_started": "Aktualisierungs-Scan gestartet",
     "batch_started": "Stapel-Suche gestartet",
     "selection_toggled": "Auswahl umgeschaltet",
-    "health_hint": "Health-Check: nutze die Aktionen in der Episodentabelle",
+    "health_hint": "Qualitätsprüfung: nutze die Aktionen in der Episodentabelle",
     "close": "Schnellaktionen schließen",
     "open": "Schnellaktionen öffnen"
   },
@@ -829,7 +829,7 @@
     "breadcrumb": "Einstellungen",
     "subtitles": {
       "scoring": {
-        "title": "Scoring",
+        "title": "Bewertung",
         "description": "Konfiguriere, wie Untertitel von Providern bewertet und ausgewählt werden."
       },
       "formatTools": {
@@ -865,7 +865,7 @@
         "description": "Primäre Suchsprache, Quellsprache für Übersetzungen sowie HI- und Forced-Einstellungen."
       },
       "scoringPage": {
-        "title": "Scoring",
+        "title": "Bewertung",
         "subtitle": "Konfiguriere, wie Untertitel bewertet und ausgewählt werden – Gewichte, Presets, Release-Gruppen und sprachspezifische Schwellwerte."
       },
       "formatPage": {
@@ -884,7 +884,7 @@
       },
       "subtitles": {
         "title": "Untertitel",
-        "description": "Scoring, Format, Bereinigung"
+        "description": "Bewertung, Format, Bereinigung"
       },
       "providers": {
         "title": "Provider",
@@ -923,26 +923,26 @@
       "app_interface": "App & Oberfläche",
       "arr_media": "Sonarr, Radarr & Medienserver",
       "metadata": "Metadaten",
-      "scoring": "Scoring",
+      "scoring": "Bewertung",
       "format_naming": "Format & Benennung",
       "cleanup": "Bereinigung",
       "stream_management": "Stream-Verwaltung",
       "providers_list": "Provider & Zugangsdaten",
       "transcription": "Transkription",
       "search_scan": "Suche, Scan & Upgrades",
-      "post_processing": "Post-Processing",
+      "post_processing": "Nachbearbeitung",
       "subtitle_automation": "Untertitel-Automation",
       "profiles_overrides": "Profile & Overrides",
       "languages": "Sprachen & Profile",
       "channels_templates": "Kanäle & Vorlagen",
       "security_backup": "Sicherheit, Backup & Logs",
       "hooks_webhooks": "Hooks & Webhooks",
-      "scheduler": "Scheduler",
+      "scheduler": "Zeitplaner",
       "subtitle_health": "Untertitel-Gesundheit",
       "sync_engines": "Sync-Engines",
       "translation_backends": "Backends & Glossar",
       "translation_cost": "Kosten & Memory",
-      "translation_queue": "Queue"
+      "translation_queue": "Warteschlange"
     },
     "automation": {
       "searchScan": {
@@ -1062,12 +1062,12 @@
     "nfo_exported": "NFO exportiert",
     "nfo_failed": "NFO-Export fehlgeschlagen",
     "hi_removal": "HI entfernen",
-    "common_fixes": "Common Fixes",
+    "common_fixes": "Häufige Korrekturen",
     "adjust_timing": "Timing anpassen",
     "auto_sync": "Auto-Sync",
     "video_sync": "Video-Sync",
     "sync_compare": "Sync vergleichen",
-    "health_check": "Health-Check",
+    "health_check": "Qualitätsprüfung",
     "restore_backup": "Backup wiederherstellen"
   },
   "batch_process": {
@@ -2071,8 +2071,8 @@
         "what": "Downloads und Sidecars mit falschem Timing werden verschoben oder abgelehnt, Sidecars mit nur Signs oder Abspann gelten als fehlend und werden ersetzt."
       },
       "subtitle_health_auto_fix": {
-        "title": "Health-Sweep darf Dateien selbst reparieren?",
-        "what": "Der nächtliche Health-Sweep schreibt Sidecars ohne Nachfrage um: ASS-Escape-Codes werden repariert, Dateien nach UTF-8 umkodiert."
+        "title": "Prüflauf darf Dateien selbst reparieren?",
+        "what": "Der nächtliche Prüflauf schreibt Sidecars ohne Nachfrage um: ASS-Escape-Codes werden repariert, Dateien nach UTF-8 umkodiert."
       },
       "auto_sync_reference_repair": {
         "title": "Bestätigte Zeitversätze automatisch anwenden?",
@@ -2231,5 +2231,481 @@
     },
     "language_label": "Sprache der nächsten Prüfung",
     "scope_help": "Was gilt für Bestand und neue Videos?"
+  },
+  "texts": {
+    "downloadChart": {
+      "noDownloadDataYet": "Noch keine Download-Daten"
+    },
+    "formatChart": {
+      "noFormatDataYet": "Noch keine Formatdaten"
+    },
+    "providerChart": {
+      "noProviderDataYet": "Noch keine Provider-Daten"
+    },
+    "providerSuccessChart": {
+      "noProviderDataYet": "Noch keine Provider-Daten"
+    },
+    "qualityTrendChart": {
+      "noQualityDataYet": "Noch keine Qualitätsdaten"
+    },
+    "diskSpaceWidget": {
+      "noData": "Keine Daten"
+    },
+    "comparisonSelector": {
+      "selectFilesToCompare": "Dateien zum Vergleich auswählen",
+      "noSubtitleFilesAvailableFor": "Keine Untertiteldateien zum Vergleichen vorhanden.",
+      "cancel": "Abbrechen",
+      "selectedOf": "{{selected}} von {{max}} ausgewählt",
+      "compare": "Vergleichen ({{n}})"
+    },
+    "subtitleComparison": {
+      "retry": "Erneut versuchen",
+      "comparisonView": "Vergleichsansicht",
+      "panels_one": "({{count}} Ansicht)",
+      "panels_other": "({{count}} Ansichten)"
+    },
+    "dashboardSidebar": {
+      "disabled": "Deaktiviert",
+      "circuitOpen": "Schutzschalter offen",
+      "recovering": "Erholt sich",
+      "throttled": "Gedrosselt"
+    },
+    "audioWaveform": {
+      "exitFullscreen": "Vollbild verlassen",
+      "fullscreen": "Vollbild",
+      "duration": "Dauer:",
+      "samples": "| Samples:"
+    },
+    "subtitleDiff": {
+      "unchanged": "Unverändert",
+      "modified": "Geändert",
+      "added": "Hinzugefügt",
+      "removed": "Entfernt"
+    },
+    "subtitleTimeline": {
+      "noCues": "Keine Cues"
+    },
+    "waveformAudioTrackPicker": {
+      "track": "Spur:"
+    },
+    "templateEditor": {
+      "selectAnEventTypeTo": "Ereignistyp wählen, um die verfügbaren Variablen zu sehen."
+    },
+    "templatePreview": {
+      "notificationTitle": "Titel der Benachrichtigung",
+      "notificationBodyWillAppearHere": "Hier erscheint der Text der Benachrichtigung …",
+      "sublarrNotificationPreview": "Sublarr-Benachrichtigungsvorschau"
+    },
+    "playerModal": {
+      "preview": "Vorschau"
+    },
+    "subtitleTrackSelector": {
+      "off": "Aus"
+    },
+    "seriesAudioTrackPicker": {
+      "auto": "Automatisch",
+      "loadingTracks": "Spuren werden geladen …",
+      "noAudioTracksFound": "Keine Tonspuren gefunden",
+      "track": "Spur {{n}}"
+    },
+    "connectionCard": {
+      "hide": "Verbergen",
+      "show": "Anzeigen",
+      "items_one": "{{count}} Eintrag",
+      "items_other": "{{count}} Einträge"
+    },
+    "featureAddon": {
+      "enabled": "Aktiviert",
+      "disabled": "Deaktiviert"
+    },
+    "settingsSearch": {
+      "noSettingsFound": "Keine Einstellungen gefunden"
+    },
+    "budgetBar": {
+      "remaining": "Verbleibend:",
+      "resetIn": "Zurückgesetzt in:",
+      "hardStop": "● harter Stopp",
+      "warnOnly": "⚠ nur Warnung"
+    },
+    "healthRail": {
+      "fix": "Beheben →",
+      "nothingToReport": "Nichts zu melden.",
+      "healthy_one": "{{count}} Eintrag in Ordnung",
+      "healthy_other": "{{count}} Einträge in Ordnung"
+    },
+    "inheritanceRow": {
+      "setHere": "hier gesetzt",
+      "effective": "wirksam:",
+      "overridden": "überschrieben",
+      "inherited": "geerbt",
+      "default": "Standard",
+      "na": "n. v.",
+      "from": "von {{source}}",
+      "override": "Überschreiben →"
+    },
+    "errorBoundary": {
+      "somethingWentWrong": "Etwas ist schiefgelaufen",
+      "anUnexpectedErrorOccurredPlease": "Ein unerwarteter Fehler ist aufgetreten. Bitte lade die Seite neu.",
+      "reloadPage": "Seite neu laden"
+    },
+    "scanProgressIndicator": {
+      "scanComplete": "Scan abgeschlossen",
+      "scanning": "Scan läuft …",
+      "added": "+{{n}} neu",
+      "updated": "~{{n}} aktualisiert"
+    },
+    "scoreBadge": {
+      "missing": "Fehlt"
+    },
+    "subtitleBadges": {
+      "trust": "Vertrauen",
+      "uploader": "Hochgeladen von {{name}}"
+    },
+    "chapterTab": {
+      "chapter": "Kapitel",
+      "offsetMs": "Versatz (ms)",
+      "preview": "Vorschau",
+      "thisWillModifyTheFile": "Die Datei wird geändert. Vorher wird ein Backup angelegt.",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen",
+      "apply": "Anwenden"
+    },
+    "framerateTab": {
+      "sourceFps": "Quell-FPS",
+      "targetFps": "Ziel-FPS"
+    },
+    "offsetTab": {
+      "offsetMilliseconds": "Versatz (Millisekunden)"
+    },
+    "speedTab": {
+      "speedFactor": "Geschwindigkeitsfaktor"
+    },
+    "standardActions": {
+      "preview": "Vorschau",
+      "thisWillModifyTheFile": "Die Datei wird geändert. Vorher wird ein Backup angelegt.",
+      "confirm": "Bestätigen",
+      "cancel": "Abbrechen",
+      "apply": "Anwenden"
+    },
+    "syncModal": {
+      "engine": "Engine"
+    },
+    "syncTabBar": {
+      "offset": "Versatz",
+      "speed": "Geschwindigkeit",
+      "framerate": "Bildrate",
+      "chapter": "Kapitel"
+    },
+    "trackPanel": {
+      "default": "Standard",
+      "forced": "Forced"
+    },
+    "usageStatsConsentGate": {
+      "usageStatisticsConsent": "Zustimmung zur Nutzungsstatistik"
+    },
+    "oCRExtractor": {
+      "ocrPreview": "OCR-Vorschau"
+    },
+    "tools": {
+      "cleanupFailed": "Bereinigung fehlgeschlagen",
+      "databaseVacuumed": "Datenbank komprimiert",
+      "vacuumFailed": "Komprimieren fehlgeschlagen",
+      "removedCache_one": "{{count}} veralteten ffprobe-Cache-Eintrag entfernt",
+      "removedCache_other": "{{count}} veraltete ffprobe-Cache-Einträge entfernt"
+    },
+    "useLibraryApi": {
+      "failedToStartRemuxJob": "Remux-Auftrag konnte nicht gestartet werden",
+      "remuxStarted": "Remux-Auftrag gestartet"
+    },
+    "useTranslationApi": {
+      "transcriptionStarted": "Transkription gestartet",
+      "transcriptionFailed": "Transkription fehlgeschlagen",
+      "noOpEdSegmentsDetected": "Keine OP/ED-Abschnitte erkannt",
+      "detectionFailed": "Erkennung fehlgeschlagen",
+      "segments_one": "{{count}} OP/ED-Abschnitt erkannt",
+      "segments_other": "{{count}} OP/ED-Abschnitte erkannt"
+    },
+    "history": {
+      "language": "Sprache",
+      "filePath": "Dateipfad"
+    },
+    "movieDetail": {
+      "default": "Standard"
+    },
+    "apiKeysTab": {
+      "notSet": "(nicht gesetzt)"
+    },
+    "automationSettings": {
+      "configure": "Konfigurieren →"
+    },
+    "integrationsTab": {
+      "unknown": "Unbekannt",
+      "series": "Serien",
+      "movies": "Filme",
+      "libraries": "Bibliotheken",
+      "sections": "Abschnitte",
+      "sources": "Quellen",
+      "rowsCols": "{{rows}} Zeilen, {{cols}} Spalten"
+    },
+    "postProcessingTab": {
+      "loading": "Wird geladen …",
+      "failedToLoadConfig": "Konfiguration konnte nicht geladen werden",
+      "noConfigurationForThisOp": "Für diesen Schritt gibt es keine Einstellungen.",
+      "saving": "Wird gespeichert …",
+      "save": "Speichern",
+      "cancel": "Abbrechen",
+      "noOpsConfiguredForThis": "Für diesen Auslöser sind keine Schritte eingerichtet.",
+      "close": "Schließen",
+      "configure": "Konfigurieren",
+      "remove": "entfernen",
+      "addOp": "+ Schritt hinzufügen …",
+      "errorLoadingPostProcessingConfig": "Die Post-Processing-Konfiguration konnte nicht geladen werden.",
+      "configureOp": "{{op}} konfigurieren",
+      "moveUp": "{{op}} nach oben",
+      "moveDown": "{{op}} nach unten",
+      "removeOp": "{{op}} entfernen",
+      "addOpTo": "Schritt zu {{trigger}} hinzufügen",
+      "saveFailed": "Speichern fehlgeschlagen"
+    },
+    "syncEnginesTab": {
+      "errorLoadingSyncEngineConfiguration": "Die Konfiguration der Sync-Engines konnte nicht geladen werden.",
+      "orderedFallbackChainForSubtitle": "Feste Reihenfolge der Engines zum Synchronisieren von Untertiteln. Sie werden nacheinander probiert; das erste plausible Ergebnis zählt.",
+      "timeout": "Zeitlimit",
+      "sanityThreshold": "Plausibilitätsgrenze:",
+      "enginesWhoseComputedOffsetExceeds": ". Engines, deren berechneter Versatz darüber liegt, werden verworfen und die nächste wird probiert.",
+      "noSyncRunsRecordedYet": "Noch keine Sync-Läufe aufgezeichnet. Jeder Versuch einer Engine (Erfolg, übersprungen, Fehler) erscheint hier.",
+      "offset": "Versatz",
+      "reason": "Grund:"
+    },
+    "systemSettings": {
+      "open": "Öffnen",
+      "configure": "Konfigurieren →"
+    },
+    "capabilityWarningModal": {
+      "communityPluginElevatedPermissions": "Community-Plugin – erweiterte Berechtigungen",
+      "declaresTheFollowingCapabilities": "fordert folgende Berechtigungen an:",
+      "communityCodeRunsInsideThe": "Community-Code läuft im Sublarr-Prozess. Installiere nur, wenn du der Quelle vertraust.",
+      "cancel": "Abbrechen",
+      "installAnyway": "Trotzdem installieren"
+    },
+    "marketplaceTab": {
+      "installedOnly": "Nur installierte",
+      "refresh": "Aktualisieren",
+      "official": "Offiziell",
+      "community": "Community",
+      "by": "von",
+      "remove": "Entfernen",
+      "install": "Installieren",
+      "installed": "„{{name}}“ installiert",
+      "installFailed": "„{{name}}“ konnte nicht installiert werden",
+      "removed": "„{{name}}“ entfernt",
+      "removeFailed": "„{{name}}“ konnte nicht entfernt werden",
+      "updateTo": "Update → v{{version}}"
+    },
+    "recentJobRow": {
+      "lines": "Zeilen"
+    },
+    "templatePickerModal": {
+      "addFromTemplate": "Aus Vorlage hinzufügen",
+      "noTemplatesAvailable": "Keine Vorlagen vorhanden.",
+      "selectingATemplatePreFills": "Eine Vorlage füllt Basis-URL, Modell und Kontextfenster vor. Den API-Key trägst du nach dem Übernehmen ein."
+    },
+    "setup": {
+      "passwordMustBeAtLeast": "Das Passwort muss mindestens 8 Zeichen lang sein.",
+      "passwordsDoNotMatch": "Die Passwörter stimmen nicht überein.",
+      "failed": "Einrichtung fehlgeschlagen"
+    },
+    "wantedToolbar": {
+      "batchTranslate": "Stapelübersetzung"
+    },
+    "subtitleEditor": {
+      "stats": "{{lines}} Zeilen, {{chars}} Zeichen",
+      "validationFailed": "Prüfung fehlgeschlagen"
+    },
+    "subtitlePreview": {
+      "quality": "Durchschnittliche Übersetzungsqualität: {{avg}} %",
+      "lowLines_one": "{{count}} Zeile mit niedriger Qualität",
+      "lowLines_other": "{{count}} Zeilen mit niedriger Qualität",
+      "low": "{{n}} niedrig"
+    },
+    "filterBar": {
+      "removeFilter": "Filter {{label}} entfernen"
+    },
+    "languageSwitcher": {
+      "switchTo": "Sprache auf {{language}} umstellen"
+    },
+    "scoreBreakdown": {
+      "score": "Punktzahl {{score}}"
+    },
+    "themeToggle": {
+      "theme": "Design: {{label}}"
+    },
+    "cacheTab": {
+      "cached": "{{n}} Einträge im Cache"
+    },
+    "settingsFields": {
+      "port": "Port",
+      "api_key": "API-Key",
+      "log_level": "Log-Level",
+      "media_path": "Medienpfad",
+      "db_path": "Datenbankpfad",
+      "source_language": "Quellsprache",
+      "target_language": "Zielsprache",
+      "source_language_name": "Name der Quellsprache (Überschreiben)",
+      "target_language_name": "Name der Zielsprache (Überschreiben)",
+      "hi_removal_enabled": "Hörgeschädigten-Hinweise entfernen",
+      "auto_translate_any_source": "Aus jeder Quellsprache übersetzen",
+      "auto_translate_provider_multilang": "Provider-Suche in mehreren Quellsprachen",
+      "hi_preference": "Umgang mit Hörgeschädigten-Untertiteln",
+      "provider_reranking_enabled": "Automatisches Neu-Ranking",
+      "provider_reranking_min_downloads": "Mindest-Downloads (für Neu-Ranking)",
+      "provider_reranking_max_modifier": "Maximaler Modifikator (±Punkte)",
+      "upgrade_enabled": "Upgrades aktiviert",
+      "upgrade_prefer_ass": "ASS gegenüber SRT bevorzugen",
+      "auto_repair_enabled": "Automatische Reparatur",
+      "upgrade_quarantine_sidecars": "Alte Untertitel beim Upgrade beiseitelegen",
+      "upgrade_min_score_delta": "Mindest-Punktevorsprung",
+      "upgrade_window_days": "Upgrade-Zeitfenster (Tage)",
+      "upgrade_scan_interval_hours": "Upgrade-Scan-Intervall (Stunden, 0=aus)",
+      "webhook_delay_minutes": "Webhook-Verzögerung (Minuten)",
+      "webhook_auto_scan": "Nach Download automatisch scannen",
+      "webhook_auto_search": "Provider automatisch durchsuchen",
+      "webhook_auto_translate": "Gefundene Untertitel automatisch übersetzen",
+      "remux_trash_dir": "Remux-Papierkorbordner",
+      "remux_backup_retention_days": "Aufbewahrung der Remux-Backups (Tage, 0=unbegrenzt)",
+      "remux_use_reflink": "CoW-Reflink für Backups nutzen",
+      "remux_arr_pause_enabled": "*arr während des Remux pausieren",
+      "remux_hardlink_policy": "Hardlink-Richtlinie",
+      "wanted_search_interval_hours": "Suchintervall (Stunden, 0=aus)",
+      "wanted_search_on_startup": "Beim Start suchen",
+      "wanted_search_max_items_per_run": "Maximale Einträge pro Suchlauf",
+      "wanted_search_order": "Suchreihenfolge (fair/newest_first/weighted)",
+      "wanted_scan_interval_hours": "Scan-Intervall (Stunden, 0=aus)",
+      "wanted_anime_only": "Nur Anime (Sonarr)",
+      "wanted_anime_movies_only": "Nur Anime-Filme (Radarr)",
+      "wanted_scan_on_startup": "Beim Start scannen",
+      "wanted_auto_extract": "Eingebettete Untertitel beim Scan automatisch extrahieren",
+      "wanted_auto_translate": "Nach der Extraktion automatisch übersetzen",
+      "wanted_max_search_attempts": "Maximale Suchversuche",
+      "wanted_revive_targeted": "Gezielte Suche nach Provider-Änderung",
+      "sonarr_url": "Sonarr-URL",
+      "sonarr_api_key": "Sonarr-API-Key",
+      "radarr_url": "Radarr-URL",
+      "radarr_api_key": "Radarr-API-Key",
+      "standalone_enabled": "Standalone-Modus aktivieren",
+      "tmdb_api_key": "TMDB-API-Key (Bearer-Token)",
+      "tvdb_api_key": "TVDB-API-Key (optional)",
+      "tvdb_pin": "TVDB-PIN (optional)",
+      "standalone_scan_interval_hours": "Scan-Intervall (Stunden, 0=aus)",
+      "standalone_debounce_seconds": "Wartezeit der Dateierkennung (Sekunden)",
+      "standalone_skip_extras": "Extras überspringen (Trailer, Featurettes …)",
+      "auto_cleanup_after_extract": "Nach Extraktion bereinigen",
+      "auto_cleanup_keep_languages": "Behalte Sprachen (Codes)",
+      "auto_cleanup_keep_formats": "Bevorzugtes Format",
+      "subtitle_trash_retention_days": "Aufbewahrung im Papierkorb (Tage)",
+      "auto_nfo_export": "Automatischer NFO-Export",
+      "streaming_enabled": "Video-Streaming aktivieren"
+    },
+    "settingsRegistry": {
+      "language": "Oberflächensprache",
+      "media-path": "Medienpfad",
+      "port": "Server-Port",
+      "log-level": "Log-Level",
+      "translation-toggle": "Übersetzungsfunktion",
+      "sonarr": "Sonarr-Verbindung",
+      "radarr": "Radarr-Verbindung",
+      "media-servers": "Medienserver",
+      "api-keys": "API-Keys",
+      "scoring": "Untertitel-Bewertung",
+      "format": "Untertitelformat",
+      "cleanup": "Untertitel-Bereinigung",
+      "embedded": "Eingebettete Spuren extrahieren",
+      "language-profiles": "Sprachprofile",
+      "fansub": "Fansub-Vorlieben",
+      "providers": "Untertitel-Provider",
+      "marketplace": "Provider-Marktplatz",
+      "anti-captcha": "Anti-Captcha",
+      "wanted-search": "Wanted-Suche",
+      "auto-upgrade": "Automatisches Upgrade",
+      "processing": "Verarbeitungs-Pipeline",
+      "scheduled-tasks": "Geplante Aufgaben",
+      "backends": "Übersetzungs-Backends",
+      "prompts": "Prompt-Vorlagen",
+      "glossary": "Globales Glossar",
+      "whisper": "Whisper (Sprache zu Text)",
+      "notification-channels": "Benachrichtigungskanäle",
+      "events-hooks": "Events & Hooks",
+      "quiet-hours": "Ruhezeiten",
+      "security": "Sicherheit",
+      "backup": "Backup & Wiederherstellung",
+      "logs": "Log-Ansicht",
+      "integrations": "Integrationen",
+      "migration": "Migration"
+    },
+    "settingsBadge": {
+      "general": "Allgemein",
+      "connections": "Verbindungen",
+      "subtitles": "Untertitel",
+      "providers": "Provider",
+      "automation": "Automatisierung",
+      "translation": "KI",
+      "notifications": "Kanäle",
+      "system": "System",
+      "cleanup": "Bereinigung",
+      "about": "Über"
+    },
+    "settingsCategory": {
+      "General": "Allgemein",
+      "Connections": "Verbindungen",
+      "Subtitles": "Untertitel",
+      "Providers": "Provider",
+      "Automation": "Automatisierung",
+      "Translation": "Übersetzung",
+      "Notifications": "Benachrichtigungen",
+      "System": "System"
+    },
+    "processingOverride": {
+      "hiRemoval": "HI-Entfernung",
+      "commonFixes": "Häufige Korrekturen",
+      "creditRemoval": "Abspann-Entfernung"
+    },
+    "keymap": {
+      "space": "Leertaste"
+    },
+    "waveform": {
+      "overlap": "Überlappung: Cues {{a}} ↔ {{b}}",
+      "tightGap": "Knapper Abstand (<{{ms}} ms): Cues {{a}} → {{b}}"
+    },
+    "providerKeys": {
+      "saveFailed": "Speichern fehlgeschlagen",
+      "deleteFailed": "Löschen fehlgeschlagen"
+    },
+    "api": {
+      "noResponse": "Keine Antwort",
+      "requestFailed": "Anfrage fehlgeschlagen"
+    },
+    "subtitleToolsTab": {
+      "failed": "Fehlgeschlagen"
+    },
+    "autoSave": {
+      "saved": "Einstellung gespeichert",
+      "undo": "Rückgängig"
+    },
+    "notifications": {
+      "quietHours": "Ruhezeiten"
+    },
+    "providerNames": {
+      "embedded": "Eingebettet"
+    },
+    "state": {
+      "synced": "synchronisiert",
+      "failed": "fehlgeschlagen",
+      "available": "verfügbar",
+      "unavailable": "nicht verfügbar",
+      "idle": "bereit"
+    }
+  },
+  "errors": {
+    "save_failed": "Speichern fehlgeschlagen"
   }
 }

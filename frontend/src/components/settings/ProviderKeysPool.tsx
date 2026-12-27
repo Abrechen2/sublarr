@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -71,7 +72,7 @@ export default function ProviderKeysPool({ providerName }: ProviderKeysPoolProps
       toast(t('provider_keys.save'))
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Save failed'
+      const msg = err instanceof Error ? err.message : i18n.t('common:texts.providerKeys.saveFailed')
       toast(msg, 'error')
     },
   })
@@ -91,7 +92,7 @@ export default function ProviderKeysPool({ providerName }: ProviderKeysPoolProps
       toast(t('provider_keys.save'))
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Save failed'
+      const msg = err instanceof Error ? err.message : i18n.t('common:texts.providerKeys.saveFailed')
       toast(msg, 'error')
     },
   })
@@ -103,7 +104,7 @@ export default function ProviderKeysPool({ providerName }: ProviderKeysPoolProps
       toast(t('provider_keys.delete'))
     },
     onError: (err: unknown) => {
-      const msg = err instanceof Error ? err.message : 'Delete failed'
+      const msg = err instanceof Error ? err.message : i18n.t('common:texts.providerKeys.deleteFailed')
       toast(msg, 'error')
     },
   })

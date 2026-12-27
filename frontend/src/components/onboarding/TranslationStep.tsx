@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cpu, Loader2 } from 'lucide-react'
@@ -21,7 +22,7 @@ function BackendField({ field, setup }: { field: BackendConfigField; setup: Tran
   return (
     <div className="space-y-1">
       <label htmlFor={id} className="block text-sm font-medium" style={{ color: 'var(--text-primary)' }}>
-        {field.label}
+        {serverText(field.label)}
         {field.required && <span style={{ color: 'var(--error)' }}> *</span>}
       </label>
       {field.type === 'checkbox' ? (
@@ -46,7 +47,7 @@ function BackendField({ field, setup }: { field: BackendConfigField; setup: Tran
         />
       )}
       {field.help && (
-        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{field.help}</p>
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{serverText(field.help)}</p>
       )}
     </div>
   )

@@ -24,6 +24,7 @@ function badgeColor(score: number): 'success' | 'warning' | 'muted' {
 }
 
 export function ScoreBreakdown({ score, breakdown, className }: Props) {
+  const { t: tText } = useTranslation('common')
   const { t: tc } = useTranslation('common')
   const [visible, setVisible] = useState(false)
   const color = badgeColor(score)
@@ -67,7 +68,7 @@ export function ScoreBreakdown({ score, breakdown, className }: Props) {
       onFocus={() => setVisible(true)}
       onBlur={() => setVisible(false)}
       tabIndex={0}
-      aria-label={`Score ${score}`}
+      aria-label={tText('texts.scoreBreakdown.score', { score })}
     >
       <span style={badgeStyle}>{score}</span>
 

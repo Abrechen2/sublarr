@@ -1,5 +1,6 @@
 import { useUsageStatsConsent } from '@/hooks/useUsageStatsConsent'
 import { UsageStatsConsentCard } from './UsageStatsConsentCard'
+import { useTranslation } from 'react-i18next'
 
 /**
  * App-level catch-all: shows the consent card in a modal whenever consent is
@@ -10,6 +11,7 @@ import { UsageStatsConsentCard } from './UsageStatsConsentCard'
  * modal disappears for good.
  */
 export function UsageStatsConsentGate({ enabled }: { enabled: boolean }) {
+  const { t: tText } = useTranslation('common')
   const { consent } = useUsageStatsConsent()
   if (!enabled || consent !== 'unset') return null
 
@@ -19,7 +21,7 @@ export function UsageStatsConsentGate({ enabled }: { enabled: boolean }) {
       style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}
       role="dialog"
       aria-modal="true"
-      aria-label="Usage statistics consent"
+      aria-label={tText('texts.usageStatsConsentGate.usageStatisticsConsent')}
     >
       <div className="w-full max-w-md">
         <UsageStatsConsentCard />

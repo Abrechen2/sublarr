@@ -16,6 +16,7 @@ interface SettingsSearchProps {
 }
 
 export function SettingsSearch({ className }: SettingsSearchProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
   const navigate = useNavigate()
@@ -28,11 +29,11 @@ export function SettingsSearch({ className }: SettingsSearchProps) {
 
   // Update results when query changes
   useEffect(() => {
-    const found = searchSettings(query)
+    const found = searchSettings(query, (entry) => tc(`texts.settingsRegistry.${entry.id}`))
     setResults(found)
     setActiveIndex(-1)
     setIsOpen(query.length > 0)
-  }, [query])
+  }, [query, tc])
 
   // Close on click outside
   useEffect(() => {
@@ -153,7 +154,7 @@ export function SettingsSearch({ className }: SettingsSearchProps) {
               )}
               style={{ color: 'var(--text-primary)' }}
             >
-              <span>{entry.label}</span>
+              <span>{tc(`texts.settingsRegistry.${entry.id}`)}</span>
               <span
                 className="text-[11px] px-1.5 py-0.5 rounded"
                 style={{
@@ -161,7 +162,7 @@ export function SettingsSearch({ className }: SettingsSearchProps) {
                   color: 'var(--accent)',
                 }}
               >
-                {entry.category}
+                {tc(`texts.settingsCategory.${entry.category}`)}
               </span>
             </div>
           ))}
@@ -179,7 +180,7 @@ export function SettingsSearch({ className }: SettingsSearchProps) {
             color: 'var(--text-muted)',
           }}
         >
-          No settings found
+          {tText('texts.settingsSearch.noSettingsFound')}
         </div>
       )}
     </div>

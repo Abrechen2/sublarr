@@ -20,6 +20,7 @@ import { useRunningTasks } from '@/hooks/useRunningTasks'
 import { SCHEDULER_PATH, TASK_PATHS } from '@/components/layout/RunningTasks'
 import { formatBytes } from '@/lib/diskUtils'
 import { formatProviderName, formatNumber } from '@/lib/utils'
+import i18n from '@/i18n'
 
 // ─── Shared panel shell ───────────────────────────────────────────────────────
 
@@ -143,16 +144,16 @@ function getProviderVisual(p: ProviderStatus): {
   const isAutoDisabled = !!p.stats?.auto_disabled
 
   if (isAutoDisabled || (p.throttle_reason === 'auto_disabled')) {
-    return { dot: '✕', dotColor: 'var(--error)', label: 'Disabled', labelColor: 'var(--error)', sortKey: 0 }
+    return { dot: '✕', dotColor: 'var(--error)', label: i18n.t('common:texts.dashboardSidebar.disabled'), labelColor: 'var(--error)', sortKey: 0 }
   }
   if (cbState === 'open') {
-    return { dot: '◆', dotColor: 'var(--warning)', label: 'Circuit Open', labelColor: 'var(--warning)', sortKey: 1 }
+    return { dot: '◆', dotColor: 'var(--warning)', label: i18n.t('common:texts.dashboardSidebar.circuitOpen'), labelColor: 'var(--warning)', sortKey: 1 }
   }
   if (isThrottled && p.throttle_reason === 'rate_limited') {
     return { dot: '◆', dotColor: 'var(--warning)', label: '', labelColor: 'var(--warning)', sortKey: 2 }
   }
   if (cbState === 'half_open') {
-    return { dot: '◆', dotColor: 'var(--warning)', label: 'Recovering', labelColor: 'var(--warning)', sortKey: 3 }
+    return { dot: '◆', dotColor: 'var(--warning)', label: i18n.t('common:texts.dashboardSidebar.recovering'), labelColor: 'var(--warning)', sortKey: 3 }
   }
 
   // Dot color reflects connectivity health (reachable, no failure streak) —
@@ -171,6 +172,7 @@ function getProviderVisual(p: ProviderStatus): {
 }
 
 function ThrottleCountdown({ until }: { until: string }) {
+  const { t: tText } = useTranslation('common')
   const [remaining, setRemaining] = React.useState(0)
 
   React.useEffect(() => {
@@ -182,7 +184,7 @@ function ThrottleCountdown({ until }: { until: string }) {
   }, [until])
 
   if (remaining <= 0) return null
-  return <span style={{ fontSize: '11px', color: 'var(--warning)' }}>Throttled {remaining}s</span>
+  return <span style={{ fontSize: '11px', color: 'var(--warning)' }}>{tText('texts.dashboardSidebar.throttled')} {remaining}s</span>
 }
 
 function ProviderHealthPanel() {

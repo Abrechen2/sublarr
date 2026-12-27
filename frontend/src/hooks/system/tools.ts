@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/shared/Toast'
 import {
@@ -5,6 +6,7 @@ import {
   getActionLog, getActionLogFacets,
 } from '@/api/client'
 import { getUndoPreflight, type ActionLogQuery } from '@/api/system/activity'
+import { useTranslation } from 'react-i18next'
 
 // ─── ffprobe Cache ────────────────────────────────────────────────────────────
 
@@ -13,24 +15,26 @@ export function useFfprobeStats() {
 }
 
 export function useFfprobeCleanup() {
+  const { t: tText } = useTranslation('common')
   const qc = useQueryClient()
   return useMutation({
     mutationFn: triggerFfprobeCleanup,
     onSuccess: (r) => {
-      toast(`Removed ${r.removed} stale ffprobe cache entries`)
+      toast(i18n.t('common:texts.tools.removedCache', { count: r.removed }))
       void qc.invalidateQueries({ queryKey: ['ffprobe-stats'] })
     },
-    onError: () => toast('Cleanup failed', 'error'),
+    onError: () => toast(tText('texts.tools.cleanupFailed'), 'error'),
   })
 }
 
 // ─── Database Vacuum ─────────────────────────────────────────────────────────
 
 export function useDbVacuum() {
+  const { t: tText } = useTranslation('common')
   return useMutation({
     mutationFn: triggerDbVacuum,
-    onSuccess: (r) => toast(r.message ?? 'Database vacuumed'),
-    onError: () => toast('Vacuum failed', 'error'),
+    onSuccess: (r) => toast(r.message ?? tText('texts.tools.databaseVacuumed')),
+    onError: () => toast(tText('texts.tools.vacuumFailed'), 'error'),
   })
 }
 

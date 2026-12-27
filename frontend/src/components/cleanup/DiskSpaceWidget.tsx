@@ -15,6 +15,7 @@ interface DiskSpaceWidgetProps {
 }
 
 export function DiskSpaceWidget({ stats }: DiskSpaceWidgetProps) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
 
   const pieData = (stats.by_format ?? []).map((f) => ({
@@ -121,7 +122,7 @@ export function DiskSpaceWidget({ stats }: DiskSpaceWidgetProps) {
                 </ResponsiveContainer>
               ) : (
                 <div className="flex items-center justify-center h-[140px] text-xs" style={{ color: 'var(--text-muted)' }}>
-                  No data
+                  {tText('texts.diskSpaceWidget.noData')}
                 </div>
               )}
               <div className="flex flex-wrap gap-x-3 gap-y-1 mt-2">

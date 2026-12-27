@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState, useEffect } from 'react'
 import {
   useMediaServerTypes, useMediaServerInstances, useSaveMediaServerInstances, useTestMediaServer,
@@ -255,9 +256,9 @@ export function MediaServersTab() {
                   return (
                     <SettingRow
                       key={field.key}
-                      label={`${field.label}${field.required ? ' *' : ''}`}
+                      label={`${serverText(field.label)}${field.required ? ' *' : ''}`}
                       description={fieldDescription || undefined}
-                      helpText={field.help}
+                      helpText={serverText(field.help)}
                     >
                     <div className="flex items-center gap-1.5 w-full">
                       <input

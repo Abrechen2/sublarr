@@ -53,6 +53,7 @@ function DubtitleBadge({ dub }: { dub: DubtitleCandidate }) {
 }
 
 function TrackRow({ track, episodeId, instance, videoPath, onOpenEditor, dub }: { track: Track; episodeId: number; instance?: string | null; videoPath: string; onOpenEditor: (p: string) => void; dub?: DubtitleCandidate }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('library')
   const [extracting, setExtracting] = useState(false)
   const [usingAsSource, setUsingAsSource] = useState(false)
@@ -204,12 +205,12 @@ function TrackRow({ track, episodeId, instance, videoPath, onOpenEditor, dub }: 
         <div className="flex items-center gap-1">
           {isDefault && (
             <span className="text-[9px] px-1 py-0.5 rounded uppercase font-bold" style={{ backgroundColor: 'var(--accent-bg)', color: 'var(--accent)' }}>
-              Default
+              {tText('texts.trackPanel.default')}
             </span>
           )}
           {track.forced && (
             <span className="text-[9px] px-1 py-0.5 rounded uppercase font-bold" style={{ backgroundColor: 'rgba(245,158,11,0.12)', color: 'var(--warning)' }}>
-              Forced
+              {tText('texts.trackPanel.forced')}
             </span>
           )}
           {dub && <DubtitleBadge dub={dub} />}

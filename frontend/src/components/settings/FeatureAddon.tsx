@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Toggle } from '@/components/shared/Toggle'
+import { useTranslation } from 'react-i18next'
 
 interface FeatureAddonProps {
   readonly icon: LucideIcon
@@ -21,6 +22,7 @@ export function FeatureAddon({
   disabled = false,
   className,
 }: FeatureAddonProps) {
+  const { t: tText } = useTranslation('common')
   return (
     <div
       data-testid="feature-addon"
@@ -82,7 +84,7 @@ export function FeatureAddon({
             color: isEnabled ? 'var(--success)' : 'var(--text-muted)',
           }}
         >
-          {isEnabled ? 'Enabled' : 'Disabled'}
+          {isEnabled ? tText('texts.featureAddon.enabled') : tText('texts.featureAddon.disabled')}
         </span>
         <Toggle checked={isEnabled} onChange={onToggle} disabled={disabled} />
       </div>

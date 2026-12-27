@@ -3,6 +3,7 @@
  */
 
 import { Loader2, Check, Eye } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface StandardActionsProps {
   isPending: boolean
@@ -21,6 +22,7 @@ export function StandardActions({
   onShowConfirm,
   onCancelConfirm,
 }: StandardActionsProps) {
+  const { t: tText } = useTranslation('common')
   return (
     <div className="flex items-center gap-2 pt-1">
       <button
@@ -38,13 +40,13 @@ export function StandardActions({
         ) : (
           <Eye size={12} />
         )}
-        Preview
+        {tText('texts.standardActions.preview')}
       </button>
 
       {showConfirm ? (
         <div className="flex items-center gap-2">
           <span className="text-xs" style={{ color: 'var(--warning)' }}>
-            This will modify the file. A backup will be created.
+            {tText('texts.standardActions.thisWillModifyTheFile')}
           </span>
           <button
             onClick={onApply}
@@ -57,14 +59,14 @@ export function StandardActions({
             ) : (
               <Check size={12} />
             )}
-            Confirm
+            {tText('texts.standardActions.confirm')}
           </button>
           <button
             onClick={onCancelConfirm}
             className="px-2 py-1.5 rounded text-xs"
             style={{ color: 'var(--text-muted)' }}
           >
-            Cancel
+            {tText('texts.standardActions.cancel')}
           </button>
         </div>
       ) : (
@@ -78,7 +80,7 @@ export function StandardActions({
           }}
         >
           <Check size={12} />
-          Apply
+          {tText('texts.standardActions.apply')}
         </button>
       )}
     </div>

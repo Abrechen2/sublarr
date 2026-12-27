@@ -27,6 +27,7 @@ export function JobRow({
   onOpenHistory: () => void
   isLast?: boolean
 }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const [editOpen, setEditOpen] = useState(false)
   const mut = useSchedulerMutations(job.id)
@@ -96,7 +97,7 @@ export function JobRow({
               ? t(`scheduler.status.${job.last_run.status}`, {
                   defaultValue: job.last_run.status,
                 })
-              : 'idle'
+              : tText('texts.state.idle')
           }
         >
           <span

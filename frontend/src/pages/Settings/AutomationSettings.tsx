@@ -43,6 +43,7 @@ const SECTIONS: readonly FormSectionDef[] = [
 // ─── AutomationSettings Page ──────────────────────────────────────────────────
 
 export function AutomationSettings() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const { t: tS } = useTranslation('settings')
   const { data: config } = useConfig()
@@ -136,7 +137,7 @@ export function AutomationSettings() {
           to="/settings/automation/post-processing"
           style={{ fontSize: '12px', color: 'var(--accent)' }}
         >
-          Configure →
+          {tText('texts.automationSettings.configure')}
         </Link>
       </div>
       </section>
@@ -167,7 +168,7 @@ export function AutomationSettings() {
           to="/settings/cleanup"
           style={{ fontSize: '12px', color: 'var(--accent)' }}
         >
-          Configure →
+          {tText('texts.automationSettings.configure')}
         </Link>
       </div>
       </section>

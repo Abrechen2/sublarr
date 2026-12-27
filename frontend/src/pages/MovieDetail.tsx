@@ -327,6 +327,7 @@ export function MovieDetailPage() {
 // ─── MovieProfileSelector ─────────────────────────────────────────────────────
 
 function MovieProfileSelector({ movieId, movie, instance }: { movieId: number; movie: MovieDetail; instance?: string | null }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('library')
   const { data: profilesData } = useLanguageProfiles()
   const assignProfile = useAssignProfile()
@@ -365,7 +366,7 @@ function MovieProfileSelector({ movieId, movie, instance }: { movieId: number; m
         }}
       >
         {profiles.length === 0 && (
-          <option value="">{movie.profile_name || 'Default'}</option>
+          <option value="">{movie.profile_name || tText('texts.movieDetail.default')}</option>
         )}
         {profiles.map((p) => (
           <option key={p.id} value={p.id}>

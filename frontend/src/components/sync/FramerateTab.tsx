@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 /**
  * Framerate tab — convert subtitle timing between frame rates.
  */
@@ -12,12 +13,13 @@ interface FramerateTabProps {
 }
 
 export function FramerateTab({ inFps, outFps, onInFpsChange, onOutFpsChange }: FramerateTabProps) {
+  const { t: tText } = useTranslation('common')
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-            Source FPS
+            {tText('texts.framerateTab.sourceFps')}
           </label>
           <select
             value={inFps}
@@ -39,7 +41,7 @@ export function FramerateTab({ inFps, outFps, onInFpsChange, onOutFpsChange }: F
         </div>
         <div>
           <label className="text-xs font-medium block mb-1" style={{ color: 'var(--text-secondary)' }}>
-            Target FPS
+            {tText('texts.framerateTab.targetFps')}
           </label>
           <select
             value={outFps}

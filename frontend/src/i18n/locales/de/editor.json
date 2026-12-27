@@ -165,7 +165,7 @@
       "kind_tooShort": "Zu kurz — verlängern",
       "apply": "{{count}} Korrekturen anwenden",
       "cancel": "Abbrechen",
-      "button": "Fix ({{count}})",
+      "button": "Beheben ({{count}})",
       "button_tooltip": "Sichere Timing-Korrekturen prüfen und anwenden (Überlappungen, enge Abstände, zu kurze Cues)"
     },
     "extract_failed": "Audio konnte nicht extrahiert werden.",

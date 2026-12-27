@@ -6,6 +6,8 @@ import { combineEpisodeSubtitles } from '@/api/library'
 import type { CombineSubtitlesPayload } from '@/api/library'
 import { LanguagePillSelector } from '@/components/settings/LanguagePillSelector'
 import { LANGUAGE_OPTIONS } from '@/styles/settingsShared'
+import i18n from '@/i18n'
+import { languageName } from '@/lib/languageName'
 import { toast } from '@/components/shared/Toast'
 
 interface CombineDialogProps {
@@ -21,7 +23,7 @@ interface CombineDialogProps {
 }
 
 function labelFor(code: string): string {
-  return LANGUAGE_OPTIONS.find((o) => o.value === code)?.label ?? code
+  return languageName(code, i18n.language, LANGUAGE_OPTIONS.find((o) => o.value === code)?.label ?? code)
 }
 
 export function CombineDialog({

@@ -1,3 +1,4 @@
+import i18n from '@/i18n'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '@/components/shared/Toast'
 import {
@@ -20,6 +21,7 @@ import {
 } from '@/api/client'
 import type { BackendConfig } from '@/lib/types'
 import type { DownloadSpecificPayload } from '@/api/client'
+import { useTranslation } from 'react-i18next'
 
 // ─── Translation Mutations ───────────────────────────────────────────────────
 
@@ -422,26 +424,28 @@ export function useConvertSubtitleFormat() {
 // ─── Transcribe Episode (Whisper) ─────────────────────────────────────────────
 
 export function useTranscribeEpisode() {
+  const { t: tText } = useTranslation('common')
   return useMutation({
     mutationFn: ({ filePath, language }: { filePath: string; language?: string; backend?: string }) =>
       submitWhisperJob({ file_path: filePath, language }),
-    onSuccess: () => toast('Transcription started'),
-    onError: () => toast('Transcription failed', 'error'),
+    onSuccess: () => toast(tText('texts.useTranslationApi.transcriptionStarted')),
+    onError: () => toast(tText('texts.useTranslationApi.transcriptionFailed'), 'error'),
   })
 }
 
 // ─── Detect OP/ED segments ────────────────────────────────────────────────────
 
 export function useDetectOpeningEnding() {
+  const { t: tText } = useTranslation('common')
   return useMutation({
     mutationFn: (filePath: string) => detectOpeningEnding(filePath),
     onSuccess: (r) => {
       if (r.detected?.length > 0) {
-        toast(`${r.detected.length} OP/ED segment(s) detected`)
+        toast(i18n.t('common:texts.useTranslationApi.segments', { count: r.detected.length }))
       } else {
-        toast('No OP/ED segments detected')
+        toast(tText('texts.useTranslationApi.noOpEdSegmentsDetected'))
       }
     },
-    onError: () => toast('Detection failed', 'error'),
+    onError: () => toast(tText('texts.useTranslationApi.detectionFailed'), 'error'),
   })
 }

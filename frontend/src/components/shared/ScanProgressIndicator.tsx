@@ -8,6 +8,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { Loader2, CheckCircle2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 
 interface ScanProgress {
   current: number
@@ -18,6 +19,7 @@ interface ScanProgress {
 }
 
 export function ScanProgressIndicator() {
+  const { t: tText } = useTranslation('common')
   const [progress, setProgress] = useState<ScanProgress | null>(null)
   const [done, setDone] = useState(false)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -66,7 +68,7 @@ export function ScanProgressIndicator() {
             <Loader2 size={14} className="animate-spin" style={{ color: 'var(--accent)', flexShrink: 0 }} />
           )}
           <span className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
-            {done ? 'Scan complete' : 'Scanning…'}
+            {done ? tText('texts.scanProgressIndicator.scanComplete') : tText('texts.scanProgressIndicator.scanning')}
           </span>
           <span className="text-xs ml-auto font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
             {pct}%
@@ -96,12 +98,12 @@ export function ScanProgressIndicator() {
           <div className="flex gap-3 mt-1.5">
             {progress.added > 0 && (
               <span className="text-[10px]" style={{ color: 'var(--success)' }}>
-                +{progress.added} added
+                {tText('texts.scanProgressIndicator.added', { n: progress.added })}
               </span>
             )}
             {progress.updated > 0 && (
               <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                ~{progress.updated} updated
+                {tText('texts.scanProgressIndicator.updated', { n: progress.updated })}
               </span>
             )}
           </div>

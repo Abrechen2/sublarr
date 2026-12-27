@@ -3,13 +3,15 @@
  */
 
 import type { Chapter } from '@/lib/types'
+import i18n from '@/i18n'
+import { useTranslation } from 'react-i18next'
 
 type SyncOperation = 'offset' | 'speed' | 'framerate' | 'chapter'
 
 const STANDARD_TABS: { key: SyncOperation; label: string }[] = [
-  { key: 'offset', label: 'Offset' },
-  { key: 'speed', label: 'Speed' },
-  { key: 'framerate', label: 'Framerate' },
+  { key: 'offset', get label() { return i18n.t('common:texts.syncTabBar.offset') } },
+  { key: 'speed', get label() { return i18n.t('common:texts.syncTabBar.speed') } },
+  { key: 'framerate', get label() { return i18n.t('common:texts.syncTabBar.framerate') } },
 ]
 
 interface SyncTabBarProps {
@@ -19,6 +21,7 @@ interface SyncTabBarProps {
 }
 
 export function SyncTabBar({ activeTab, chapters, onTabChange }: SyncTabBarProps) {
+  const { t: tText } = useTranslation('common')
   return (
     <div
       className="flex gap-1 px-4 py-2"
@@ -48,7 +51,7 @@ export function SyncTabBar({ activeTab, chapters, onTabChange }: SyncTabBarProps
             border: activeTab === 'chapter' ? '1px solid var(--accent-dim)' : '1px solid transparent',
           }}
         >
-          Chapter
+          {tText('texts.syncTabBar.chapter')}
         </button>
       )}
     </div>

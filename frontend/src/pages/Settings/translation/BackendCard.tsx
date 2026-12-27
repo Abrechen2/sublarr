@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Save, Loader2, TestTube, ChevronUp, ChevronDown, Activity, Eye, EyeOff } from 'lucide-react'
@@ -217,8 +218,8 @@ export function BackendCard({
               {backend.config_fields.map((field) => (
                 <SettingRow
                   key={field.key}
-                  label={`${field.label}${field.required ? ' *' : ''}`}
-                  helpText={field.help}
+                  label={`${serverText(field.label)}${field.required ? ' *' : ''}`}
+                  helpText={serverText(field.help)}
                   description={getFieldDescription(field.key)}
                 >
                   <div className="flex items-center gap-1.5 w-full">

@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -26,9 +27,12 @@ import { apiErrorMessage } from '@/lib/apiError'
 import type { LanguageProfile } from '@/lib/types'
 import { LanguagePillSelector } from '@/components/settings/LanguagePillSelector'
 import { LANGUAGE_OPTIONS } from '@/styles/settingsShared'
+import i18n from '@/i18n'
+import { languageName } from '@/lib/languageName'
 
 function getLangLabel(code: string): string {
-  return LANGUAGE_OPTIONS.find((o) => o.value === code)?.label ?? code
+  const english = LANGUAGE_OPTIONS.find((o) => o.value === code)?.label
+  return languageName(code, i18n.language, english ?? code)
 }
 
 type CombineVertical = 'top' | 'middle' | 'bottom'
@@ -240,7 +244,7 @@ export function LanguageProfilesTab() {
               </label>
               <LanguagePillSelector
                 value={form.target_languages}
-                options={LANGUAGE_OPTIONS}
+                options={LANGUAGE_OPTIONS.map((o) => ({ value: o.value, label: getLangLabel(o.value) }))}
                 onChange={(langs) => setForm((f) => ({
                   ...f,
                   target_languages: langs,
@@ -346,7 +350,7 @@ export function LanguageProfilesTab() {
               >
                 <option value="">{t('language_profiles.no_filter')}</option>
                 {form.target_languages.map((lang) => {
-                  const label = LANGUAGE_OPTIONS.find((o) => o.value === lang)?.label ?? lang
+                  const label = getLangLabel(lang)
                   return (
                     <option key={lang} value={lang}>{label}</option>
                   )
@@ -354,7 +358,7 @@ export function LanguageProfilesTab() {
               </select>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                 {form.cutoff_language
-                  ? t('language_profiles.cutoff_active_desc', { language: LANGUAGE_OPTIONS.find((o) => o.value === form.cutoff_language)?.label ?? form.cutoff_language })
+                  ? t('language_profiles.cutoff_active_desc', { language: getLangLabel(form.cutoff_language) })
                   : t('language_profiles.cutoff_inactive_desc')}
               </p>
             </div>
@@ -539,7 +543,9 @@ export function LanguageProfilesTab() {
                   </select>
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                     {form.scoring_preset
-                      ? (scoringPresets ?? []).find((p: { name: string; description?: string }) => p.name === form.scoring_preset)?.description ?? t('language_profiles.scoring_preset_help')
+                      ? (scoringPresets ?? []).find((p: { name: string; description?: string }) => p.name === form.scoring_preset)?.description !== undefined
+                        ? serverText((scoringPresets ?? []).find((p: { name: string; description?: string }) => p.name === form.scoring_preset)?.description)
+                        : t('language_profiles.scoring_preset_help')
                       : t('language_profiles.scoring_preset_help')}
                   </p>
                 </div>
@@ -740,7 +746,7 @@ export function LanguageProfilesTab() {
             {p.cutoff_language && (
               <span>
                 {t('language_profiles.summary_cutoff')} <code style={{ fontFamily: 'var(--font-mono)', color: 'var(--accent)' }}>
-                  {LANGUAGE_OPTIONS.find((o) => o.value === p.cutoff_language)?.label ?? p.cutoff_language}
+                  {getLangLabel(p.cutoff_language)}
                 </code>
               </span>
             )}

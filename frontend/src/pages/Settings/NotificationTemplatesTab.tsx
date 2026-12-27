@@ -1,3 +1,4 @@
+import { serverText } from '@/lib/serverText'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -371,7 +372,7 @@ function FiltersSection() {
                           border: `1px solid ${excluded ? 'var(--error)' : 'var(--border)'}`,
                         }}
                       >
-                        {evt.label || evt.name}
+                        {serverText(evt.label) || evt.name}
                       </button>
                     )
                   })}
@@ -396,7 +397,7 @@ function FiltersSection() {
                           border: `1px solid ${included ? 'var(--success)' : 'var(--border)'}`,
                         }}
                       >
-                        {evt.label || evt.name}
+                        {serverText(evt.label) || evt.name}
                       </button>
                     )
                   })}

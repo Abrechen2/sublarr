@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
+import i18n from '@/i18n'
 import {
   Search, RefreshCw, Download, Trash2, ExternalLink,
   Loader2, Package, ShieldCheck,
@@ -29,6 +30,7 @@ function needsSession(err: unknown): boolean {
 }
 
 export function MarketplaceTab() {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('settings')
   const [search, setSearch] = useState('')
   const [onlyInstalled, setOnlyInstalled] = useState(false)
@@ -59,9 +61,9 @@ export function MarketplaceTab() {
     setPendingInstall(null)
     try {
       await installMutation.mutateAsync(plugin)
-      toast(`"${plugin.display_name}" installed`, 'success')
+      toast(i18n.t('common:texts.marketplaceTab.installed', { name: plugin.display_name }), 'success')
     } catch (err) {
-      toast(needsSession(err) ? t('marketplace_tab.session_required') : `Failed to install "${plugin.display_name}"`, 'error')
+      toast(needsSession(err) ? t('marketplace_tab.session_required') : i18n.t('common:texts.marketplaceTab.installFailed', { name: plugin.display_name }), 'error')
     }
   }, [installMutation, t])
 
@@ -76,9 +78,9 @@ export function MarketplaceTab() {
   const handleUninstall = useCallback(async (name: string, displayName: string) => {
     try {
       await uninstallMutation.mutateAsync(name)
-      toast(`"${displayName}" removed`, 'success')
+      toast(i18n.t('common:texts.marketplaceTab.removed', { name: displayName }), 'success')
     } catch (err) {
-      toast(needsSession(err) ? t('marketplace_tab.session_required') : `Failed to remove "${displayName}"`, 'error')
+      toast(needsSession(err) ? t('marketplace_tab.session_required') : i18n.t('common:texts.marketplaceTab.removeFailed', { name: displayName }), 'error')
     }
   }, [uninstallMutation, t])
 
@@ -102,7 +104,7 @@ export function MarketplaceTab() {
             onChange={(e) => setOnlyInstalled(e.target.checked)}
             className="rounded"
           />
-          Installed only
+          {tText('texts.marketplaceTab.installedOnly')}
         </label>
         <button
           onClick={() => refreshMutation.mutate()}
@@ -111,7 +113,7 @@ export function MarketplaceTab() {
           title={t('marketplace_tab.refresh_github')}
         >
           <RefreshCw className={`w-4 h-4 ${refreshMutation.isPending ? 'animate-spin' : ''}`} />
-          Refresh
+          {tText('texts.marketplaceTab.refresh')}
         </button>
       </div>
 
@@ -142,21 +144,21 @@ export function MarketplaceTab() {
                       <span className="text-xs text-gray-400">v{plugin.version}</span>
                       {plugin.is_official ? (
                         <span className="flex items-center gap-1 text-xs bg-green-600/20 text-green-400 px-2 py-0.5 rounded-full">
-                          <ShieldCheck className="w-3 h-3" /> Official
+                          <ShieldCheck className="w-3 h-3" /> {tText('texts.marketplaceTab.official')}
                         </span>
                       ) : (
                         <span className="text-xs bg-gray-700 text-gray-400 px-2 py-0.5 rounded-full">
-                          Community
+                          {tText('texts.marketplaceTab.community')}
                         </span>
                       )}
                       {hasUpdate && (
                         <span className="text-xs bg-yellow-600/20 text-yellow-400 px-2 py-0.5 rounded-full">
-                          Update → v{plugin.version}
+                          {tText('texts.marketplaceTab.updateTo', { version: plugin.version })}
                         </span>
                       )}
                     </div>
                     <p className="text-sm text-gray-400 mt-1 truncate">{plugin.description}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">by {plugin.author}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{tText('texts.marketplaceTab.by')} {plugin.author}</p>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     {plugin.github_url.startsWith('https://') && (
@@ -176,7 +178,7 @@ export function MarketplaceTab() {
                         className="px-3 py-1.5 text-sm bg-red-500/20 hover:bg-red-500/30 text-red-400 rounded flex items-center gap-1.5"
                       >
                         <Trash2 className="w-4 h-4" />
-                        Remove
+                        {tText('texts.marketplaceTab.remove')}
                       </button>
                     ) : (
                       <button
@@ -189,7 +191,7 @@ export function MarketplaceTab() {
                         ) : (
                           <Download className="w-4 h-4" />
                         )}
-                        Install
+                        {tText('texts.marketplaceTab.install')}
                       </button>
                     )}
                   </div>

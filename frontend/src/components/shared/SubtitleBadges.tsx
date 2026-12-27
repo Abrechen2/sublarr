@@ -9,14 +9,15 @@ import { useTranslation } from 'react-i18next'
 const base = 'text-[10px] px-1 rounded whitespace-nowrap'
 
 export function TrustBadge({ bonus, uploaderName }: { bonus: number; uploaderName?: string }) {
+  const { t: tText } = useTranslation('common')
   const { t } = useTranslation('common')
   if (bonus <= 0) return null
   return (
     <span
       className={`${base} text-emerald-400 bg-emerald-400/10`}
-      title={uploaderName ? `Uploader: ${uploaderName}` : t('badges.trusted_uploader')}
+      title={uploaderName ? tText('texts.subtitleBadges.uploader', { name: uploaderName }) : t('badges.trusted_uploader')}
     >
-      +{Math.round(bonus)} Trust
+      +{Math.round(bonus)} {tText('texts.subtitleBadges.trust')}
     </span>
   )
 }
