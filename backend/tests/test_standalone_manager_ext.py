@@ -384,6 +384,31 @@ def test_refresh_metadata_sync_no_result():
     assert result is None
 
 
+def test_refresh_metadata_sync_passes_configured_api_keys():
+    """The refresh lookup uses the TMDB/TVDB keys configured in settings."""
+    from services.standalone_manager import refresh_series_metadata_sync
+
+    series = {
+        "id": 1,
+        "title": "Test",
+        "folder_path": "/media",
+        "year": None,
+        "is_anime": False,
+    }
+    settings = MagicMock(tmdb_api_key="tmdb-key", tvdb_api_key="tvdb-key", tvdb_pin="tvdb-pin")
+    mock_resolver = MagicMock()
+    mock_resolver.resolve_series.return_value = None
+    with (
+        patch("db.standalone.get_standalone_series", return_value=series),
+        patch("config.get_settings", return_value=settings),
+        patch("metadata.MetadataResolver", return_value=mock_resolver) as resolver_cls,
+    ):
+        refresh_series_metadata_sync(1)
+    resolver_cls.assert_called_once_with(
+        tmdb_key="tmdb-key", tvdb_key="tvdb-key", tvdb_pin="tvdb-pin"
+    )
+
+
 def test_refresh_metadata_sync_success():
     """Returns updated series on successful resolution."""
     from services.standalone_manager import refresh_series_metadata_sync
