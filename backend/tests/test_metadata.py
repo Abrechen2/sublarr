@@ -9,10 +9,12 @@ Covers:
 - Edge cases: missing keys, None details, string IDs, year parsing
 """
 
+from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from db.standalone import get_cached_metadata
 from metadata import TMDB_POSTER_BASE, MetadataResolver
 
 # ---------------------------------------------------------------------------
@@ -740,3 +742,42 @@ class TestTryHelpers:
         resolver._tmdb_instance.get_movie_external_ids.return_value = None
         result = resolver._try_tmdb_movie("Film")
         assert result["tmdb_id"] == 88
+
+
+# ---------------------------------------------------------------------------
+# a poster that was not found is remembered, but not for long
+# ---------------------------------------------------------------------------
+
+
+def test_anime_poster_miss_asks_anilist_once_until_it_expires(app_ctx):
+    resolver = MetadataResolver()
+    resolver._anilist_instance = MagicMock()
+    resolver._anilist_instance.search_anime.return_value = None
+
+    assert resolver.resolve_series_poster("Nowhere Show", is_anime=True) is None
+    assert resolver.resolve_series_poster("Nowhere Show", is_anime=True) is None
+    resolver._anilist_instance.search_anime.assert_called_once()
+
+    entry = get_cached_metadata("series-poster:nowhere show:")
+    expires = datetime.fromisoformat(str(entry["expires_at"]))
+    now = datetime.now(expires.tzinfo or UTC)
+    assert timedelta() < expires.replace(tzinfo=now.tzinfo) - now <= timedelta(days=1)
+
+
+def test_movie_poster_miss_asks_the_provider_once(app_ctx):
+    resolver = MetadataResolver(tmdb_key="k")
+    resolver._tmdb_instance = MagicMock()
+    resolver._tmdb_instance.get_movie_details.return_value = None
+    resolver._tmdb_instance.search_movie.return_value = None
+
+    for _ in range(2):
+        assert resolver.resolve_movie_poster("Nowhere", tmdb_id=5) is None
+
+    resolver._tmdb_instance.search_movie.assert_called_once()
+
+
+def test_a_miss_without_any_provider_is_not_remembered(app_ctx):
+    resolver = MetadataResolver()
+
+    assert resolver.resolve_series_poster("Keyless Show", tmdb_id=9) is None
+    assert get_cached_metadata("series-poster:tmdb:9") is None

@@ -24,6 +24,9 @@ TMDB_POSTER_BASE = "https://image.tmdb.org/t/p/w500"
 _FILENAME_STUB_SOURCE = "filename"
 
 
+_POSTER_MISS_TTL_DAYS = 1
+
+
 class MetadataResolver:
     """Orchestrates metadata lookups across TMDB, AniList, and TVDB.
 
@@ -98,7 +101,7 @@ class MetadataResolver:
             logger.debug("Cache entry for %s is not valid JSON; ignoring", cache_key)
             return None
 
-    def _set_cached(self, cache_key: str, data: dict) -> None:
+    def _set_cached(self, cache_key: str, data: dict, ttl_days: int | None = None) -> None:
         """Persist a resolver result to ``metadata_cache``.
 
         Skips filename-stub results (see ``_FILENAME_STUB_SOURCE`` comment) so
@@ -115,7 +118,7 @@ class MetadataResolver:
             from db.standalone import cache_metadata
 
             # The TTL the Connections page offers (#61 A18: fixed 30 days).
-            ttl_days = int(getattr(get_settings(), "metadata_cache_ttl_days", 30) or 30)
+            ttl_days = ttl_days or int(getattr(get_settings(), "metadata_cache_ttl_days", 30) or 30)
             cache_metadata(
                 cache_key,
                 provider=data.get("metadata_source", "resolver"),
@@ -263,8 +266,9 @@ class MetadataResolver:
         Used when an NFO supplied the IDs (so the full metadata resolver is
         skipped) but no poster image sits next to the NFO. Prefers a direct
         lookup by ID, then falls back to a title search. Successful lookups
-        are cached like full metadata; misses are not cached so a temporary
-        API outage does not hide the poster for a month.
+        are cached like full metadata. A miss is kept for one day only: every
+        scan would otherwise ask again, and a temporary API outage must not
+        hide the poster for a month.
         """
         cache_key = self._poster_cache_key("series", title, year, tmdb_id, tvdb_id)
         cached = self._get_cached(cache_key)
@@ -309,6 +313,8 @@ class MetadataResolver:
             self._set_cached(
                 cache_key, {"poster_url": poster_url, "metadata_source": source or "tmdb"}
             )
+        elif self._tmdb or self._tvdb or (is_anime and title):
+            self._set_poster_miss(cache_key)
         return poster_url
 
     def resolve_movie_poster(
@@ -333,7 +339,17 @@ class MetadataResolver:
 
         if poster_url:
             self._set_cached(cache_key, {"poster_url": poster_url, "metadata_source": "tmdb"})
+        elif self._tmdb:
+            self._set_poster_miss(cache_key)
         return poster_url
+
+    def _set_poster_miss(self, cache_key: str) -> None:
+        """Remember that no provider had a poster, so scans stop asking for a while."""
+        self._set_cached(
+            cache_key,
+            {"poster_url": None, "metadata_source": "resolver"},
+            ttl_days=_POSTER_MISS_TTL_DAYS,
+        )
 
     def _try_anilist_series(self, title: str) -> dict | None:
         """Attempt AniList anime search and normalize result."""
