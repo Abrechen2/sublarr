@@ -12,6 +12,7 @@ itself.
 
 import logging
 import os
+import threading
 
 from flask import Flask, g, request
 
@@ -854,6 +855,9 @@ def create_app(testing=False):
         # Start schedulers (skip during testing)
         if not testing:
             _start_schedulers(settings, app)
+            from library_cache import warm_library_caches
+
+            threading.Thread(target=warm_library_caches, daemon=True).start()
 
         # Initialize UI auth (sets SECRET_KEY + before_request hook — must be LAST)
         init_ui_auth(app)

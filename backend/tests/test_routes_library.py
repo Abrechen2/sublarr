@@ -3,6 +3,8 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
+from library_cache import LibraryListCache
+
 # ---------------------------------------------------------------------------
 # GET /api/v1/library — library list
 # ---------------------------------------------------------------------------
@@ -21,6 +23,7 @@ def test_library_no_sonarr_no_radarr_empty(client, monkeypatch):
 
 def test_library_sonarr_returns_series(client, monkeypatch):
     mock_sonarr = MagicMock()
+    mock_sonarr.library_cache = LibraryListCache()
     mock_sonarr.get_library_info.return_value = [
         {"id": 1, "title": "Test Anime", "tags": [], "images": []}
     ]
@@ -36,6 +39,7 @@ def test_library_sonarr_returns_series(client, monkeypatch):
 
 def test_library_radarr_returns_movies(client, monkeypatch):
     mock_radarr = MagicMock()
+    mock_radarr.library_cache = LibraryListCache()
     mock_radarr.get_library_info.return_value = [{"id": 10, "title": "Test Movie", "tags": []}]
     monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *a, **kw: None)
     monkeypatch.setattr("radarr_client.get_radarr_client", lambda *a, **kw: mock_radarr)
@@ -49,8 +53,10 @@ def test_library_radarr_returns_movies(client, monkeypatch):
 
 def test_library_both_sonarr_and_radarr(client, monkeypatch):
     mock_sonarr = MagicMock()
+    mock_sonarr.library_cache = LibraryListCache()
     mock_sonarr.get_library_info.return_value = [{"id": 1, "title": "S1", "tags": []}]
     mock_radarr = MagicMock()
+    mock_radarr.library_cache = LibraryListCache()
     mock_radarr.get_library_info.return_value = [{"id": 2, "title": "M1", "tags": []}]
     monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *a, **kw: mock_sonarr)
     monkeypatch.setattr("radarr_client.get_radarr_client", lambda *a, **kw: mock_radarr)
@@ -85,6 +91,7 @@ def test_library_mixed_mode_sonarr_plus_standalone_movies(client, monkeypatch):
     in mixed deployments.
     """
     mock_sonarr = MagicMock()
+    mock_sonarr.library_cache = LibraryListCache()
     mock_sonarr.get_library_info.return_value = [{"id": 1, "title": "Managed Series", "tags": []}]
     monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *a, **kw: mock_sonarr)
     monkeypatch.setattr("radarr_client.get_radarr_client", lambda *a, **kw: None)
@@ -700,7 +707,9 @@ def test_download_specific_standalone_unknown_episode_is_404(client, monkeypatch
 
 def test_library_kind_fetches_only_requested_collection(client, monkeypatch):
     sonarr = MagicMock()
+    sonarr.library_cache = LibraryListCache()
     radarr = MagicMock()
+    radarr.library_cache = LibraryListCache()
     sonarr.get_library_info.side_effect = lambda **_: [{"id": 5, "title": "Show"}]
     radarr.get_library_info.side_effect = lambda **_: [{"id": 5, "title": "Film"}]
     monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *_: sonarr)

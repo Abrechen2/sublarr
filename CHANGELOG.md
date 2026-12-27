@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The Studio library list opens fast.** The Sonarr/Radarr listing is now kept in memory (fresh for
+  30 s, refreshed in the background, warmed at startup), so `GET /library` no longer waits 1.7 s on
+  Sonarr for 1700 series every time. A failed refresh drops the cached list instead of serving it as
+  current; `?refresh=1` bypasses the cache.
 - **The shipped compose files start again.** They dropped the capabilities needed to switch to the
   runtime user, so the container restarted in a loop. With a `PUID`/`PGID` other than the default,
   the read-only filesystem no longer stops the start either.

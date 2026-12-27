@@ -119,6 +119,12 @@ def get_library():
           schema:
             type: string
           description: Radarr instance to list (default instance when absent or unknown)
+        - in: query
+          name: refresh
+          schema:
+            type: string
+            enum: ["1"]
+          description: Bypass the short-lived cache of the Sonarr/Radarr listing
       responses:
         200:
           description: Library data
@@ -144,6 +150,7 @@ def get_library():
     kind = request.args.get("kind")
     if kind not in (None, "series", "movies"):
         return jsonify(error="kind must be series or movies"), 400
+    refresh = request.args.get("refresh") == "1"
     result = {"series": [], "movies": []}
     sonarr_returned = False
     radarr_returned = False
@@ -155,7 +162,9 @@ def get_library():
 
         sonarr = get_sonarr_client(sonarr_name) if kind != "movies" else None
         if sonarr:
-            series_list = sonarr.get_library_info(anime_only=False)
+            series_list = sonarr.library_cache.get(
+                lambda: sonarr.get_library_info(anime_only=False), force=refresh
+            )
             sonarr_returned = bool(series_list)
             # Enrich with profile assignments and missing counts
             profile_map = get_series_profile_map(sonarr_name)
@@ -186,7 +195,9 @@ def get_library():
 
         radarr = get_radarr_client(radarr_name) if kind != "series" else None
         if radarr:
-            radarr_movies = radarr.get_library_info(anime_only=False)
+            radarr_movies = radarr.library_cache.get(
+                lambda: radarr.get_library_info(anime_only=False), force=refresh
+            )
             radarr_returned = bool(radarr_movies)
             for m in radarr_movies:
                 m["instance"] = radarr_name

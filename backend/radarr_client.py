@@ -10,6 +10,7 @@ import time
 import requests
 
 from config import get_settings
+from library_cache import LibraryListCache
 from mediainfo_utils import arr_video_fps
 from security_utils import get_with_checked_redirects
 
@@ -114,6 +115,7 @@ class RadarrClient:
         self.api_key = api_key
         self.session = requests.Session()
         self.session.headers["X-Api-Key"] = api_key
+        self.library_cache = LibraryListCache()
 
     def _get(self, path, params=None, timeout=None):
         """GET request with retry logic."""

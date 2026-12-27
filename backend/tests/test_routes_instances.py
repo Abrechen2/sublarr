@@ -10,6 +10,7 @@ from db.models.core import FansubPreference, SeriesSettings
 from db.repositories.profiles import ProfileRepository
 from db.wanted import upsert_wanted_item
 from extensions import db
+from library_cache import LibraryListCache
 
 SONARR = [
     {"name": "Sonarr 1", "url": "http://s1", "api_key": "k"},
@@ -51,6 +52,7 @@ def _series_stub(sid: int, title: str):
     sonarr.get_episodes.return_value = []
     sonarr.get_episode_files_by_series.return_value = {}
     sonarr.get_tags.return_value = []
+    sonarr.library_cache = LibraryListCache()
     sonarr.get_library_info.return_value = [{"id": sid, "title": title, "tags": []}]
     return sonarr
 
@@ -156,6 +158,8 @@ def test_library_list_unknown_instance_is_the_default(two, monkeypatch):
 
 def test_library_list_radarr_instance_tags_movies(two, monkeypatch):
     movies = {"Radarr 1": MagicMock(), "Radarr 4K": MagicMock()}
+    for m in movies.values():
+        m.library_cache = LibraryListCache()
     movies["Radarr 1"].get_library_info.return_value = [{"id": 3, "title": "A"}]
     movies["Radarr 4K"].get_library_info.return_value = [{"id": 3, "title": "B"}]
     monkeypatch.setattr("sonarr_client.get_sonarr_client", lambda *a, **kw: None)
