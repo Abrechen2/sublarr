@@ -365,6 +365,7 @@ def refresh_series_metadata_sync(series_id: int) -> dict | None:
         ImportError: if MetadataResolver is unavailable.
         Exception: for other failures.
     """
+    from config import get_settings
     from db.standalone import get_standalone_series, upsert_standalone_series
     from metadata import MetadataResolver
 
@@ -372,7 +373,12 @@ def refresh_series_metadata_sync(series_id: int) -> dict | None:
     if not series:
         return None
 
-    resolver = MetadataResolver()
+    settings = get_settings()
+    resolver = MetadataResolver(
+        tmdb_key=getattr(settings, "tmdb_api_key", ""),
+        tvdb_key=getattr(settings, "tvdb_api_key", ""),
+        tvdb_pin=getattr(settings, "tvdb_pin", ""),
+    )
     title = series.get("title", "")
     year = series.get("year")
 
