@@ -53,12 +53,12 @@ class PluginMarketplace:
 
     def __init__(
         self,
-        registry_url: str = "https://raw.githubusercontent.com/sublarr-community/plugins/main/registry.json",
+        registry_url: str = "",
     ):
         """Initialize marketplace with registry URL.
 
         Args:
-            registry_url: URL to plugin registry JSON file
+            registry_url: URL to plugin registry JSON file; empty means no registry
         """
         self.registry_url = registry_url
         self.registry_cache: dict | None = None
@@ -74,6 +74,8 @@ class PluginMarketplace:
         """
         if self.registry_cache:
             return self.registry_cache
+        if not self.registry_url:
+            return {"plugins": []}
 
         ok, reason = validate_service_url(self.registry_url)
         if not ok:

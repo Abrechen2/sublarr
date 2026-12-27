@@ -74,7 +74,7 @@ def test_sha256_none_value_skips():
 def test_fetch_registry_success():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     with patch("requests.get") as mock_get:
         resp = MagicMock()
         resp.json.return_value = FAKE_REGISTRY
@@ -90,7 +90,7 @@ def test_fetch_registry_cached():
     """Second call uses cache."""
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     result = marketplace.fetch_registry()
     assert result is FAKE_REGISTRY
@@ -100,7 +100,7 @@ def test_fetch_registry_failure():
     """Raises RuntimeError on network failure."""
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     with (
         patch("requests.get", side_effect=Exception("network error")),
         pytest.raises(RuntimeError, match="Failed to fetch"),
@@ -148,7 +148,7 @@ def test_fetch_registry_refuses_a_redirect_to_a_blocked_host():
 def test_list_plugins_all():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     plugins = marketplace.list_plugins()
     assert len(plugins) == 3
@@ -157,7 +157,7 @@ def test_list_plugins_all():
 def test_list_plugins_by_category():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     plugins = marketplace.list_plugins(category="provider")
     assert len(plugins) == 2
@@ -167,7 +167,7 @@ def test_list_plugins_by_category():
 def test_list_plugins_unknown_category():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     plugins = marketplace.list_plugins(category="nonexistent")
     assert len(plugins) == 0
@@ -181,7 +181,7 @@ def test_list_plugins_unknown_category():
 def test_get_plugin_info_found():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     info = marketplace.get_plugin_info("test-plugin")
     assert info is not None
@@ -191,7 +191,7 @@ def test_get_plugin_info_found():
 def test_get_plugin_info_not_found():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     assert marketplace.get_plugin_info("nonexistent") is None
 
@@ -205,7 +205,7 @@ def test_validate_plugin_valid(tmp_path):
     """Plugin with required files is valid."""
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     plugin_dir = tmp_path / "my-plugin"
     plugin_dir.mkdir()
     (plugin_dir / "__init__.py").write_text("")
@@ -220,7 +220,7 @@ def test_validate_plugin_missing_files(tmp_path):
     """Plugin missing required files is invalid."""
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     plugin_dir = tmp_path / "my-plugin"
     plugin_dir.mkdir()
 
@@ -237,7 +237,7 @@ def test_validate_plugin_missing_files(tmp_path):
 def test_check_updates_found():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     updates = marketplace.check_updates(["test-plugin"])
     assert "test-plugin" in updates
@@ -248,7 +248,7 @@ def test_check_updates_found():
 def test_check_updates_not_in_registry():
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     marketplace.registry_cache = FAKE_REGISTRY
     updates = marketplace.check_updates(["nonexistent"])
     assert "nonexistent" not in updates
@@ -262,7 +262,7 @@ def test_check_updates_not_in_registry():
 def test_uninstall_plugin_success(tmp_path):
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     plugin_dir = tmp_path / "test-plugin"
     plugin_dir.mkdir()
     (plugin_dir / "provider.py").write_text("class P: pass")
@@ -275,7 +275,7 @@ def test_uninstall_plugin_success(tmp_path):
 def test_uninstall_plugin_not_found(tmp_path):
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     with pytest.raises(RuntimeError, match="Plugin not found"):
         marketplace.uninstall_plugin("nonexistent", str(tmp_path))
 
@@ -283,7 +283,7 @@ def test_uninstall_plugin_not_found(tmp_path):
 def test_uninstall_plugin_path_traversal(tmp_path):
     from services.marketplace import PluginMarketplace
 
-    marketplace = PluginMarketplace()
+    marketplace = PluginMarketplace(registry_url="https://github.com/registry.json")
     with pytest.raises(RuntimeError, match="Invalid plugin name"):
         marketplace.uninstall_plugin("../escape", str(tmp_path))
     with (

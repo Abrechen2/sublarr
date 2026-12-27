@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **No default plugin registry.** The preset address no longer existed; the plugin list is now empty
+  instead of showing a load error.
+
 ### Fixed
 
 - **The shipped compose files start again.** They dropped the capabilities needed to switch to the
