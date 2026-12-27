@@ -30,7 +30,7 @@ class ShokoServer(MediaServer):
             "type": "text",
             "required": True,
             "default": "http://localhost:8111",
-            "help": "Shoko Server URL (e.g. http://192.168.1.100:8111)",
+            "help": "Shoko Server URL (e.g. http://shoko:8111)",
         },
         {
             "key": "api_key",

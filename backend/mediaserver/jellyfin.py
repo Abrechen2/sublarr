@@ -70,7 +70,7 @@ class JellyfinEmbyServer(MediaServer):
             "type": "text",
             "required": True,
             "default": "http://localhost:8096",
-            "help": "Jellyfin/Emby server URL (e.g. http://192.168.1.100:8096)",
+            "help": "Jellyfin/Emby server URL (e.g. http://jellyfin:8096)",
         },
         {
             "key": "api_key",

@@ -38,7 +38,7 @@ class PlexServer(MediaServer):
             "type": "text",
             "required": True,
             "default": "http://localhost:32400",
-            "help": "Plex server URL (e.g. http://192.168.1.100:32400)",
+            "help": "Plex server URL (e.g. http://plex:32400)",
         },
         {
             "key": "token",
