@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A long translation no longer counts as a failed job run.** When one file takes longer than the
+  translation job may run, the job now stops itself in time, puts the file back without spending an
+  attempt and continues it on the next run. Before, the scheduler cut it off and recorded a timeout.
+
 ## [2.0.2] - 2026-12-27
 
 A maintenance release: translation of episodes with a signs-only subtitle, a fast Studio library,

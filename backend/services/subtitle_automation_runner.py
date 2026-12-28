@@ -35,7 +35,7 @@ from db.repositories.subtitle_automation_queue import (
 # Aliased import: tests patch "services.subtitle_automation_runner._extract_embedded_sub".
 from services.embedded_extractor import check_wanted_file
 from services.embedded_extractor import extract_embedded_sub as _extract_embedded_sub
-from services.scheduler.cancellation import abort_requested
+from services.scheduler.cancellation import abort_requested, stop_after
 from services.video_sync import SyncSanityThresholdError
 from translator.errors import (
     NO_TRANSLATABLE_DIALOGUE,
@@ -84,6 +84,13 @@ _BACKOFF_LADDER: tuple[timedelta, ...] = (
     timedelta(hours=6),
     timedelta(hours=24),
 )
+
+
+#: The job's safety limit (``JobSpec.timeout_s``).
+JOB_TIMEOUT_S = 2400
+#: Reserved for the call in flight when the drain asks itself to stop: check
+#: points sit between LLM calls, and a batch takes about 70 s on a shared Ollama.
+WIND_DOWN_S = 300
 
 
 def compute_backoff(*, attempt: int) -> timedelta:
@@ -716,6 +723,9 @@ def subtitle_automation_tick() -> None:
     except Exception:
         logger.exception("Could not read automation interval, using two minutes")
         minutes = 2
-    processed = runner.drain(max_items=50, interval_s=60 * max(minutes, 1))
+    # One translation can outlast the job timeout (#149). Stop it ourselves,
+    # before the scheduler does; it is requeued and resumes from the memory.
+    with stop_after(JOB_TIMEOUT_S - WIND_DOWN_S):
+        processed = runner.drain(max_items=50, interval_s=60 * max(minutes, 1))
     if processed:
         logger.info("subtitle_automation_tick: processed %d items", processed)

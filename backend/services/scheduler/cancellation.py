@@ -172,6 +172,28 @@ def bound(event: threading.Event | None):
         deactivate(token)
 
 
+@contextlib.contextmanager
+def stop_after(seconds: float):
+    """Ask the run on this thread to stop once ``seconds`` have passed.
+
+    For a job whose unit of work can outlast its own timeout: it ends itself
+    at the next check point instead of being stopped by the scheduler and
+    recorded as ``timeout``. No-op outside a scheduled run. The shared event
+    carries the request into nested pool workers.
+    """
+    event = _current_event.get()
+    if event is None:
+        yield
+        return
+    timer = threading.Timer(seconds, event.set)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
+
+
 def abort_requested() -> bool:
     """Whether the job running on this thread has been asked to stop.
 

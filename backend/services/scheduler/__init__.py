@@ -89,7 +89,7 @@ def _build_default_jobs() -> list[JobSpec]:
     from services.provider_degradation import provider_degradation_tick
     from services.repair.resume import repair_resume_tick
     from services.stats_rollup import stats_rollup_tick
-    from services.subtitle_automation_runner import subtitle_automation_tick
+    from services.subtitle_automation_runner import JOB_TIMEOUT_S, subtitle_automation_tick
     from services.subtitle_health.sweep import SWEEP_TIMEOUT_S, subtitle_health_sweep_tick
     from services.usage_stats import usage_stats_tick
     from services.wanted_revive import revive_exhausted_by_age
@@ -377,7 +377,7 @@ def _build_default_jobs() -> list[JobSpec]:
             # timeout_s off the code-built JobSpec at fire time. Changing it
             # here therefore takes effect for every install on upgrade, with
             # no "Reset to default" needed.
-            timeout_s=2400,
+            timeout_s=JOB_TIMEOUT_S,
             # The comment above already says it: the abort event is checked
             # *between* items, so the wind-down is however long the item in
             # flight still needs. Prod 2026-08-15 measured that directly —
