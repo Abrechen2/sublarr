@@ -131,3 +131,27 @@ def test_compare_cleans_up_temp_candidate_files(tmp_path, monkeypatch):
     monkeypatch.setattr(sync_preview, "_run_ffsubsync_preview", _run)
     sync_preview.sync_compare(original, video_path="/v/ep.mkv")
     assert created and not any(Path(p).exists() for p in created)
+
+
+@pytest.mark.parametrize("change", ["input", "output", "none"])
+def test_apply_is_bound_to_the_reviewed_input_and_exact_output(tmp_path, monkeypatch, change):
+    from services.sync_write import commit_sync
+
+    path = _make_original(tmp_path)
+    monkeypatch.setattr(sync_preview, "_run_ffsubsync_preview", _fake_synced(500))
+    candidate = sync_preview.sync_compare(path, video_path="/v/ep.mkv")["candidates"][0]
+    preview = candidate["preview_id"]
+    if change == "input":
+        _write_srt(path, [(900, 3000, "Hello"), (4100, 6000, "World")])
+    source = Path(path).read_bytes()
+    _, output = _fake_synced(600 if change == "output" else 500)(path, "")
+    try:
+        if change == "none":
+            commit_sync(path, output, source, preview_id=preview)
+            assert Path(path).read_bytes() == Path(output).read_bytes()
+        else:
+            with pytest.raises(RuntimeError, match="preview"):
+                commit_sync(path, output, source, preview_id=preview)
+            assert Path(path).read_bytes() == source
+    finally:
+        os.unlink(output)

@@ -277,6 +277,7 @@ class _TimingCheck:
     def __init__(self, query) -> None:
         self._query = query
         self._reference = self._UNSET
+        self.review_candidate: SubtitleResult | None = None
 
     def reference(self, language: str = ""):
         """The timing reference for this search, found on the first call. Never raises.
@@ -461,6 +462,8 @@ def search_and_download_best(
                 result.provider_name, result.subtitle_id, "error", detail=str(e)
             )
 
+    if timing_check.review_candidate is not None:
+        return _select(timing_check.review_candidate, update_stats_fn)
     if timing_fallback is not None:
         logger.warning(
             "Every candidate disagreed with the timing reference (%s); taking %s/%s",
@@ -485,9 +488,16 @@ def _passes_timing(result: SubtitleResult, content: bytes, timing_check: _Timing
     alignment, reference = timing_check.judge(result, content)
     if alignment is None:
         return True
+    review = alignment.review_kind
     if alignment.verdict == subtitle_timing.SHIFT:
-        shifted = subtitle_timing.shift_content(content, alignment.offset_s)
-        if shifted is not None:
+        shifted = (
+            subtitle_timing.shift_content(content, alignment.offset_s)
+            if reference.trusted
+            else None
+        )
+        if shifted is None:
+            review = "offset"
+        else:
             logger.info(
                 "Shifting %s/%s by %.1f s to match %s",
                 result.provider_name,
@@ -502,12 +512,17 @@ def _passes_timing(result: SubtitleResult, content: bytes, timing_check: _Timing
                 "timing_shifted",
                 detail=f"{-alignment.offset_s:+.1f} s",
             )
-        return True
-    if alignment.verdict == subtitle_timing.MISMATCH:
-        detail = (
-            f"{alignment.match:.0%} of lines start with {reference.source} "
-            f"(best offset {alignment.offset_s:+.1f} s)"
+    if review:
+        # Prefer an already aligned release. If none exists, retain the
+        # first plausible download without changing or blacklisting it.
+        if timing_check.review_candidate is None:
+            timing_check.review_candidate = result
+        decision_log.download_attempt(
+            result.provider_name, result.subtitle_id, "timing_review", detail=review
         )
+        return False
+    if alignment.verdict == subtitle_timing.MISMATCH:
+        detail = f"{alignment.match:.0%} of lines start with {reference.source}"
         logger.info(
             "Skipping %s/%s: timing does not fit the video: %s",
             result.provider_name,

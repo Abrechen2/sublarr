@@ -14,6 +14,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from services import sync_evidence, sync_write
 from services.sync_engines.base import BaseSyncEngine, SyncResult
 from services.sync_engines.ffsubsync_output import NO_OFFSET_MESSAGE
 from services.sync_engines.ffsubsync_output import (
@@ -35,21 +36,6 @@ def _check_module(name: str) -> bool:
         return importlib.util.find_spec(name) is not None
     except (ImportError, ValueError):
         return False
-
-
-def _backup_before_sync(subtitle_path: str) -> None:
-    """Safety backup into the hidden single-slot ``.sublarr/backups/`` bak.
-
-    Delegates to ``subtitle_restore.create_or_get_bak`` — an existing bak is
-    the undo point of the original text and stays untouched. A failed backup
-    is logged, not raised: the engine's contract is to sync regardless.
-    """
-    try:
-        from services.subtitle_restore import create_or_get_bak
-
-        create_or_get_bak(subtitle_path)
-    except OSError as exc:
-        logger.warning("sync backup failed for %s: %s", subtitle_path, exc)
 
 
 def _fire_after_sync_trigger(subtitle_path: str, video_or_ref: str, engine: str) -> None:
@@ -102,7 +88,12 @@ class FfsubsyncEngine(BaseSyncEngine):
             )
 
         src = Path(subtitle_path)
-        _backup_before_sync(str(src))
+        try:
+            original = sync_write.read_source(src)
+        except (OSError, RuntimeError) as exc:
+            return SyncResult(
+                self.name, False, 0, int((time.monotonic() - start) * 1000), reason=str(exc)
+            )
 
         from security_utils import safe_subprocess_arg
         from services.sync_engines.concurrency import nice_prefix, sync_subprocess_lock
@@ -132,8 +123,11 @@ class FfsubsyncEngine(BaseSyncEngine):
 
         try:
             with sync_subprocess_lock:
-                proc = subprocess.run(
-                    cmd, capture_output=True, text=True, timeout=effective_timeout
+                proc, starts = sync_evidence.measure(
+                    cmd,
+                    lambda args: subprocess.run(
+                        args, capture_output=True, text=True, timeout=effective_timeout
+                    ),
                 )
         except subprocess.TimeoutExpired:
             _remove(tmp_path)
@@ -145,6 +139,9 @@ class FfsubsyncEngine(BaseSyncEngine):
                 reason=f"timeout {effective_timeout}s",
             )
 
+        except Exception:
+            _remove(tmp_path)
+            raise
         if proc.returncode != 0:
             _remove(tmp_path)
             return SyncResult(
@@ -156,6 +153,7 @@ class FfsubsyncEngine(BaseSyncEngine):
             )
 
         from services.video_sync import (
+            SyncSanityThresholdError,
             _parse_ffsubsync_scale,
             framerate_scale_is_insane,
             framerate_scale_message,
@@ -204,10 +202,22 @@ class FfsubsyncEngine(BaseSyncEngine):
                     reason=framerate_scale_message(scale),
                 )
             offset_ms, reason = plan.main_offset_ms, segment_reason(plan)
-        else:
-            shift_original_into(subtitle_path, tmp_path, offset_ms)
-        shutil.copyfile(tmp_path, out_path)
-        _remove(tmp_path)
+        try:
+            if not reason:
+                sync_evidence.check_shift(subtitle_path, starts, offset_ms)
+                if not shift_original_into(subtitle_path, tmp_path, offset_ms):
+                    raise SyncSanityThresholdError("Timing review required: unreadable original")
+            sync_write.commit_sync(subtitle_path, tmp_path, original)
+        except (SyncSanityThresholdError, RuntimeError, OSError) as exc:
+            return SyncResult(
+                engine=self.name,
+                ok=False,
+                offset_ms=offset_ms,
+                duration_ms=int((time.monotonic() - start) * 1000),
+                reason=str(exc),
+            )
+        finally:
+            _remove(tmp_path)
         _fire_after_sync_trigger(subtitle_path, video_path, self.name)
 
         return SyncResult(

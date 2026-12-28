@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from services.subtitle_health.fixers.common import atomic_write_bytes, backup_sidecar
+from services.subtitle_health.fixers.common import atomic_write_bytes, backup_sidecar, read_revision
 from services.subtitle_health.raw_io import md5_bytes
 from services.subtitle_health.text_utils import decode_with_confidence
 
@@ -19,8 +19,10 @@ def apply_to_sidecar(path: str, *, finding_id=None) -> dict:
     from services.subtitle_health import store
     from subtitle_filename import parse_subtitle_filename
 
-    with open(path, "rb") as fh:
-        original = fh.read()
+    revision = read_revision(path)
+    if revision is None:
+        return {"changed": False, "reason": "unsafe or unsupported subtitle"}
+    original = revision.data
     # The language in the file name is what makes a legacy decode trustworthy;
     # without it only a BOM or valid UTF-8 is confident enough to rewrite.
     parsed = parse_subtitle_filename(path)
@@ -34,6 +36,8 @@ def apply_to_sidecar(path: str, *, finding_id=None) -> dict:
     trashed = backup_sidecar(path)
     if trashed is None:
         return {"changed": False, "reason": "backup failed; not overwriting"}
+    if read_revision(path) != revision:
+        return {"changed": False, "reason": "subtitle changed during backup"}
     atomic_write_bytes(path, fixed)
     fix_id = store.record_fix(
         finding_id=finding_id,

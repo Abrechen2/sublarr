@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from services.subtitle_health.fixers.common import atomic_write_bytes, backup_sidecar
+from services.subtitle_health.fixers.common import atomic_write_bytes, backup_sidecar, read_revision
 from services.subtitle_health.raw_io import md5_bytes
 
 
@@ -13,8 +13,10 @@ def apply_to_sidecar(path: str, video_path: str, *, finding_id=None) -> dict:
     from subtitle_dialogue import dialogue_starts
     from subtitle_filename import parse_subtitle_filename
 
-    with open(path, "rb") as fh:
-        original = fh.read()
+    revision = read_revision(path)
+    if revision is None:
+        return {"changed": False, "reason": "unsafe or unsupported subtitle"}
+    original = revision.data
     parsed = parse_subtitle_filename(path)
     reference = subtitle_timing.find_reference(video_path, parsed.language if parsed else "")
     if reference is None or not reference.trusted:
@@ -25,10 +27,14 @@ def apply_to_sidecar(path: str, video_path: str, *, finding_id=None) -> dict:
         return {"changed": False, "reason": "timing no longer off by a constant offset"}
     fixed = subtitle_timing.shift_content(original, alignment.offset_s)
     if fixed is None:
-        return {"changed": False, "reason": "subtitle could not be read"}
+        return {"changed": False, "reason": "cannot shift every cue safely"}
+    if read_revision(path) != revision:
+        return {"changed": False, "reason": "subtitle changed during timing check"}
     trashed = backup_sidecar(path)
     if trashed is None:
         return {"changed": False, "reason": "backup failed; not overwriting"}
+    if read_revision(path) != revision:
+        return {"changed": False, "reason": "subtitle changed during backup"}
     atomic_write_bytes(path, fixed)
     fix_id = store.record_fix(
         finding_id=finding_id,

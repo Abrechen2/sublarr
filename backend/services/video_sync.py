@@ -25,10 +25,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 # Plan B6 — post-processing pipeline trigger (module-level import so tests can
 # patch("services.video_sync.run_trigger")).
 from post_processing.pipeline import run_trigger
+from services import sync_evidence, sync_write
 from services.foreign_tracks.sidecars import carry_origin_after_rewrite, vouch_before_rewrite
 from services.sync_engines.ffsubsync_output import NO_OFFSET_MESSAGE
 from services.sync_engines.ffsubsync_output import (
@@ -106,7 +108,9 @@ class SubtitleLengthMismatchError(SyncSanityThresholdError):
     """
 
 
-def sync_with_ffsubsync(subtitle_path: str, video_path: str) -> dict:
+def sync_with_ffsubsync(
+    subtitle_path: str, video_path: str, *, preview_id: str | None = None
+) -> dict:
     """Sync subtitle to video using ffsubsync (speech-detection based).
 
     Creates a .bak copy before modifying the subtitle in-place.
@@ -160,6 +164,7 @@ def sync_with_ffsubsync(subtitle_path: str, video_path: str) -> dict:
         _audit("rejected", None, "length_mismatch")
         raise SubtitleLengthMismatchError(f"subtitle does not fit the video: {overrun}")
 
+    original = sync_write.read_source(Path(subtitle_path))
     backup = _make_backup(subtitle_path)
     logger.info("ffsubsync: syncing %s against %s (backup: %s)", subtitle_path, video_path, backup)
     vouch = vouch_before_rewrite(subtitle_path)
@@ -183,13 +188,20 @@ def sync_with_ffsubsync(subtitle_path: str, video_path: str) -> dict:
     ]
     try:
         with sync_subprocess_lock:
-            result = subprocess.run(
-                cmd, capture_output=True, text=True, timeout=compute_io_timeout(video_path)
+            result, starts = sync_evidence.measure(
+                cmd,
+                lambda args: subprocess.run(
+                    args, capture_output=True, text=True, timeout=compute_io_timeout(video_path)
+                ),
             )
     except subprocess.TimeoutExpired:
         _safe_remove(out_path)
         _audit("error", None, "timeout 600s")
         raise RuntimeError("ffsubsync timed out after 600s") from None
+
+    except Exception:
+        _safe_remove(out_path)
+        raise
 
     if result.returncode != 0:
         _safe_remove(out_path)
@@ -239,15 +251,25 @@ def sync_with_ffsubsync(subtitle_path: str, video_path: str) -> dict:
             raise SyncSanityThresholdError(framerate_scale_message(scale))
         shift_ms, reason = plan.main_offset_ms, segment_reason(plan)
     else:
-        shift_original_into(subtitle_path, out_path, shift_ms)
+        try:
+            sync_evidence.check_shift(subtitle_path, starts, shift_ms)
+            if not shift_original_into(subtitle_path, out_path, shift_ms):
+                raise SyncSanityThresholdError("Timing review required: unreadable original")
+        except SyncSanityThresholdError as exc:
+            _audit("rejected", shift_ms, str(exc))
+            _safe_remove(out_path)
+            raise
+        except Exception:
+            _safe_remove(out_path)
+            raise
 
-    # NOTE: shutil.move falls back to copy2 across filesystems and copy2's
-    # copystat raises PermissionError on bind-mounted /media owned by a
-    # different host user — leaving the destination already overwritten by
-    # copyfile but the call as a whole raising. Use copyfile + _safe_remove
-    # instead so we never touch utime/owner metadata.
-    shutil.copyfile(out_path, subtitle_path)
-    _safe_remove(out_path)
+    try:
+        sync_write.commit_sync(subtitle_path, out_path, original, preview_id=preview_id)
+    except Exception:
+        _audit("error", shift_ms, "sync_write_failed")
+        raise
+    finally:
+        _safe_remove(out_path)
     carry_origin_after_rewrite(vouch)
     logger.info("ffsubsync: done, estimated shift %dms", shift_ms)
     _audit("ok", shift_ms, reason)
@@ -263,7 +285,9 @@ def sync_with_ffsubsync(subtitle_path: str, video_path: str) -> dict:
     }
 
 
-def sync_with_alass(subtitle_path: str, reference_path: str) -> dict:
+def sync_with_alass(
+    subtitle_path: str, reference_path: str, *, preview_id: str | None = None
+) -> dict:
     """Sync subtitle to a reference subtitle using alass.
 
     Creates a .bak copy before modifying the subtitle in-place.
@@ -306,6 +330,7 @@ def sync_with_alass(subtitle_path: str, reference_path: str) -> dict:
             "alass is not installed. Download from: https://github.com/kaegi/alass/releases"
         )
 
+    original = sync_write.read_source(Path(subtitle_path))
     backup = _make_backup(subtitle_path)
     logger.info("alass: syncing %s against %s", subtitle_path, reference_path)
     vouch = vouch_before_rewrite(subtitle_path)
@@ -327,20 +352,17 @@ def sync_with_alass(subtitle_path: str, reference_path: str) -> dict:
     try:
         with sync_subprocess_lock:
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if result.returncode != 0:
+            raise RuntimeError(f"alass failed: {result.stderr.strip()}")
+        sync_write.commit_sync(subtitle_path, out_path, original, preview_id=preview_id)
     except subprocess.TimeoutExpired:
-        _safe_remove(out_path)
         _audit("error", "timeout 300s")
         raise RuntimeError("alass timed out after 300s") from None
-
-    if result.returncode != 0:
+    except Exception:
+        _audit("error", "alass or safe replacement failed")
+        raise
+    finally:
         _safe_remove(out_path)
-        _audit("error", (result.stderr or "").strip()[:64] or "non-zero exit")
-        raise RuntimeError(f"alass failed: {result.stderr.strip()}")
-
-    # See ffsubsync branch above for why this is copyfile + _safe_remove
-    # rather than shutil.move.
-    shutil.copyfile(out_path, subtitle_path)
-    _safe_remove(out_path)
     carry_origin_after_rewrite(vouch)
     logger.info("alass: sync complete")
     _audit("ok", "")
@@ -548,14 +570,22 @@ def shift_original_into(subtitle_path: str, out_path: str, shift_ms: int) -> boo
     in place a sync is a pure shift, so the shift is applied to the
     original instead and nothing else about the file changes.
 
-    Returns False when the original cannot be parsed; ``out_path`` then
-    keeps ffsubsync's own output, as before.
+    Refuse partial rewrites and timestamps that a serializer would clamp.
     """
 
     ext = os.path.splitext(subtitle_path)[1].lstrip(".").lower()
     try:
+        if ext in ("srt", "ass", "ssa"):
+            from services.reference_sync import retime
+
+            data = sync_write.read_source(Path(subtitle_path))
+            corrected = retime(data, "ass" if ext == "ssa" else ext, shift_ms, 86399)
+            Path(out_path).write_bytes(corrected)
+            return True
         subs = load_subtitle_file(subtitle_path)
-    except Exception as exc:  # noqa: BLE001 — undecodable or malformed: keep ffsubsync's file
+        if not subs or any(c.start + shift_ms < 0 or c.end <= c.start for c in subs):
+            return False
+    except Exception as exc:  # noqa: BLE001 — fail closed
         logger.warning("sync: could not re-read %s to apply the shift: %s", subtitle_path, exc)
         return False
     subs.shift(ms=shift_ms)

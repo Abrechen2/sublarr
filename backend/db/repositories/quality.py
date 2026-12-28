@@ -225,6 +225,10 @@ class QualityRepository(BaseRepository):
         stmt = select(UserModifiedSubtitle.id).where(UserModifiedSubtitle.file_path == file_path)
         return self.session.execute(stmt).scalar_one_or_none() is not None
 
+    def user_modified_paths(self) -> set[str]:
+        """One snapshot for a library-wide operation, rather than a query per file."""
+        return set(self.session.execute(select(UserModifiedSubtitle.file_path)).scalars())
+
     def clear_user_modified(self, file_path: str) -> int:
         """Remove the hand-edited marker (e.g. after a deliberate replace).
 

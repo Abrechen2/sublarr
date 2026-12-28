@@ -47,9 +47,12 @@ def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=s
             res = shift_timing.apply_to_sidecar(path, video, finding_id=finding_id)
         elif action == "quarantine_wrong_sidecar":
             from providers.download_manager import _video_for_sidecar
+            from services.subtitle_health.checkers.timing_alignment import still_mismatched
             from services.suspect_sidecars import quarantine_wrong_sidecar
 
-            video = _video_for_sidecar(path) or ""
+            video = _video_for_sidecar(path)
+            if not video or not still_mismatched(finding, video):
+                return {"changed": False, "reason": "timing mismatch no longer confirmed"}
             reason = "; ".join(finding.get("snippets") or []) or "timing does not fit the video"
             res = {"changed": quarantine_wrong_sidecar(path, video, reason)}
             if not res["changed"]:

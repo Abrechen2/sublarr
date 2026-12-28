@@ -160,6 +160,14 @@ def plan(data, fmt, tracks, duration, *, prefix=()):
     starts = dialogue_starts(data)
     if not starts:
         return None
+    from subtitle_timing import diagnose
+
+    # A clock change or cut explains the mismatch, but cannot be fixed by
+    # one constant offset. Do not send that download to the quarantine.
+    for track in tracks:
+        kind = diagnose(track.starts, starts, limit=MAX_SHIFT / 1000).kind
+        if kind in ("drift", "cut"):
+            raise ReviewRequiredError(f"Possible {kind} against embedded dialogue")
     shift = consensus(starts, tracks)
     if shift is None:
         if any(estimate(starts, t.starts) is not None for t in tracks):

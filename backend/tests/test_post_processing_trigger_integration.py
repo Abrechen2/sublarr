@@ -154,7 +154,7 @@ def test_video_sync_fires_after_sync(tmp_path, app_ctx, monkeypatch):
 
     class _FakeProc:
         returncode = 0
-        stdout = "Using video speech-to-text\noffset -1.2s detected"
+        stdout = "Using video speech-to-text\noffset seconds: 1.2"
         stderr = ""
 
     monkeypatch.setattr("services.video_sync.subprocess.run", lambda *a, **kw: _FakeProc())

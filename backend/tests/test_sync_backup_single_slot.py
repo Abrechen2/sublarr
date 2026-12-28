@@ -182,8 +182,7 @@ class TestVideoSyncMakeBackup:
 def test_engine_backup_preserves_existing_bak(tmp_path, engine_module, monkeypatch):
     """Both engine backup steps must reuse the single-slot primitive.
 
-    Import-level check plus behaviour: the engines' backup helper must leave
-    an existing bak untouched.
+    Run both real publication paths, with only the external tools stubbed.
     """
     import importlib
 
@@ -191,12 +190,28 @@ def test_engine_backup_preserves_existing_bak(tmp_path, engine_module, monkeypat
     from subtitle_filename import bak_path_for
 
     active = tmp_path / "Show - S01E01.de.srt"
-    active.write_text("about to be shifted", encoding="utf-8")
+    before = "1\n00:00:01,000 --> 00:00:02,000\nLine\n"
+    active.write_text(before, encoding="utf-8")
     existing = bak_path_for(str(active))
     os.makedirs(os.path.dirname(existing), exist_ok=True)
     with open(existing, "w", encoding="utf-8") as f:
         f.write("pristine original")
 
-    mod._backup_before_sync(str(active))
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    engine = mod.AlassEngine() if engine_module == "alass_engine" else mod.FfsubsyncEngine()
+
+    def fake(cmd, **kwargs):
+        if "alass" in cmd:
+            Path(cmd[-1]).write_text(before.replace("02,000", "03,000"))
+        return SimpleNamespace(returncode=0, stderr="offset seconds: 1.0", stdout="")
+
+    monkeypatch.setattr(engine, "is_available", lambda: True)
+    monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setattr(mod, "_fire_after_sync_trigger", lambda *a: None)
+    result = engine.sync(str(active), str(tmp_path / "ref.srt"))
+    assert result.ok, result.reason
+    assert active.read_text() != before
 
     assert open(existing, encoding="utf-8").read() == "pristine original"
