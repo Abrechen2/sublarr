@@ -702,6 +702,32 @@ def skip_srt_reason(settings, ass_had_results: bool) -> str | None:
 
 
 def _translate_downloaded_source(file_path, source_path, item_lang, arr_context, source_lang):
+    """Apply the same verified score as the deferred path, never a duplicate's score."""
+    from translator._helpers import (
+        _automatic_whisper_enabled,
+        _get_whisper_fallback_min_score,
+        _is_whisper_enabled,
+    )
+
+    def translate():
+        return _translate_from_disk(file_path, source_path, item_lang, arr_context, source_lang)
+
+    if _get_whisper_fallback_min_score() and _is_whisper_enabled() and _automatic_whisper_enabled():
+        from translator.whisper_flow import choose_source
+
+        return choose_source(
+            file_path,
+            source_lang,
+            item_lang,
+            arr_context,
+            fallback=translate,
+            path=source_path,
+            language=source_lang,
+        )
+    return translate()
+
+
+def _translate_from_disk(file_path, source_path, item_lang, arr_context, source_lang):
     """UNKNOWN hits can be saved in either format, regardless of search filter."""
     from translator import _translate_external_ass, translate_srt_from_file
 
@@ -780,7 +806,7 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 result.provider_name,
                 result.subtitle_id,
                 source_lang,
-                result.format.value if result.format.value != "unknown" else "ass",
+                os.path.splitext(actual_source_path)[1].lower().lstrip(".") or "ass",
                 file_path,
                 result.score,
                 score_breakdown=result.score_breakdown,
@@ -893,6 +919,13 @@ def _try_source_ass_translation(ctx: dict) -> dict | None:
                 error=translate_result.get("error") if translate_result else "Translation failed",
             )
             record_stat(success=False)
+            # Later steps may download directly over the newly arrived target.
+            # Cancellation and changed inputs stop the whole search.
+            reason = (translate_result or {}).get("reason")
+            if reason in {"cancelled", "target_changed"}:
+                return {"wanted_id": item_id, "status": "stopped", "reason": reason}
+    except TranslationAbortedError:
+        return _stopped_result(item_id, "provider translation")
     except Exception as e:
         logger.warning(
             "Wanted %d: Source ASS search/translation failed: %s", item_id, e, exc_info=True
@@ -1086,7 +1119,7 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 result.provider_name,
                 result.subtitle_id,
                 source_lang,
-                result.format.value if result.format.value != "unknown" else "srt",
+                os.path.splitext(actual_source_path)[1].lower().lstrip(".") or "srt",
                 file_path,
                 result.score,
                 score_breakdown=result.score_breakdown,
@@ -1199,6 +1232,13 @@ def _try_source_srt_translation(ctx: dict) -> dict | None:
                 error=translate_result.get("error") if translate_result else "Translation failed",
             )
             record_stat(success=False)
+            # Later steps may download directly over the newly arrived target.
+            # Cancellation and changed inputs stop the whole search.
+            reason = (translate_result or {}).get("reason")
+            if reason in {"cancelled", "target_changed"}:
+                return {"wanted_id": item_id, "status": "stopped", "reason": reason}
+    except TranslationAbortedError:
+        return _stopped_result(item_id, "provider translation")
     except Exception as e:
         logger.warning(
             "Wanted %d: Source SRT search/translation failed: %s", item_id, e, exc_info=True
@@ -1935,7 +1975,13 @@ def _run_search_steps(ctx: dict) -> dict:
         from services.wanted_search_runner import record_search_outcome
 
         logger.debug("Wanted %d: translate fallback (Step 5) left to the caller", item_id)
-        _queue_embedded_source(ctx)
+        if _queue_embedded_source(ctx):
+            update_wanted_status(item_id, "wanted")
+            return {
+                "wanted_id": item_id,
+                "status": "queued_for_translation",
+                "reason": "Automatic speech fallback scheduled",
+            }
         decision_log.step_skipped(
             "translate_fallback", "automation queue owns extraction/translation"
         )
@@ -1951,8 +1997,11 @@ def _run_search_steps(ctx: dict) -> dict:
     return _fallback_translate_file(ctx)
 
 
-def _queue_embedded_source(ctx: dict) -> None:
-    """Queue the drain's translation when the container holds a source track.
+def _queue_embedded_source(ctx: dict) -> bool:
+    """Defer embedded translation or automatic transcription to the worker.
+
+    Return True for a queued speech job, which owns the search outcome.
+    Embedded hits keep the existing provider no-result accounting.
 
     The tick's classification only routes an embedded *target* track and an
     external source sidecar. A requeued item whose source is an embedded track
@@ -1962,7 +2011,7 @@ def _queue_embedded_source(ctx: dict) -> None:
     target and image formats; ``translate_file`` picks the stream itself.
     """
     if not ctx["auto_translate"]:
-        return
+        return False
     from config_language_data import normalize_language_code
 
     settings = ctx["settings"]
@@ -1982,8 +2031,17 @@ def _queue_embedded_source(ctx: dict) -> None:
         )
         if lang and (strict_source is None or lang == strict_source)
     ]
-    if not sources:
-        return
+    speech = not sources
+    if speech:
+        from translator._helpers import _automatic_whisper_enabled, _is_whisper_enabled
+        from whisper.audio import normalize_audio_language
+
+        if not (_is_whisper_enabled() and _automatic_whisper_enabled()):
+            return False
+        lang = normalize_audio_language(_ctx_source_language(ctx))
+        if not lang or _source_equals_target(ctx["item_lang"], lang):
+            return False
+        sources = [lang]
     from db.models.core import SubtitleAutomationQueueEntry
     from db.repositories.subtitle_automation_queue import SubtitleAutomationQueueRepository
 
@@ -2000,10 +2058,28 @@ def _queue_embedded_source(ctx: dict) -> None:
         logger.warning(
             "Wanted %d: could not queue the embedded translation: %s", ctx["item_id"], exc
         )
-        return
+        return False
     if queued is None:
-        return
+        if not speech:
+            return False
+        # A second search can race the initial handoff. A pending job
+        # must not spend an additional failed search attempt.
+        q = SubtitleAutomationQueueEntry
+        pending = q.query.filter_by(
+            wanted_item_id=ctx["item_id"],
+            file_path=ctx["file_path"],
+            task_type=q.TASK_SIDECAR_TRANSLATE,
+            target_language=ctx["item_lang"],
+        ).first()
+        if not pending or pending.state not in {"pending", "running"}:
+            return False
+    if speech:
+        decision_log.step_skipped(
+            "translate_fallback", "automatic transcription deferred to the translation worker"
+        )
+        return True
     decision_log.step_skipped("translate_fallback", "embedded source track queued for translation")
+    return False
 
 
 def _finalize_decision_log(item_id: int, result: dict, dry_run: bool) -> None:

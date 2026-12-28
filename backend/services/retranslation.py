@@ -6,6 +6,7 @@ import logging
 import os
 import threading
 
+from services.retranslation_targets import RetranslationTargets, TargetConflictError
 from services.translation_jobs import run_job
 
 logger = logging.getLogger(__name__)
@@ -39,17 +40,78 @@ def _finalize_retranslation(
     finalize_translation(item_id, item, output_path, target_lang, fmt)
 
 
+def start_retranslation(
+    file_path: str, target_lang: str, context: dict, item: dict | None, *, run, submit
+) -> str | None:
+    """Queue a guarded job for both the single and wanted-batch entry points."""
+    from flask import current_app
+
+    from db.jobs import cancel_job, create_job, update_job
+    from events import emit_event
+    from translator.target_resolution import TRANSLATE_TO_KEY
+
+    app = current_app._get_current_object()
+    targets = RetranslationTargets(file_path, target_lang)
+    targets.stage()
+    pending = None
+
+    def _run():
+        with app.app_context():
+            result = None
+            try:
+                if targets.changed():
+                    logger.warning("Subtitle changed while retranslation %s was waiting", job["id"])
+                    cancel_job(job["id"])
+                else:
+                    with targets.guard():
+                        result = run(job)
+            finally:
+                installed = targets.finish(result)
+            if installed:
+                if item:
+                    _finalize_retranslation(item["id"], item, target_lang, result)
+            elif (
+                result and result.get("success") and not (result.get("stats") or {}).get("skipped")
+            ):
+                # run_job recorded a success, but no replacement materialized.
+                update_job(job["id"], "failed", error="No translated subtitle was written")
+            emit_event("translation_complete", {"file_path": file_path, "job_id": job["id"]})
+
+    def _cancelled(future):
+        if future.cancelled():
+            with app.app_context():
+                targets.finish(None)
+                cancel_job(job["id"])
+
+    try:
+        pending = create_job(
+            file_path, force=True, arr_context={**context, TRANSLATE_TO_KEY: target_lang}
+        )
+        if not pending or not pending.get("id"):
+            targets.finish(None)
+            return None
+        job = pending
+        future = submit(_run)
+        if future is not None:
+            future.add_done_callback(_cancelled)
+        return job["id"]
+    except Exception:
+        targets.finish(None)
+        logger.exception("Could not start retranslation for %s", file_path)
+        if pending and pending.get("id"):
+            update_job(pending["id"], "failed", error="Could not start retranslation")
+        return None
+
+
 def retranslate_item(item_id: int) -> str | None:
     """Create a translation job for *item_id*. Returns job_id or None on error.
 
     Verifies the media file exists and is within the configured media path,
-    removes any existing translated sidecar files, then starts a background
+    stages any existing translated sidecar files, then starts a background
     translation thread.
     """
     from config import get_settings
-    from db.jobs import create_job
     from db.wanted import get_wanted_item
-    from events import emit_event
     from security_utils import is_safe_path
 
     item = get_wanted_item(item_id)
@@ -71,53 +133,15 @@ def retranslate_item(item_id: int) -> str | None:
 
     target_lang = item.get("target_language") or settings.target_language
 
-    # Move this item's translated sidecars (its language, not the global
-    # default — #254) into the trash so re-translation starts clean; they stay
-    # restorable. One that cannot be moved stays, and nothing is retranslated
-    # (the new file would overwrite it).
-    from services.trash_actions import trash_replaced_targets
-    from translator.target_resolution import TRANSLATE_TO_KEY, target_sidecar_patterns
     from wanted_search.process import _build_arr_context
 
-    base = os.path.splitext(file_path)[0]
-    kept = trash_replaced_targets(
-        [base + p for fmt in ("ass", "srt") for p in target_sidecar_patterns(target_lang, fmt)]
-    )
-    if kept:
-        logger.warning(
-            "retranslate_item: %s stays, item %s not retranslated: %s",
-            kept[0][0],
-            item_id,
-            kept[0][1],
+    def submit(work):
+        threading.Thread(target=work, daemon=True).start()
+
+    try:
+        return start_retranslation(
+            file_path, target_lang, _build_arr_context(item), item, run=run_job, submit=submit
         )
+    except TargetConflictError as exc:
+        logger.warning("Cannot stage retranslation of item %s: %s", item_id, exc)
         return None
-
-    new_job = create_job(
-        file_path,
-        force=True,
-        arr_context={**_build_arr_context(item), TRANSLATE_TO_KEY: target_lang},
-    )
-
-    from flask import current_app as _current_app
-
-    _app = _current_app._get_current_object()
-
-    def _run():
-        with _app.app_context():
-            result = run_job(new_job)
-            # Flag the re-translated output as machine_translation and keep the
-            # wanted item provisional per profile (parity with the wanted_search
-            # translate paths). No-op on skips/failures.
-            _finalize_retranslation(item_id, item, target_lang, result)
-            emit_event(
-                "translation_complete",
-                {
-                    "file_path": file_path,
-                    "job_id": new_job["id"],
-                },
-            )
-
-    thread = threading.Thread(target=_run, daemon=True)
-    thread.start()
-
-    return new_job["id"]

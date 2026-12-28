@@ -55,6 +55,7 @@ def test_missing_destination_is_not_local():
 def test_configured_whisper_also_obeys_container_limit(monkeypatch, size, blocked):
     from whisper import faster_whisper_backend
 
+    monkeypatch.setattr("translator._helpers._is_whisper_enabled", lambda: True)
     monkeypatch.setattr(faster_whisper_backend, "HAS_FASTER_WHISPER", True)
     with (
         patch.object(models, "get_whisper_manager") as speech,

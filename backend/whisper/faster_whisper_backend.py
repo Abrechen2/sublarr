@@ -9,10 +9,11 @@ simply won't be registered (ImportError caught in whisper/__init__.py).
 """
 
 import logging
+import math
 import time
 from collections.abc import Callable
 
-from whisper.base import TranscriptionResult, WhisperBackend
+from whisper.base import TranscriptionResult, WhisperBackend, WordTiming
 
 logger = logging.getLogger(__name__)
 
@@ -27,11 +28,35 @@ except ImportError:
 
 def _format_srt_timestamp(seconds: float) -> str:
     """Convert float seconds to SRT timestamp format HH:MM:SS,mmm."""
-    hours = int(seconds // 3600)
-    minutes = int((seconds % 3600) // 60)
-    secs = int(seconds % 60)
-    millis = int((seconds % 1) * 1000)
+    total, millis = divmod(round(seconds * 1000), 1000)
+    minutes, secs = divmod(total, 60)
+    hours, minutes = divmod(minutes, 60)
     return f"{hours:02d}:{minutes:02d}:{secs:02d},{millis:03d}"
+
+
+def _word_timings(words, duration: float) -> list[WordTiming]:
+    """Discard unusable alignments rather than truncating the segment to a partial range."""
+    result: list[WordTiming] = []
+    for w in words or ():
+        text = w.word.strip()
+        if not text:
+            continue
+        if not all(
+            isinstance(x, (int, float)) and math.isfinite(x)
+            for x in (w.start, w.end, w.probability)
+        ):
+            return []
+        start, end = round(w.start * 1000), round(w.end * 1000)
+        if (
+            start < 0
+            or end <= start
+            or (duration and end > round(duration * 1000))
+            or (result and (start < result[-1].start_ms or end < result[-1].end_ms))
+            or not 0 <= w.probability <= 1
+        ):
+            return []
+        result.append(WordTiming(start, end, text, w.probability))
+    return result
 
 
 class FasterWhisperBackend(WhisperBackend):
@@ -46,6 +71,7 @@ class FasterWhisperBackend(WhisperBackend):
     display_name = "Faster Whisper (Local)"
     supports_gpu = True
     supports_language_detection = True
+    supports_word_timestamps = True
     config_fields = [
         {
             "key": "model_size",
@@ -172,6 +198,9 @@ class FasterWhisperBackend(WhisperBackend):
         language: str = "",
         task: str = "transcribe",
         progress_callback: Callable[[float], None] | None = None,
+        *,
+        word_timestamps: bool = False,
+        initial_prompt: str | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio using faster-whisper with VAD filtering.
 
@@ -193,6 +222,18 @@ class FasterWhisperBackend(WhisperBackend):
                 backend_name=self.name,
             )
 
+        # Otherwise faster-whisper silently switches a non-English request to English.
+        if (
+            language
+            and language != "en"
+            and getattr(getattr(model, "model", None), "is_multilingual", None) is False
+        ):
+            return TranscriptionResult(
+                success=False,
+                error="This Whisper model supports English only.",
+                backend_name=self.name,
+            )
+
         beam_size = int(self.config.get("beam_size", "5"))
         vad_filter_str = self.config.get("vad_filter", "true")
         vad_filter = vad_filter_str.lower() in ("true", "1", "yes")
@@ -208,20 +249,30 @@ class FasterWhisperBackend(WhisperBackend):
                 vad_filter=vad_filter,
                 vad_parameters={
                     "min_silence_duration_ms": 500,
-                    "speech_pad_ms": 400,
+                    # Padding changes the first reported word onset by up to a full pad.
+                    "speech_pad_ms": 100 if word_timestamps else 400,
                 },
-                word_timestamps=False,
+                word_timestamps=word_timestamps,
+                **({"initial_prompt": initial_prompt} if initial_prompt else {}),
             )
 
             # Build SRT content from segments
             srt_lines = []
+            words: list[WordTiming] = []
             segment_count = 0
             duration = info.duration if info.duration else 0.0
 
             for segment in segments_gen:
                 segment_count += 1
-                start_ts = _format_srt_timestamp(segment.start)
-                end_ts = _format_srt_timestamp(segment.end)
+                start, end = segment.start, segment.end
+                if word_timestamps:
+                    anchors = _word_timings(getattr(segment, "words", None), duration)
+                    if anchors:
+                        words.extend(anchors)
+                        start = anchors[0].start_ms / 1000
+                        end = anchors[-1].end_ms / 1000
+                start_ts = _format_srt_timestamp(start)
+                end_ts = _format_srt_timestamp(end)
                 text = segment.text.strip()
 
                 srt_lines.append(str(segment_count))
@@ -248,6 +299,7 @@ class FasterWhisperBackend(WhisperBackend):
 
             return TranscriptionResult(
                 srt_content=srt_content,
+                words=tuple(words),
                 detected_language=info.language,
                 language_probability=info.language_probability,
                 duration_seconds=duration,

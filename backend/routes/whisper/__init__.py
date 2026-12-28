@@ -1,7 +1,5 @@
 """Whisper routes package: /transcribe, /queue, /jobs, /backends, /config, /stats.
 
-The `_queue` singleton, `_get_queue`, `_get_config`, and `_reset_queue` all live at
-the package level so tests and submodules can reach them via `routes.whisper.<name>`.
 Submodules attach their routes to the shared `bp` Blueprint defined here.
 """
 
@@ -13,26 +11,17 @@ bp = Blueprint("whisper", __name__, url_prefix="/api/v1/whisper")
 logger = logging.getLogger(__name__)
 
 
-# --- WhisperQueue singleton ---
-
-_queue = None
-
-
 def _get_queue():
-    """Get or create the WhisperQueue singleton."""
-    global _queue
-    if _queue is None:
-        from whisper.queue import WhisperQueue
+    from whisper.queue import shared_queue
 
-        max_concurrent = int(_get_config("max_concurrent_whisper", "1"))
-        _queue = WhisperQueue(max_concurrent=max_concurrent)
-    return _queue
+    return shared_queue()
 
 
 def _reset_queue():
-    """Reset the queue singleton so the next _get_queue call re-reads max_concurrent."""
-    global _queue
-    _queue = None
+    """Resize the current queue without orphaning submitted jobs."""
+    from routes.whisper.config import _stored_number
+
+    _get_queue().set_limit(_stored_number("max_concurrent_whisper"))
 
 
 def _get_config(key, default=""):

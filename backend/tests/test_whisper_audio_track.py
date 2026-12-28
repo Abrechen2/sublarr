@@ -151,7 +151,13 @@ class TestWhisperTranscribeRoute:
         with app.test_client() as c:
             yield c
 
-    def test_accepts_audio_track_index(self, client, monkeypatch):
+    @pytest.fixture
+    def media_file(self, tmp_path):
+        path = tmp_path / "ep1.mkv"
+        path.touch()
+        return str(path)
+
+    def test_accepts_audio_track_index(self, client, monkeypatch, media_file):
         captured = {}
 
         class FakeQueue:
@@ -159,20 +165,19 @@ class TestWhisperTranscribeRoute:
                 captured.update(kwargs)
                 return "j1"
 
-        monkeypatch.setattr("routes.whisper._queue", FakeQueue())
+        monkeypatch.setattr("whisper.queue._queue", FakeQueue())
         monkeypatch.setattr("routes.whisper.transcribe.is_safe_path", lambda *a: True)
-        monkeypatch.setattr("routes.whisper.transcribe.os.path.exists", lambda p: True)
         # Whisper-enabled gate added in d4aa25ca (2026-04-30 whisper audit).
         monkeypatch.setattr("translator._helpers._is_whisper_enabled", lambda: True)
         r = client.post(
             "/api/v1/whisper/transcribe",
-            json={"file_path": "/media/ep1.mkv", "audio_track_index": 2},
+            json={"file_path": media_file, "audio_track_index": 2},
             content_type="application/json",
         )
         assert r.status_code == 202
         assert captured.get("audio_track_index") == 2
 
-    def test_missing_index_defaults_to_none(self, client, monkeypatch):
+    def test_missing_index_defaults_to_none(self, client, monkeypatch, media_file):
         captured = {}
 
         class FakeQueue:
@@ -180,34 +185,31 @@ class TestWhisperTranscribeRoute:
                 captured.update(kwargs)
                 return "j2"
 
-        monkeypatch.setattr("routes.whisper._queue", FakeQueue())
+        monkeypatch.setattr("whisper.queue._queue", FakeQueue())
         monkeypatch.setattr("routes.whisper.transcribe.is_safe_path", lambda *a: True)
-        monkeypatch.setattr("routes.whisper.transcribe.os.path.exists", lambda p: True)
         monkeypatch.setattr("translator._helpers._is_whisper_enabled", lambda: True)
         r = client.post(
             "/api/v1/whisper/transcribe",
-            json={"file_path": "/media/ep1.mkv"},
+            json={"file_path": media_file},
             content_type="application/json",
         )
         assert r.status_code == 202
         assert captured.get("audio_track_index") is None
 
-    def test_rejects_negative_index(self, client, monkeypatch):
+    def test_rejects_negative_index(self, client, monkeypatch, media_file):
         monkeypatch.setattr("routes.whisper.transcribe.is_safe_path", lambda *a: True)
-        monkeypatch.setattr("routes.whisper.transcribe.os.path.exists", lambda p: True)
         r = client.post(
             "/api/v1/whisper/transcribe",
-            json={"file_path": "/media/ep1.mkv", "audio_track_index": -1},
+            json={"file_path": media_file, "audio_track_index": -1},
             content_type="application/json",
         )
         assert r.status_code == 400
 
-    def test_rejects_string_index(self, client, monkeypatch):
+    def test_rejects_string_index(self, client, monkeypatch, media_file):
         monkeypatch.setattr("routes.whisper.transcribe.is_safe_path", lambda *a: True)
-        monkeypatch.setattr("routes.whisper.transcribe.os.path.exists", lambda p: True)
         r = client.post(
             "/api/v1/whisper/transcribe",
-            json={"file_path": "/media/ep1.mkv", "audio_track_index": "first"},
+            json={"file_path": media_file, "audio_track_index": "first"},
             content_type="application/json",
         )
         assert r.status_code == 400

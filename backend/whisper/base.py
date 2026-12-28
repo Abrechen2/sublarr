@@ -7,6 +7,17 @@ Adapted from the TranslationBackend ABC pattern in translation/base.py.
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TypedDict
+
+
+@dataclass(frozen=True)
+class WordTiming:
+    """A local speech anchor, relative to the start of the submitted audio."""
+
+    start_ms: int
+    end_ms: int
+    text: str
+    probability: float
 
 
 @dataclass
@@ -22,6 +33,14 @@ class TranscriptionResult:
     processing_time_ms: float = 0.0
     error: str | None = None
     success: bool = True
+    words: tuple[WordTiming, ...] = ()
+
+
+class AlignmentOptions(TypedDict, total=False):
+    """Only passed to a backend offering local word alignment."""
+
+    word_timestamps: bool
+    initial_prompt: str
 
 
 class WhisperBackend(ABC):
@@ -45,6 +64,7 @@ class WhisperBackend(ABC):
     config_fields: list[dict] = []
     supports_gpu: bool = False
     supports_language_detection: bool = True
+    supports_word_timestamps: bool = False
 
     def __init__(self, **config):
         self.config = config
@@ -56,6 +76,9 @@ class WhisperBackend(ABC):
         language: str = "",
         task: str = "transcribe",
         progress_callback: Callable[[float], None] | None = None,
+        *,
+        word_timestamps: bool = False,
+        initial_prompt: str | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio file to SRT subtitle content.
 

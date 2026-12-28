@@ -412,10 +412,13 @@ def detect_episode_dubtitle(ep_id):
           description: min_score is not a number
         404:
           description: Episode has no video file or video file not found on disk
+        429:
+          description: Whisper busy
         500:
           description: Dubtitle detection failed
     """
     from services.dubtitle import detect_dubtitle, result_to_dict, store_detection
+    from services.dubtitle.detector import SpeechBusyError
 
     body = request.get_json(silent=True) or {}
     run_tier2 = bool(body.get("run_tier2", True))
@@ -435,6 +438,8 @@ def detect_episode_dubtitle(ep_id):
 
     try:
         result = detect_dubtitle(video_path, min_score=min_score, run_tier2=run_tier2)
+    except SpeechBusyError:
+        return jsonify(error="Whisper busy"), 429
     except Exception:
         logger.exception("Dubtitle detection failed for ep %d", ep_id)
         return jsonify({"error": "Dubtitle detection failed"}), 500

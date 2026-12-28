@@ -3,13 +3,14 @@
 No HTTP handlers, automatic backend selection, library writes or job registration.
 """
 
+import json
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
 from threading import BoundedSemaphore
 
-from whisper.audio import extract_audio_window_to_wav
-from whisper.base import TranscriptionResult, WhisperBackend
+from whisper.audio import extract_audio_window_to_wav, normalize_audio_language
+from whisper.base import AlignmentOptions, TranscriptionResult, WhisperBackend
 
 
 def transcribe_selection(
@@ -20,6 +21,7 @@ def transcribe_selection(
     start_ms: int,
     end_ms: int,
     backend: WhisperBackend,
+    word_timestamps: bool = False,
 ) -> TranscriptionResult:
     """Return a draft relative to the selected window; never overwrite a sidecar."""
     if audio_index < 0 or start_ms < 0 or end_ms - start_ms < 100:
@@ -36,7 +38,10 @@ def transcribe_selection(
             (end_ms - start_ms) / 1000,
             studio_video=True,
         )
-        return backend.transcribe(wav, language, task="transcribe")
+        options: AlignmentOptions = {}
+        if word_timestamps and backend.supports_word_timestamps is True:
+            options["word_timestamps"] = True
+        return backend.transcribe(wav, language, task="transcribe", **options)
 
 
 def reference_clip(video: Path, *, audio_index: int, ass_index: int, duration_ms: int) -> bytes:
@@ -169,6 +174,11 @@ def scene_clip(media: Path, start_ms: int, audio: int) -> bytes:
 
 def media_duration_ms(media: Path) -> int | None:
     """Optional timeline metadata. A missing duration must not block scene editing."""
+    return media_info(media, include_audio=False)[0]
+
+
+def media_info(media: Path, *, include_audio: bool) -> tuple[int | None, list[str]]:
+    """One bounded local probe, preserving audio stream order even for missing tags."""
     from subprocess import SubprocessError
 
     try:
@@ -181,17 +191,27 @@ def media_duration_ms(media: Path) -> int | None:
                 "file",
                 "-format_whitelist",
                 "matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,avi",
+                "-select_streams",
+                "a",
                 "-show_entries",
-                "format=duration",
+                "format=duration:stream_tags=language" if include_audio else "format=duration",
                 "-of",
-                "default=noprint_wrappers=1:nokey=1",
+                "json",
                 str(media),
             ],
             capture_output=True,
             check=True,
             timeout=8,
         )
-        duration = round(float(result.stdout) * 1000)
-        return duration if 0 < duration <= 86_400_000 else None
-    except (OSError, SubprocessError, ValueError, OverflowError):
-        return None
+        metadata = json.loads(result.stdout)
+        languages = [
+            normalize_audio_language(stream.get("tags", {}).get("language"))
+            for stream in metadata.get("streams", [])[:256]
+        ]
+    except (OSError, SubprocessError, ValueError, TypeError, AttributeError):
+        return None, []
+    try:
+        duration = round(float(metadata.get("format", {}).get("duration")) * 1000)
+    except (TypeError, ValueError, OverflowError, AttributeError):
+        return None, languages
+    return (duration if 0 < duration <= 86_400_000 else None), languages

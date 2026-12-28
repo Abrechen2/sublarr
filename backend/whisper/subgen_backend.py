@@ -6,13 +6,16 @@ No local GPU/model management required.
 """
 
 import logging
+import os
 import re
 import time
+import uuid
 from collections.abc import Callable
+from contextlib import closing
 
 import requests
 
-from security_utils import get_with_checked_redirects
+from security_utils import get_with_checked_redirects, validate_service_url
 from whisper.base import TranscriptionResult, WhisperBackend
 
 logger = logging.getLogger(__name__)
@@ -36,6 +39,34 @@ def _parse_srt_duration(srt_content: str) -> float:
     last = timestamps[-1]
     hours, minutes, seconds, millis = int(last[0]), int(last[1]), int(last[2]), int(last[3])
     return hours * 3600 + minutes * 60 + seconds + millis / 1000
+
+
+class _AudioUpload:
+    """Single fixed multipart field with Content-Length and bounded reads.
+
+    Requests' files= API builds a second full copy of the recording in RAM.
+    """
+
+    def __init__(self, path: str):
+        self.path = path
+        self.boundary = uuid.uuid4().hex
+        self.header = (
+            f"--{self.boundary}\r\n"
+            'Content-Disposition: form-data; name="audio_file"; filename="audio.wav"\r\n'
+            "Content-Type: audio/wav\r\n\r\n"
+        ).encode("ascii")
+        self.tail = f"\r\n--{self.boundary}--\r\n".encode("ascii")
+        self.size = os.path.getsize(path)
+
+    def __len__(self):
+        return len(self.header) + self.size + len(self.tail)
+
+    def __iter__(self):
+        yield self.header
+        with open(self.path, "rb") as wav:
+            while chunk := wav.read(64 * 1024):
+                yield chunk
+        yield self.tail
 
 
 class SubgenBackend(WhisperBackend):
@@ -84,6 +115,9 @@ class SubgenBackend(WhisperBackend):
         language: str = "",
         task: str = "transcribe",
         progress_callback: Callable[[float], None] | None = None,
+        *,
+        word_timestamps: bool = False,
+        initial_prompt: str | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio by sending it to the Subgen /asr endpoint.
 
@@ -96,41 +130,52 @@ class SubgenBackend(WhisperBackend):
         Returns:
             TranscriptionResult with SRT content
         """
+        if word_timestamps or initial_prompt:
+            return TranscriptionResult(
+                success=False,
+                error="Local recognition options are unavailable on Subgen",
+                backend_name=self.name,
+            )
         start_time = time.time()
 
         try:
-            # Read audio file
-            with open(audio_path, "rb") as f:
-                audio_bytes = f.read()
-
+            allowed, _ = validate_service_url(self.endpoint, allow_loopback=True)
+            if not allowed:
+                return TranscriptionResult(
+                    success=False, error="Invalid Subgen destination", backend_name=self.name
+                )
             if progress_callback:
-                progress_callback(0.1)  # 10% for upload start
+                progress_callback(0.1)
 
-            # POST to /asr endpoint
-            resp = requests.post(
+            upload = _AudioUpload(audio_path)
+            response = requests.post(
                 f"{self.endpoint}/asr",
-                params={
-                    "task": task,
-                    "language": language,
-                    "output": "srt",
-                },
-                files={
-                    "audio_file": ("audio.wav", audio_bytes, "audio/wav"),
-                },
+                params={"task": task, "language": language, "output": "srt"},
+                headers={"Content-Type": f"multipart/form-data; boundary={upload.boundary}"},
+                data=upload,
+                allow_redirects=False,
+                stream=True,
                 timeout=self.timeout,
             )
-
+            with closing(response):
+                if response.status_code != 200:
+                    return TranscriptionResult(
+                        success=False,
+                        error=f"Subgen API returned HTTP {response.status_code}",
+                        backend_name=self.name,
+                    )
+                content = bytearray()
+                for chunk in response.iter_content(chunk_size=65536):
+                    if len(content) + len(chunk) > 8 * 1024**2:
+                        return TranscriptionResult(
+                            success=False,
+                            error="Oversized Subgen transcript",
+                            backend_name=self.name,
+                        )
+                    content.extend(chunk)
+                srt_content = content.decode("utf-8-sig")
             if progress_callback:
-                progress_callback(0.9)  # 90% after response received
-
-            if resp.status_code != 200:
-                return TranscriptionResult(
-                    success=False,
-                    error=f"Subgen API returned HTTP {resp.status_code}: {resp.text[:200]}",
-                    backend_name=self.name,
-                )
-
-            srt_content = resp.text
+                progress_callback(0.9)
             if not srt_content or not srt_content.strip():
                 return TranscriptionResult(
                     success=False,
@@ -139,7 +184,9 @@ class SubgenBackend(WhisperBackend):
                 )
 
             # Parse segment count (double newline separates SRT blocks)
-            segment_count = len([b for b in srt_content.strip().split("\n\n") if b.strip()])
+            segment_count = len(
+                [b for b in srt_content.replace("\r\n", "\n").strip().split("\n\n") if b.strip()]
+            )
             duration = _parse_srt_duration(srt_content)
             elapsed_ms = (time.time() - start_time) * 1000
 
@@ -170,10 +217,10 @@ class SubgenBackend(WhisperBackend):
             )
         except Exception as e:
             elapsed_ms = (time.time() - start_time) * 1000
-            logger.error("Subgen transcription failed: %s", e)
+            logger.error("Subgen transcription failed: %s", type(e).__name__)
             return TranscriptionResult(
                 success=False,
-                error=str(e),
+                error="Subgen transcription failed",
                 backend_name=self.name,
                 processing_time_ms=elapsed_ms,
             )

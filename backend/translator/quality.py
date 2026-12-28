@@ -275,6 +275,17 @@ def validate_translation_output(original_texts, translated_texts, format="ass"):
         return False, errors
     total_orig = sum(len(t) for t in original_texts)
     total_trans = sum(len(t) for t in translated_texts)
+    # One ideograph can become several letters. On script changes compare
+    # approximate display columns before retrying or rejecting valid dialogue.
+    if total_orig and total_trans > total_orig * 1.5:
+        from unicodedata import east_asian_width
+
+        def columns(lines):
+            return sum(
+                2 if east_asian_width(ch) in {"W", "F"} else 1 for line in lines for ch in line
+            )
+
+        total_orig, total_trans = columns(original_texts), columns(translated_texts)
     if total_orig > 0 and total_trans > total_orig * 1.5:
         errors.append(f"Output too long: {total_trans / total_orig:.1f}x")
     empty = sum(1 for t in translated_texts if not t.strip())

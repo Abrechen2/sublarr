@@ -74,7 +74,7 @@ def dubtitle_scan_tick() -> dict:
 
     from ass_utils import get_media_streams
     from services.dubtitle import detect_dubtitle_cached, get_cached_detection
-    from services.dubtitle.detector import _english_subtitle_streams
+    from services.dubtitle.detector import SpeechBusyError, _english_subtitle_streams
 
     # Probe a generous superset; we stop after _BATCH_CAP *new* detections.
     global _cursor
@@ -114,6 +114,9 @@ def dubtitle_scan_tick() -> dict:
         try:
             detect_dubtitle_cached(path, automated=True, probe_data=probe)
             processed += 1
+        except SpeechBusyError:
+            logger.info("dubtitle sweep: Whisper busy, deferring further scans")
+            break
         except Exception:
             logger.warning("dubtitle sweep: detection failed for %s", path, exc_info=True)
             skipped += 1

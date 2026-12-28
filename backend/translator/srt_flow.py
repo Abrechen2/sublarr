@@ -251,6 +251,8 @@ def _translate_srt(
     # saved at all, and the previous subtitle at output_path stays.
     from translator.translation_output import write_translation
 
+    if source == "whisper" and (not is_valid or (copied and len(copied) == len(dialog_indices))):
+        return _core._fail_result("Whisper translation failed validation")
     output_path, output_format = write_translation(subs, output_path, "srt", settings)
     logger.info("Saved translation: %s", output_path)
 

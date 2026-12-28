@@ -149,7 +149,7 @@ def sweep_orphaned_temps(directory: str) -> int:
     return removed
 
 
-def atomic_write_bytes(path: str, data: bytes) -> None:
+def atomic_write_bytes(path: str, data: bytes, *, replace: bool = True) -> None:
     """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``)."""
     fd, tmp_path = _same_dir_tempfile(path)
     try:
@@ -158,7 +158,10 @@ def atomic_write_bytes(path: str, data: bytes) -> None:
             fh.flush()
             os.fsync(fh.fileno())
         _make_world_readable(tmp_path)
-        os.replace(tmp_path, path)
+        if replace:
+            os.replace(tmp_path, path)
+        else:
+            move_no_replace(tmp_path, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)

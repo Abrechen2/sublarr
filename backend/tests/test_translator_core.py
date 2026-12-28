@@ -600,7 +600,8 @@ class TestTranslateFile:
         assert result["success"] is True
         mock_translate_srt.assert_called_once()
 
-    @patch("translator.core._submit_whisper_job")
+    @patch("translator.core._automatic_whisper_enabled", return_value=True)
+    @patch("translator.whisper_flow.translate_speech")
     @patch("translator.core.find_external_source_sub", return_value=None)
     @patch("translator.core._search_providers_for_source_sub", return_value=(None, None, 0, None))
     @patch("translator.core._search_providers_for_target_ass", return_value=None)
@@ -618,6 +619,7 @@ class TestTranslateFile:
         mock_source,
         mock_ext,
         mock_submit,
+        auto_enabled,
         tmp_path,
     ):
         from translator.core import translate_file
@@ -631,13 +633,13 @@ class TestTranslateFile:
 
         mock_submit.return_value = {
             "success": True,
-            "status": "whisper_pending",
-            "whisper_job_id": "abc123",
+            "output_path": str(tmp_path / "test.de.srt"),
+            "stats": {"source": "whisper", "whisper_job_id": "abc123"},
         }
 
         result = translate_file(mkv)
 
-        assert result["status"] == "whisper_pending"
+        assert result["stats"]["source"] == "whisper"
         mock_submit.assert_called_once()
 
     @patch("translator.core.find_external_source_sub", return_value=None)

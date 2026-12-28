@@ -443,6 +443,7 @@ def available_queue_items(local, eligible):
     dialogue-free source, return the title to the regular provider search pool
     so the caller can apply all cooldown and quota rules.
     """
+    from config import get_settings
     from db.models.core import SubtitleAutomationQueueEntry as Q
     from db.repositories.subtitle_automation_queue import (
         SubtitleAutomationQueueRepository,
@@ -450,8 +451,12 @@ def available_queue_items(local, eligible):
     )
 
     repo = SubtitleAutomationQueueRepository()
+
+    # A speech-only task has no local sidecar or embedded source. The pool
+    # would otherwise query every provider again while the worker is busy.
+    translating = bool(eligible and getattr(get_settings(), "wanted_auto_translate", False))
     ids = [i["id"] for i in local] + [
-        i["id"] for i in eligible if i.get("existing_sub") in _EMBEDDED_TYPES
+        i["id"] for i in eligible if translating or i.get("existing_sub") in _EMBEDDED_TYPES
     ]
     if not ids:
         return local, eligible
@@ -512,11 +517,21 @@ def available_queue_items(local, eligible):
             ):
                 provider_only.append(item)
 
-        new_eligible = [
-            i
-            for i in eligible
-            if i.get("existing_sub") not in _EMBEDDED_TYPES or ready(i, Q.TASK_EMBEDDED_EXTRACT)
-        ]
+        def eligible_for_search(item):
+            if item.get("existing_sub") in _EMBEDDED_TYPES:
+                return ready(item, Q.TASK_EMBEDDED_EXTRACT)
+            if not translating:
+                return True
+            row = blocked.get((item["id"], Q.TASK_SIDECAR_TRANSLATE, item["file_path"]))
+            # Backoff or terminal transcription failures must not hide a
+            # newly available human subtitle.
+            return not (
+                row
+                and row.state in {"pending", "running"}
+                and row.target_language == item.get("target_language")
+            )
+
+        new_eligible = [i for i in eligible if eligible_for_search(i)]
         new_eligible.extend(provider_only)
         if baselines:
             from sqlalchemy import bindparam, update

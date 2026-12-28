@@ -27,6 +27,17 @@ def _run_sync(monkeypatch):
     )
 
 
+def _translation(output_path, **stats):
+    """A successful translation must actually install its reported output."""
+    from pathlib import Path
+
+    def write(*args, **kwargs):
+        Path(output_path).write_text("new translation")
+        return {"success": True, "output_path": str(output_path), "stats": stats}
+
+    return write
+
+
 class TestRetranslateSingleWithJobId:
     def test_job_id_path_does_not_touch_wanted_items(self, client, tmp_path, monkeypatch):
         """Re-translating a plain job (no associated wanted item) must not
@@ -44,11 +55,7 @@ class TestRetranslateSingleWithJobId:
             patch("db.jobs.get_job", return_value=fake_job),
             patch(
                 "routes.translate.retranslate._run_job",
-                return_value={
-                    "success": True,
-                    "output_path": str(tmp_path / "ep.de.ass"),
-                    "stats": {},
-                },
+                side_effect=_translation(tmp_path / "ep.de.ass"),
             ),
             patch("services.retranslation._finalize_retranslation") as mock_finalize,
         ):
@@ -83,11 +90,7 @@ class TestRetranslateSingleWithWantedItem:
             patch("db.jobs.get_job", return_value=None),
             patch(
                 "routes.translate.retranslate._run_job",
-                return_value={
-                    "success": True,
-                    "output_path": out_path,
-                    "stats": {"format": "ass", "source": "embedded_ass"},
-                },
+                side_effect=_translation(out_path, format="ass", source="embedded_ass"),
             ),
         ):
             resp = client.post(f"/api/v1/retranslate/{item_id}")
@@ -188,11 +191,7 @@ class TestRetranslateBatch:
             # History row (translator/action_record.py).
             patch(
                 "translator.core._translate_file",
-                return_value={
-                    "success": True,
-                    "output_path": out_path,
-                    "stats": {"format": "ass", "translated": 10},
-                },
+                side_effect=_translation(out_path, format="ass", translated=10),
             ),
         ):
             resp = client.post("/api/v1/retranslate/batch")
@@ -275,11 +274,7 @@ class TestRetranslateBatch:
 
         with patch(
             "translator.translate_file",
-            return_value={
-                "success": True,
-                "output_path": out_path,
-                "stats": {"format": "ass", "config_hash": current_hash},
-            },
+            side_effect=_translation(out_path, format="ass", config_hash=current_hash),
         ):
             resp = client.post("/api/v1/retranslate/batch")
 
@@ -328,11 +323,12 @@ class TestRetranslateUsesItemLanguage:
             patch("db.jobs.create_job", wraps=__import__("db.jobs").jobs.create_job) as cj,
             patch(
                 "routes.translate.retranslate._run_job",
-                return_value={"success": False, "error": "x", "stats": {}},
+                side_effect=_translation(tmp_path / "ep.ru.ass", format="ass"),
             ),
         ):
             resp = client.post(f"/api/v1/retranslate/{item_id}")
         assert resp.status_code == 202
+        assert (tmp_path / "ep.ru.ass").read_text() == "new translation"
         assert not (tmp_path / "ep.ru.srt").exists()
         assert (tmp_path / "ep.de.srt").exists()
         assert cj.call_args.kwargs["arr_context"]["translate_to"] == "ru"
@@ -347,9 +343,15 @@ class TestRetranslateUsesItemLanguage:
 
             with (
                 patch("db.jobs.create_job", wraps=__import__("db.jobs").jobs.create_job) as cj,
-                patch("threading.Thread"),
+                patch("threading.Thread") as thread,
+                patch(
+                    "services.retranslation.run_job",
+                    side_effect=_translation(tmp_path / "ep.ru.ass"),
+                ),
             ):
+                thread.return_value.start.side_effect = lambda: thread.call_args.kwargs["target"]()
                 assert retranslation.retranslate_item(item_id)
+        assert (tmp_path / "ep.ru.ass").read_text() == "new translation"
         assert not (tmp_path / "ep.ru.srt").exists()
         assert (tmp_path / "ep.de.srt").exists()
         assert cj.call_args.kwargs["arr_context"]["translate_to"] == "ru"
@@ -364,16 +366,13 @@ class TestRetranslateUsesItemLanguage:
             patch("translator.target_resolution.get_profile_for_item", return_value=self._RU),
             patch(
                 "translator.translate_file",
-                return_value={
-                    "success": True,
-                    "output_path": str(tmp_path / "ep.ru.srt"),
-                    "stats": {"format": "srt"},
-                },
+                side_effect=_translation(tmp_path / "ep.ru.ass", format="ass"),
             ) as tf,
             patch("services.mt_provisional.record_mt_output") as rec,
         ):
             resp = client.post("/api/v1/retranslate/batch")
         assert resp.status_code == 202
+        assert (tmp_path / "ep.ru.ass").read_text() == "new translation"
         assert not (tmp_path / "ep.ru.srt").exists()
         assert (tmp_path / "ep.de.srt").exists()
         assert tf.call_args.kwargs["target_language"] == "ru"

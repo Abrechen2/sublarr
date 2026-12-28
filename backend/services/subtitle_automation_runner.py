@@ -477,6 +477,17 @@ class SubtitleAutomationRunner:
         the queue is empty / everyone is running / all failures still in
         backoff.
         """
+        # A drain can last many minutes. Respect changes to the wanted
+        # translation switch before each claim without losing the backlog.
+        translate = SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE
+        if (
+            task_types
+            and translate in task_types
+            and not getattr(get_settings(), "wanted_auto_translate", False)
+        ):
+            task_types = task_types - {translate}
+            if not task_types:
+                return False
         claim = self._repo.claim_next(now=datetime.now(UTC), task_types=task_types)
         if claim is None:
             return False

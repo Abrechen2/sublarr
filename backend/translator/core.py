@@ -11,13 +11,13 @@ import sys
 # moved flow functions can resolve them through the ``_core.*`` namespace.
 from translator._helpers import (  # noqa: F401 — re-exported for patches
     _FALLBACK_SOURCE_LANGUAGES,
+    _automatic_whisper_enabled,
     _extract_series_id,
     _fail_result,
     _get_whisper_fallback_min_score,
     _is_whisper_enabled,
     _resolve_backend_for_context,
     _skip_result,
-    _submit_whisper_job,
     check_disk_space,
     find_any_source_sub,
     find_external_source_sub,
@@ -142,7 +142,7 @@ def _translate_file(
         C3: Provider search for source subtitle → translate
         C4: Nothing → Fall through to Case D
     CASE D: Whisper transcription (if enabled):
-        D1: Submit audio transcription to Whisper queue → returns whisper_pending
+        D1: Transcribe tagged dialogue, then translate from a private temporary SRT.
 
     After successful translation: notify integrations if context provided.
 
@@ -342,29 +342,16 @@ def _translate_file(
             if lang == ext_lang and path != ext_src
         )
         for path in itertools.chain([ext_src], others):
-            if path.lower().endswith(".ass"):
-                logger.info(
-                    "Case C2b: Translating external source ASS (%s) to target ASS", ext_lang
-                )
-                result = _translate_external_ass(
-                    mkv_path,
-                    path,
-                    target_language=tgt_lang,
-                    target_language_name=tgt_name,
-                    arr_context=arr_context,
-                    source_language=ext_lang,
-                )
-            else:
-                logger.info(
-                    "Case C2b: Translating external source SRT (%s) to target SRT", ext_lang
-                )
-                result = translate_srt_from_file(
-                    mkv_path,
-                    path,
-                    target_language=tgt_lang,
-                    arr_context=arr_context,
-                    source_language=ext_lang,
-                )
+            result = _translate_source_file(
+                mkv_path,
+                path,
+                os.path.splitext(path)[1].lstrip(".").lower(),
+                ext_lang,
+                pref_source,
+                tgt_lang,
+                tgt_name,
+                arr_context,
+            )
             if not _is_refused_source(result, "C2b", path):
                 if result and result["success"]:
                     _record_config_hash_for_result(result, mkv_path)
@@ -380,81 +367,69 @@ def _translate_file(
         mkv_path, arr_context, source_languages=src_lang_candidates
     )
 
-    # C3 Whisper-fallback threshold check:
-    _min_score = _get_whisper_fallback_min_score()
-    _below_threshold = src_path is not None and _min_score > 0 and src_score < _min_score
-    if _below_threshold:
-        logger.info(
-            "Case C3: Provider source score %d < threshold %d for %s -- skipping, will try Whisper fallback",
-            src_score,
-            _min_score,
-            mkv_path,
-        )
-        src_path = None  # discard below-threshold result; fall through to Case D
-
     if src_path:
-        if src_fmt == "ass":
-            logger.info(
-                "Case C3: Translating provider source ASS (%s) to target ASS (score=%d)",
-                src_lang,
-                src_score,
-            )
-            result = _translate_external_ass(
-                mkv_path,
-                src_path,
-                target_language=tgt_lang,
-                target_language_name=tgt_name,
-                arr_context=arr_context,
-                source_language=src_lang,
-            )
-        else:
-            logger.info(
-                "Case C3: Translating provider source SRT (%s) to target SRT (score=%d)",
-                src_lang,
-                src_score,
-            )
-            result = translate_srt_from_file(
-                mkv_path,
-                src_path,
-                source="provider_source_srt",
-                target_language=tgt_lang,
-                arr_context=arr_context,
-                source_language=src_lang,
-            )
-        if result and result["success"]:
-            _record_config_hash_for_result(result, mkv_path)
-            _notify_integrations(arr_context, file_path=mkv_path)
-        return result
-
-    # C4: Nothing found from providers/embedded
-    logger.warning("Case C4: No source subtitle found for %s", mkv_path)
-
-    # === CASE D: Whisper transcription as last resort or score-based fallback ===
-    if _is_whisper_enabled():
-        if _below_threshold:
-            logger.info(
-                "Case D: Provider score %d below threshold %d, using Whisper fallback for %s",
-                src_score,
-                _min_score,
-                mkv_path,
-            )
-        else:
-            logger.info(
-                "Case D: No subtitle source found, attempting Whisper transcription for %s",
-                mkv_path,
-            )
-        whisper_result = _submit_whisper_job(mkv_path, arr_context)
-        if whisper_result:
-            return whisper_result
-        logger.warning(
-            "Case D: Whisper transcription not available or failed to submit for %s", mkv_path
+        result = _translate_source_file(
+            mkv_path,
+            src_path,
+            src_fmt,
+            src_lang,
+            pref_source,
+            tgt_lang,
+            tgt_name,
+            arr_context,
+            provider=True,
+            score=src_score,
         )
-
-    if refused:
-        return refused
-    if not force and _only_target_audio(probe_data, tgt_lang, mkv_path, arr_context):
+    elif (
+        not refused
+        and not force
+        and _only_target_audio(probe_data, tgt_lang, mkv_path, arr_context)
+    ):
         return _skip_result("Only target-language audio and no subtitle source")
-    return _fail_result("No source subtitle found to translate from")
+    elif _is_whisper_enabled() and _automatic_whisper_enabled():
+        from translator.whisper_flow import choose_source
+
+        result = choose_source(mkv_path, pref_source, tgt_lang, arr_context)
+    else:
+        return refused or _fail_result("No source subtitle found to translate from")
+
+    if result and result["success"]:
+        _record_config_hash_for_result(result, mkv_path)
+        _notify_integrations(arr_context, file_path=mkv_path)
+    return result
+
+
+def _translate_source_file(
+    video, path, fmt, language, preferred, target, name, context, *, provider=False, score=None
+):
+    """Run the same selection for adjacent files and fresh provider downloads."""
+
+    def from_file():
+        options = dict(target_language=target, arr_context=context, source_language=language)
+        if fmt in ("ass", "ssa"):
+            return _translate_external_ass(video, path, target_language_name=name, **options)
+        if provider:
+            return translate_srt_from_file(video, path, source="provider_source_srt", **options)
+        return translate_srt_from_file(video, path, **options)
+
+    if (
+        _get_whisper_fallback_min_score() > 0
+        and _is_whisper_enabled()
+        and _automatic_whisper_enabled()
+    ):
+        from translator.whisper_flow import choose_source
+
+        return choose_source(
+            video,
+            preferred,
+            target,
+            context,
+            fallback=from_file,
+            score=score,
+            path=path,
+            language=language,
+        )
+    return from_file()
 
 
 def _only_target_audio(probe, language, path=None, context=None):

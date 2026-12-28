@@ -31,7 +31,7 @@ def client(temp_db):
 @pytest.fixture(autouse=True)
 def reset_whisper_queue():
     """Reset the module-level _queue singleton between tests."""
-    import routes.whisper as whisper_mod
+    import whisper.queue as whisper_mod
 
     whisper_mod._queue = None
     yield
@@ -473,15 +473,14 @@ class TestSaveWhisperConfig:
         mock_save.assert_called_once_with("whisper_enabled", "true")
 
     def test_resets_queue_on_concurrency_change(self, client):
-        import routes.whisper as whisper_mod
+        import whisper.queue as whisper_mod
 
-        whisper_mod._queue = MagicMock()  # pretend queue exists
-        with patch("db.config.save_config_entry"):
+        with patch.object(whisper_mod, "_queue") as queue:
             client.put(
                 "/api/v1/whisper/config",
                 json={"max_concurrent_whisper": 4},
             )
-        assert whisper_mod._queue is None  # reset after concurrency change
+            queue.set_limit.assert_called_once_with(4)
 
     def test_400_when_max_concurrent_is_zero_or_negative(self, client):
         """max_concurrent < 1 would create a Semaphore that blocks every job
@@ -526,3 +525,69 @@ class TestWhisperStats:
         data = resp.get_json()
         assert data["total"] == 42
         assert data["by_status"]["completed"] == 30
+
+
+class TestWhisperFallbackSettings:
+    url = "/api/v1/whisper/config"
+
+    def test_existing_enabled_install_is_manual_until_opt_in(self, client):
+        assert client.put(self.url, json={"whisper_enabled": True}).status_code == 200
+        data = client.get(self.url).get_json()
+        assert data["whisper_enabled"] is True
+        assert data["whisper_auto_fallback"] is False
+        assert data["whisper_fallback_min_score"] == 0
+
+    def test_roundtrip_preserves_score_and_does_not_replace_queue(self, client):
+        with patch("routes.whisper._reset_queue") as reset:
+            for score in [0, 72, 100]:
+                settings = {
+                    "whisper_auto_fallback": True,
+                    "whisper_enabled": True,
+                    "max_concurrent_whisper": 1,
+                    "whisper_fallback_min_score": score,
+                }
+                assert client.put(self.url, json=settings).status_code == 200
+                saved = client.get(self.url).get_json()
+                assert {k: saved[k] for k in settings} == settings
+            reset.assert_not_called()
+            assert client.put(self.url, json={"max_concurrent_whisper": 2}).status_code == 200
+            assert client.put(self.url, json={"max_concurrent_whisper": 2}).status_code == 200
+            reset.assert_called_once()
+
+    def test_invalid_fallback_values_reject_the_whole_update(self, client):
+        for key, bad in [
+            ("whisper_auto_fallback", "sometimes"),
+            ("whisper_auto_fallback", 1),
+            ("whisper_fallback_min_score", -1),
+            ("whisper_fallback_min_score", 101),
+            ("whisper_fallback_min_score", 2.7),
+            ("whisper_fallback_min_score", True),
+            ("whisper_fallback_min_score", None),
+            ("whisper_fallback_min_score", "invalid"),
+            ("max_concurrent_whisper", 1.8),
+            ("whisper_backend", "missing-engine"),
+        ]:
+            response = client.put(self.url, json={"whisper_enabled": True, key: bad})
+            assert response.status_code == 400, (key, bad)
+            assert client.get(self.url).get_json()["whisper_enabled"] is False
+
+    def test_bad_legacy_values_do_not_break_settings(self, client):
+        with patch("routes.whisper._get_config", return_value="not-a-value"):
+            data = client.get(self.url).get_json()
+        assert data["max_concurrent_whisper"] == 1
+        assert data["whisper_fallback_min_score"] == 0
+        assert data["whisper_auto_fallback"] is False
+
+    def test_disabling_or_changing_backend_revokes_previous_permission(self, client):
+        enable = {"whisper_enabled": True, "whisper_auto_fallback": True}
+        assert client.put(self.url, json=enable).status_code == 200
+        assert client.put(self.url, json={"whisper_enabled": False}).status_code == 200
+        assert client.get(self.url).get_json()["whisper_auto_fallback"] is False
+        assert client.put(self.url, json=enable).status_code == 200
+        with patch("whisper.get_whisper_manager") as manager:
+            manager.return_value.get_all_backends.return_value = [{"name": "another"}]
+            response = client.put(self.url, json={**enable, "whisper_backend": "another"})
+        assert response.status_code == 200
+        current = client.get(self.url).get_json()
+        assert current["whisper_backend"] == "another"
+        assert current["whisper_auto_fallback"] is False
