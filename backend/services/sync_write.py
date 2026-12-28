@@ -1,5 +1,6 @@
 """One guarded publication step for manual and background synchronization."""
 
+from collections.abc import Callable
 from pathlib import Path
 from threading import Lock
 
@@ -75,23 +76,40 @@ def preview_key(original: bytes, output: bytes) -> str:
 
 
 def commit_sync(
-    subtitle_path: str, output_path: str, original: bytes, *, preview_id: str | None = None
-) -> None:
-    """Only publish a complete result for the exact revision that was analysed."""
-    from services.subtitle_versions import backup_before_change
-
-    source = Path(subtitle_path)
+    subtitle_path: str,
+    output_path: str,
+    original: bytes,
+    *,
+    preview_id: str | None = None,
+    guard: Callable[[], None] | None = None,
+) -> bool:
+    """Publish only a checked revision. Return whether the file changed."""
     output = validated_output(subtitle_path, output_path, original)
     if preview_id is not None and preview_key(original, output) != preview_id:
         raise StalePreviewError("Subtitle or result changed since preview")
+    return publish(subtitle_path, original, output, guard=guard)
+
+
+def publish(
+    subtitle_path: str, original: bytes, output: bytes, *, guard: Callable[[], None] | None = None
+) -> bool:
+    """Serialize writes across engines and reference repairs. False means no change."""
+    from services.subtitle_versions import backup_before_change
+
+    source = Path(subtitle_path)
     with _publication:
+        if guard:
+            guard()
         if read_source(source) != original:
             raise StalePreviewError("Subtitle changed during sync")
         if output == original:
-            return
+            return False
         backup = backup_before_change(subtitle_path)
         if not backup or read_source(Path(backup)) != original:
             raise RuntimeError("Could not verify sync backup")
+        if guard:
+            guard()
         if read_source(source) != original:
             raise RuntimeError("Subtitle changed during backup")
         atomic_write_bytes(subtitle_path, output)
+        return True

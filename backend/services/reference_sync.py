@@ -5,6 +5,7 @@ import re
 from collections import Counter
 from pathlib import Path
 from statistics import median
+from time import monotonic
 
 from services import agreement_tracks
 from subtitle_dialogue import dialogue_starts
@@ -51,12 +52,12 @@ def estimate(starts, reference):
     a, b = ([round(1000 * t) for t in values if t > 0] for values in (starts, reference))
     if not (60 <= len(a) <= MAX_LINES and 60 <= len(b) <= MAX_LINES and a[-1] - a[0] >= 180000):
         return None
-    votes = Counter()
+    votes: Counter[int] = Counter()
     for t in a:
         lo = bisect.bisect_left(b, t - MAX_SHIFT)
         hi = bisect.bisect_right(b, t + MAX_SHIFT)
         votes.update(round((u - t) / 200) * 200 for u in b[lo:hi])
-    peaks = []
+    peaks: list[tuple[int, int]] = []
     for offset, _ in votes.most_common(30):
         if any(abs(offset - d) < 900 for _, d in peaks):
             continue
@@ -160,14 +161,32 @@ def plan(data, fmt, tracks, duration, *, prefix=()):
     starts = dialogue_starts(data)
     if not starts:
         return None
+    _check_timelines(starts, tracks)
+    return _offset_plan(data, fmt, tracks, duration, starts, prefix=prefix)
+
+
+def _check_timelines(starts, tracks):
     from subtitle_timing import diagnose
 
+    kinds = set()
+    offsets = []
     # A clock change or cut explains the mismatch, but cannot be fixed by
     # one constant offset. Do not send that download to the quarantine.
     for track in tracks:
-        kind = diagnose(track.starts, starts, limit=MAX_SHIFT / 1000).kind
-        if kind in ("drift", "cut"):
-            raise ReviewRequiredError(f"Possible {kind} against embedded dialogue")
+        evidence = diagnose(track.starts, starts, limit=MAX_SHIFT / 1000)
+        if evidence.kind in ("drift", "cut"):
+            raise ReviewRequiredError(f"Possible {evidence.kind} against embedded dialogue")
+        kinds.add(evidence.kind)
+        if evidence.kind in ("aligned", "offset"):
+            offsets.append(round(evidence.segments[0][2] * 1000))
+    # A shorter track can clearly contradict the other languages even if
+    # estimate() cannot use it to authorize the correction.
+    if offsets and max(offsets) - min(offsets) > 180:
+        raise ReviewRequiredError("Found conflicting dialogue references")
+    return kinds
+
+
+def _offset_plan(data, fmt, tracks, duration, starts, *, prefix=()):
     shift = consensus(starts, tracks)
     if shift is None:
         if any(estimate(starts, t.starts) is not None for t in tracks):
@@ -184,13 +203,9 @@ def plan(data, fmt, tracks, duration, *, prefix=()):
 
 
 def rescue(path, video):
-    from db.quality import is_user_modified
-    from services.foreign_tracks.sidecars import carry_origin_after_rewrite, vouch_before_rewrite
-    from services.subtitle_versions import backup_before_change
-    from services.sync_engines.events import write_sync_job_run
     from subtitle_plausibility import video_duration_s
-    from utils.atomic_write import atomic_write_bytes
 
+    started = monotonic()
     file = Path(path)
     if (
         not file.is_file()
@@ -209,22 +224,70 @@ def rescue(path, video):
     proposal = plan(data, file.suffix[1:].lower(), tracks, video_duration_s(video))
     if not proposal:
         return False
-    # Still look for a rescue candidate when writes are disabled: a verified
-    # timing problem is not evidence that the file belongs to another episode.
-    from config import get_settings
-
-    if not getattr(get_settings(), "auto_sync_reference_repair", False):
-        raise ReviewRequiredError("Verified timing correction needs approval")
-    output, shift = proposal
-    if not stamp or stamp != agreement_tracks.video_stamp(video) or is_user_modified(path):
-        raise ReviewRequiredError("Changed video or protected subtitle")
-    vouch = vouch_before_rewrite(path)
-    bak = backup_before_change(path)
-    if not bak or Path(bak).is_symlink() or Path(bak).read_bytes() != data:
-        raise ReviewRequiredError("No verified backup")
-    if file.is_symlink() or file.read_bytes() != data:
-        raise ReviewRequiredError("Changed subtitle")
-    atomic_write_bytes(path, output)
-    carry_origin_after_rewrite(vouch)
-    write_sync_job_run("reference", "ok", shift, 0, path, video, "verified_embedded_dialogue")
+    _publish(path, video, data, stamp, proposal, started)
     return True
+
+
+def resolve_rejected_scale(path, video, data, stamp, threshold, *, speech, started):
+    """Check the original timeline independently of the rejected tool output.
+
+    Return zero for a confirmed match, or the verified offset actually applied.
+    A clock estimate is not evidence that the file belongs to another episode.
+    """
+    from services.sync_evidence import check_shift
+    from services.sync_write import read_source
+    from subtitle_plausibility import video_duration_s
+
+    file = Path(path)
+
+    def verify_inputs():
+        if not stamp or stamp != agreement_tracks.video_stamp(video) or read_source(file) != data:
+            raise ReviewRequiredError("Video or subtitle changed during sync")
+
+    verify_inputs()
+    tracks, pending = agreement_tracks.embedded_tracks(video, [6])
+    if pending:
+        raise ReferencePendingError("Reference scan incomplete")
+    starts = dialogue_starts(data)
+    if not starts or not 1 <= len(tracks) <= 8:
+        raise ReviewRequiredError("No reliable dialogue comparison")
+    kinds = _check_timelines(starts, tracks)
+    verify_inputs()
+    if kinds == {"aligned"}:
+        check_shift(path, speech, 0)
+        verify_inputs()
+        return 0
+    if kinds != {"offset"}:
+        raise ReviewRequiredError("Inconclusive embedded dialogue timing")
+    proposal = _offset_plan(data, file.suffix[1:].lower(), tracks, video_duration_s(video), starts)
+    if not proposal or abs(proposal[1]) > threshold:
+        raise ReviewRequiredError("Cannot verify a safe offset")
+    check_shift(path, speech, proposal[1])
+    _publish(path, video, data, stamp, proposal, started)
+    return proposal[1]
+
+
+def _publish(path, video, data, stamp, proposal, started):
+    from config import get_settings
+    from db.quality import is_user_modified
+    from services.foreign_tracks.sidecars import carry_origin_after_rewrite, vouch_before_rewrite
+    from services.sync_engines.events import write_sync_job_run
+    from services.sync_write import publish
+
+    def guard():
+        # A verified timing problem is not evidence of a wrong episode, even
+        # when writes are disabled. Recheck consent inside the write lock.
+        if not getattr(get_settings(), "auto_sync_reference_repair", False):
+            raise ReviewRequiredError("Verified timing correction needs approval")
+        if not stamp or stamp != agreement_tracks.video_stamp(video) or is_user_modified(path):
+            raise ReviewRequiredError("Changed video or protected subtitle")
+
+    output, shift = proposal
+    vouch = vouch_before_rewrite(path)
+    try:
+        publish(path, data, output, guard=guard)
+    except RuntimeError as exc:
+        raise ReviewRequiredError("Cannot verify original or backup") from exc
+    carry_origin_after_rewrite(vouch)
+    elapsed = int((monotonic() - started) * 1000)
+    write_sync_job_run("reference", "ok", shift, elapsed, path, video, "verified_embedded_dialogue")

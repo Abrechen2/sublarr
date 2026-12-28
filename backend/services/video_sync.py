@@ -30,7 +30,7 @@ from pathlib import Path
 # Plan B6 — post-processing pipeline trigger (module-level import so tests can
 # patch("services.video_sync.run_trigger")).
 from post_processing.pipeline import run_trigger
-from services import sync_evidence, sync_write
+from services import agreement_tracks, reference_sync, sync_evidence, sync_write
 from services.foreign_tracks.sidecars import carry_origin_after_rewrite, vouch_before_rewrite
 from services.sync_engines.ffsubsync_output import NO_OFFSET_MESSAGE
 from services.sync_engines.ffsubsync_output import (
@@ -109,7 +109,7 @@ class SubtitleLengthMismatchError(SyncSanityThresholdError):
 
 
 def sync_with_ffsubsync(
-    subtitle_path: str, video_path: str, *, preview_id: str | None = None
+    subtitle_path: str, video_path: str, *, preview_id: str | None = None, automatic: bool = False
 ) -> dict:
     """Sync subtitle to video using ffsubsync (speech-detection based).
 
@@ -164,6 +164,9 @@ def sync_with_ffsubsync(
         _audit("rejected", None, "length_mismatch")
         raise SubtitleLengthMismatchError(f"subtitle does not fit the video: {overrun}")
 
+    # A user-confirmed preview must always go through the digest check.
+    check_original = automatic and preview_id is None
+    stamp = agreement_tracks.video_stamp(video_path) if check_original else None
     original = sync_write.read_source(Path(subtitle_path))
     backup = _make_backup(subtitle_path)
     logger.info("ffsubsync: syncing %s against %s (backup: %s)", subtitle_path, video_path, backup)
@@ -227,7 +230,10 @@ def sync_with_ffsubsync(
     from config import get_settings
 
     threshold = getattr(get_settings(), "sync_sanity_threshold_ms", 45_000)
-    if abs(shift_ms) > threshold:
+    scale = _parse_ffsubsync_scale(result.stderr + result.stdout)
+    scaled = framerate_scale_is_insane(scale)
+    # A shift fitted to a stretched timeline says nothing about the original.
+    if abs(shift_ms) > threshold and not (scaled and check_original):
         _safe_remove(out_path)
         logger.warning(
             "ffsubsync: insane shift %dms (>%dms threshold) — leaving sidecar untouched",
@@ -239,9 +245,34 @@ def sync_with_ffsubsync(
             f"ffsubsync shift {shift_ms}ms exceeds sanity threshold {threshold}ms", shift_ms
         )
 
-    scale = _parse_ffsubsync_scale(result.stderr + result.stdout)
+    if scaled and check_original:
+        # Even a small clock change can yield a plausible but wrong segment
+        # plan. Leave segment corrections for an explicit, interactive sync.
+        _safe_remove(out_path)
+        try:
+            offset = reference_sync.resolve_rejected_scale(
+                subtitle_path, video_path, original, stamp, threshold, speech=starts, started=start
+            )
+        except reference_sync.ReferencePendingError:
+            _audit("skipped", None, "reference_pending")
+            raise
+        except (reference_sync.ReviewRequiredError, SyncSanityThresholdError) as exc:
+            _audit("rejected", shift_ms, f"framerate_scale:{scale:.3f}:review")
+            raise SyncSanityThresholdError(f"Manual timing review required: {exc}") from exc
+        except Exception:
+            _audit("error", None, "reference_check_failed")
+            raise
+        if not offset:
+            _audit("skipped", 0, "already_aligned")
+        return {
+            "output_path": subtitle_path,
+            "shift_ms": offset,
+            "engine": "reference" if offset else "ffsubsync",
+            "backup_path": backup,
+        }
+
     reason = ""
-    if framerate_scale_is_insane(scale):
+    if scaled:
         plan = segment_sync_fallback(
             subtitle_path, video_path, out_path, threshold, scale, shift_ms
         )
@@ -263,19 +294,41 @@ def sync_with_ffsubsync(
             _safe_remove(out_path)
             raise
 
+    def guard_automatic():
+        from db.quality import is_user_modified
+
+        if (
+            not stamp
+            or stamp != agreement_tracks.video_stamp(video_path)
+            or is_user_modified(subtitle_path)
+        ):
+            raise SyncSanityThresholdError(
+                "Manual timing review required: video changed or subtitle protected"
+            )
+
     try:
-        sync_write.commit_sync(subtitle_path, out_path, original, preview_id=preview_id)
+        changed = sync_write.commit_sync(
+            subtitle_path,
+            out_path,
+            original,
+            preview_id=preview_id,
+            guard=guard_automatic if check_original else None,
+        )
+    except SyncSanityThresholdError:
+        _audit("rejected", shift_ms, "changed_or_protected")
+        raise
     except Exception:
         _audit("error", shift_ms, "sync_write_failed")
         raise
     finally:
         _safe_remove(out_path)
-    carry_origin_after_rewrite(vouch)
-    logger.info("ffsubsync: done, estimated shift %dms", shift_ms)
-    _audit("ok", shift_ms, reason)
-
-    # Plan B6 — fire after_sync post-processing trigger on the happy path.
-    _fire_after_sync_trigger(subtitle_path, video_path, "ffsubsync")
+    if changed:
+        carry_origin_after_rewrite(vouch)
+        logger.info("ffsubsync: done, estimated shift %dms", shift_ms)
+        _audit("ok", shift_ms, reason)
+        _fire_after_sync_trigger(subtitle_path, video_path, "ffsubsync")
+    else:
+        _audit("skipped", 0, "already_aligned")
 
     return {
         "output_path": subtitle_path,

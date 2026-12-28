@@ -12,6 +12,7 @@ import tempfile
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from typing import TypedDict
 
 from flask import Blueprint, current_app, jsonify, request
 
@@ -47,7 +48,9 @@ def _submit_sync(app, *args) -> None:
     _executor.submit(_runner)
 
 
-def _update_job(job_id: str, status: str, result: dict = None, error: str = None) -> None:
+def _update_job(
+    job_id: str, status: str, result: dict | None = None, error: str | None = None
+) -> None:
     with _jobs_lock:
         # Keep one small result per batch, not one retained path per library file.
         batch_id = _batch_for.get(job_id)
@@ -112,6 +115,10 @@ def _reference(video: str | None, path: str | None, index: int | None):
         yield ref
 
 
+class _PreviewOptions(TypedDict, total=False):
+    preview_id: str
+
+
 def _run_sync(
     job_id: str,
     engine: str,
@@ -124,7 +131,7 @@ def _run_sync(
     from services import video_sync as sync
     from services.sync_write import StalePreviewError
 
-    options = {"preview_id": preview_id} if preview_id else {}
+    options: _PreviewOptions = {"preview_id": preview_id} if preview_id else {}
     _update_job(job_id, "running")
     try:
         with _jobs_lock:
@@ -136,6 +143,8 @@ def _run_sync(
                 _update_job(job_id, "failed", error="protected")
                 return
         if engine == "ffsubsync":
+            if not video_path:
+                raise _InvalidReferenceError
             result = sync.sync_with_ffsubsync(subtitle_path, video_path, **options)
         elif engine == "alass":
             with _reference(video_path, reference_path, reference_track_index) as ref:

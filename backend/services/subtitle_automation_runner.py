@@ -418,7 +418,7 @@ class SubtitleAutomationRunner:
             )
         logger.info("auto-sync: starting ffsubsync for %s against %s", subtitle_path, video_path)
         try:
-            sync_with_ffsubsync(subtitle_path, video_path)
+            sync_with_ffsubsync(subtitle_path, video_path, automatic=True)
         except (SyncShiftRejectedError, SubtitleLengthMismatchError) as exc:
             # A large offset is an estimate. A subtitle already matching
             # independent dialogue timings should stay in place unshifted.
