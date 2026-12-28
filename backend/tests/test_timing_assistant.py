@@ -1,0 +1,153 @@
+import random
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import pytest
+
+from services import studio_sync
+
+
+def _rows():
+    rng = random.Random(222)
+    t = 16000
+    rows = []
+    for _ in range(160):
+        t += rng.randrange(2700, 6100)
+        rows.append([t, t + 1180])
+    return rows
+
+
+@pytest.mark.parametrize("kind", ["aligned", "offset", "drift", "cut"])
+def test_timing_preview_finds_and_corrects_the_whole_timeline(kind, tmp_path):
+    media = tmp_path / "ep.mkv"
+    media.touch()
+    rows = _rows()
+
+    def change(t, i):
+        if kind == "drift":
+            return round(t * 25025 / 24000)
+        if kind == "offset":
+            return t + 3200
+        if kind == "cut" and i >= 40:
+            return t + 6000
+        return t
+
+    candidate = [[change(s, i), change(e, i)] for i, (s, e) in enumerate(rows)]
+    ref = SimpleNamespace(starts=[s / 1000 for s, _ in rows], language="en")
+    with (
+        patch("services.agreement_tracks.embedded_tracks", return_value=([ref], False)),
+        patch("services.studio_sync._audio", side_effect=AssertionError),
+    ):
+        report = studio_sync.analyze(media, 0, candidate, 45000)
+    assert report["kind"] == kind
+    assert report["source"] == "embedded"
+    assert report["samples"][0]["index"] < report["samples"][-1]["index"]
+    for i, (start, end) in enumerate(report["rows"]):
+        assert abs(start - rows[i][0]) < 250 and abs(end - rows[i][1]) < 250
+
+
+def test_conflicting_embedded_timings_never_choose_the_first(tmp_path):
+    media = tmp_path / "ep.mkv"
+    media.touch()
+    rows = _rows()
+    refs = [SimpleNamespace(starts=[s / 1000 + d for s, _ in rows], language="de") for d in (1, 5)]
+    with patch("services.agreement_tracks.embedded_tracks", return_value=(refs, False)):
+        result = studio_sync.analyze(media, 1, rows, 45000)
+    assert result["kind"] == "conflict" and not result["rows"]
+
+
+def test_audio_fallback_keeps_the_requested_track_and_does_not_promote_weak_evidence(tmp_path):
+    media = tmp_path / "ep.mkv"
+    media.touch()
+    rows = _rows()
+    with (
+        patch("services.agreement_tracks.embedded_tracks", return_value=([], False)),
+        patch("services.studio_sync._audio", return_value=(1230, [])) as audio,
+    ):
+        result = studio_sync.analyze(media, 2, rows, 45000)
+    assert audio.call_args.args[1] == 2
+    assert result["kind"] == "uncertain" and not result["rows"]
+
+
+def test_local_word_check_does_not_expose_text_or_contact_a_remote(tmp_path):
+    words = [SimpleNamespace(start_ms=1250, end_ms=1610, probability=0.97, text="private")]
+    with (
+        patch(
+            "services.studio_models.options",
+            return_value={
+                "speech": [
+                    dict(id="remote", local=False),
+                    dict(id="local:base", word_timestamps=True, local=True, blocked=False),
+                ]
+            },
+        ),
+        patch("services.studio_models.speech_backend") as load,
+        patch(
+            "services.studio_preview.transcribe_selection",
+            return_value=SimpleNamespace(success=True, words=words),
+        ) as infer,
+    ):
+        with pytest.raises(ValueError):
+            studio_sync.sample(tmp_path, 0, [10000, 11000], "remote", "de")
+        load.assert_not_called()
+        result = studio_sync.sample(tmp_path, 0, [10000, 11000], "local:base", "de")
+        assert infer.call_args.kwargs["word_timestamps"]
+        assert result == {"speech_ms": infer.call_args.kwargs["start_ms"] + 1250}
+        assert "private" not in str(result)
+
+
+def test_timing_post_is_scoped_and_limited(client, tmp_path, monkeypatch):
+    from routes import video
+
+    folder = tmp_path / "media"
+    folder.mkdir()
+    path = folder / "test.mkv"
+    path.touch()
+    monkeypatch.setattr(video, "map_path", lambda x: x)
+    settings = SimpleNamespace(studio_enabled=True, media_path=str(folder))
+    monkeypatch.setattr(video, "get_settings", lambda: settings)
+
+    def post(**params):
+        return client.post(
+            "/api/v1/studio/timing",
+            json={"path": str(path), "start_ms": 0, "audio": 1, "rows": _rows(), **params},
+        )
+
+    settings.studio_enabled = False
+    assert post().status_code == 403
+    settings.studio_enabled = True
+    assert post(path=str(tmp_path / "outside.mkv")).status_code == 403
+    assert post(rows=[[1, True]] * 10).status_code == 400
+    analyze = Mock(return_value={"kind": "uncertain", "rows": []})
+    monkeypatch.setattr(studio_sync, "analyze", analyze)
+    reply = post()
+    assert reply.status_code == 200 and "no-store" in reply.headers["Cache-Control"]
+    assert analyze.call_args.args[:2] == (path, 1)
+
+
+def test_close_clock_conversions_choose_the_most_precise_fit():
+    # 25/24 and 25/23.976 both fit within 300 ms on a short episode.
+    from subtitle_timing import diagnose
+
+    original = [row[0] / 1000 for row in _rows()[:80]]
+    candidate = [round(t * 25025 / 24000, 3) for t in original]
+    result = diagnose(original, candidate)
+    assert result.kind == "drift"
+    _, scale, correction = result.segments[0]
+    assert max(abs(c * scale + correction - r) for c, r in zip(candidate, original)) < 0.003
+
+
+def test_pending_reference_or_disagreement_falls_back_to_audio_instead_of_one_track(tmp_path):
+    media = tmp_path / "ep.mkv"
+    rows = _rows()
+    times = [s / 1000 for s, _ in rows]
+    ref = SimpleNamespace(starts=[t + 1 for t in times])
+    with (
+        patch("services.agreement_tracks.embedded_tracks", return_value=([ref], True)),
+        patch("services.studio_sync._audio", return_value=(0, times)),
+    ):
+        result = studio_sync.analyze(media, 0, rows, 45000)
+        assert result["source"] == "audio" and result["kind"] == "aligned"
+    with patch("services.studio_sync._audio", return_value=(4000, times)):
+        result = studio_sync.analyze(media, 0, rows, 45000, mode="audio")
+        assert result["kind"] == "conflict" and not result["rows"]
