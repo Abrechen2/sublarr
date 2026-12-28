@@ -18,7 +18,9 @@ import os
 import shutil
 import subprocess
 import tempfile
+from pathlib import Path
 
+from services import sync_evidence, sync_write
 from services.sync_engines.ffsubsync_output import NO_OFFSET_MESSAGE
 from services.video_sync import (
     SyncSanityThresholdError,
@@ -103,7 +105,9 @@ def _run_ffsubsync_preview(subtitle_path: str, video_path: str) -> tuple[int, st
     # Any failure after the tempfile is created removes it (incl. get_settings /
     # shift-parse errors that sit between the subprocess and the return).
     try:
-        result = _locked_subprocess(cmd, _FFSUBSYNC_PREVIEW_TIMEOUT)
+        result, starts = sync_evidence.measure(
+            cmd, lambda args: _locked_subprocess(args, _FFSUBSYNC_PREVIEW_TIMEOUT)
+        )
         if result.returncode != 0:
             raise RuntimeError(f"ffsubsync failed: {result.stderr.strip()}")
         shift_ms = _parse_ffsubsync_shift(result.stderr + result.stdout)
@@ -122,7 +126,9 @@ def _run_ffsubsync_preview(subtitle_path: str, video_path: str) -> tuple[int, st
             if plan is None:
                 raise SyncSanityThresholdError(framerate_scale_message(scale))
             return plan.main_offset_ms, out_path
-        shift_original_into(subtitle_path, out_path, shift_ms)
+        sync_evidence.check_shift(subtitle_path, starts, shift_ms)
+        if not shift_original_into(subtitle_path, out_path, shift_ms):
+            raise SyncSanityThresholdError("Timing review required: unreadable original")
         return shift_ms, out_path
     except BaseException:
         _safe_remove(out_path)
@@ -161,6 +167,7 @@ def _run_alass_preview(subtitle_path: str, reference_path: str) -> tuple[int | N
 def _preview(engine: str, run_fn, subtitle_path: str, ref: str) -> dict:
     """Run one engine preview and shape the result. Never raises."""
     try:
+        original = sync_write.read_source(Path(subtitle_path))
         shift_ms, out_path = run_fn(subtitle_path, ref)
     except SyncUnavailableError as exc:
         return {"engine": engine, "status": "unavailable", "error": str(exc)}
@@ -170,13 +177,20 @@ def _preview(engine: str, run_fn, subtitle_path: str, ref: str) -> dict:
         return {"engine": engine, "status": "error", "error": str(exc)}
 
     try:
+        output = sync_write.validated_output(subtitle_path, out_path, original)
         cues = load_cues(out_path)
     except Exception as exc:
         return {"engine": engine, "status": "error", "error": f"unreadable output: {exc}"}
     finally:
         _safe_remove(out_path)
 
-    return {"engine": engine, "status": "ok", "shift_ms": shift_ms, "cues": cues}
+    return {
+        "engine": engine,
+        "status": "ok",
+        "shift_ms": shift_ms,
+        "cues": cues,
+        "preview_id": sync_write.preview_key(original, output),
+    }
 
 
 def sync_compare(
@@ -190,6 +204,7 @@ def sync_compare(
     error?}], any_output: bool}``. Runs ffsubsync when ``video_path`` is given and
     alass when ``reference_path`` is given.
     """
+    before = sync_write.read_source(Path(subtitle_path))
     original = load_cues(subtitle_path)
     candidates: list[dict] = []
     if video_path:
@@ -197,5 +212,7 @@ def sync_compare(
     if reference_path:
         candidates.append(_preview("alass", _run_alass_preview, subtitle_path, reference_path))
 
+    if sync_write.read_source(Path(subtitle_path)) != before:
+        raise sync_write.StalePreviewError("Subtitle changed during preview")
     any_output = any(c["status"] == "ok" for c in candidates)
     return {"original": original, "candidates": candidates, "any_output": any_output}

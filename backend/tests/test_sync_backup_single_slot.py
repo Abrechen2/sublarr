@@ -182,8 +182,7 @@ class TestVideoSyncMakeBackup:
 def test_engine_backup_preserves_existing_bak(tmp_path, engine_module, monkeypatch):
     """Both engine backup steps must reuse the single-slot primitive.
 
-    Import-level check plus behaviour: the engines' backup helper must leave
-    an existing bak untouched.
+    Run both real publication paths, with only the external tools stubbed.
     """
     import importlib
 
@@ -191,12 +190,86 @@ def test_engine_backup_preserves_existing_bak(tmp_path, engine_module, monkeypat
     from subtitle_filename import bak_path_for
 
     active = tmp_path / "Show - S01E01.de.srt"
-    active.write_text("about to be shifted", encoding="utf-8")
+    before = "1\n00:00:01,000 --> 00:00:02,000\nLine\n"
+    active.write_text(before, encoding="utf-8")
     existing = bak_path_for(str(active))
     os.makedirs(os.path.dirname(existing), exist_ok=True)
     with open(existing, "w", encoding="utf-8") as f:
         f.write("pristine original")
 
-    mod._backup_before_sync(str(active))
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    engine = mod.AlassEngine() if engine_module == "alass_engine" else mod.FfsubsyncEngine()
+
+    def fake(cmd, **kwargs):
+        if "alass" in cmd:
+            Path(cmd[-1]).write_text(before.replace("02,000", "03,000"))
+        return SimpleNamespace(returncode=0, stderr="offset seconds: 1.0", stdout="")
+
+    monkeypatch.setattr(engine, "is_available", lambda: True)
+    monkeypatch.setattr(mod.subprocess, "run", fake)
+    monkeypatch.setattr(mod, "_fire_after_sync_trigger", lambda *a: None)
+    result = engine.sync(str(active), str(tmp_path / "ref.srt"))
+    assert result.ok, result.reason
+    assert active.read_text() != before
 
     assert open(existing, encoding="utf-8").read() == "pristine original"
+
+
+@pytest.mark.parametrize(
+    "engine", ["ffsubsync", "alass", "automatic", "ffsubsync_chain", "alass_chain"]
+)
+def test_sync_undo_targets_immediate_version_not_oldest(app_ctx, tmp_path, monkeypatch, engine):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from db.models.activity import ActivityLog
+    from services import video_sync
+    from services.action_undo_kinds import plan_sub_bak
+    from services.subtitle_restore import create_or_get_bak
+    from services.sync_engines.alass_engine import AlassEngine
+    from services.sync_engines.ffsubsync_engine import FfsubsyncEngine
+    from services.sync_engines.orchestrator import SyncOrchestrator
+    from subtitle_filename import is_version_backup
+
+    side = tmp_path / "Film.de.srt"
+    video = tmp_path / "Film.mkv"
+    video.touch()
+    side.write_text("Oldest")
+    first = create_or_get_bak(str(side))
+    current = "1\n00:00:01,000 --> 00:00:02,000\nHello\n"
+    side.write_text(current)
+
+    def fake(cmd, **kwargs):
+        if "alass" in cmd:
+            Path(cmd[-1]).write_text(current.replace("02,000", "03,000"))
+        return SimpleNamespace(returncode=0, stderr="offset seconds: 1.0", stdout="")
+
+    monkeypatch.setattr("subprocess.run", fake)
+    monkeypatch.setattr("shutil.which", lambda tool: tool)
+    monkeypatch.setattr("db.quality.is_user_modified", lambda p: False)
+    monkeypatch.setattr("subtitle_plausibility.file_overruns_video", lambda *a: None)
+    monkeypatch.setattr("services.action_undo_kinds._media_roots", lambda: [str(tmp_path)])
+    if engine.endswith("chain"):
+        result = SyncOrchestrator(
+            [AlassEngine() if engine.startswith("alass") else FfsubsyncEngine()]
+        ).sync(str(side), str(video))
+        assert result.ok
+    else:
+        if engine == "alass":
+            report = video_sync.sync_with_alass(str(side), str(video))
+        else:
+            report = video_sync.sync_with_ffsubsync(
+                str(side), str(video), automatic=engine == "automatic"
+            )
+        assert Path(report["backup_path"]).read_text() == current
+    assert side.read_text() != current
+    assert Path(first).read_text() == "Oldest"
+    row = ActivityLog.query.filter_by(action="synced").one()
+    undo = row.undo_ref
+    assert is_version_backup(undo)
+    assert Path(undo).read_text() == current
+    plan_sub_bak(row).run()
+    assert side.read_text() == current
+    assert Path(first).read_text() == "Oldest"

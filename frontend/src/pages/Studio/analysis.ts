@@ -9,7 +9,7 @@ export type Notice = Span & {
   text: string;
   delta?: number;
 };
-const normalized = (text: string) =>
+export const normalized = (text: string) =>
   visible(text)
     .normalize('NFKC')
     .toLowerCase()
@@ -32,7 +32,7 @@ export function joined(text: string) {
     text
   );
 }
-function spoken(c: Cue) {
+export function spoken(c: Cue) {
   return !!visible(c.text).trim() && !/\\(?:pos\(|move\(|k[fo]?\d|p[1-9]|an[789])/i.test(c.text);
 }
 function merge(rows: Span[]) {

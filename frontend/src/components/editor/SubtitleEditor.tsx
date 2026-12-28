@@ -40,6 +40,7 @@ interface SubtitleEditorProps {
   format: 'ass' | 'srt'
   lastModified: number
   onSave?: (newMtime: number) => void
+  onContentChange?: (text: string) => void
   onClose?: () => void
   onDiffView?: () => void
 }
@@ -50,12 +51,14 @@ export function SubtitleEditor({
   format,
   lastModified,
   onSave,
+  onContentChange,
   onClose,
   onDiffView,
 }: SubtitleEditorProps) {
   const { t: tText } = useTranslation('common')
   const { t } = useTranslation('editor')
   const [content, setContent] = useState(initialContent)
+  const savedContent = useRef(initialContent)
   const [hasChanges, setHasChanges] = useState(false)
   const [validationResult, setValidationResult] = useState<SubtitleValidation | null>(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -87,6 +90,7 @@ export function SubtitleEditor({
         content,
         lastModified: currentMtime,
       })
+      savedContent.current = content
       setCurrentMtime(result.new_mtime)
       setHasChanges(false)
       onSave?.(result.new_mtime)
@@ -199,9 +203,10 @@ export function SubtitleEditor({
   const handleChange = useCallback(
     (value: string) => {
       setContent(value)
-      setHasChanges(value !== initialContent)
+      setHasChanges(value !== savedContent.current)
+      onContentChange?.(value)
     },
-    [initialContent],
+    [onContentChange],
   )
 
   // Toolbar button handlers

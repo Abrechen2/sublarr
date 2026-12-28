@@ -160,7 +160,7 @@ class TestRunnerAutoSync:
         with patch("services.video_sync.sync_with_ffsubsync") as sync:
             assert runner.process_one() is True
 
-        sync.assert_called_once_with("/m/a.de.srt", "/m/a.mkv")
+        sync.assert_called_once_with("/m/a.de.srt", "/m/a.mkv", automatic=True)
         assert repo.get_by_wanted_item(51, task_type=AUTO_SYNC)["state"] == "done"
 
     def test_sanity_threshold_is_terminal(self, repo, runner):

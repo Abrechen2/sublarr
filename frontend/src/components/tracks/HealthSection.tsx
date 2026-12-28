@@ -7,7 +7,7 @@ import {
   dismissHealthFinding,
 } from '@/api/subtitleHealth'
 import { autoSyncFile } from '@/api/client'
-import { toast } from '@/components/shared/Toast'
+import { useSyncJob } from '@/components/sync/useSyncJob'
 import type { EpisodeHealthResult, HealthIssue } from '@/types/subtitleHealth'
 
 const SEVERITY_CLASS: Record<string, string> = {
@@ -82,16 +82,19 @@ export function HealthSection({ episodeId, instance, onOpenEditor }: Props) {
     [runScan],
   )
 
+  const runSync = useSyncJob()
   const syncWithAudio = useCallback(
     async (issue: HealthIssue) => {
+      if (!result?.video_path) return
+      setBusyId(issue.id ?? -1)
       try {
-        await autoSyncFile(issue.target_path, result?.video_path)
-        toast(t('subtitle_health.sync_started'), 'success')
-      } catch {
-        toast(t('subtitle_health.sync_failed'), 'error')
+        const failed = await runSync(issue.target_path, () => autoSyncFile(issue.target_path, result.video_path))
+        if (!failed) await runScan()
+      } finally {
+        setBusyId(null)
       }
     },
-    [result, t],
+    [result, runScan, runSync],
   )
 
   // Shadowed findings (embedded defect covered by a clean sidecar) are not
@@ -172,7 +175,8 @@ export function HealthSection({ episodeId, instance, onOpenEditor }: Props) {
                   {isSidecar && issue.type === 'timing_sanity' && (
                     <button
                       type="button"
-                      onClick={() => syncWithAudio(issue)}
+                      disabled={busyId !== null || !result?.video_path}
+                      onClick={() => void syncWithAudio(issue)}
                       className="rounded-md border border-border px-3 py-1 text-sm hover:bg-surface"
                     >
                       {t('subtitle_health.sync_audio')}

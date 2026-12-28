@@ -1,4 +1,5 @@
 import random
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -109,6 +110,7 @@ def test_auto_sync_rejected_shift(tmp_path, protected, backup, enabled):
         else:
             SubtitleAutomationRunner._auto_sync(None, str(side), str(video))
             assert side.read_bytes() == sync.retime(data, "srt", -110980, 900)
+            assert audit.call_args.kwargs["backup_path"] == str(original)
             audit.assert_called_once()
         quarantine.assert_not_called()
 
@@ -205,3 +207,206 @@ def test_a_failing_reference_check_still_reaches_the_quarantine(tmp_path):
     )
     assert isinstance(exc, SyncShiftRejectedError)
     quarantine.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "aligned",
+        "cut",
+        "drift",
+        "conflict",
+        "unrelated",
+        "missing",
+        "pending",
+        "shift",
+        "approved",
+        "both",
+        "changed",
+        "video_changed",
+        "over_limit",
+        "one_reference",
+        "disagreement",
+        "preview",
+        "small_scale",
+        "speech_conflict",
+        "speech_veto_aligned",
+        "protected_offset",
+        "video_replaced_offset",
+        "zero_offset",
+    ],
+)
+def test_scale_rejection_checks_the_original_before_reporting_failure(tmp_path, case):
+    """The rejected tool output is never evidence for changing or quarantining a file."""
+    video, side = tmp_path / "test.mkv", tmp_path / "test.de.srt"
+    video.touch()
+    starts = times()
+    original = srt(starts)
+    side.write_bytes(original)
+    refs = tracks(starts)
+    if case == "cut":
+        refs = tracks([t if i < 95 else t + 5 for i, t in enumerate(starts)])
+    elif case == "drift":
+        refs = tracks([t * 25 / 24 for t in starts])
+    elif case == "conflict":
+        refs[1].starts = [t + 3 for t in starts]
+    elif case == "unrelated":
+        refs = tracks(times(42))
+    elif case == "missing":
+        refs = []
+    elif case in (
+        "shift",
+        "approved",
+        "over_limit",
+        "one_reference",
+        "disagreement",
+        "speech_conflict",
+    ):
+        refs = tracks([t - 5 for t in starts])
+        if case == "one_reference":
+            refs = refs[:1]
+        elif case == "disagreement":
+            # A third usable witness should veto a repair even when it
+            # lacks enough exact matches to vote in the stricter estimator.
+            refs.append(
+                SimpleNamespace(
+                    language="fr", starts=[t + 3 for i, t in enumerate(starts) if i % 4]
+                )
+            )
+
+    if case == "disagreement":
+        with pytest.raises(sync.ReviewRequiredError, match="conflicting"):
+            sync.plan(original, "srt", refs, 900)
+
+    def witnesses(*args):
+        if case == "changed":
+            side.write_bytes(b"edited")
+        elif case == "video_changed":
+            video.write_bytes(b"new")
+        return refs, case == "pending"
+
+    from services import sync_write
+    from services.subtitle_versions import backup_before_change
+
+    def snapshot(*args):
+        if case == "approved":
+            assert sync_write._publication.locked()
+        return backup_before_change(*args)
+
+    scale = "0.999" if case == "small_scale" else "1.042"
+    if case in {"protected_offset", "video_replaced_offset", "zero_offset"}:
+        scale = "1.000"
+    measured = {"zero_offset": 0, "both": 75}.get(case, 12)
+    output = SimpleNamespace(
+        returncode=0,
+        stdout="",
+        stderr=(f"offset seconds: {measured}.000\nframerate scale factor: {scale}\n"),
+    )
+
+    def measure(*args):
+        if case == "video_replaced_offset":
+            video.write_bytes(b"edited")
+        if case == "speech_conflict":
+            return output, starts
+        if case == "speech_veto_aligned":
+            return output, [t + 4 for t in starts]
+        return output, []
+
+    settings = SimpleNamespace(
+        sync_sanity_threshold_ms=4000 if case == "over_limit" else 45000,
+        auto_sync_reference_repair=case
+        in {"approved", "over_limit", "one_reference", "disagreement", "speech_conflict"},
+    )
+    with (
+        patch("services.video_sync.shutil.which", return_value="/usr/bin/ffsubsync"),
+        patch("services.sync_evidence.measure", side_effect=measure),
+        patch(
+            "services.video_sync.segment_sync_fallback",
+            side_effect=AssertionError("unapproved segment rewrite")
+            if case == "small_scale"
+            else None,
+            return_value=None,
+        ),
+        patch("services.subtitle_versions.backup_before_change", side_effect=snapshot),
+        patch("subtitle_plausibility.file_overruns_video", return_value=None),
+        patch("subtitle_plausibility.video_duration_s", return_value=900),
+        patch("services.agreement_tracks.embedded_tracks", side_effect=witnesses),
+        patch("config.get_settings", return_value=settings),
+        patch("db.quality.is_user_modified", return_value=case == "protected_offset"),
+        patch("services.foreign_tracks.sidecars.vouch_before_rewrite"),
+        patch("services.foreign_tracks.sidecars.carry_origin_after_rewrite"),
+        patch("services.video_sync.vouch_before_rewrite"),
+        patch("services.sync_engines.events.write_sync_job_run") as audit,
+        patch("services.video_sync._fire_after_sync_trigger") as trigger,
+        patch("services.suspect_sidecars.quarantine_wrong_sidecar") as quarantine,
+    ):
+
+        def run():
+            SubtitleAutomationRunner._auto_sync(None, str(side), str(video))
+
+        if case == "preview":
+            from services.video_sync import sync_with_ffsubsync
+
+            with pytest.raises(SyncSanityThresholdError, match="framerate scale"):
+                sync_with_ffsubsync(str(side), str(video), preview_id="test", automatic=True)
+        elif case in {"aligned", "both", "small_scale", "zero_offset"}:
+            run()
+            audit.assert_called_once()
+            assert audit.call_args.kwargs["status"] == "skipped"
+            assert audit.call_args.kwargs["reason"] == "already_aligned"
+        elif case == "approved":
+            run()
+            assert side.read_bytes() == sync.retime(original, "srt", -4980, 900)
+            audit.assert_called_once()
+            assert audit.call_args.args[3] > 0
+        elif case == "pending":
+            with pytest.raises(sync.ReferencePendingError):
+                run()
+        else:
+            with pytest.raises(SyncSanityThresholdError, match="review"):
+                run()
+        if case != "approved":
+            assert side.read_bytes() == (b"edited" if case == "changed" else original)
+        quarantine.assert_not_called()
+        trigger.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "offset,manual,changed",
+    [
+        (0, False, False),
+        (-60, False, False),
+        (99, False, False),
+        (100, False, True),
+        (-60, True, True),
+    ],
+)
+def test_automatic_sync_avoids_insignificant_rewrites(tmp_path, offset, manual, changed):
+    from services.video_sync import sync_with_ffsubsync
+
+    video, side = tmp_path / "test.mkv", tmp_path / "test.de.srt"
+    video.touch()
+    original = srt(times())
+    if not offset:
+        # A non-displaying cue is not writable but requires no rewrite here.
+        original += b"135\n00:14:00,000 --> 00:14:00,000\nHeading\n\n"
+    side.write_bytes(original)
+    out = SimpleNamespace(returncode=0, stderr=f"offset seconds: {offset / 1000:.3f}", stdout="")
+    with (
+        patch("services.video_sync.shutil.which", return_value="ffsubsync"),
+        patch("services.sync_evidence.measure", return_value=(out, [])),
+        patch("subtitle_plausibility.file_overruns_video", return_value=None),
+        patch("db.quality.is_user_modified", return_value=False),
+        patch("services.video_sync.vouch_before_rewrite"),
+        patch("services.video_sync.carry_origin_after_rewrite"),
+        patch("services.video_sync._fire_after_sync_trigger") as trigger,
+        patch("services.sync_engines.events.write_sync_job_run") as audit,
+    ):
+        result = sync_with_ffsubsync(str(side), str(video), automatic=not manual)
+        assert trigger.called == changed
+        assert audit.call_args.kwargs["status"] == ("ok" if changed else "skipped")
+        assert (side.read_bytes() != original) == changed
+        if changed:
+            assert Path(result["backup_path"]).read_bytes() == original
+        else:
+            assert result["shift_ms"] == 0 and not list(tmp_path.rglob("*.bak*"))

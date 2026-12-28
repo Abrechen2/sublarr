@@ -506,7 +506,11 @@ def studio_ocr_languages():
 
 
 def _studio_language(value):
-    return isinstance(value, str) and re.fullmatch("[a-z]{2,3}", value)
+    from whisper.audio import normalize_audio_language
+
+    if isinstance(value, str) and re.fullmatch("[a-zA-Z]{2,3}", value):
+        return normalize_audio_language(value)
+    return ""
 
 
 @bp.post("/studio/transcribe")
@@ -521,13 +525,13 @@ def studio_transcribe():
     body = selection["body"]
     end = body.get("end_ms")
     start = selection["start"]
-    language = body.get("language")
+    language = _studio_language(body.get("language"))
     name = body.get("backend")
     if (
         type(end) is not int
         or not 100 <= end - start <= 90000
         or end > 86400000
-        or not _studio_language(language)
+        or not language
         or not (choice := next((x for x in models.options()["speech"] if x["id"] == name), None))
     ):
         return jsonify(error="Invalid selection"), 400
@@ -540,14 +544,23 @@ def studio_transcribe():
     if not models.speech_slot.acquire(blocking=False):
         return jsonify(error="Busy"), 429
     try:
-        result = transcribe_selection(
-            selection["media"],
-            audio_index=selection["audio"],
-            language=language,
-            start_ms=start,
-            end_ms=end,
-            backend=models.speech_backend(name, body.get("vad") is not False),
-        )
+        timing = {}
+        if body.get("word_timestamps") is True and choice.get("word_timestamps") is True:
+            timing["word_timestamps"] = True
+        from routes.whisper import _get_queue
+
+        with _get_queue().inference_slot(blocking=False) as available:
+            if not available:
+                return jsonify(error="Whisper busy"), 429
+            result = transcribe_selection(
+                selection["media"],
+                audio_index=selection["audio"],
+                language=language,
+                start_ms=start,
+                end_ms=end,
+                backend=models.speech_backend(name, body.get("vad") is not False),
+                **timing,
+            )
         if not result.success:
             return jsonify(error="Transcription failed"), 422
         duration = None
@@ -689,7 +702,13 @@ def studio_info():
 
     media = selection["media"]
     info = media.stat()
-    return jsonify(duration=media_duration_ms(media), version=f"{info.st_size}-{info.st_mtime_ns}")
+    version = f"{info.st_size}-{info.st_mtime_ns}"
+    if selection["body"].get("include_audio") is True:
+        from services.studio_preview import media_info
+
+        duration, languages = media_info(media, include_audio=True)
+        return jsonify(duration=duration, version=version, audio_languages=languages)
+    return jsonify(duration=media_duration_ms(media), version=version)
 
 
 @bp.post("/studio/export")
@@ -772,6 +791,52 @@ def studio_sync():
         return jsonify(error="Could not estimate a safe offset"), 422
     finally:
         speech_slot.release()
+
+
+@bp.post("/studio/timing")
+@limiter.limit("12 per minute")
+def studio_timing():
+    """Preview a timing map or verify one checkpoint using local speech only."""
+    selection = _studio_selection()
+    if not isinstance(selection, dict):
+        return selection
+    from services import studio_models, studio_sync
+    from services.studio_preview import media_duration_ms
+
+    media, audio, body = (selection[k] for k in ("media", "audio", "body"))
+    if not studio_models.speech_slot.acquire(blocking=False):
+        return jsonify(error="Busy"), 429
+    try:
+        if "sample" in body:
+            from routes.whisper import _get_queue
+
+            with _get_queue().inference_slot(blocking=False) as available:
+                if not available:
+                    return jsonify(error="Whisper busy"), 429
+                result = studio_sync.sample(
+                    media, audio, body["sample"], body.get("model"), body.get("language")
+                )
+        else:
+            result = studio_sync.analyze(
+                media,
+                audio,
+                body.get("rows"),
+                getattr(get_settings(), "sync_sanity_threshold_ms", 45000),
+                mode=body.get("mode", "auto"),
+                dialogue=body.get("dialogue"),
+            )
+            if result["rows"]:
+                duration = media_duration_ms(media)
+                if duration and max(end for _, end in result["rows"]) > duration + 500:
+                    result = {"source": result["source"], "kind": "bounds", "rows": []}
+        return jsonify(result), 200, {"Cache-Control": "no-store"}
+    except ValueError:
+        return jsonify(error="Invalid timing request"), 400
+    except Exception:
+        logger.warning("Studio timing analysis unavailable", exc_info=True)
+        return jsonify(error="Timing analysis unavailable"), 422
+    finally:
+        studio_models.speech_slot.release()
 
 
 @bp.post("/studio/exports")

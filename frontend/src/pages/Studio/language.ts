@@ -5,6 +5,23 @@ export const isTag = (s: string) =>
   /^[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?(?:-(?:[a-z0-9]{5,8}|[0-9][a-z0-9]{3}))*$/i.test(
     s
   );
+// Browser locale data covers ISO 639-2 aliases, including bibliographic codes like ger.
+export function spokenLanguage(tag?: string): string {
+  if (!tag) return '';
+  try {
+    const base = new Intl.Locale(tag.trim().replaceAll('_', '-')).language;
+    if (base === 'fil') return 'tl';
+    if (base === 'nb' || base === 'nn') return 'no';
+    if (base === 'haw' || base === 'yue') return base;
+    return base?.length === 2 &&
+      new Intl.DisplayNames(['en'], { type: 'language', fallback: 'none' }).of(base)
+      ? base
+      : '';
+  } catch {
+    return '';
+  }
+}
+
 export function direction(lang: string, mode?: Direction): Direction {
   if (mode && mode !== 'auto') return mode;
   const [base, script] = lang.toLowerCase().split('-');

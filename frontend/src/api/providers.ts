@@ -215,7 +215,13 @@ export const getWhisperJob = (jobId: string) => api.get(`/whisper/jobs/${jobId}`
 export const submitWhisperJob = (data: { file_path: string; language?: string }) => api.post('/whisper/transcribe', data).then(r => r.data)
 export const deleteWhisperJob = (jobId: string) => api.delete(`/whisper/jobs/${jobId}`).then(r => r.data)
 export const getWhisperStats = () => api.get('/whisper/stats').then(r => r.data)
-export const submitWhisperJobWithTrack = (data: { file_path: string; language?: string; audio_track_index?: number | null }) =>
+export const submitWhisperJobWithTrack = (data: {
+  file_path: string
+  language: string
+  audio_track_index: number
+  backend: string
+  confirm_language: boolean
+}) =>
   api.post('/whisper/transcribe', data).then(r => r.data)
 
 // --- Phase 25-02: AniDB Absolute Episode Order ---

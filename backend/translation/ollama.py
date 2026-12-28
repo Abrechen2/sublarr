@@ -19,6 +19,7 @@ from decimal import Decimal
 
 import requests
 
+from config_language_data import normalize_language_code
 from translation.dialogue import plain_dialogue
 from translation.llm_base import LLMBackend, LLMResponse
 from translation.llm_utils import build_translation_prompt, has_cjk_hallucination
@@ -37,7 +38,7 @@ _GERMAN_SYSTEM_PROMPT = (
 
 
 def _default_system_prompt(source_lang: str | None, target_lang: str | None) -> str:
-    from config_language_data import language_name, normalize_language_code
+    from config_language_data import language_name
 
     if not target_lang or normalize_language_code(target_lang) == "de":
         if source_lang and normalize_language_code(source_lang) != "en":
@@ -50,6 +51,19 @@ def _default_system_prompt(source_lang: str | None, target_lang: str | None) -> 
         f"{language_name(target_lang)}. Keep character names and proper nouns unchanged. "
         "No explanations or comments — only the translation."
     )
+
+
+_JA_LETTER = r"[\u3005\u3041-\u30ff\u3400-\u9fff\uff66-\uff9f]"
+_JA_WRAP = re.compile(rf"(?<={_JA_LETTER})\s*\\[Nn]\s*(?={_JA_LETTER})")
+
+
+def _japanese_dialogue(line: str) -> str:
+    """A space in a wrapped Japanese name breaks exact glossary matching."""
+    plain = plain_dialogue(line)
+    # Only join a wrap that plain_dialogue already deemed safe to hide.
+    if plain != line and _JA_WRAP.search(line):
+        return _JA_WRAP.sub("", line).strip()
+    return plain
 
 
 class OllamaBackend(LLMBackend):
@@ -271,8 +285,10 @@ class OllamaBackend(LLMBackend):
         Keep the trained prompt shape for the custom V8/V9 models.
         """
         gemma = self._model.lower().split(":")[0].split("/")[-1] == "gemma3"
+        japanese = gemma and normalize_language_code(source_lang) == "ja"
+        dialogue = _japanese_dialogue if japanese else plain_dialogue
         if gemma:
-            lines = [plain_dialogue(line) for line in lines]
+            lines = [dialogue(line) for line in lines]
         # ``strict`` must reach the USER message. LLMBackend puts the retry
         # constraint in the system message, but generate mode drops that — so
         # a strict retry would otherwise re-send a byte-identical prompt and
@@ -283,9 +299,13 @@ class OllamaBackend(LLMBackend):
         user_content = build_translation_prompt(
             lines, source_lang, target_lang, glossary_entries, strict=strict
         )
-        if gemma and source_lang == "ja":
+        if japanese:
             user_content = (
-                "Use the scene to resolve ambiguous kana and omitted subjects. "
+                "Read adjacent fragments together before translating. If a sentence continues, "
+                "keep it flowing across the same lines. Use context to resolve ambiguous kana "
+                "and omitted subjects. Follow the glossary. In introductions and direct address, "
+                "transcribe unfamiliar names by sound rather than translating their literal "
+                "meaning. Never invent titles or descriptions. "
                 "Convey the intended meaning of idioms instead of translating them literally. "
                 "Preserve the speaker's request and the object it refers to.\n" + user_content
             )
@@ -308,7 +328,7 @@ class OllamaBackend(LLMBackend):
                 ("After", (lookahead or [])[:3]),
             ):
                 if window:
-                    safe = [escape_for_prompt(plain_dialogue(t), max_chars=180) for t in window]
+                    safe = [escape_for_prompt(dialogue(t), max_chars=180) for t in window]
                     context.append(name + ": " + " / ".join(safe))
             user_content = "\n".join(context) + "\n\n" + user_content
         if self._use_chat_api:
@@ -486,6 +506,10 @@ class OllamaBackend(LLMBackend):
             lookahead=lookahead,
         )
 
+        # Han characters are expected in these targets. A second request can
+        # replace a correct translation with a transliteration or a copy.
+        if normalize_language_code(target_lang).partition("-")[0] in {"ja", "zh", "ko"}:
+            return resp
         tainted = [i for i, t in enumerate(resp.translations) if has_cjk_hallucination(t)]
         if not tainted:
             return resp

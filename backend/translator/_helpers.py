@@ -126,7 +126,13 @@ def save_translated_output(subs, output_path: str, fmt: str) -> None:
             f"translation result for {output_path} not saved — {dialogue_loss}"
         )
 
-    atomic_write_bytes(output_path, data)
+    from translator.target_guard import active_guard
+
+    if guard := active_guard.get():
+        replace = guard.verify(output_path, data)
+        atomic_write_bytes(output_path, data, replace=replace)
+    else:
+        atomic_write_bytes(output_path, data)
     _fire_after_translate(output_path)
 
 
@@ -245,62 +251,14 @@ def _is_whisper_enabled() -> bool:
         return False
 
 
-def _submit_whisper_job(mkv_path: str, arr_context: dict = None):
-    """Submit a Whisper transcription job for the given media file.
+def _automatic_whisper_enabled() -> bool:
+    """Manual transcription consent does not authorise unattended audio processing."""
+    from db.config import get_config_entry
 
-    Case D is async: submits to the Whisper queue and returns a
-    'whisper_pending' status. The queue worker handles transcription and
-    can re-enter the translation pipeline after completion.
-
-    Returns:
-        Dict with status='whisper_pending' and job_id, or None if Whisper
-        is not available.
-    """
     try:
-        import uuid
-
-        from extensions import socketio
-        from routes.whisper import _get_queue
-        from whisper import get_whisper_manager
-
-        manager = get_whisper_manager()
-        backend = manager.get_active_backend()
-        if not backend:
-            logger.info("Case D: No Whisper backend configured")
-            return None
-
-        # Determine source language from config
-        settings = get_settings()
-        source_lang = settings.source_language or "ja"
-
-        job_id = uuid.uuid4().hex
-        queue = _get_queue()
-        queue.submit(
-            job_id=job_id,
-            file_path=mkv_path,
-            language=source_lang,
-            source_language=source_lang,
-            whisper_manager=manager,
-            socketio=socketio,
-        )
-
-        logger.info(
-            "Case D: Submitted Whisper job %s for %s (language: %s)",
-            job_id,
-            os.path.basename(mkv_path),
-            source_lang,
-        )
-
-        return {
-            "success": True,
-            "status": "whisper_pending",
-            "whisper_job_id": job_id,
-            "message": f"Whisper transcription queued (job {job_id[:8]}...)",
-            "stats": {"source": "whisper", "whisper_job_id": job_id},
-        }
-    except Exception as e:
-        logger.warning("Case D: Failed to submit Whisper job: %s", e)
-        return None
+        return (get_config_entry("whisper_auto_fallback") or "").lower() in {"true", "1", "yes"}
+    except Exception:
+        return False
 
 
 def _extract_series_id(arr_context):

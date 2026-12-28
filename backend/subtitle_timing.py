@@ -10,8 +10,8 @@ The check compares when lines start. Two subtitles of the same video start
 their lines at the same moments whatever their language, because both follow
 the speech: on the reference library 85-100 % of a German track's lines found
 an English line within 0.3 s. A track for another cut or episode finds 3-28 %
-at any offset, and a delayed one finds the 85 % at a constant offset, which
-can simply be undone.
+at any offset. A delay is only actionable if a single offset fits throughout.
+A change of clock or a jump between scenes needs a preview in Studio.
 
 A reference is needed for that, and a reference can be wrong too. An embedded
 text track is part of the release and trusted; a sidecar of another language
@@ -21,32 +21,12 @@ rejects every candidate (see ``providers.download_manager``).
 
 from __future__ import annotations
 
-import bisect
 import logging
-from collections import Counter
 from dataclasses import dataclass
 
-logger = logging.getLogger(__name__)
+from services.timing_diagnosis import MAX_OFFSET_S, MIN_CUES, REVIEW_OFFSET_S, Diagnosis, analyse
 
-#: Two lines "start together" within this many seconds.
-TOLERANCE_S = 0.3
-#: Offsets searched, in each direction.
-MAX_OFFSET_S = 120.0
-#: Histogram bucket for the offset search.
-_BUCKET_S = 0.1
-#: Share of lines that must start together for the timing to fit.
-FIT_MATCH = 0.6
-#: Below this share at every offset the subtitle belongs to another cut.
-MISMATCH_MATCH = 0.35
-#: A shift smaller than this is jitter between releases, not a delay.
-SHIFT_MIN_S = 0.5
-#: Fewer dialogue lines than this on either side give no verdict.
-MIN_CUES = 40
-#: More than this gives no verdict either: a feature film holds ~2,500 lines,
-#: and the content comes from providers, so the work must stay bounded.
-MAX_CUES = 6000
-#: Line pairs the offset histogram may count before it stops early.
-MAX_PAIRS = 2_000_000
+logger = logging.getLogger(__name__)
 
 FIT = "fit"
 SHIFT = "shift"
@@ -59,80 +39,39 @@ class Alignment:
     offset_s: float
     match: float
     verdict: str
+    review_kind: str | None = None
 
 
-def _matches_at(reference: list[float], candidate: list[float], offset: float) -> int:
-    """Reference lines with a candidate line starting at ``t + offset`` (± tolerance)."""
-    hits = 0
-    for t in reference:
-        i = bisect.bisect_left(candidate, t + offset - TOLERANCE_S)
-        if i < len(candidate) and candidate[i] <= t + offset + TOLERANCE_S:
-            hits += 1
-    return hits
+def diagnose(reference: list[float], candidate: list[float], *, limit=MAX_OFFSET_S) -> Diagnosis:
+    """Map candidate starts to a reference in seconds. No proposal if inconclusive."""
+    return analyse(reference, candidate, limit) or Diagnosis(UNCERTAIN)
 
 
 def align(reference: list[float], candidate: list[float]) -> Alignment | None:
-    """Best constant offset of ``candidate`` against ``reference``; None without a verdict.
-
-    ``offset_s`` is how late the candidate runs: shifting it by ``-offset_s``
-    lines it up. ``match`` is the share of the shorter track's lines that start
-    together at that offset.
-    """
-    if not (MIN_CUES <= len(reference) <= MAX_CUES and MIN_CUES <= len(candidate) <= MAX_CUES):
+    """Conservative verdict for automated repair, using the legacy delay sign."""
+    result = analyse(reference, candidate, REVIEW_OFFSET_S)
+    if result is None:
         return None
-    # Histogram of pairwise start differences within the search window: the
-    # true offset collects one vote per line pair, any other offset only
-    # chance pairs. Linear in lines x lines-per-window.
-    votes: Counter[int] = Counter()
-    lo = pairs = 0
-    for t in reference:
-        if pairs > MAX_PAIRS:
-            return None
-        while lo < len(candidate) and candidate[lo] < t - MAX_OFFSET_S:
-            lo += 1
-        j = lo
-        while j < len(candidate) and candidate[j] <= t + MAX_OFFSET_S:
-            votes[round((candidate[j] - t) / _BUCKET_S)] += 1
-            j += 1
-        pairs += j - lo
-    if not votes:
-        return Alignment(0.0, 0.0, MISMATCH)
-    # Score the strongest buckets exactly (a bucket edge can split a peak).
-    best_offset, best_hits = 0.0, -1
-    for bucket, _count in votes.most_common(5):
-        for delta in (-1, 0, 1):
-            offset = (bucket + delta) * _BUCKET_S
-            hits = _matches_at(reference, candidate, offset)
-            if hits > best_hits or (hits == best_hits and abs(offset) < abs(best_offset)):
-                best_offset, best_hits = offset, hits
-    match = best_hits / min(len(reference), len(candidate))
-    offset = round(best_offset, 1)
-    if match >= FIT_MATCH:
-        verdict = FIT if abs(offset) <= SHIFT_MIN_S else SHIFT
-    elif match < MISMATCH_MATCH:
-        verdict = MISMATCH
-    else:
-        verdict = UNCERTAIN
-    return Alignment(offset, round(match, 2), verdict)
+    if result.kind in ("aligned", "offset"):
+        if abs(result.segments[0][2]) > MAX_OFFSET_S:
+            return Alignment(0, result.match, UNCERTAIN, "offset")
+        return Alignment(
+            -result.segments[0][2], result.match, FIT if result.kind == "aligned" else SHIFT
+        )
+    if result.kind in ("drift", "cut"):
+        return Alignment(0, result.match, UNCERTAIN, result.kind)
+    return Alignment(0, result.match, result.kind)
 
 
 def shift_content(content: bytes, offset_s: float) -> bytes | None:
-    """``content`` moved ``offset_s`` seconds earlier, format kept; None if unreadable."""
+    """Move only SRT/ASS timestamps. A clipped first line needs human review."""
+    from services.reference_sync import ReviewRequiredError, retime
+
+    fmt = "srt" if b"-->" in content and b"[Events]" not in content else "ass"
     try:
-        import pysubs2
-
-        from subtitle_encoding import ensure_utf8, is_wide_unicode
-
-        if is_wide_unicode(content):
-            content = ensure_utf8(content)
-        subs = pysubs2.SSAFile.from_string(content.decode("utf-8-sig", errors="replace"))
-        if not subs.events:
-            return None
-        subs.shift(s=-offset_s)
-        fmt = subs.format if subs.format in ("ass", "ssa", "srt") else "srt"
-        return subs.to_string(fmt).encode("utf-8")
-    except Exception as exc:  # noqa: BLE001 — keep the original rather than fail the download
-        logger.debug("Subtitle shift skipped: %s", exc)
+        # Keep the existing document byte-for-byte, including its encoding.
+        return retime(content, fmt, -round(offset_s * 1000), 86399)
+    except ReviewRequiredError:
         return None
 
 

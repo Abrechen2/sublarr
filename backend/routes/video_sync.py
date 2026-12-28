@@ -8,9 +8,11 @@ GET  /api/v1/tools/video-sync/<job_id> → job status
 import contextlib
 import logging
 import os
+import tempfile
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from typing import TypedDict
 
 from flask import Blueprint, current_app, jsonify, request
 
@@ -23,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="video-sync")
 _jobs: dict = {}
+_batch_for: dict[str, str] = {}
 _jobs_lock = threading.Lock()
 
 
@@ -45,9 +48,20 @@ def _submit_sync(app, *args) -> None:
     _executor.submit(_runner)
 
 
-def _update_job(job_id: str, status: str, result: dict = None, error: str = None) -> None:
+def _update_job(
+    job_id: str, status: str, result: dict | None = None, error: str | None = None
+) -> None:
     with _jobs_lock:
-        _jobs[job_id] = {"status": status, "result": result, "error": error}
+        # Keep one small result per batch, not one retained path per library file.
+        batch_id = _batch_for.get(job_id)
+        if batch_id is None:
+            _jobs[job_id] = {"status": status, "result": result, "error": error}
+        elif status in ("completed", "failed"):
+            del _batch_for[job_id]
+            counts = {**_jobs[batch_id]["result"]}
+            counts[status] += 1
+            done = counts["completed"] + counts["failed"] == counts["total"]
+            _jobs[batch_id] = {"status": "completed" if done else "running", "result": counts}
     try:
         from app import socketio
 
@@ -64,32 +78,97 @@ def _update_job(job_id: str, status: str, result: dict = None, error: str = None
         logger.debug("SocketIO emit sync_job_update failed: %s", exc)
 
 
+class _InvalidReferenceError(ValueError):
+    """The selected stream cannot be used as a text reference."""
+
+
+def _valid_selection(index, video, reference) -> bool:
+    return index is None or (type(index) is int and index >= 0 and bool(video) and not reference)
+
+
+@contextlib.contextmanager
+def _reference(video: str | None, path: str | None, index: int | None):
+    """Use exactly the same stream numbering as the episode track selector."""
+    if index is None:
+        yield path
+        return
+
+    from ass_utils import extract_subtitle_stream, get_media_streams
+    from routes.tracks import _build_track_list, _find_track
+
+    if not video:
+        raise _InvalidReferenceError
+    streams = get_media_streams(video).get("streams", [])
+    track = _find_track(_build_track_list(streams), index)
+    if (
+        not track
+        or track["codec_type"] != "subtitle"
+        or track["codec"]
+        not in {"ass", "ssa", "srt", "subrip", "webvtt", "mov_text", "microdvd", "text"}
+    ):
+        raise _InvalidReferenceError
+    # ffmpeg's 0:s:N counts *all* subtitle streams, including bitmap tracks.
+    fmt = "ass" if track["codec"] in ("ass", "ssa") else "srt"
+    with tempfile.TemporaryDirectory(prefix="sync-reference-") as work:
+        ref = os.path.join(work, f"reference.{fmt}")
+        extract_subtitle_stream(video, {"sub_index": track["sub_index"], "format": fmt}, ref)
+        yield ref
+
+
+class _PreviewOptions(TypedDict, total=False):
+    preview_id: str
+
+
 def _run_sync(
     job_id: str,
     engine: str,
     subtitle_path: str,
     video_path: str | None,
     reference_path: str | None,
-    cleanup_ref: str | None,
+    reference_track_index: int | None,
+    preview_id: str | None = None,
 ) -> None:
+    from services import video_sync as sync
+    from services.sync_write import StalePreviewError
+
+    options: _PreviewOptions = {"preview_id": preview_id} if preview_id else {}
     _update_job(job_id, "running")
     try:
-        from services.video_sync import sync_with_alass, sync_with_ffsubsync
+        with _jobs_lock:
+            bulk = job_id in _batch_for
+        if bulk:
+            from db.quality import is_user_modified
 
+            if is_user_modified(subtitle_path) or os.path.islink(subtitle_path):
+                _update_job(job_id, "failed", error="protected")
+                return
         if engine == "ffsubsync":
-            result = sync_with_ffsubsync(subtitle_path, video_path)
+            if not video_path:
+                raise _InvalidReferenceError
+            result = sync.sync_with_ffsubsync(subtitle_path, video_path, **options)
         elif engine == "alass":
-            result = sync_with_alass(subtitle_path, reference_path)
+            with _reference(video_path, reference_path, reference_track_index) as ref:
+                if not ref:
+                    raise _InvalidReferenceError
+                result = sync.sync_with_alass(subtitle_path, ref, **options)
         else:
             raise ValueError(f"Unknown engine: {engine!r}")
         _update_job(job_id, "completed", result=result)
+    except StalePreviewError:
+        _update_job(job_id, "failed", error="stale")
+    except _InvalidReferenceError:
+        _update_job(job_id, "failed", error="reference")
+    except sync.SyncUnavailableError:
+        _update_job(job_id, "failed", error="unavailable")
+    except sync.SubtitleLengthMismatchError:
+        _update_job(job_id, "failed", error="length")
+    except sync.SyncShiftRejectedError:
+        _update_job(job_id, "failed", error="offset")
+    except sync.SyncSanityThresholdError:
+        _update_job(job_id, "failed", error="rejected")
     except Exception:
         logger.exception("Sync job %s failed", job_id)
-        _update_job(job_id, "failed", error="Sync failed")
-    finally:
-        if cleanup_ref:
-            with contextlib.suppress(OSError):
-                os.unlink(cleanup_ref)
+        _update_job(job_id, "failed", error="failed")
 
 
 @bp.route("/video-sync/engines", methods=["GET"])
@@ -150,35 +229,18 @@ def start_sync():
     else:
         return jsonify({"error": f"Unknown engine: {engine!r}"}), 400
 
-    # Auto-extract reference track for alass when index given
-    cleanup_ref = None
-    if engine == "alass" and reference_track_index is not None and video_path:
-        try:
-            from ass_utils import extract_subtitle_stream, get_media_streams
+    if not _valid_selection(reference_track_index, video_path, reference_path):
+        return jsonify(error="Select one reference and a valid video stream index"), 400
 
-            probe = get_media_streams(video_path)
-            stream = next(
-                (s for s in probe.get("streams", []) if s.get("index") == reference_track_index),
-                None,
-            )
-            if not stream:
-                return jsonify({"error": f"Track index {reference_track_index} not found"}), 404
-            codec = stream.get("codec_name", "subrip")
-            ext = "ass" if codec in ("ass", "ssa") else "srt"
-            import tempfile
+    preview_id = data.get("preview_id")
+    if preview_id is not None and (
+        not isinstance(preview_id, str)
+        or len(preview_id) != 64
+        or any(c not in "0123456789abcdef" for c in preview_id)
+    ):
+        return jsonify(error="Invalid preview identifier"), 400
 
-            fd, tmp_path = tempfile.mkstemp(suffix=f".{ext}")
-            os.close(fd)
-            extract_subtitle_stream(
-                video_path,
-                {"sub_index": reference_track_index, "format": codec},
-                tmp_path,
-            )
-            reference_path = tmp_path
-            cleanup_ref = tmp_path
-        except Exception as exc:
-            return internal_error_response("Failed to extract reference track", exc)
-
+    # Extract in the worker. Pulling a track can take longer than the HTTP timeout.
     job_id = str(uuid.uuid4())
     _update_job(job_id, "queued")
     _submit_sync(
@@ -188,7 +250,8 @@ def start_sync():
         subtitle_path,
         video_path or None,
         reference_path or None,
-        cleanup_ref,
+        reference_track_index,
+        preview_id,
     )
 
     return jsonify({"job_id": job_id}), 202
@@ -203,6 +266,7 @@ def sync_compare_endpoint():
         file_path (str): subtitle to preview — required
         video_path (str): reference video for ffsubsync (optional)
         reference_path (str): reference subtitle for alass (optional)
+        reference_track_index (int): embedded reference in video_path instead of reference_path
 
     Runs the applicable engines WITHOUT overwriting the sidecar and returns
     ``{original, candidates, any_output}``. Applying a chosen candidate is the
@@ -232,14 +296,21 @@ def sync_compare_endpoint():
     if not os.path.exists(subtitle_path):
         return jsonify({"error": f"Subtitle file not found: {subtitle_path}"}), 404
 
+    reference_track_index = data.get("reference_track_index")
+    if not _valid_selection(reference_track_index, video_path, reference_path):
+        return jsonify(error="Select one reference and a valid video stream index"), 400
+
     from services.sync_preview import sync_compare
 
     try:
-        result = sync_compare(
-            subtitle_path,
-            video_path=video_path or None,
-            reference_path=reference_path or None,
-        )
+        with _reference(video_path, reference_path or None, reference_track_index) as ref:
+            result = sync_compare(
+                subtitle_path,
+                video_path=video_path or None,
+                reference_path=ref,
+            )
+    except _InvalidReferenceError:
+        return jsonify(error="Select a text subtitle track"), 400
     except Exception:  # pragma: no cover - defensive; per-engine errors are captured inside
         logger.exception("sync compare failed for %s", subtitle_path)
         return internal_error_response("Sync compare failed")
@@ -254,13 +325,15 @@ def auto_sync():
     Body:
         file_path (str): subtitle file to sync — required
         video_path (str): video file for reference — required
-        engine (str): "ffsubsync" (default) | "alass"
+        engine (str): "ffsubsync" (alass requires /video-sync with a reference)
     """
     data = request.get_json(force=True, silent=True) or {}
     subtitle_path = data.get("file_path", "").strip()
     video_path = data.get("video_path", "").strip()
     engine = data.get("engine", "ffsubsync")
 
+    if engine != "ffsubsync":
+        return jsonify(error="Use /video-sync with a reference for alass"), 400
     if not subtitle_path:
         return jsonify({"error": "file_path is required"}), 400
     if not video_path:
@@ -378,7 +451,7 @@ def auto_sync_bulk():
         scope: one of "series" (with series_id), "library" (Sonarr only,
                legacy default), "radarr", "standalone", or "all"
         series_id: integer Sonarr series id, required when scope="series"
-        engine: "ffsubsync" (default) or "alass"
+        engine: "ffsubsync" (alass requires a per-file reference)
 
     Unlike the previous implementation this queues a job per *sidecar*, not
     per video — a video with `.de.srt` + `.en.srt` queues two jobs, fixing
@@ -392,8 +465,8 @@ def auto_sync_bulk():
     instance = validated_instance(SERIES, data.get("instance"))
     engine = data.get("engine", "ffsubsync")
 
-    if engine not in ("ffsubsync", "alass"):
-        return jsonify({"error": f"Unknown engine: {engine!r}"}), 400
+    if engine != "ffsubsync":
+        return jsonify(error="Use /video-sync with a reference for alass"), 400
 
     valid_scopes = {"series", "library", "radarr", "standalone", "all"}
     if scope not in valid_scopes:
@@ -447,10 +520,14 @@ def auto_sync_bulk():
         sources["standalone"] = len(standalone_paths)
 
     media_path = get_settings().media_path
-    queued = 0
+    jobs: list[tuple[str, str]] = []
     skipped: dict[str, int] = {"unsafe_path": 0, "missing_file": 0, "no_sidecar": 0}
     seen_subs: set[str] = set()
 
+    from db.quality import user_modified_paths
+    from subtitle_filename import parse_subtitle_filename
+
+    protected = user_modified_paths()
     for raw in raw_paths:
         video_path = map_path(raw)
         if not is_safe_path(video_path, media_path):
@@ -467,14 +544,35 @@ def auto_sync_bulk():
             subtitle_path = entry.get("path")
             if not subtitle_path or subtitle_path in seen_subs:
                 continue
-            if entry.get("modifier") in ("sign", "signs"):
-                # Signs carry no dialogue to time against; listed since #61 A23.
+            parsed = parse_subtitle_filename(subtitle_path)
+            if (
+                entry.get("combined")
+                or entry.get("modifier") in {"sign", "signs", "song", "forced"}
+                or (parsed and set(parsed.modifiers) & {"sign", "signs", "song", "forced", "bak"})
+                or os.path.islink(subtitle_path)
+                or subtitle_path in protected
+            ):
+                skipped["protected"] = skipped.get("protected", 0) + 1
                 continue
             if not is_safe_path(subtitle_path, media_path):
                 continue
             seen_subs.add(subtitle_path)
-            job_id = str(uuid.uuid4())
-            _update_job(job_id, "queued")
+            jobs.append((subtitle_path, video_path))
+
+    # Set the final count before any workers can finish.
+    queued = len(jobs)
+    batch_id = str(uuid.uuid4())
+    with _jobs_lock:
+        _jobs[batch_id] = {
+            "status": "running" if queued else "completed",
+            "result": {"total": queued, "completed": 0, "failed": 0},
+        }
+    for subtitle_path, video_path in jobs:
+        job_id = str(uuid.uuid4())
+        with _jobs_lock:
+            _batch_for[job_id] = batch_id
+        _update_job(job_id, "queued")
+        try:
             _submit_sync(
                 current_app._get_current_object(),
                 job_id,
@@ -484,10 +582,12 @@ def auto_sync_bulk():
                 None,
                 None,
             )
-            queued += 1
+        except RuntimeError:
+            _update_job(job_id, "failed", error="failed")
 
     return jsonify(
         {
+            "job_id": batch_id,
             "queued": queued,
             # The Library page reads status/total_items (AutoSyncBulkResult).
             "status": "started",

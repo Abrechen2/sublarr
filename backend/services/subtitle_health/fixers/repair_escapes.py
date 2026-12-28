@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from services.subtitle_health.fixers.common import (
     atomic_write_bytes,
     backup_sidecar,
+    read_revision,
     validate_cue_count,
 )
 from services.subtitle_health.raw_io import md5_bytes
@@ -37,8 +38,10 @@ def apply_to_sidecar(path: str, codec: str, *, finding_id=None) -> dict:
     """Repair a sidecar in place (atomic, backed up, validated). Returns manifest."""
     from services.subtitle_health import store
 
-    with open(path, "rb") as fh:
-        original = fh.read()
+    revision = read_revision(path)
+    if revision is None:
+        return {"changed": False, "reason": "unsafe or unsupported subtitle"}
+    original = revision.data
     fixed = repair_bytes(original, codec)
     if fixed == original:
         return {"changed": False, "reason": "already clean"}
@@ -46,6 +49,8 @@ def apply_to_sidecar(path: str, codec: str, *, finding_id=None) -> dict:
     trashed = backup_sidecar(path)
     if trashed is None:
         return {"changed": False, "reason": "backup failed; not overwriting"}
+    if read_revision(path) != revision:
+        return {"changed": False, "reason": "subtitle changed during backup"}
     atomic_write_bytes(path, fixed)
     fix_id = store.record_fix(
         finding_id=finding_id,

@@ -173,7 +173,7 @@ def _translations():
 
 
 def _whisper():
-    from routes.whisper import _queue
+    from whisper.queue import _queue
 
     if _queue is None:
         return

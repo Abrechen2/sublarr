@@ -22,6 +22,7 @@ from subtitle_encoding import load_subtitle_file
 from translation.dialogue import copied_events
 from translator.action_record import records_translation
 from translator.errors import NO_TRANSLATABLE_DIALOGUE, SPARSE_SOURCE, TranslationAbortedError
+from translator.quality import translate_and_review
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +79,8 @@ def translate_srt_from_file(
     target_language=None,
     arr_context=None,
     source_language=None,
+    *,
+    speech_limits=(),
 ):
     """Translate an external SRT file to target language .{lang}.srt.
 
@@ -98,6 +101,7 @@ def translate_srt_from_file(
             arr_context=arr_context,
             source_language=source_language,
             video_path=mkv_path,
+            **({"speech_limits": speech_limits} if speech_limits else {}),
         )
     except TranslationAbortedError:
         # Cancellation is not a translation failure. Turning it into a failure
@@ -117,6 +121,8 @@ def _translate_srt(
     arr_context=None,
     source_language=None,
     video_path=None,
+    *,
+    speech_limits=(),
 ):
     """Internal: translate an SRT file.
 
@@ -175,73 +181,32 @@ def _translate_srt(
     # retries used to read settings.source_language directly, so a job
     # with an explicit source silently changed language mid-file.
     src_lang = source_language or settings.source_language
-    _tw_manager = _core._pkg()._translate_with_manager
-    translated_texts, translation_result = _tw_manager(
+    review = translate_and_review(
         dialog_texts,
-        source_lang=src_lang,
-        target_lang=tgt_lang,
-        arr_context=arr_context,
-        series_id=series_id,
+        src_lang,
+        tgt_lang,
+        arr_context,
+        series_id,
+        fmt="srt",
+        speech=source == "whisper",
     )
-
-    # Validate translation output
-    validation_errors = []
-    is_valid, validation_errors = _core.validate_translation_output(
-        dialog_texts, translated_texts, format="srt"
-    )
-    if not is_valid:
-        logger.warning("SRT translation validation failed: %s", validation_errors)
-        # Retry logic: max 2 retries
-        for retry in range(2):
-            logger.info("Retrying SRT translation (attempt %d/2)...", retry + 1)
-            translated_texts, translation_result = _tw_manager(
-                dialog_texts,
-                source_lang=src_lang,
-                target_lang=tgt_lang,
-                arr_context=arr_context,
-                series_id=series_id,
-            )
-            is_valid, validation_errors = _core.validate_translation_output(
-                dialog_texts, translated_texts, format="srt"
-            )
-            if is_valid:
-                break
-            logger.warning("SRT retry %d validation failed: %s", retry + 1, validation_errors)
-
-    if len(translated_texts) != len(dialog_texts):
+    if len(review.lines) != len(dialog_texts):
         return _core._fail_result(
-            f"Translation count mismatch: expected {len(dialog_texts)}, got {len(translated_texts)}"
+            f"Translation count mismatch: expected {len(dialog_texts)}, got {len(review.lines)}"
         )
 
-    # Quality check
-    quality_warnings = _core._check_translation_quality(dialog_texts, translated_texts)
-    if validation_errors:
-        quality_warnings.extend([f"Validation: {e}" for e in validation_errors])
-    for w in quality_warnings:
-        logger.warning("Quality: %s", w)
-
-    # LLM quality evaluation + per-line retry for low-quality lines
-    quality_scores = []
-    _q_cfg = _core._pkg()._get_quality_config
-    _q_enabled, _q_threshold, _q_max_retries = _q_cfg()
-    if _q_enabled:
-        _, _q_fallback_chain = _core._resolve_backend_for_context(arr_context, tgt_lang)
-        translated_texts, quality_scores = _core._evaluate_and_retry_lines(
-            dialog_texts,
-            translated_texts,
-            src_lang,
-            tgt_lang,
-            _q_fallback_chain,
-            None,
-            _q_threshold,
-            _q_max_retries,
-        )
-
-    copied = copied_events(subs, dialog_indices, dialog_texts, translated_texts, src_lang, tgt_lang)
     translated_count = 0
-    for idx, trans_text in zip(dialog_indices, translated_texts):
+    for idx, trans_text in zip(dialog_indices, review.lines):
         subs.events[idx].text = trans_text.strip()
         translated_count += 1
+
+    if source == "whisper" and speech_limits:
+        from whisper.cues import add_reading_time
+
+        add_reading_time(subs.events, speech_limits)
+    copied = copied_events(subs, dialog_indices, dialog_texts, review.lines, src_lang, tgt_lang)
+    if source == "whisper" and (not review.valid or len(copied) == len(dialog_indices)):
+        return _core._fail_result("Whisper translation failed validation")
 
     _core.check_disk_space(output_path)
     # Repaired and sanitized in memory before anything is written: the
@@ -254,7 +219,7 @@ def _translate_srt(
     output_path, output_format = write_translation(subs, output_path, "srt", settings)
     logger.info("Saved translation: %s", output_path)
 
-    _core._write_quality_sidecar(output_path, quality_scores)
+    _core._write_quality_sidecar(output_path, review.scores)
     from translator._helpers import process_translated_output
 
     process_translated_output(output_path)
@@ -263,15 +228,13 @@ def _translate_srt(
     maybe_write_nfo(
         output_path,
         {
-            "translation_backend": translation_result.backend_name
-            if "translation_result" in dir()
-            else "",
+            "translation_backend": review.backend_name,
             "source_language": src_lang,
             "target_language": target_language or settings.target_language,
         },
     )
     _quality_stats = (
-        _core._compute_quality_stats(quality_scores, _q_threshold) if quality_scores else {}
+        _core._compute_quality_stats(review.scores, review.threshold) if review.scores else {}
     )
 
     return {
@@ -284,8 +247,8 @@ def _translate_srt(
             "untranslated": len(copied),
             "untranslated_events": copied,
             "source": source,
-            "quality_warnings": quality_warnings,
-            "backend_name": translation_result.backend_name,
+            "quality_warnings": review.warnings,
+            "backend_name": review.backend_name,
             **_quality_stats,
         },
         "error": None,

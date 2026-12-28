@@ -197,9 +197,14 @@ def test_legacy_sync_with_alass_preserves_dict_shape(tmp_path, monkeypatch):
         "services.video_sync.shutil.which",
         lambda name: f"/usr/bin/{name}" if name == "alass" else None,
     )
-    monkeypatch.setattr("services.video_sync.subprocess.run", lambda *a, **kw: _FakeProc())
-    monkeypatch.setattr("services.video_sync.shutil.move", lambda src, dst: None)
 
+    def fake_alass(cmd, **kwargs):
+        from pathlib import Path
+
+        Path(cmd[-1]).write_text(sub.read_text().replace("02,000", "03,000"))
+        return _FakeProc()
+
+    monkeypatch.setattr("services.video_sync.subprocess.run", fake_alass)
     with patch("services.video_sync.run_trigger"):
         from services.video_sync import sync_with_alass
 

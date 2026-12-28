@@ -214,7 +214,11 @@ def test_retranslate_trashes_the_old_target_restorably(client, media, monkeypatc
         patch("db.jobs.get_job", return_value=None),
         patch(
             "routes.translate.retranslate._run_job",
-            return_value={"success": False, "error": "x", "stats": {}},
+            side_effect=lambda job: {
+                "success": True,
+                "output_path": _write(os.path.splitext(target)[0] + ".ass", "new translation"),
+                "stats": {"format": "ass"},
+            },
         ),
     ):
         resp = client.post(f"/api/v1/retranslate/{item_id}")

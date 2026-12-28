@@ -10,25 +10,11 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from services.sync_engines.base import BaseSyncEngine, SyncResult
 
 logger = logging.getLogger(__name__)
-
-
-def _backup_before_sync(subtitle_path: str) -> None:
-    """Safety backup into the hidden single-slot ``.sublarr/backups/`` bak.
-
-    Delegates to ``subtitle_restore.create_or_get_bak`` — an existing bak is
-    the undo point of the original text and stays untouched. A failed backup
-    is logged, not raised: the engine's contract is to sync regardless.
-    """
-    try:
-        from services.subtitle_restore import create_or_get_bak
-
-        create_or_get_bak(subtitle_path)
-    except OSError as exc:
-        logger.warning("sync backup failed for %s: %s", subtitle_path, exc)
 
 
 def _fire_after_sync_trigger(subtitle_path: str, video_or_ref: str, engine: str) -> None:
@@ -75,43 +61,49 @@ class AlassEngine(BaseSyncEngine):
             )
 
         src = Path(subtitle_path)
-        _backup_before_sync(str(src))
+        from services import sync_write
+
+        try:
+            original = sync_write.read_source(src)
+        except (OSError, RuntimeError) as exc:
+            return SyncResult(
+                self.name, False, 0, int((time.monotonic() - start) * 1000), reason=str(exc)
+            )
 
         from security_utils import safe_subprocess_arg
         from services.sync_engines.concurrency import nice_prefix, sync_subprocess_lock
 
         out_path = str(src)
-        cmd = [
-            *nice_prefix(),
-            "alass",
-            safe_subprocess_arg(reference_path),
-            safe_subprocess_arg(subtitle_path),
-            safe_subprocess_arg(out_path),
-        ]
-        logger.info("alass: syncing %s against %s", subtitle_path, reference_path)
-
         try:
-            with sync_subprocess_lock:
-                proc = subprocess.run(cmd, capture_output=True, text=True, timeout=self.timeout_s)
-        except subprocess.TimeoutExpired:
+            with TemporaryDirectory(prefix="alass-sync-") as work:
+                proposal = str(Path(work, "result" + src.suffix))
+                cmd = [
+                    *nice_prefix(),
+                    "alass",
+                    safe_subprocess_arg(reference_path),
+                    safe_subprocess_arg(subtitle_path),
+                    proposal,
+                ]
+                with sync_subprocess_lock:
+                    proc = subprocess.run(
+                        cmd, capture_output=True, text=True, timeout=self.timeout_s
+                    )
+                if proc.returncode:
+                    raise RuntimeError((proc.stderr or "").strip()[:64] or "non-zero exit")
+                undo = sync_write.commit_sync(subtitle_path, proposal, original)
+        except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             return SyncResult(
                 engine=self.name,
                 ok=False,
                 offset_ms=0,
                 duration_ms=int((time.monotonic() - start) * 1000),
-                reason=f"timeout {self.timeout_s}s",
+                reason=f"timeout {self.timeout_s}s"
+                if isinstance(exc, subprocess.TimeoutExpired)
+                else str(exc),
             )
 
-        if proc.returncode != 0:
-            return SyncResult(
-                engine=self.name,
-                ok=False,
-                offset_ms=0,
-                duration_ms=int((time.monotonic() - start) * 1000),
-                reason=(proc.stderr or "").strip()[:64] or "non-zero exit",
-            )
-
-        _fire_after_sync_trigger(subtitle_path, reference_path, self.name)
+        if undo:
+            _fire_after_sync_trigger(subtitle_path, reference_path, self.name)
 
         # alass does not report offset in stdout; callers that need a delta can diff timestamps.
         return SyncResult(
@@ -120,4 +112,5 @@ class AlassEngine(BaseSyncEngine):
             offset_ms=0,
             duration_ms=int((time.monotonic() - start) * 1000),
             output_path=out_path,
+            extra={"backup_path": undo},
         )

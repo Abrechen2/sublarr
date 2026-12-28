@@ -246,6 +246,10 @@ def _compute_windows(duration_ms: int) -> list[tuple[int, int]]:
     return sorted(set(windows))
 
 
+class SpeechBusyError(RuntimeError):
+    """Retry later instead of caching an inconclusive result for this file."""
+
+
 def _build_dub_transcript_windows(video_path: str, duration_ms: int) -> list[_TranscriptWindow]:
     """Whisper-transcribe English dub audio at the sampling windows.
 
@@ -255,7 +259,7 @@ def _build_dub_transcript_windows(video_path: str, duration_ms: int) -> list[_Tr
     """
     from translator._helpers import _is_whisper_enabled
     from whisper import get_whisper_manager
-    from whisper.audio import extract_audio_window_to_wav, select_audio_track
+    from whisper.audio import is_dialogue_track, select_audio_track
 
     if not _is_whisper_enabled():
         logger.info("dubtitle: Whisper disabled — Tier-2 unavailable")
@@ -263,6 +267,8 @@ def _build_dub_transcript_windows(video_path: str, duration_ms: int) -> list[_Tr
 
     try:
         audio = select_audio_track(video_path, preferred_language="en")
+        if not is_dialogue_track(audio, "en"):
+            return []
     except RuntimeError as exc:
         logger.info("dubtitle: no audio track for Tier-2 (%s)", exc)
         return []
@@ -271,7 +277,23 @@ def _build_dub_transcript_windows(video_path: str, duration_ms: int) -> list[_Tr
     if not windows:
         return []
 
-    manager = get_whisper_manager()
+    from whisper.queue import shared_queue
+
+    with shared_queue().inference_slot(blocking=False) as available:
+        if not available:
+            raise SpeechBusyError("Whisper busy")
+        manager = get_whisper_manager()
+        backend = manager.get_active_backend()
+        if backend is None:
+            return []
+        return _sample_windows(video_path, audio, windows, manager, backend)
+
+
+def _sample_windows(video_path, audio, windows, manager, backend):
+    from services.scheduler.cancellation import abort_requested
+    from translator._helpers import _is_whisper_enabled
+    from whisper.audio import extract_audio_window_to_wav
+
     results: list[_TranscriptWindow] = []
     for start_ms, end_ms in windows:
         fd, wav = tempfile.mkstemp(suffix=".wav")
@@ -284,7 +306,13 @@ def _build_dub_transcript_windows(video_path: str, duration_ms: int) -> list[_Tr
                 start_s=start_ms / 1000.0,
                 duration_s=(end_ms - start_ms) / 1000.0,
             )
-            tr = manager.transcribe(wav, language="en")
+            if (
+                abort_requested()
+                or not _is_whisper_enabled()
+                or manager.get_active_backend() is not backend
+            ):
+                return []
+            tr = manager.transcribe(wav, language="en", expected_backend=backend)
             if not tr.success or not tr.srt_content:
                 logger.debug("dubtitle: window %d transcription empty/failed", start_ms)
                 continue

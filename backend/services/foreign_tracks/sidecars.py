@@ -136,7 +136,7 @@ def _is_real(video_path: str, language: str, sidecar: str, fmt: str) -> bool:
             return False
         decided_at = origin_at
     else:
-        if (download.source or "provider") not in REAL_SOURCES:
+        if download_at is None or (download.source or "provider") not in REAL_SOURCES:
             return False
         if download.provider_name in _NOT_REAL_PROVIDERS:
             return False
@@ -397,3 +397,32 @@ def carry_origin_after_rewrite(vouch: RewriteVouch | None) -> None:
         logger.warning("sidecar provenance: %s vanished after its rewrite: %s", vouch.sidecar, exc)
         return
     _add_origin(vouch.video_path, vouch.language, _RESYNC, vouch.sidecar)
+
+
+def provider_source_score(video: str, language: str, path: str) -> int | None:
+    """Recover a deferred source score only for the downloaded file itself."""
+    from db.quality import is_user_modified
+
+    fmt = os.path.splitext(path)[1].lower().lstrip(".")
+    if os.path.islink(path) or path != os.path.splitext(video)[0] + "." + language + "." + fmt:
+        return None
+    download = _latest_download(video, language)
+    if (
+        not download
+        or download.quality_accepted
+        or (download.source or "provider") != "provider"
+        or is_user_modified(path)
+        or download.format != fmt
+    ):
+        return None
+    origin = _latest_origin(video, language)
+    downloaded = _aware(download.downloaded_at)
+    if downloaded is None:
+        return None
+    if origin:
+        recorded = _aware(origin.recorded_at)
+        if recorded is None or recorded >= downloaded:
+            return None
+    if not _is_real(video, language, path, fmt):
+        return None
+    return download.score

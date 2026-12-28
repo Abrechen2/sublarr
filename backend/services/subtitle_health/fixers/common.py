@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import os
+import stat
+import uuid
+from dataclasses import dataclass
+from pathlib import Path
+
 from services.subtitle_health.text_utils import decode_with_confidence
 
 
@@ -37,15 +43,82 @@ def atomic_write_bytes(path: str, data: bytes) -> None:
     _shared_atomic_write_bytes(path, data)
 
 
-def backup_sidecar(path: str) -> str | None:
-    """Move a sidecar into the project trash, returning the trashed path or None."""
-    # get_settings stays a lazy import so tests can patch "config.get_settings".
-    from config import get_settings
-    from services.sidecar_trash import get_batch_dir, trash_sidecar
+@dataclass(frozen=True)
+class Revision:
+    data: bytes
+    device: int
+    inode: int
+    modified_ns: int
+    changed_ns: int
 
-    media_path = getattr(get_settings(), "media_path", "/media")
-    batch_dir = get_batch_dir(media_path, "subtitle_health")
-    trashed, err = trash_sidecar(path, media_path, batch_dir)
-    if err is not None:
+
+def has_link(path: str) -> bool:
+    """Reject links in the file or any directory leading to it, including broken links."""
+    file = Path(path)
+    return file.is_symlink() or any(parent.is_symlink() for parent in file.parents)
+
+
+def read_revision(path: str) -> Revision | None:
+    """Read one bounded regular file, identifying replacements even with identical bytes."""
+    try:
+        if has_link(path):
+            return None
+        before = os.lstat(path)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > 8 * 1024**2:
+            return None
+        with os.fdopen(os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as fh:
+            data = fh.read(before.st_size)
+            info = os.fstat(fh.fileno())
+        if (
+            not os.path.samestat(before, info)
+            or not os.path.samestat(info, os.lstat(path))
+            or len(data) != info.st_size
+            or info.st_mtime_ns != before.st_mtime_ns
+            or info.st_ctime_ns != before.st_ctime_ns
+        ):
+            return None
+        return Revision(data, info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns)
+    except OSError:
         return None
-    return trashed
+
+
+def trash_paths(path: str) -> tuple[str, str] | None:
+    from config import get_settings
+    from security_utils import is_safe_path
+    from services.sidecar_trash import get_batch_dir
+    from subtitle_filename import SUBTITLE_EXTS
+
+    media = getattr(get_settings(), "media_path", "/media")
+    batch = get_batch_dir(media, "subtitle_health")
+    if (
+        Path(path).suffix[1:].lower() not in SUBTITLE_EXTS
+        or not is_safe_path(path, media)
+        or not is_safe_path(batch, media)
+        or has_link(path)
+        or has_link(batch)
+    ):
+        return None
+    return media, batch
+
+
+def backup_sidecar(path: str) -> str | None:
+    """Create and verify an independent rollback copy without touching active metadata."""
+    paths = trash_paths(path)
+    if not paths:
+        return None
+    source = read_revision(path)
+    if source is None:
+        return None
+    batch = Path(paths[1])
+    target = str(batch / (uuid.uuid4().hex + Path(path).suffix))
+    try:
+        batch.mkdir(parents=True, exist_ok=True)
+        if has_link(target) or os.path.lexists(target):
+            return None
+        atomic_write_bytes(target, source.data)
+        copy = read_revision(target)
+        if copy is None or copy.data != source.data:
+            return None
+        return target
+    except OSError:
+        return None

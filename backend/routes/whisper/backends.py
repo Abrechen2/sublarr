@@ -201,7 +201,7 @@ def save_backend_config(name):
     from whisper import get_whisper_manager
 
     data = request.get_json() or {}
-    if not data:
+    if not isinstance(data, dict) or not data:
         return jsonify({"error": "No configuration data provided"}), 400
 
     # Validate backend exists
@@ -210,6 +210,26 @@ def save_backend_config(name):
     known_names = {b["name"] for b in all_backends}
     if name not in known_names:
         return jsonify({"error": f"Backend '{name}' not found"}), 404
+
+    if name == "subgen" and "endpoint" in data:
+        from db.config import save_config_entries
+        from routes.whisper import _get_config
+        from security_utils import validate_service_url
+
+        endpoint = data["endpoint"]
+        if (
+            not isinstance(endpoint, str)
+            or not validate_service_url(endpoint, allow_loopback=True)[0]
+        ):
+            return jsonify(error="Invalid Subgen destination"), 400
+        if endpoint.rstrip("/") != _get_config(
+            "whisper.subgen.endpoint", "http://subgen:9000"
+        ).rstrip("/"):
+            # Never transfer an unattended upload permission to another host.
+            save_config_entries(
+                {"whisper_auto_fallback": "false", "whisper.subgen.endpoint": endpoint}
+            )
+            data.pop("endpoint")
 
     # Store each config entry with namespace prefix
     for key, value in data.items():

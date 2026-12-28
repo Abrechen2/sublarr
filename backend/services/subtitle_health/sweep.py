@@ -128,6 +128,7 @@ def _repair_timing(findings: list[dict], video_path: str) -> None:
     download blacklisted). Independent of auto-fix; gated by automatic repair
     (services.auto_repair).
     """
+    from db.quality import is_user_modified
     from services.subtitle_health.checkers.timing_alignment import (
         QUARANTINE_ACTION,
         SHIFT_ACTION,
@@ -143,6 +144,8 @@ def _repair_timing(findings: list[dict], video_path: str) -> None:
         if is_suspect_sidecar(target):
             continue
         try:
+            if is_user_modified(target):
+                continue
             result = apply_fix(finding["id"], action)
             logger.info("subtitle_health sweep: %s %s: %s", action, target, result)
         except Exception:

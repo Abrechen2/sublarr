@@ -6,6 +6,7 @@
  * and provides the shared content state needed by editor and diff views.
  */
 
+import { useSyncJob } from '@/components/sync/useSyncJob'
 import { StudioLink } from '@/components/shared/StudioLink'
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
@@ -291,10 +292,10 @@ export default function SubtitleEditorModal({
   const { data: contentData } = useSubtitleContent(filePath)
 
   // Sync server content into local state — "adjust during render" pattern
-  const [prevContentData, setPrevContentData] = useState(contentData)
+  const [prevContentData, setPrevContentData] = useState<typeof contentData>(undefined)
   if (contentData !== prevContentData) {
     setPrevContentData(contentData)
-    if (contentData) {
+    if (contentData && !hasUnsavedChanges) {
       setContent(contentData.content)
       setBaselineContent(contentData.content)
       setLastModified(contentData.last_modified)
@@ -401,26 +402,26 @@ export default function SubtitleEditorModal({
     onClose()
   }, [hasUnsavedChanges, onClose, t])
 
-  // Auto-sync timing via alass/ffsubsync
-  const handleAutoSync = () => {
-    if (!filePath) return
+  const [fixLoading, setFixLoading] = useState<string | null>(null)
+  const runSync = useSyncJob()
+  const syncBlocked = syncLoading || !videoPath || hasUnsavedChanges || !!offeredDraft ||
+    saveInFlight || !!fixLoading || convertMut.isPending || !contentData
+  async function handleAutoSync() {
+    if (!filePath || !videoPath || syncBlocked) return
     setSyncLoading(true)
-    autoSyncFile(filePath)
-      .then(() => {
-        toast(t('editor_modal.autosync_complete'))
-      })
-      .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : t('editor_modal.autosync_failed')
-        toast(msg, 'error')
-      })
-      .finally(() => setSyncLoading(false))
+    try {
+      const failure = await runSync(filePath, () => autoSyncFile(filePath, videoPath))
+      if (failure) return
+      setWaveformUndoStack([])
+      setWaveformRedoStack([])
+      await queryClient.invalidateQueries({ queryKey: ['subtitle-content', filePath] })
+    } finally {
+      setSyncLoading(false)
+    }
   }
 
-  // Quality fix state and handlers
-  const [fixLoading, setFixLoading] = useState<string | null>(null)
-
   const runFix = useCallback((name: string, fn: () => Promise<string>) => {
-    if (fixLoading || !filePath) return
+    if (fixLoading || syncLoading || !filePath) return
     setFixLoading(name)
     fn()
       .then((msg) => {
@@ -432,7 +433,7 @@ export default function SubtitleEditorModal({
         toast(msg, 'error')
       })
       .finally(() => setFixLoading(null))
-  }, [fixLoading, filePath, queryClient, t])
+  }, [fixLoading, syncLoading, filePath, queryClient, t])
 
   const qualityFixes = [
     { key: 'overlap', label: t('editor_modal.fix_overlap'), fn: () => overlapFix(filePath!).then(r => t('editor_modal.fix_overlap_result', { count: r.fixed })) },
@@ -508,14 +509,10 @@ export default function SubtitleEditorModal({
           {/* Auto-sync button */}
           <button
             onClick={handleAutoSync}
-            disabled={syncLoading}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-50"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              color: 'var(--text-secondary)',
-              border: '1px solid var(--border)',
-            }}
-            title={t('editor_modal.auto_sync_tooltip')}
+            disabled={syncBlocked}
+            className="flex items-center gap-1.5 rounded border border-border bg-surface px-3 py-1.5 text-xs font-medium text-secondary transition-colors disabled:opacity-50"
+            title={t(!videoPath ? 'editor_modal.sync_video_required' : hasUnsavedChanges || offeredDraft
+              ? 'editor_modal.sync_save_required' : 'editor_modal.auto_sync_tooltip')}
           >
             {syncLoading
               ? <Loader2 size={12} className="animate-spin" />
@@ -677,7 +674,7 @@ export default function SubtitleEditorModal({
                       },
                     )
                   }
-                  disabled={convertMut.isPending}
+                  disabled={convertMut.isPending || syncLoading}
                   data-testid="convert-format-btn"
                 >
                   {convertMut.isPending && <Loader2 size={9} className="animate-spin" />}
@@ -689,7 +686,7 @@ export default function SubtitleEditorModal({
         )}
 
         {/* Body */}
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 overflow-hidden" inert={syncLoading}>
           <Suspense
             fallback={
               <div className="flex flex-col items-center justify-center h-full gap-3">
@@ -720,6 +717,7 @@ export default function SubtitleEditorModal({
                 initialContent={content}
                 format={format}
                 lastModified={lastModified}
+                onContentChange={setContent}
                 onSave={(newMtime) => {
                   setLastModified(newMtime)
                   // Lift the baseline to the just-saved content so the

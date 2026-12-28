@@ -237,3 +237,86 @@ def test_studio_font_coverage(monkeypatch):
 
     with pytest.raises(ValueError):
         studio_frame.font_coverage("invalid:family", "ABC")
+
+
+def test_studio_voice_only_requests_word_timing_with_a_capable_model(client, scene, monkeypatch):
+    from services import studio_models
+    from whisper.base import TranscriptionResult
+
+    path, _, _ = scene
+    url = "/api/v1/studio/transcribe"
+    body = dict(path=str(path), start_ms=100, end_ms=2900, audio=1, backend="test", language="de")
+    option = dict(id="test", local=True, word_timestamps=True)
+    monkeypatch.setattr(studio_models, "options", lambda: {"speech": [option]})
+    backend = Mock()
+    factory = Mock(return_value=backend)
+    monkeypatch.setattr(studio_models, "speech_backend", factory)
+    fn = Mock(return_value=TranscriptionResult(srt_content="draft"))
+    monkeypatch.setattr(studio_preview, "transcribe_selection", fn)
+    assert client.post(url, json=body | dict(word_timestamps=True, vad=False)).status_code == 200
+    factory.assert_called_with("test", False)
+    assert fn.call_args.kwargs["word_timestamps"] is True
+    option["word_timestamps"] = False
+    assert client.post(url, json=body | dict(word_timestamps=True)).status_code == 200
+    factory.assert_called_with("test", True)
+    assert not fn.call_args.kwargs.get("word_timestamps")
+    assert client.post(url, json=body | dict(language="jpn")).status_code == 200
+    assert fn.call_args.kwargs["language"] == "ja"
+    assert client.post(url, json=body | dict(language="und")).status_code == 400
+
+
+def test_studio_info_exposes_normalized_audio_languages_for_movie_projects(
+    client, scene, monkeypatch
+):
+    path, _, _ = scene
+    probe = Mock(
+        return_value=SimpleNamespace(
+            stdout=(
+                b'{"format":{"duration":"54.23"},"streams":['
+                b'{"tags":{"language":"jpn"}},{"tags":{"language":"ger"}},{}]}'
+            )
+        )
+    )
+    monkeypatch.setattr(studio_preview, "run", probe)
+    result = client.post(
+        "/api/v1/studio/info", json=dict(path=str(path), start_ms=0, include_audio=True)
+    )
+    assert result.status_code == 200
+    assert result.json["duration"] == 54230
+    assert result.json["audio_languages"] == ["ja", "de", ""]
+    probe.assert_called_once()
+
+
+def test_studio_shares_whisper_capacity_but_timing_still_works(client, scene, monkeypatch):
+    from services import studio_models, studio_sync
+    from whisper.base import TranscriptionResult
+    from whisper.queue import WhisperQueue
+
+    path, _, _ = scene
+    q = WhisperQueue(1)
+    monkeypatch.setattr("whisper.queue._queue", q)
+    body = dict(path=str(path), start_ms=100, end_ms=2900, audio=1, backend="test", language="de")
+    option = dict(id="test", local=True, word_timestamps=True)
+    monkeypatch.setattr(studio_models, "options", lambda: {"speech": [option]})
+    factory = Mock()
+    monkeypatch.setattr(studio_models, "speech_backend", factory)
+    monkeypatch.setattr(
+        studio_preview,
+        "transcribe_selection",
+        Mock(return_value=TranscriptionResult(srt_content="draft")),
+    )
+    sample = Mock(return_value={"speech_ms": 400})
+    monkeypatch.setattr(studio_sync, "sample", sample)
+    monkeypatch.setattr(
+        studio_sync, "analyze", Mock(return_value={"kind": "uncertain", "rows": []})
+    )
+    with q.inference_slot():
+        assert client.post("/api/v1/studio/transcribe", json=body).status_code == 429
+        assert (
+            client.post("/api/v1/studio/timing", json=body | {"sample": [100, 2900]}).status_code
+            == 429
+        )
+        factory.assert_not_called()
+        sample.assert_not_called()
+        assert client.post("/api/v1/studio/timing", json=body).status_code == 200
+    assert client.post("/api/v1/studio/transcribe", json=body).status_code == 200

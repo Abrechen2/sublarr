@@ -196,7 +196,9 @@
   },
   "editor_modal": {
     "title": "Subtitle Editor",
-    "auto_sync_tooltip": "Auto-sync subtitle timing with alass/ffsubsync",
+    "auto_sync_tooltip": "Align saved subtitles to audio (ffsubsync)",
+    "sync_video_required": "Open the subtitle from an episode with a video.",
+    "sync_save_required": "Save or discard your changes before syncing.",
     "close_esc": "Close (Esc)",
     "fullscreen": "Fullscreen (F)",
     "exit_fullscreen": "Exit fullscreen (Esc)",

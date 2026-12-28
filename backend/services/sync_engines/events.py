@@ -37,6 +37,8 @@ def write_sync_job_run(
     subtitle_path: str,
     video_path: str,
     reason: str = "",
+    *,
+    backup_path: str | None = None,
 ) -> None:
     """Insert one audit row into sync_job_runs + bump Prometheus metrics. Never raises."""
     _record_metrics(engine, status, offset_ms, duration_ms)
@@ -59,10 +61,12 @@ def write_sync_job_run(
     except Exception as exc:  # pragma: no cover — defensive
         logger.warning("sync_job_runs audit write failed: %s", exc)
     if status == "ok":
-        _record_synced(engine, offset_ms, subtitle_path, video_path)
+        _record_synced(engine, offset_ms, subtitle_path, video_path, backup_path)
 
 
-def _record_synced(engine: str, offset_ms: int | None, subtitle_path: str, video_path: str) -> None:
+def _record_synced(
+    engine: str, offset_ms: int | None, subtitle_path: str, video_path: str, backup_path: str | None
+) -> None:
     """Action-log row for an accepted sync: the sidecar was rewritten in place.
 
     Every sync path (orchestrator, legacy ffsubsync/alass calls, auto-sync in
@@ -75,7 +79,9 @@ def _record_synced(engine: str, offset_ms: int | None, subtitle_path: str, video
     try:
         from subtitle_filename import find_existing_bak
 
-        bak = find_existing_bak(subtitle_path)
+        # Legacy callers can report only the original. A modern writer
+        # supplies the exact version, even if a newer sync has since run.
+        bak = backup_path or find_existing_bak(subtitle_path)
     except Exception:  # noqa: BLE001 — the row is still worth writing without undo
         bak = None
     params = {"engine": engine}

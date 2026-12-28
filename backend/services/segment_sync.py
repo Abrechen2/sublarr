@@ -330,6 +330,8 @@ def segment_sync_into(
     if plan is None:
         return None
     apply_plan(subs, plan)
+    if any(c.start < 0 or c.end <= c.start for c in subs):
+        return None
     ext = os.path.splitext(subtitle_path)[1].lstrip(".").lower()
     subs.save(out_path, encoding="utf-8", format_=_PYSUBS2_FORMATS.get(ext))
     logger.info("segment sync: %s → shifts %s ms", subtitle_path, plan.offsets)

@@ -7,34 +7,47 @@ extraction to 16kHz mono WAV (optimal for Whisper models).
 import json
 import logging
 import os
+import re
 import subprocess
+
+from config_language_data import SUPPORTED_LANGUAGES, normalize_language_code
 
 logger = logging.getLogger(__name__)
 
-# ISO 639 language tag mapping: maps short codes to all known variants.
-# Covers common anime/media languages to avoid external dependency.
-LANGUAGE_TAG_MAP: dict[str, list[str]] = {
-    "ja": ["ja", "jpn"],
-    "en": ["en", "eng"],
-    "de": ["de", "deu", "ger"],
-    "fr": ["fr", "fra", "fre"],
-    "es": ["es", "spa"],
-    "zh": ["zh", "zho", "chi"],
-    "ko": ["ko", "kor"],
-    "pt": ["pt", "por"],
-    "ru": ["ru", "rus"],
-    "it": ["it", "ita"],
-    "ar": ["ar", "ara"],
-    "nl": ["nl", "nld", "dut"],
-    "pl": ["pl", "pol"],
-    "sv": ["sv", "swe"],
-}
+_AUDIO_CODES = {item["code"] for item in SUPPORTED_LANGUAGES} | {"haw", "yue"}
 
-# Build reverse map: any tag -> canonical short code
-_TAG_TO_CANONICAL: dict[str, str] = {}
-for _short, _variants in LANGUAGE_TAG_MAP.items():
-    for _tag in _variants:
-        _TAG_TO_CANONICAL[_tag.lower()] = _short
+
+# Dispositions are the most reliable signal. Releases without them often use
+# only the track label. An explicit track choice still bypasses this filter.
+_AUXILIARY_FLAGS = ("comment", "visual_impaired", "descriptions", "clean_effects", "karaoke")
+_AUXILIARY_TITLE = re.compile(
+    r"\b(?:commentar(?:y|ies)|commentaires?|comentarios?|audio[- ]?deskription|"
+    r"hörfilm(?:fassung)?|hörfassung|audio[- ]?description|descriptive audio|"
+    r"described video|ad|комментарии)\b|kommentar(?:e)?\b|コメンタリー|音声解説|副音声",
+    re.IGNORECASE,
+)
+
+# WAV has no presentation timestamps. Preserve leading delay and packet gaps
+# as silence instead of moving every later Whisper timestamp forward.
+_WAV_ARGS = (
+    "-af",
+    "aresample=16000:async=1:first_pts=0",
+    "-acodec",
+    "pcm_s16le",
+    "-ar",
+    "16000",
+    "-ac",
+    "1",
+)
+
+
+def normalize_audio_language(tag: str | None) -> str:
+    """Map ISO and regional media tags to speech codes. Never infer a missing tag."""
+    if not isinstance(tag, str):
+        return ""
+    base = tag.strip().replace("_", "-").split("-")[0]
+    code = normalize_language_code(base).split("-")[0]
+    return code if code in _AUDIO_CODES else ""
 
 
 def get_audio_streams(file_path: str) -> list[dict]:
@@ -87,87 +100,47 @@ def get_audio_streams(file_path: str) -> list[dict]:
     streams = data.get("streams", [])
     result = []
     for idx, stream in enumerate(streams):
-        tags = stream.get("tags", {})
-        language = tags.get("language", "und")
+        tags = stream.get("tags") or {}
+        language = tags.get("language") or tags.get("lang") or "und"
         result.append(
             {
                 "stream_index": idx,
                 "codec": stream.get("codec_name", "unknown"),
                 "channels": stream.get("channels", 0),
                 "language": language,
-                "title": tags.get("title", ""),
+                "title": tags.get("title") or tags.get("handler_name") or "",
+                "disposition": stream.get("disposition") or {},
             }
         )
 
     return result
 
 
-def select_audio_track(
-    file_path: str,
-    preferred_language: str = "ja",
-) -> dict:
-    """Select the best audio track for transcription.
+def is_dialogue_track(track: dict, language: str) -> bool:
+    """Require matching language metadata and exclude labelled auxiliary tracks."""
+    preferred = normalize_audio_language(language)
+    if not preferred or normalize_audio_language(track.get("language")) != preferred:
+        return False
+    flags = track.get("disposition") or {}
+    if any(flags.get(name) for name in _AUXILIARY_FLAGS):
+        return False
+    title = (track.get("title") or "").replace("_", " ")
+    return not _AUXILIARY_TITLE.search(title)
 
-    Matches preferred_language against audio stream language tags using
-    both ISO 639-1 and 639-2 codes. Falls back to the first audio stream
-    if no language match is found.
 
-    Args:
-        file_path: Path to the media file
-        preferred_language: ISO 639-1 language code (default: "ja" for anime)
-
-    Returns:
-        Dict with stream_index, language, codec, channels
-
-    Raises:
-        RuntimeError: If no audio streams are found
-    """
-    streams = get_audio_streams(file_path)
-
-    if not streams:
-        raise RuntimeError(f"No audio streams found in: {file_path}")
-
-    # Build set of acceptable tags for the preferred language
-    preferred_lower = preferred_language.lower()
-    acceptable_tags = set()
-
-    # If the preferred language is in our map, use all variants
-    if preferred_lower in LANGUAGE_TAG_MAP:
-        acceptable_tags = {t.lower() for t in LANGUAGE_TAG_MAP[preferred_lower]}
-    else:
-        # Check if the preferred language is itself a variant (e.g., "jpn")
-        canonical = _TAG_TO_CANONICAL.get(preferred_lower)
-        if canonical and canonical in LANGUAGE_TAG_MAP:
-            acceptable_tags = {t.lower() for t in LANGUAGE_TAG_MAP[canonical]}
-        else:
-            # Unknown language -- match exact only
-            acceptable_tags = {preferred_lower}
-
-    # Try to match a stream by language
-    for stream in streams:
-        stream_lang = stream["language"].lower()
-        if stream_lang in acceptable_tags:
-            logger.info(
-                "Selected audio track %d (%s, %s, %dch) matching language '%s'",
-                stream["stream_index"],
-                stream["language"],
-                stream["codec"],
-                stream["channels"],
-                preferred_language,
-            )
-            return stream
-
-    # Fallback: first audio stream
-    fallback = streams[0]
-    logger.info(
-        "No audio track matching '%s' found, falling back to track %d (%s, %s, %dch)",
-        preferred_language,
-        fallback["stream_index"],
-        fallback["language"],
-        fallback["codec"],
-        fallback["channels"],
-    )
-    return fallback
+def select_audio_track(file_path: str, preferred_language: str = "ja") -> dict:
+    """Choose matching dialogue, preferring the default. Never guess a missing language."""
+    matches = [
+        track
+        for track in get_audio_streams(file_path)
+        if is_dialogue_track(track, preferred_language)
+    ]
+    if not matches:
+        raise RuntimeError(
+            "No dialogue track matching the requested language. "
+            "Choose a track and spoken language in Studio."
+        )
+    return max(matches, key=lambda track: bool((track.get("disposition") or {}).get("default")))
 
 
 def get_audio_track_by_index(file_path: str, index: int) -> dict:
@@ -235,18 +208,15 @@ def extract_audio_window_to_wav(
         ),
         "-ss",
         f"{max(0.0, start_s):.3f}",
-        "-t",
-        f"{max(0.1, duration_s):.3f}",
         "-i",
         file_path,
         "-map",
         f"0:a:{stream_index}",
-        "-acodec",
-        "pcm_s16le",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
+        # Limit the output timeline. An input bound can discard the first packet
+        # and leave no timestamp from which to reconstruct a silent opening.
+        "-t",
+        f"{max(0.1, duration_s):.3f}",
+        *_WAV_ARGS,
         "-y",
         output_path,
     ]
@@ -300,12 +270,7 @@ def extract_audio_to_wav(
         file_path,
         "-map",
         f"0:a:{stream_index}",
-        "-acodec",
-        "pcm_s16le",
-        "-ar",
-        "16000",
-        "-ac",
-        "1",
+        *_WAV_ARGS,
         "-y",  # Overwrite output
         output_path,
     ]

@@ -10,7 +10,7 @@ import time
 from collections.abc import Callable
 
 from circuit_breaker import CircuitBreaker
-from whisper.base import TranscriptionResult, WhisperBackend
+from whisper.base import AlignmentOptions, TranscriptionResult, WhisperBackend
 
 logger = logging.getLogger(__name__)
 
@@ -50,8 +50,8 @@ class WhisperManager:
             logger.warning("Unknown whisper backend: %s", name)
             return None
 
-        config = self._load_backend_config(name)
         try:
+            config = self._load_backend_config(name, strict=True)
             instance = cls(**config)
             self._backend = instance
             self._backend_name = name
@@ -60,6 +60,10 @@ class WhisperManager:
         except Exception as e:
             logger.error("Failed to create whisper backend %s: %s", name, e)
             return None
+
+    def configured_backend_name(self) -> str:
+        """Read the exact destination approved by the caller."""
+        return self._get_configured_backend_name()
 
     def get_active_backend(self) -> WhisperBackend | None:
         """Get the currently configured active backend.
@@ -102,6 +106,10 @@ class WhisperManager:
         audio_path: str,
         language: str = "",
         progress_callback: Callable[[float], None] | None = None,
+        *,
+        expected_backend: WhisperBackend | None = None,
+        precise: bool = False,
+        glossary: str = "",
     ) -> TranscriptionResult:
         """Transcribe audio using the active backend with circuit breaker.
 
@@ -114,7 +122,7 @@ class WhisperManager:
             TranscriptionResult from the active backend
         """
         backend = self.get_active_backend()
-        if not backend:
+        if not backend or (expected_backend is not None and backend is not expected_backend):
             return TranscriptionResult(
                 success=False,
                 error="No whisper backend configured or available",
@@ -131,7 +139,16 @@ class WhisperManager:
 
         try:
             start_time = time.time()
-            result = backend.transcribe(audio_path, language, progress_callback=progress_callback)
+            options: AlignmentOptions = {}
+            if precise and backend.supports_word_timestamps:
+                options["word_timestamps"] = True
+                if backend.name == "faster_whisper":
+                    options["subtitle_draft"] = True
+                    if glossary:
+                        options["initial_prompt"] = glossary
+            result = backend.transcribe(
+                audio_path, language, progress_callback=progress_callback, **options
+            )
             elapsed_ms = (time.time() - start_time) * 1000
 
             if result.success:
@@ -167,7 +184,7 @@ class WhisperManager:
         """Return effective settings for routing and memory checks."""
         return self._load_backend_config(name)
 
-    def _load_backend_config(self, name: str) -> dict:
+    def _load_backend_config(self, name: str, *, strict=False) -> dict:
         """Load backend config from config_entries DB table.
 
         Keys are namespaced as whisper.<name>.<key>.
@@ -186,6 +203,8 @@ class WhisperManager:
                     short_key = key[len(prefix) :]
                     config[short_key] = value
         except Exception as e:
+            if strict:
+                raise
             logger.debug("Could not load config_entries for whisper backend %s: %s", name, e)
 
         return config
@@ -200,11 +219,10 @@ class WhisperManager:
             from db.config import get_config_entry
 
             name = get_config_entry("whisper_backend")
-            if name and name in self._backend_classes:
-                return name
+            return name if name is not None else "subgen"
         except Exception:
             logger.debug("Could not read the configured whisper backend", exc_info=True)
-        return "subgen"
+            return ""
 
     def _get_circuit_breaker(self) -> CircuitBreaker:
         """Get or create the circuit breaker for the active backend."""
@@ -250,9 +268,11 @@ def _register_builtin_backends(manager: WhisperManager) -> None:
     """Register all built-in Whisper backends."""
     # faster-whisper: optional dependency (faster_whisper package may not be installed)
     try:
-        from whisper.faster_whisper_backend import FasterWhisperBackend
+        from whisper.faster_whisper_backend import HAS_FASTER_WHISPER, FasterWhisperBackend
 
-        manager.register_backend(FasterWhisperBackend)
+        # The adapter imports even on installations without the optional runtime.
+        if HAS_FASTER_WHISPER:
+            manager.register_backend(FasterWhisperBackend)
     except ImportError:
         logger.info("Faster Whisper backend not available (faster-whisper package not installed)")
 

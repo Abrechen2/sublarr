@@ -41,7 +41,18 @@ def transcribe():
                   description: Path to audio or video file
                 language:
                   type: string
-                  description: Source language code (defaults to config source_language)
+                  description: Spoken language code (defaults to config source_language)
+                audio_track_index:
+                  type: integer
+                  minimum: 0
+                  description: Zero-based index among audio streams only
+                confirm_language:
+                  type: boolean
+                  default: false
+                  description: Confirm the spoken language for an explicitly selected untagged track
+                backend:
+                  type: string
+                  description: Require the reviewed backend to still be active
       responses:
         202:
           description: Job queued
@@ -59,6 +70,10 @@ def transcribe():
           description: Missing file_path
         404:
           description: File not found
+        409:
+          description: Selected backend changed
+        503:
+          description: Whisper disabled or job storage unavailable
     """
     # Function-local import: tests monkey-patch routes.whisper._get_queue, so look
     # it up on the package namespace at call time rather than binding at import.
@@ -66,11 +81,12 @@ def transcribe():
     from routes.whisper import _get_queue
     from translator._helpers import _is_whisper_enabled
     from whisper import get_whisper_manager
+    from whisper.queue import JobStorageError
 
-    data = request.get_json() or {}
-    file_path = data.get("file_path")
+    data = request.get_json(silent=True)
+    file_path = data.get("file_path") if isinstance(data, dict) else None
 
-    if not file_path:
+    if not isinstance(file_path, str) or not file_path.strip() or "\x00" in file_path:
         return jsonify({"error": "file_path is required"}), 400
 
     file_path = map_path(file_path)
@@ -79,13 +95,17 @@ def transcribe():
     if not is_safe_path(file_path, settings.media_path):
         return jsonify({"error": "Access denied"}), 403
 
-    if not os.path.exists(file_path):
+    if not os.path.isfile(file_path):
         return jsonify({"error": f"File not found: {file_path}"}), 404
-    language = data.get("language", settings.source_language or "ja")
+    from whisper.audio import normalize_audio_language
+
+    language = normalize_audio_language(data.get("language", settings.source_language or "ja"))
+    if not language or type(data.get("confirm_language", False)) is not bool:
+        return jsonify(error="Select the spoken language"), 400
 
     audio_track_index = data.get("audio_track_index")
     if audio_track_index is not None:
-        if not isinstance(audio_track_index, int) or audio_track_index < 0:
+        if type(audio_track_index) is not int or audio_track_index < 0:
             return jsonify(
                 {"error": "audio_track_index must be a non-negative integer or null"}
             ), 400
@@ -99,17 +119,31 @@ def transcribe():
 
     job_id = uuid.uuid4().hex
     manager = get_whisper_manager()
+    selected = data.get("backend")
+    if selected is not None and (
+        not isinstance(selected, str)
+        or not selected
+        or selected != manager.configured_backend_name()
+    ):
+        return jsonify(error="Whisper backend changed. Review the audio destination."), 409
+    if manager.get_active_backend() is None:
+        return jsonify(error="Selected Whisper backend unavailable"), 503
     queue = _get_queue()
 
-    queue.submit(
-        job_id=job_id,
-        file_path=file_path,
-        language=language,
-        source_language=language,
-        whisper_manager=manager,
-        socketio=socketio,
-        audio_track_index=audio_track_index,
-    )
+    try:
+        queue.submit(
+            job_id=job_id,
+            file_path=file_path,
+            language=language,
+            source_language=language,
+            whisper_manager=manager,
+            socketio=socketio,
+            audio_track_index=audio_track_index,
+            expected_name=selected,
+            confirm_language=data.get("confirm_language", False),
+        )
+    except JobStorageError:
+        return jsonify(error="Unable to store the Whisper job"), 503
 
     return jsonify(
         {

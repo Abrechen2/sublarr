@@ -145,6 +145,7 @@ def test_sweep_repairs_confirmed_timing_findings_with_auto_fix_off(tmp_path):
     ]
     with (
         patch.object(sweep, "_is_stable", return_value=True),
+        patch("db.quality.is_user_modified", return_value=False),
         patch.object(sweep, "is_suspect_sidecar", return_value=False),
         patch.object(sweep, "apply_fix", return_value={"changed": True}) as apply_fix,
     ):
@@ -154,3 +155,22 @@ def test_sweep_repairs_confirmed_timing_findings_with_auto_fix_off(tmp_path):
         (1, "shift_timing"),
         (3, "quarantine_wrong_sidecar"),
     ]
+
+
+def test_failed_shift_write_does_not_remove_active_subtitle(tmp_path):
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from services.subtitle_health.fixers import shift_timing
+
+    late = _sidecar(tmp_path, ".en.srt", _srt(_translation_of(SPEECH, offset=6.0)))
+    path = Path(late.path)
+    before = path.read_bytes()
+    with (
+        patch.object(subtitle_timing, "find_reference", return_value=Reference(SPEECH, True, "e")),
+        patch("config.get_settings", return_value=SimpleNamespace(media_path=str(tmp_path))),
+        patch.object(shift_timing, "atomic_write_bytes", side_effect=OSError("no space")),
+        pytest.raises(OSError),
+    ):
+        shift_timing.apply_to_sidecar(late.path, "/media/v.mp4")
+    assert path.read_bytes() == before

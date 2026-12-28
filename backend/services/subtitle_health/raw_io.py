@@ -61,7 +61,9 @@ def list_subtitle_streams(video_path: str) -> list[dict]:
                 "sub_index": sub_index,
                 "codec": (s.get("codec_name") or "").lower(),
                 "lang": tags.get("language") or tags.get("lang") or "und",
-                "title": tags.get("title") or "",
+                "title": tags.get("title")
+                or (tags.get("handler_name") if s.get("codec_name") == "mov_text" else "")
+                or "",
                 "forced": bool(disp.get("forced")),
                 "default": bool(disp.get("default")),
             }

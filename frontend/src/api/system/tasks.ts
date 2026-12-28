@@ -74,6 +74,7 @@ export async function startVideoSync(params: {
   file_path: string
   video_path: string
   engine: 'ffsubsync' | 'alass'
+  preview_id?: string
   reference_track_index?: number
 }): Promise<{ job_id: string }> {
   const { data } = await api.post('/tools/video-sync', params)
@@ -87,6 +88,7 @@ export interface SyncCue {
 }
 
 export interface SyncCandidate {
+  preview_id?: string
   engine: 'ffsubsync' | 'alass'
   status: 'ok' | 'unavailable' | 'rejected' | 'error'
   shift_ms?: number
@@ -104,8 +106,9 @@ export async function syncCompare(params: {
   file_path: string
   video_path?: string
   reference_path?: string
+  reference_track_index?: number
 }): Promise<SyncCompareResult> {
-  const { data } = await api.post('/tools/video-sync/compare', params)
+  const { data } = await api.post('/tools/video-sync/compare', params, { timeout: 600_000 })
   return data
 }
 
@@ -129,7 +132,7 @@ export async function getVideoChapters(videoPath: string): Promise<ChapterList> 
 
 export async function autoSyncFile(
   filePath: string,
-  videoPath?: string,
+  videoPath: string,
   engine?: string,
 ): Promise<import('@/lib/types').AutoSyncResult> {
   const body: Record<string, unknown> = { file_path: filePath }

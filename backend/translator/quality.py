@@ -1,11 +1,14 @@
 """Translation quality checking and validation."""
 
 import logging
+from dataclasses import dataclass
+from unicodedata import east_asian_width
 
 from services.scheduler.cancellation import abort_requested
 from translation.dialogue import needs_retry
 from translator._helpers import ENGLISH_MARKER_WORDS
 from translator.errors import TranslationAbortedError
+from translator.output_guard import find_chat_filler, find_script_mismatch
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +22,37 @@ def _memory_enabled():
     except Exception:  # noqa: BLE001 — never let a settings read stop a translation
         logger.debug("could not read translation_memory_enabled", exc_info=True)
         return False
+
+
+def _copied_script(src, text, source_lang, target_lang):
+    """Short verbatim echoes bypass the whole-batch script threshold."""
+    if src.strip() != text.strip():
+        return False
+    from subtitle_script import expected_script, script_mismatch, script_shares
+
+    if not script_mismatch(text, target_lang, min_letters=4):
+        return False
+    # A third script can legitimately stay verbatim, e.g. Latin credits
+    # in a Japanese episode translated to Arabic.
+    source_script = expected_script(source_lang)
+    counts, letters = script_shares(src)
+    return bool(source_script and counts[source_script] > letters / 2)
+
+
+def reusable_answer(src, text, source_lang, target_lang):
+    """Do not promote a bad retry or let it bypass the model on a later job."""
+    if not isinstance(text, str) or not text.strip() or any(ch in text for ch in "{}\r\n\0"):
+        return False
+    if (
+        _copied_script(src, text, source_lang, target_lang)
+        or needs_retry(src, text, source_lang, target_lang)
+        or find_chat_filler([text])
+    ):
+        return False
+    # Short calls like "Hi" -> "Hallo" often expand more than a whole file.
+    if len(text) > max(12, 3 * len(src)) and _excessive_length([src], [text]) is not None:
+        return False
+    return not find_script_mismatch([text], target_lang)
 
 
 def _remembered_scores(source_lang, target_lang, source_lines, translated_lines):
@@ -42,14 +76,20 @@ def _remembered_scores(source_lang, target_lang, source_lines, translated_lines)
         return [None] * len(source_lines)
 
     return [
-        score if (score is not None and text == current) else None
-        for (text, score), current in zip(remembered, translated_lines)
+        score
+        if score is not None
+        and text == current
+        and reusable_answer(src, current, source_lang, target_lang)
+        else None
+        for (text, score), src, current in zip(remembered, source_lines, translated_lines)
     ]
 
 
 def _remember_score(source_lang, target_lang, source_text, translated_text, score):
     """Persist the pass's verdict on this exact translation."""
-    if not _memory_enabled() or needs_retry(source_text, translated_text, source_lang, target_lang):
+    if not _memory_enabled() or not reusable_answer(
+        source_text, translated_text, source_lang, target_lang
+    ):
         return
     try:
         from db.translation import store_translation_cache
@@ -92,9 +132,17 @@ def _evaluate_and_retry_lines(
         final_lines -- best translation for each line
         scores -- per-line quality scores (0-100)
     """
+    from config import get_settings
     from translation import get_translation_manager
 
     manager = get_translation_manager()
+    settings = get_settings()
+    lookback = lookahead = 0
+    if getattr(settings, "translation_context_enabled", True):
+        # Keep individual corrections small and respect each disabled direction.
+        lookback = min(3, getattr(settings, "translation_context_lookback_lines", 10))
+        lookahead = min(2, getattr(settings, "translation_context_lookahead_lines", 5))
+
     final_lines = list(translated_lines)
     scores = []
     remembered = _remembered_scores(source_lang, target_lang, source_lines, translated_lines)
@@ -135,22 +183,28 @@ def _evaluate_and_retry_lines(
                 )
             retry += 1
             logger.info(
-                "Quality retry %d/%d for line %d (score=%d < threshold=%d): %r",
+                "Quality retry %d/%d for line %d (score=%d < threshold=%d)",
                 retry,
                 max_retries,
                 idx,
                 score,
                 threshold,
-                src[:60],
             )
             try:
+                context = {}
+                if lookback and idx:
+                    context["lookback"] = source_lines[max(0, idx - lookback) : idx]
+                if lookahead and idx + 1 < len(source_lines):
+                    context["lookahead"] = source_lines[idx + 1 : idx + 1 + lookahead]
                 result = manager.translate_with_fallback(
-                    [src], source_lang, target_lang, fallback_chain, glossary_entries
+                    [src], source_lang, target_lang, fallback_chain, glossary_entries, **context
                 )
-                if result.success and result.translated_lines:
+                if result.success and len(result.translated_lines) == 1:
                     new_trans = result.translated_lines[0]
-                    if needs_retry(src, new_trans, source_lang, target_lang):
+                    if not reusable_answer(src, new_trans, source_lang, target_lang):
                         continue
+                    if new_trans == best_trans:
+                        break
                     new_score = manager.evaluate_line_quality(
                         src, new_trans, source_lang, target_lang, fallback_chain
                     )
@@ -250,7 +304,7 @@ def _check_translation_quality(original_texts, translated_texts):
     for i, (orig, trans) in enumerate(zip(original_texts, translated_texts)):
         if len(orig) > 5 and len(trans) > 0:
             ratio = len(trans) / len(orig)
-            if ratio > 3.0 or ratio < 0.2:
+            if ratio < 0.2 or (ratio > 3.0 and _excessive_length([orig], [trans]) is not None):
                 warnings.append(f"Line {i}: suspicious length ratio {ratio:.1f}x")
                 break  # Only report first occurrence
 
@@ -264,6 +318,45 @@ def _check_translation_quality(original_texts, translated_texts):
     return warnings
 
 
+def _excessive_length(source, target):
+    """Return a suspicious expansion ratio, or None.
+
+    Compare display columns only for candidates that cross the cheap character
+    limit. Compact scripts may need up to four letters per ideograph/syllable
+    when written out. Give that extra column only for characters that actually
+    change script, so a name in an otherwise Latin file cannot relax its limit.
+    """
+    src_len = sum(map(len, source))
+    if not src_len or sum(map(len, target)) <= src_len * 1.5:
+        return None
+
+    def dimensions(lines):
+        columns = compact = 0
+        for line in lines:
+            for char in line:
+                wide = east_asian_width(char) in {"W", "F"}
+                columns += 2 if wide else 1
+                if (
+                    wide
+                    and char.isalpha()
+                    and (
+                        "\u3040" <= char <= "\u30ff"  # kana
+                        or "\u3400" <= char <= "\u9fff"  # Han
+                        or "\uac00" <= char <= "\ud7a3"  # Hangul
+                        or "\uf900" <= char <= "\ufaff"
+                        or "\U00020000" <= char <= "\U000323af"
+                    )
+                ):
+                    compact += 1
+        return columns, compact
+
+    original, source_compact = dimensions(source)
+    translated, target_compact = dimensions(target)
+    if translated > original * 1.5 + max(0, source_compact - target_compact):
+        return translated / original
+    return None
+
+
 def validate_translation_output(original_texts, translated_texts, format="ass"):
     """Validate translation output for common issues.
 
@@ -273,11 +366,123 @@ def validate_translation_output(original_texts, translated_texts, format="ass"):
     if len(translated_texts) != len(original_texts):
         errors.append(f"Line count mismatch: {len(original_texts)} vs {len(translated_texts)}")
         return False, errors
-    total_orig = sum(len(t) for t in original_texts)
-    total_trans = sum(len(t) for t in translated_texts)
-    if total_orig > 0 and total_trans > total_orig * 1.5:
-        errors.append(f"Output too long: {total_trans / total_orig:.1f}x")
+    ratio = _excessive_length(original_texts, translated_texts)
+    if ratio is not None:
+        errors.append(f"Output too long: {ratio:.1f}x")
     empty = sum(1 for t in translated_texts if not t.strip())
     if empty > len(translated_texts) * 0.3:
         errors.append(f"Too many empty lines: {empty}/{len(translated_texts)}")
     return len(errors) == 0, errors
+
+
+def _retry_window(source, answers, gaps):
+    """Reuse sound lines, unless a count mismatch makes alignment uncertain."""
+    if gaps:
+        return [None if index in gaps else answer for index, answer in enumerate(answers)]
+    if len(source) == len(answers):
+        prior = [
+            text if text.strip() and _excessive_length([src], [text]) is None else None
+            for src, text in zip(source, answers)
+        ]
+        if None in prior:
+            return prior
+    return [None] * len(source)
+
+
+@dataclass
+class ReviewedTranslation:
+    lines: list[str]
+    backend_name: str
+    valid: bool
+    warnings: list[str]
+    scores: list[int]
+    threshold: int
+
+
+def translate_and_review(
+    lines,
+    source_lang,
+    target_lang,
+    arr_context,
+    series_id,
+    *,
+    fmt,
+    validation_retries=2,
+    speech=False,
+):
+    """Translate a file and assess the exact lines passed to SRT and ASS writers."""
+    import translator.core as core
+    from translation import get_translation_manager
+    from translation.memory_scope import memory_scope
+    from translator.manager import _load_glossary_entries
+
+    def validate(answers):
+        valid, errors = core.validate_translation_output(lines, answers, format=fmt)
+        gaps = set()
+        if speech and len(answers) == len(lines):
+            # Retry a missing line before judging unrelated short translations
+            # by their length. Names and numbers can legitimately be identical.
+            gaps = {
+                i
+                for i, (src, out) in enumerate(zip(lines, answers))
+                if src.strip()
+                and (not out.strip() or _copied_script(src, out, source_lang, target_lang))
+            }
+            if gaps:
+                return False, [f"Missing or copied speech lines: {len(gaps)}"], gaps
+            if all(src.strip() == out.strip() for src, out in zip(lines, answers) if src.strip()):
+                return False, ["Untranslated transcript"], set(range(len(lines)))
+        return valid, errors, gaps
+
+    pkg = core._pkg()
+    options = dict(
+        source_lang=source_lang,
+        target_lang=target_lang,
+        arr_context=arr_context,
+        series_id=series_id,
+    )
+    enabled, threshold, max_retries = pkg._get_quality_config()
+    if enabled:
+        # Keep the exact same profile and approved terms even if settings change
+        # while a long file is being translated.
+        _, chain = core._resolve_backend_for_context(arr_context, target_lang)
+        glossary = _load_glossary_entries(series_id, target_lang)
+        options["resolved_profile"] = (chain, glossary)
+    translated, result = pkg._translate_with_manager(lines, **options)
+    valid, errors, gaps = validate(translated)
+    for attempt in range(validation_retries):
+        if valid:
+            break
+        if abort_requested():
+            raise TranslationAbortedError("asked to stop before translation validation retry")
+        retry_from = _retry_window(lines, translated, gaps)
+        logger.warning(
+            "Retrying %d/%d %s lines after failed validation (%d/%d): %s",
+            retry_from.count(None),
+            len(lines),
+            fmt,
+            attempt + 1,
+            validation_retries,
+            errors,
+        )
+        previous = translated
+        translated, result = pkg._translate_with_manager(lines, **options, retry_from=retry_from)
+        valid, errors, gaps = validate(translated)
+        if translated == previous:
+            break
+
+    scores = []
+    if enabled and len(translated) == len(lines):
+        with memory_scope(get_translation_manager(), chain, glossary, series_id):
+            translated, scores = core._evaluate_and_retry_lines(
+                lines, translated, source_lang, target_lang, chain, glossary, threshold, max_retries
+            )
+        # The quality loop can replace lines in either direction. A stale
+        # verdict can both reject a repair and admit a newly inflated result.
+        valid, errors, gaps = validate(translated)
+
+    warnings = core._check_translation_quality(lines, translated)
+    warnings.extend(f"Validation: {error}" for error in errors)
+    for warning in warnings:
+        logger.warning("Quality: %s", warning)
+    return ReviewedTranslation(translated, result.backend_name, valid, warnings, scores, threshold)

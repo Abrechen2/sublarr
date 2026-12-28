@@ -1,11 +1,12 @@
-import { isTag, direction } from './language';
+import { isTag, direction, spokenLanguage } from './language';
+import { useStudioAudio } from './useStudioAudio';
 import { loadJob } from './storage';
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Languages, Mic, X, Check } from 'lucide-react';
 import { api } from '@/api/core';
-import { targetAddress, speechDraft, translateDraft, type Model, type Draft } from './drafts';
+import { targetAddress, speechBusy, speechDraft, translateDraft, type Model, type Draft } from './drafts';
 import { Proofread } from './Proofread';
 import { editDialogue, visible, time, type Cue } from './document';
 import type { Project } from './index';
@@ -44,7 +45,8 @@ export function Assistant({
   const [vad, setVad] = useState(true);
   const [scope, setScope] = useState(speech ? 'minute' : 'line');
   const [backend, setBackend] = useState('');
-  const [spoken, setSpoken] = useState('ja');
+  const [manualLanguage, setManualLanguage] = useState<string>();
+  const [confirmedLanguage, confirmLanguage] = useState('');
   const [source, setSource] = useState(
     trackLang || (/[ぁ-んァ-ン]/.test(cues[index].text) ? 'ja' : 'en')
   );
@@ -57,7 +59,11 @@ export function Assistant({
   const { data, isLoading, isError } = useQuery({
     queryKey: ['studio', 'models'],
     queryFn: async () =>
-      (await api.get<{ speech: Model[]; translation: Model[] }>('/studio/models')).data,
+      (
+        await api.get<{ speech: Model[]; translation: Model[]; whisper_enabled?: boolean }>(
+          '/studio/models'
+        )
+      ).data,
     retry: false,
   });
   const models = (speech ? data?.speech : data?.translation) ?? [];
@@ -103,10 +109,15 @@ export function Assistant({
     : glossary;
   const [approval, approve] = useState('');
   const address = model && JSON.stringify(targetAddress(model));
+  const { info, tags, audioLabels } = useStudioAudio(project, speech);
+  const tagged = spokenLanguage(tags?.[track] ?? project.audioLanguages?.[track]);
+  const spoken = spokenLanguage(manualLanguage ?? tagged);
+  const mismatch = !!tagged && !!spoken && tagged !== spoken;
+  const consentKey = [track, tagged, spoken].join('/');
   const language = speech ? spoken : source;
   const validLanguages =
     !(scope === 'line' && cues[index].locked) &&
-    (speech ? /^[a-z]{2,3}$/.test(language) : isTag(language)) &&
+    (speech ? !!spoken && (!mismatch || confirmedLanguage === consentKey) : isTag(language)) &&
     (speech || (isTag(target) && source.toLowerCase() !== target.toLowerCase()));
   const valid =
     (!other || other.local || otherApproval === otherAddress) &&
@@ -137,18 +148,6 @@ export function Assistant({
     setError('');
     setScope(value ? 'minute' : 'line');
   }
-  const info = useQuery({
-    queryKey: ['studio', 'info', project.video],
-    enabled: !!project.video && speech,
-    queryFn: async () =>
-      (
-        await api.post<{ duration?: number; version: string }>('/studio/info', {
-          path: project.video,
-          start_ms: 0,
-        })
-      ).data,
-    retry: false,
-  });
   async function start() {
     if (!model || !valid) return;
     const job = new AbortController();
@@ -230,7 +229,11 @@ export function Assistant({
     } catch (e) {
       if (!job.signal.aborted)
         setError(
-          e instanceof Error && e.message === 'silent' ? t('studio.silent') : t('studio.modelError')
+          speech && speechBusy(e)
+            ? t('studio.speechBusy')
+            : e instanceof Error && e.message === 'silent'
+              ? t('studio.silent')
+              : t('studio.modelError')
         );
     } finally {
       if (!job.signal.aborted) setProgress(undefined);
@@ -381,7 +384,11 @@ export function Assistant({
             {isLoading ? (
               <p>{t('studio.loading')}</p>
             ) : isError || !model ? (
-              <p role="alert">{t('studio.noModel')}</p>
+              <p role="alert">
+                {speech && data?.whisper_enabled === false
+                  ? t('studio.speechDisabled')
+                  : t('studio.noModel')}
+              </p>
             ) : (
               <>
                 <div className="st-ai-fields">
@@ -419,14 +426,26 @@ export function Assistant({
                   </label>
                   {lang(
                     speech ? t('studio.spoken') : t('studio.from'),
-                    language,
-                    speech ? setSpoken : setSource
+                    speech ? (manualLanguage ?? tagged) : language,
+                    speech
+                      ? value => {
+                          setManualLanguage(value);
+                          confirmLanguage('');
+                        }
+                      : setSource
                   )}
                   {speech ? (
                     <label>
                       {t('studio.audio')}
-                      <select value={track} onChange={e => setTrack(Number(e.target.value))}>
-                        {(project.audio.length ? project.audio : ['1']).map((a, i) => (
+                      <select
+                        value={track}
+                        onChange={e => {
+                          setTrack(Number(e.target.value));
+                          setManualLanguage(undefined);
+                          confirmLanguage('');
+                        }}
+                      >
+                        {(audioLabels.length ? audioLabels : ['1']).map((a, i) => (
                           <option key={i} value={i}>
                             {a}
                           </option>
@@ -438,6 +457,18 @@ export function Assistant({
                   )}
                 </div>
 
+                {speech && !tagged && <small>{t('studio.audioLanguageUnknown')}</small>}
+                {speech && mismatch && (
+                  <label className="st-row">
+                    <input
+                      type="checkbox"
+                      checked={confirmedLanguage === consentKey}
+                      onChange={e => confirmLanguage(e.target.checked ? consentKey : '')}
+                    />
+                    {t('studio.confirmAudioLanguage', { tag: tagged, chosen: spoken })}
+                  </label>
+                )}
+                {speech && scope === 'line' && <small>{t('studio.speechLineContext')}</small>}
                 {speech && model.id.startsWith('local:') && (
                   <label className="st-row">
                     <input type="checkbox" checked={vad} onChange={e => setVad(e.target.checked)} />
@@ -502,7 +533,9 @@ export function Assistant({
                     </label>
                   </>
                 )}
-                {!validLanguages && <p role="alert">{t('studio.languages')}</p>}
+                {!validLanguages && !(speech && (mismatch || (!tagged && !manualLanguage))) && (
+                  <p role="alert">{t('studio.languages')}</p>
+                )}
               </>
             )}
           </fieldset>
@@ -630,6 +663,9 @@ export function Assistant({
               </button>
             )}
           </div>
+          {speech && scope === 'line' && draft.review.includes(index) && (
+            <p role="status">{t('studio.speechUncertain')}</p>
+          )}
           <div className="st-drafts">{rows}</div>
           <small>{draft.newLang ? t('studio.keepSource') : t('studio.applyInfo')}</small>
           <div className="st-row">

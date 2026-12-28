@@ -6,6 +6,8 @@ import logging
 import os
 import shutil
 
+from services.subtitle_health.fixers.common import has_link
+
 logger = logging.getLogger(__name__)
 
 
@@ -19,6 +21,8 @@ def apply(fix_id: int) -> dict:
         return {"restored": False, "reason": "not reversible"}
     src = m["trashed_original_path"]
     dst = m["target_path"]
+    if has_link(src) or has_link(dst):
+        return {"restored": False, "reason": "unsafe restore path"}
     if not os.path.exists(src):
         return {"restored": False, "reason": "backup missing"}
     os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)

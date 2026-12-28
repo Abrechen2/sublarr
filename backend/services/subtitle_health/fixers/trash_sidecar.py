@@ -4,17 +4,30 @@ from __future__ import annotations
 
 import logging
 
-from services.subtitle_health.fixers.common import backup_sidecar
+from services.subtitle_health.fixers.common import read_revision, trash_paths
 from services.subtitle_health.raw_io import md5_bytes
 
 logger = logging.getLogger(__name__)
 
 
+def backup_sidecar(path: str) -> str | None:
+    """Only explicit trash operations move the original and its metadata."""
+    from services.sidecar_trash import trash_sidecar
+
+    paths = trash_paths(path)
+    if not paths:
+        return None
+    trashed, error = trash_sidecar(path, *paths)
+    return None if error else trashed
+
+
 def apply(path: str, *, finding_id=None, mark_wanted: bool = True) -> dict:
     from services.subtitle_health import store
 
-    with open(path, "rb") as fh:
-        original = fh.read()
+    revision = read_revision(path)
+    if revision is None:
+        return {"changed": False, "reason": "unsafe or unsupported subtitle"}
+    original = revision.data
     trashed = backup_sidecar(path)
     if trashed is None:
         return {"changed": False, "reason": "trash failed"}

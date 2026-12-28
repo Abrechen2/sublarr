@@ -62,13 +62,13 @@ def retranslate_status():
 
 @bp.route("/retranslate/<int:job_id>", methods=["POST"])
 def retranslate_single(job_id):
-    """Re-translate a single item (deletes old sub, forces re-translation).
+    """Re-translate a single item, restoring the old subtitle if translation fails.
     ---
     post:
       tags:
         - Translate
       summary: Re-translate single item
-      description: Deletes existing translated subtitle and forces re-translation with current config. Accepts job ID or wanted item ID.
+      description: Replaces the existing subtitle on success. Accepts job ID or wanted item ID.
       security:
         - apiKeyAuth: []
       parameters:
@@ -96,7 +96,7 @@ def retranslate_single(job_id):
           description: Item or file not found
     """
     from config import get_settings
-    from db.jobs import create_job, get_job
+    from db.jobs import get_job
     from db.wanted import get_wanted_item
 
     wanted_item = None
@@ -127,76 +127,36 @@ def retranslate_single(job_id):
 
     # The language to replace: the wanted row's own, else the one the profile
     # governing the file resolves to — never the hidden global default (#254).
-    from translator.target_resolution import (
-        TRANSLATE_TO_KEY,
-        resolve_translation_target,
-        target_sidecar_patterns,
-    )
+    from services.retranslation import start_retranslation
+    from services.retranslation_targets import TargetConflictError
+    from translator.target_resolution import resolve_translation_target
 
     if wanted_item and wanted_item.get("target_language"):
         target_code = wanted_item["target_language"]
     else:
         target_code = resolve_translation_target(file_path, (job or {}).get("arr_context")).code
 
-    # Move the existing translation into the trash (restorable, undoable from
-    # the history). One that cannot be moved stays, and nothing is retranslated.
-    from services.trash_actions import trash_replaced_targets
-
-    base = os.path.splitext(file_path)[0]
-    kept = trash_replaced_targets(
-        [base + p for fmt in ("ass", "srt") for p in target_sidecar_patterns(target_code, fmt)]
-    )
-    if kept:
-        logger.warning("Re-translate: %s stays, not retranslating: %s", kept[0][0], kept[0][1])
-        return jsonify(
-            {
-                "error": "The existing translation could not be moved to the trash; "
-                "nothing was changed.",
-                "paths": [path for path, _why in kept],
-            }
-        ), 409
-
-    # Re-translate with force
     context = dict((job or {}).get("arr_context") or {})
     if wanted_item:
         from wanted_search.process import _build_arr_context
 
         context.update(_build_arr_context(wanted_item))
-    context[TRANSLATE_TO_KEY] = target_code
-    new_job = create_job(file_path, force=True, arr_context=context)
-    _app = current_app._get_current_object()
+    try:
+        new_id = start_retranslation(
+            file_path, target_code, context, wanted_item, run=_run_job, submit=submit_background
+        )
+    except TargetConflictError as exc:
+        logger.warning("Cannot stage retranslation: %s", exc)
+        return jsonify(
+            {
+                "error": "The existing translation could not be moved to the trash.",
+                "paths": [exc.path],
+            }
+        ), 409
+    if not new_id:
+        return jsonify({"error": "Could not start retranslation"}), 503
 
-    def _run():
-        with _app.app_context():
-            result = _run_job(new_job)
-            # When called with a wanted-item ID (not an existing job ID), the
-            # wanted row must be resolved on success — otherwise it sits in
-            # "wanted" forever even though its target subtitle now exists on
-            # disk (this was reachable in prod: /retranslate never touched
-            # wanted_items at all). Reuses the same finalize helper the
-            # /wanted/batch-translate path already relies on, so both entry
-            # points flag MT output and set provisional status identically.
-            if wanted_item:
-                from services.retranslation import _finalize_retranslation
-
-                _finalize_retranslation(wanted_item["id"], wanted_item, target_code, result)
-            emit_event(
-                "translation_complete",
-                {
-                    "file_path": file_path,
-                    "job_id": new_job["id"],
-                },
-            )
-
-    submit_background(_run)
-
-    return jsonify(
-        {
-            "status": "started",
-            "job_id": new_job["id"],
-            "file_path": file_path,
-        }
-    ), 202
+    return jsonify({"status": "started", "job_id": new_id, "file_path": file_path}), 202
 
 
 @bp.route("/retranslate/batch", methods=["POST"])
@@ -238,9 +198,9 @@ def retranslate_batch():
     """
     from config import get_settings
     from db.jobs import get_outdated_jobs, update_job
-    from services.trash_actions import trash_replaced_targets
+    from services.retranslation_targets import RetranslationTargets
     from translator import translate_file
-    from translator.target_resolution import resolve_translation_target, target_sidecar_patterns
+    from translator.target_resolution import resolve_translation_target
 
     if not _is_translation_enabled():
         return jsonify({"error": "Translation is disabled in configuration"}), 503
@@ -266,89 +226,63 @@ def retranslate_batch():
             for job in outdated:
                 file_path = job["file_path"]
                 context = job.get("arr_context") or {}
-                if wanted_item_path_refusal({**context, "file_path": file_path}):
-                    processed += 1
-                    failed += 1
-                    continue
-                if not os.path.exists(file_path):
-                    processed += 1
-                    failed += 1
-                    continue
-
-                # Trash the existing target subs of the language this file's
-                # profile translates into (#254), then translate into it. A
-                # target that cannot be trashed stays: that file is skipped.
-                target = resolve_translation_target(file_path, context)
-                base = os.path.splitext(file_path)[0]
-                kept = trash_replaced_targets(
-                    [
-                        base + pattern
-                        for fmt in ("ass", "srt")
-                        for pattern in target_sidecar_patterns(target.code, fmt)
-                    ],
-                    trigger="manual",
-                )
-                if kept:
-                    logger.warning("Batch re-translate: %s stays: %s", kept[0][0], kept[0][1])
-                    processed += 1
-                    failed += 1
-                    continue
-
+                processed += 1
                 try:
-                    result = translate_file(
-                        file_path,
-                        force=True,
-                        arr_context=context or None,
-                        target_language=target.code,
-                        target_language_name=target.name,
-                    )
-                    processed += 1
-                    if result["success"]:
-                        succeeded += 1
-                        stats = result.get("stats") or {}
-                        output_path = result.get("output_path")
-                        # Refresh the original outdated job row so it leaves
-                        # the outdated set. translate_file stamps the current
-                        # config_hash into result["stats"] on success; without
-                        # writing it back to the job, get_outdated_jobs keeps
-                        # returning this same job forever and outdated_count
-                        # never decrements (bug found 2026-07-08). Mirrors
-                        # services.translation_jobs.run_job's update_job call.
-                        job_id = job.get("id")
-                        if job_id:
-                            update_job(job_id, "completed", result=result)
-                        # A successful, non-skipped translation must be
-                        # flagged the same way every other translate-
-                        # completion site does (retranslate_single,
-                        # wanted_search) -- otherwise it produces no History
-                        # entry at all (bug found 2026-07-08). No wanted item
-                        # is involved here (jobs are independent of
-                        # wanted_items), so record the MT row directly
-                        # instead of routing through finalize_translation.
-                        if output_path and not stats.get("skipped"):
-                            from services.mt_provisional import record_mt_output
+                    if (
+                        wanted_item_path_refusal({**context, "file_path": file_path})
+                        or not is_safe_path(file_path, s.media_path)
+                        or not os.path.isfile(file_path)
+                    ):
+                        failed += 1
+                        continue
 
-                            out_fmt = stats.get("format") or (
-                                "ass" if output_path.endswith(".ass") else "srt"
+                    # Keep aliases of this profile's language recoverable (#254).
+                    target = resolve_translation_target(file_path, context)
+                    targets = RetranslationTargets(file_path, target.code)
+                    targets.stage()
+                    result = None
+                    try:
+                        with targets.guard():
+                            result = translate_file(
+                                file_path,
+                                force=True,
+                                arr_context=context or None,
+                                target_language=target.code,
+                                target_language_name=target.name,
+                                source_language=target.source,
                             )
-                            record_mt_output(file_path, output_path, target.code, out_fmt)
+                    finally:
+                        installed = targets.finish(result)
+                    if installed:
+                        stats = result.get("stats") or {}
+                        output_path = result["output_path"]
+                        # Only a verified output resolves an outdated job and
+                        # qualifies for machine-translation provenance.
+                        if job.get("id"):
+                            update_job(job["id"], "completed", result=result)
+                        from services.mt_provisional import record_mt_output
+
+                        out_fmt = stats.get("format") or (
+                            "ass" if output_path.endswith(".ass") else "srt"
+                        )
+                        record_mt_output(file_path, output_path, target.code, out_fmt)
+                        succeeded += 1
                     else:
                         failed += 1
                 except Exception as e:
-                    processed += 1
                     failed += 1
                     logger.warning("Re-translate batch: error on %s: %s", file_path, e)
-
-                socketio.emit(
-                    "retranslation_progress",
-                    {
-                        "processed": processed,
-                        "total": total,
-                        "succeeded": succeeded,
-                        "failed": failed,
-                        "current_file": file_path,
-                    },
-                )
+                finally:
+                    socketio.emit(
+                        "retranslation_progress",
+                        {
+                            "processed": processed,
+                            "total": total,
+                            "succeeded": succeeded,
+                            "failed": failed,
+                            "current_file": file_path,
+                        },
+                    )
 
             emit_event(
                 "translation_complete",

@@ -1,7 +1,7 @@
 """Detect full sidecars whose timing does not fit the video (see subtitle_timing).
 
-A constant delay is repaired by shifting the file; a track for another cut or
-episode is quarantined and searched again. Both only on a trusted verdict:
+Shift a constant delay and hold a track that drifts or jumps for review.
+Quarantine a different episode and search again only on a trusted verdict:
 an embedded text track as the reference, or — against another sidecar — a
 mismatching file that also runs past the end of the video (prod 2026-11:
 Mushoku Tensei S01E21's English track ended 81 s after the episode).
@@ -32,7 +32,7 @@ def detect(ctx) -> list[Issue]:
     from subtitle_dialogue import dialogue_starts
 
     issues: list[Issue] = []
-    references: dict[str, object] = {}
+    references: dict[str, subtitle_timing.Reference | None] = {}
     for t in ctx.targets:
         if not _is_full_sidecar(t):
             continue
@@ -47,22 +47,23 @@ def detect(ctx) -> list[Issue]:
         except Exception as exc:  # noqa: BLE001 — no verdict, never a failed scan
             logger.debug("Timing alignment skipped for %s: %s", t.path, exc)
             continue
-        if alignment is None or alignment.verdict not in (
-            subtitle_timing.SHIFT,
-            subtitle_timing.MISMATCH,
-        ):
+        if alignment is None:
             continue
         is_shift = alignment.verdict == subtitle_timing.SHIFT
-        trusted = reference.trusted or (not is_shift and _overruns(t.path, ctx.video_path))
-        if is_shift:
+        if alignment.review_kind:
+            trusted = False
+            snippet = f"Possible {alignment.review_kind} against {reference.source}. Review timing in Studio."
+            action = None
+        elif is_shift:
+            trusted = reference.trusted
             snippet = f"{alignment.offset_s:+.1f} s against {reference.source}"
             action = SHIFT_ACTION if trusted else None
-        else:
-            snippet = (
-                f"{alignment.match:.0%} of lines start with {reference.source} "
-                f"(best offset {alignment.offset_s:+.1f} s)"
-            )
+        elif alignment.verdict == subtitle_timing.MISMATCH:
+            trusted = reference.trusted or _overruns(t.path, ctx.video_path)
+            snippet = f"{alignment.match:.0%} of lines start with {reference.source}"
             action = QUARANTINE_ACTION if trusted else None
+        else:
+            continue
         issues.append(
             Issue(
                 type=IssueType.TIMING_OFFSET if is_shift else IssueType.TIMING_MISMATCH,
@@ -89,3 +90,33 @@ def _overruns(subtitle_path: str, video_path: str) -> bool:
         return bool(subtitle_plausibility.file_overruns_video(subtitle_path, video_path))
     except Exception:  # noqa: BLE001
         return False
+
+
+def still_mismatched(finding: dict, video: str) -> bool:
+    """Never quarantine by a stale verdict, including one made before drift checks."""
+    from pathlib import Path
+
+    import subtitle_timing
+    from services.subtitle_health.raw_io import md5_bytes
+    from subtitle_dialogue import dialogue_starts
+
+    path = Path(finding["target_path"])
+    if (
+        not video
+        or finding.get("status") != "open"
+        or finding.get("suggested_fix") != QUARANTINE_ACTION
+        or finding.get("target_kind") != TargetKind.SIDECAR
+        or path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_size > 8 * 1024**2
+    ):
+        return False
+    reference = subtitle_timing.find_reference(video, finding.get("lang") or "")
+    if reference is None or not (reference.trusted or _overruns(str(path), video)):
+        return False
+    raw = path.read_bytes()
+    if md5_bytes(raw) != finding.get("raw_hash"):
+        return False
+    starts = dialogue_starts(raw)
+    current = subtitle_timing.align(reference.starts, starts) if starts else None
+    return current is not None and current.verdict == subtitle_timing.MISMATCH

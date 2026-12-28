@@ -24,6 +24,7 @@ def options():
 
 
 def _options():
+    from translator._helpers import _is_whisper_enabled
     from whisper.faster_whisper_backend import HAS_FASTER_WHISPER
 
     settings = presets.settings()
@@ -31,7 +32,8 @@ def _options():
     speech = []
     manager = get_translation_manager()
     translators = []
-    if HAS_FASTER_WHISPER:
+    enabled = _is_whisper_enabled()
+    if enabled and HAS_FASTER_WHISPER:
         root = Path("/opt/studio/models")
         if root.is_dir():
             for path in sorted(root.iterdir()):
@@ -41,15 +43,20 @@ def _options():
                             id="local:" + path.name,
                             name="Whisper · " + path.name,
                             local=True,
+                            word_timestamps=True,
                             blocked=insufficient_memory(path.name),
                         )
                     )
-    for item in get_whisper_manager().get_all_backends():
+    for item in get_whisper_manager().get_all_backends() if enabled else ():
         if not item["configured"] or (item["name"] == "faster_whisper" and not HAS_FASTER_WHISPER):
             continue
         config = get_whisper_manager().backend_config(item["name"])
         routing = (
-            dict(local=True, blocked=insufficient_memory(config.get("model_size") or "medium"))
+            dict(
+                local=True,
+                word_timestamps=True,
+                blocked=insufficient_memory(config.get("model_size") or "medium"),
+            )
             if item["name"] == "faster_whisper"
             else destination(config.get("endpoint", "http://subgen:9000"))
         )
@@ -101,7 +108,7 @@ def _options():
 
     for translator in translators:
         translator["reviewer"] = supported(translator["id"])
-    return {"speech": speech, "translation": translators}
+    return {"speech": speech, "translation": translators, "whisper_enabled": enabled}
 
 
 # The Studio speech semaphore serializes selection and inference. Releasing

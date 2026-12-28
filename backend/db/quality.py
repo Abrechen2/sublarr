@@ -55,6 +55,10 @@ def is_user_modified(file_path: str) -> bool:
     return _get_repo().is_user_modified(file_path)
 
 
+def user_modified_paths() -> set[str]:
+    return _get_repo().user_modified_paths()
+
+
 def clear_user_modified(file_path: str) -> int:
     """Remove the hand-edited marker (after a deliberate replace)."""
     return _get_repo().clear_user_modified(file_path)

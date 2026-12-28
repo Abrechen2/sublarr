@@ -457,17 +457,14 @@ export interface SyncPreviewResult {
 }
 
 export interface AutoSyncResult {
-  status: string
-  file_path: string
-  engine: string
-  backup_path?: string
-  message?: string
+  status: 'started'
+  job_id: string
 }
 
 export interface AutoSyncBulkResult {
   status: string
   total_items: number
-  message: string
+  job_id: string
 }
 
 export interface SyncBatchProgress {

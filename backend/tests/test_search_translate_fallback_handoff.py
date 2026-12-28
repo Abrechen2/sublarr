@@ -250,3 +250,17 @@ class TestEmbeddedSourceHandoff:
         self._run(monkeypatch, item_id, any_source=False)
 
         assert self._queued(item_id) == [("sidecar_translate", "pending", "ja")]
+
+    def test_speech_handoff_requires_both_switches_and_queues_once(
+        self, app_ctx, monkeypatch, tmp_path
+    ):
+        from db.config import save_config_entries
+
+        item_id, _ = self._item(tmp_path, [])
+        for on, auto in [("true", "false"), ("false", "true"), ("true", "true")]:
+            save_config_entries({"whisper_enabled": on, "whisper_auto_fallback": auto})
+            self._run(monkeypatch, item_id)
+            if auto == "false" or on == "false":
+                assert self._queued(item_id) == []
+        self._run(monkeypatch, item_id)
+        assert self._queued(item_id) == [("sidecar_translate", "pending", "en")]

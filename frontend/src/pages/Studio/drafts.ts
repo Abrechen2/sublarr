@@ -1,4 +1,5 @@
-import { mixedScriptWord } from './language';
+import { normalized } from './analysis';
+import { mixedScriptWord, spokenLanguage } from './language';
 import { saveJob, type Cache } from './storage';
 async function part<T>(settings: Settings, key: string, load: () => Promise<{ data: T }>) {
   const { signal, cache, projectId } = settings;
@@ -16,8 +17,13 @@ import { isAxiosError } from 'axios';
 import { api } from '@/api/core';
 import { readDoc, visible, editDialogue, invalid, type Cue } from './document';
 
+export function speechBusy(error: unknown) {
+  return isAxiosError(error) && error.response?.status === 429;
+}
+
 export type Model = {
   reviewer?: boolean;
+  word_timestamps?: boolean;
   id: string;
   name: string;
   local: boolean;
@@ -159,9 +165,15 @@ export async function speechDraft(
   const cue = cues[index];
   const replace = whole || minute;
   const rows: Cue[] = [];
-  const first = whole ? 0 : cue.start;
-  let end = whole ? 60000 : minute ? first + 60000 : cue.end;
-  if (end - first < 100 || (!replace && end - first > 90000)) throw Error('duration');
+  const language = spokenLanguage(source);
+  if (!language) throw Error('language');
+  if (!replace && (cue.locked || complex(cue))) throw Error('complex');
+  const duration = cue.end - cue.start;
+  if (!replace && (duration < 100 || duration > 90000)) throw Error('duration');
+  // Give the model context on each side without exceeding the 90 s per-request limit.
+  const pad = replace ? 0 : Math.min(2000, Math.floor((90000 - duration) / 2));
+  const first = whole ? 0 : Math.max(0, cue.start - pad);
+  let end = whole ? 60000 : minute ? first + 60000 : Math.min(86400000, cue.end + pad);
   for (let start = first; start < end; start += 60000) {
     const at = Date.now();
     const last = replace ? Math.min(end, start + 60000) : end;
@@ -173,7 +185,8 @@ export async function speechDraft(
           approved_target: targetAddress(model),
           path,
           audio,
-          language: source,
+          language,
+          ...(model.word_timestamps && !replace ? { word_timestamps: true } : {}),
           vad,
           start_ms: start,
           end_ms: last,
@@ -204,10 +217,31 @@ export async function speechDraft(
     if (last >= end || end - last < 100) break;
     if (!cached) await wait(at, 4100, signal);
   }
-  if (!rows.length) throw Error('silent');
-  if (replace) return { rows, review: [], focus: 0, replace };
-  if (cue.locked || complex(cue)) throw Error('complex');
-  const text = editDialogue(cue.text, rows.map(plain).join(' '));
+  if (replace) {
+    if (!rows.length) throw Error('silent');
+    return { rows, review: [], focus: 0, replace };
+  }
+  // An overlap alone doesn't establish identity. Multiple candidates, a segment
+  // straddling a cut or a tiny fragment in a long gap must keep the original.
+  const overlap = (row: Cue) => Math.min(row.end, cue.end) - Math.max(row.start, cue.start);
+  const matches = rows.filter(row => overlap(row) > 0);
+  const match = matches[0];
+  const heard = match && normalized(plain(match));
+  const neighbour =
+    heard &&
+    heard !== normalized(cue.text) &&
+    [cues[index - 1], cues[index + 1]].some(other => other && normalized(other.text) === heard);
+  if (
+    matches.length !== 1 ||
+    neighbour ||
+    !plain(match) ||
+    overlap(match) < (match.end - match.start) * 0.8 ||
+    overlap(match) < duration * 0.35 ||
+    cues.some((other, i) => i !== index && other.start < match.end && other.end > match.start)
+  ) {
+    return { rows: cues, review: [index], focus: index, replace };
+  }
+  const text = editDialogue(cue.text, plain(match));
   return {
     rows: cues.map((c, i) => (i === index ? { ...c, text } : c)),
     focus: index,

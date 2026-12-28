@@ -236,6 +236,30 @@ class TestDownloadGate:
         assert best is None
         assert statuses == ["timing_mismatch"]
 
+    def test_prefer_an_aligned_download_to_one_needing_timing_review(self):
+        speech = _speech()
+        cut = _result("cut", _srt([t if t < 300 else t + 6 for t in speech]))
+        right = _result("right", _srt(_translation_of(speech)))
+        best, statuses = self._run([cut, right], Reference(speech, True, "emb"))
+        assert best is right
+        assert statuses == ["timing_review", "selected"]
+        assert cut.content == cut._test_content
+
+    def test_keep_only_recoverable_download_untouched_for_review(self):
+        speech = _speech()
+        drift = _result("drift", _srt([t * 0.96 for t in speech]))
+        best, statuses = self._run([drift], Reference(speech, True, "emb"))
+        assert best is drift
+        assert statuses == ["timing_review", "selected"]
+        assert best.content == drift._test_content
+
+    def test_a_sidecar_alone_cannot_shift_a_download(self):
+        speech = _speech()
+        late = _result("late", _srt(_translation_of(speech, offset=6.0)))
+        best, statuses = self._run([late], Reference(speech, False, "side"))
+        assert best.content == late._test_content
+        assert "timing_shifted" not in statuses
+
     def test_no_reference_changes_nothing(self):
         cand = _result("any", _srt(_speech(seed=99)))
         best, statuses = self._run([cand], None)

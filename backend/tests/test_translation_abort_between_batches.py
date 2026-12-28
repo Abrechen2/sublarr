@@ -148,8 +148,16 @@ class TestAbortedTranslationIsNotAFailedAttempt:
         }
         runner._repo = repo
 
-        with patch.object(
-            runner, "_translate_sidecar", side_effect=TranslationAbortedError("asked to stop")
+        # A disabled queue must never claim work. Exercise cancellation
+        # after a legitimately enabled worker has claimed the subtitle.
+        with (
+            patch(
+                "services.subtitle_automation_runner.get_settings",
+                return_value=MagicMock(wanted_auto_translate=True),
+            ),
+            patch.object(
+                runner, "_translate_sidecar", side_effect=TranslationAbortedError("asked to stop")
+            ),
         ):
             handled = runner.process_one(
                 task_types={SubtitleAutomationQueueEntry.TASK_SIDECAR_TRANSLATE}
