@@ -468,6 +468,7 @@
     "timing_cut": "Schnitt erkannt. Prüfe beide Seiten des Übergangs.",
     "timing_aligned": "Der Dialog passt bereits.",
     "timing_conflict": "Die Messungen widersprechen sich. Prüfe die gewählte Tonspur und die Szene.",
+    "timing_ambiguous_cut": "Schnitt erkannt. Prüfe im Video, zu welcher Szene diese Zeilen gehören.",
     "timing_uncertain": "Kein eindeutiger Treffer. Setze zwei Punkte von Hand.",
     "timing_bounds": "Zeilen würden sich am Schnitt überschneiden oder außerhalb des Videos liegen.",
     "timing_limit": "Versatz über der Sicherheitsgrenze. Prüfe die Videofassung.",

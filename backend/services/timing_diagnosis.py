@@ -29,6 +29,8 @@ class Diagnosis:
     # (first candidate start, clock scale, shift), reference = candidate * scale + shift
     segments: tuple[tuple[float, float, float], ...] = ()
     match: float = 0.0
+    # Candidate starts either side of an unconfirmed cut. Never publish a map for these.
+    review_starts: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,19 @@ def _stable(fit, start, end):
     return True
 
 
+def _anchored(first: int, left: _Fit, right: _Fit, times: list[float]) -> bool:
+    """A strong scene fit cannot decide which side a missing line belongs to."""
+    for i, own, other in ((first - 1, left, right), (first, right, left)):
+        if i not in own.hits:
+            return False
+        if i in other.hits:
+            # At subtitle frame precision either placement could be correct.
+            if abs(other.hits[i] - other.shift) <= abs(own.hits[i] - own.shift) + 0.04:
+                return False
+    # Matches are unique within each fit, but the two fits are independent.
+    return times[first] + right.hits[first] > times[first - 1] + left.hits[first - 1] + 1e-6
+
+
 def _cut(times, fits):
     """Find a change of offset. Each transition costs seven independent matches.
 
@@ -123,7 +138,38 @@ def _cut(times, fits):
             return None
         segments.append((times[first] if j else 0.0, 1.0, fit.shift))
         total += hits
-    return Diagnosis("cut", tuple(segments), round(total / len(times), 3))
+    # Keep the cut veto against global shifts even if the exact transition
+    # cannot be located. Falling through to a majority fit would move both scenes.
+    review = []
+    for (_, left), (first, right) in zip(path, path[1:]):
+        if not _anchored(first, left, right, times):
+            # Include the nearest confirmed line on each side so the preview
+            # can compare real speech either side of an unanchored cue.
+            before = max(i for i in left.hits if i < first)
+            after = min(i for i in right.hits if i >= first)
+            review.extend(times[i] for i in sorted({before, first - 1, first, after}))
+    return Diagnosis(
+        "cut", () if review else tuple(segments), round(total / len(times), 3), tuple(review)
+    )
+
+
+def _edge_review(ref, times, fit, limit):
+    """A brief opening or ending can be too short to fit a separate segment.
+
+    A second peak may not even rank in the top six across the entire film.
+    Recheck weak edges locally. Eight cues can veto a bulk edit but never
+    justify shifting a scene on their own.
+    """
+    for start in (0, len(times) - 8):
+        if sum(i in fit.hits for i in range(start, start + 8)) >= 4:
+            continue
+        edge = times[start : start + 8]
+        for local in _fits(ref, edge, limit, 2):
+            if len(local.hits) < 7 or abs(local.shift - fit.shift) <= 2 * _TOLERANCE:
+                continue
+            if median(abs(hit - local.shift) for hit in local.hits.values()) <= 0.12:
+                return (edge[0], edge[-1])
+    return ()
 
 
 def _clocks(ref, times):
@@ -188,6 +234,9 @@ def analyse(reference, candidate, limit=MAX_OFFSET_S) -> Diagnosis | None:
     if cut is not None:
         return cut
     if reliable(fits):
+        review = _edge_review(reference, candidate, fits[0], limit)
+        if review:
+            return Diagnosis("cut", match=match, review_starts=review)
         shift = fits[0].shift
         kind = "aligned" if abs(shift) <= 0.5 else "offset"
         return Diagnosis(kind, ((0.0, 1.0, shift),), match)

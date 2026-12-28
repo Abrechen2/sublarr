@@ -78,8 +78,22 @@ def _map(pair, segments):
     return [round(t * scale + shift * 1000) for t in (start, end)]
 
 
+def _cut_review(source, indices):
+    # Keep the number of local speech checks bounded even with dense ASS effects.
+    return {
+        "source": source,
+        "kind": "ambiguous_cut",
+        "rows": [],
+        "samples": [{"index": i} for i in indices[:8]],
+    }
+
+
 def _suggest(rows, dialogue, verdict, source, limit_ms):
     """Check all rows including signs, not just the spoken lines used for the fit."""
+    if verdict.review_starts:
+        starts = {round(s * 1000) for s in verdict.review_starts}
+        indices = [i for i in dialogue if rows[i][0] in starts]
+        return _cut_review(source, sorted(indices, key=lambda i: rows[i][0]))
     segments = verdict.segments
     if not segments:
         return {"source": source, "kind": "uncertain", "rows": []}
@@ -93,7 +107,18 @@ def _suggest(rows, dialogue, verdict, source, limit_ms):
     for start, _, _ in segments[1:]:
         before = [i for i in ordered if rows[i][0] / 1000 < start]
         after = [i for i in ordered if rows[i][0] / 1000 >= start]
-        if not before or not after or max(corrected[i][1] for i in before) > corrected[after[0]][0]:
+        if not before or not after:
+            return {"source": source, "kind": "bounds", "rows": []}
+        last = rows[before[-1]][0]
+        first = rows[after[0]][0]
+        # An intervening sign has no dialogue anchor. A cue spanning the cut
+        # cannot safely be mapped using only the section in which it starts.
+        unclear = [i for i, (a, b) in enumerate(rows) if last < a < first or a < first < b]
+        if unclear:
+            return _cut_review(source, unclear)
+        if any(
+            a < first and corrected[i][1] > corrected[after[0]][0] for i, (a, _) in enumerate(rows)
+        ):
             return {"source": source, "kind": "bounds", "rows": []}
         checks.update([before[-1], after[0]])
     return {
@@ -137,6 +162,8 @@ def analyze(media: Path, audio: int, rows, limit_ms: int, *, mode="auto", dialog
         proposals = []
         for track in tracks:
             fit = diagnose(track.starts, times)
+            if fit.review_starts:
+                return _suggest(rows, dialogue, fit, "embedded", limit_ms)
             if fit.segments:
                 proposals.append(fit)
         if proposals:
@@ -155,7 +182,7 @@ def analyze(media: Path, audio: int, rows, limit_ms: int, *, mode="auto", dialog
         and (shift is None or abs(verdict.segments[0][2] * 1000 - shift) > 750)
     ):
         return {"source": "audio", "kind": "conflict", "rows": []}
-    if verdict.segments:
+    if verdict.segments or verdict.review_starts:
         return _suggest(rows, dialogue, verdict, "audio", limit_ms)
     # A global peak alone is useful as a manual hint but never a verified correction.
     if shift is not None and abs(shift) > limit_ms:

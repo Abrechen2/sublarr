@@ -14,7 +14,16 @@ import type { Track } from './workspace';
 
 type Report = {
   source: 'embedded' | 'audio';
-  kind: 'aligned' | 'offset' | 'drift' | 'cut' | 'conflict' | 'uncertain' | 'bounds' | 'limit';
+  kind:
+    | 'aligned'
+    | 'offset'
+    | 'drift'
+    | 'cut'
+    | 'ambiguous_cut'
+    | 'conflict'
+    | 'uncertain'
+    | 'bounds'
+    | 'limit';
   rows: [number, number][];
   match?: number;
   samples?: { index: number }[];
@@ -355,6 +364,17 @@ export function TimingAssistant({
     );
   const conflict = useMemo(() => {
     if (!plan || !cues.some(c => c.locked)) return false;
+    // A locked cue keeps its original time. Revalidate each cut after that
+    // substitution, including non-dialogue layers such as fixed signs.
+    for (const cut of current?.cuts ?? []) {
+      let leftEnd = -Infinity;
+      let rightStart = Infinity;
+      cues.forEach((cue, i) => {
+        if (cue.start < cut) leftEnd = Math.max(leftEnd, plan.rows[i].end);
+        else rightStart = Math.min(rightStart, plan.rows[i].start);
+      });
+      if (leftEnd > rightStart) return true;
+    }
     const order = [...indices].sort((a, b) => cues[a].start - cues[b].start);
     return order.some((i, pos) => {
       if (!pos) return false;
@@ -367,7 +387,7 @@ export function TimingAssistant({
         Math.min(0, b.start - a.end) < Math.min(0, cues[i].start - cues[prev].end)
       );
     });
-  }, [plan, cues, indices]);
+  }, [plan, cues, indices, current]);
   const [shown, showMore] = useState(40);
   function timingIssue(message: string, lines: number[]) {
     if (!lines.length) return null;
@@ -421,6 +441,15 @@ export function TimingAssistant({
           {current.cuts?.map(c => (
             <span key={c}>{t('studio.timingAt', { at: time(c) })}</span>
           ))}
+          {current.kind === 'ambiguous_cut' && (
+            <div className="st-row">
+              {current.samples?.map(({ index }) => (
+                <button key={index} type="button" onClick={() => move(index)}>
+                  {t('studio.line')} #{index + 1}
+                </button>
+              ))}
+            </div>
+          )}
           {current.hint_ms != null && manual && (
             <button onClick={() => manual(current.hint_ms!)}>
               {t('studio.timingManual', { offset: delta(current.hint_ms) })}

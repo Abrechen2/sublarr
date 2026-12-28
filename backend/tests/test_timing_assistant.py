@@ -225,3 +225,56 @@ def test_mp4_track_label_and_timeout_fall_back_to_audio(tmp_path):
         agreement_tracks.clear_cache()
         assert studio_sync.analyze(media, 0, _rows(), 45000)["source"] == "audio"
         extract.assert_called_once()
+
+
+def _two_scenes():
+    rows = _rows()
+    # Long pauses on both sides of the last line of the first scene.
+    for i in range(79, len(rows)):
+        gap = 15000 if i == 79 else 75000
+        rows[i] = [t + gap for t in rows[i]]
+    shifted = [[t + (5100 if i >= 80 else 0) for t in pair] for i, pair in enumerate(rows)]
+    return rows, shifted
+
+
+@pytest.mark.parametrize("source", ["embedded", "audio"])
+def test_cut_missing_boundary_cue_never_uses_the_earliest_tied_split(tmp_path, source):
+    rows, shifted = _two_scenes()
+    reference = [s / 1000 for i, (s, _) in enumerate(rows) if i != 79]
+    tracks = [SimpleNamespace(starts=reference)] if source == "embedded" else []
+    with (
+        patch("services.agreement_tracks.embedded_tracks", return_value=(tracks, False)),
+        patch("services.studio_sync._audio", return_value=(0, reference)) as audio,
+    ):
+        result = studio_sync.analyze(
+            tmp_path, 0, shifted, 45000, mode="auto" if tracks else "audio"
+        )
+    assert result["source"] == source
+    assert result["kind"] == "ambiguous_cut"
+    assert result["rows"] == [] and "hint_ms" not in result
+    assert [s["index"] for s in result["samples"]] == [78, 79, 80]
+    assert audio.call_count == (0 if tracks else 1)
+
+
+def test_cut_requires_a_clear_side_for_non_dialogue_rows(tmp_path):
+    rows, shifted = _two_scenes()
+    dialogue = list(range(len(shifted)))
+    reference = [SimpleNamespace(starts=[s / 1000 for s, _ in rows])]
+    with patch("services.agreement_tracks.embedded_tracks", return_value=(reference, False)):
+        assert studio_sync.analyze(tmp_path, 0, shifted, 45000)["rows"] == rows
+        start = shifted[80][0]
+        for sign in ([start - 20000, start - 15000], [start - 2500, start + 300]):
+            answer = studio_sync.analyze(tmp_path, 0, [*shifted, sign], 45000, dialogue=dialogue)
+            assert answer["kind"] == "ambiguous_cut" and not answer["rows"]
+            assert {"index": len(shifted)} in answer["samples"]
+
+
+def test_unresolved_cut_keeps_veto_on_whole_file_shift():
+    import subtitle_timing
+
+    rows, shifted = _two_scenes()
+    ref = [s / 1000 for i, (s, _) in enumerate(rows) if i != 79]
+    candidate = [s / 1000 for s, _ in shifted]
+    finding = subtitle_timing.diagnose(ref, candidate)
+    assert finding.kind == "cut" and not finding.segments
+    assert subtitle_timing.align(ref, candidate).review_kind == "cut"

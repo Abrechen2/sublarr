@@ -215,3 +215,13 @@ def test_multiple_edits_need_distinct_timing_changes():
         (candidate[60], 1, -6),
         (candidate[180], 1, -10),
     )
+
+
+@pytest.mark.parametrize("cut", [8, 9, 231, 232])
+@pytest.mark.parametrize("seed", [1, 4])
+def test_short_first_or_last_scene_can_veto_the_majority_shift(seed, cut):
+    reference = _speech(n=240, seed=seed)
+    candidate = [t + (4 if i < cut else 10) for i, t in enumerate(reference)]
+    result = timing.diagnose(reference, candidate)
+    assert result.kind == "cut" and not result.segments and result.review_starts
+    assert timing.align(reference, candidate).review_kind == "cut"

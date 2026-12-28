@@ -468,6 +468,7 @@
     "timing_cut": "Cut detected. Check both sides of the transition.",
     "timing_aligned": "Dialogue is already aligned.",
     "timing_conflict": "The measurements disagree. Check the selected audio track and scene.",
+    "timing_ambiguous_cut": "Cut detected. Check the video to see which scene these cues belong to.",
     "timing_uncertain": "No reliable match. Set two points manually.",
     "timing_bounds": "Cues would overlap at the cut or fall outside the video.",
     "timing_limit": "Offset exceeds the safety limit. Check the video edition.",

@@ -165,3 +165,35 @@ it('makes every invalid line reachable in a large track', () => {
   expect(move).toHaveBeenCalledWith(59);
   expect(api.post).not.toHaveBeenCalled();
 });
+
+it('opens an unresolved cut at the affected lines without applying a guess', async () => {
+  vi.mocked(api.post).mockResolvedValue({
+    data: { source: 'embedded', kind: 'ambiguous_cut', rows: [], samples: [{ index: 4 }] },
+  });
+  setup();
+  await screen.findByText('studio.timing_ambiguous_cut');
+  fireEvent.click(screen.getByRole('button', { name: /#5$/ }));
+  expect(move).toHaveBeenCalledWith(4);
+  expect(screen.queryByText('studio.timingApply')).toBeNull();
+  expect(edit).not.toHaveBeenCalled();
+});
+
+it('rechecks the cut against a locked sign after restoring its unchanged time', async () => {
+  const rows = cues.map((c, i) => ({
+    ...c,
+    text: i === 2 ? '{\\an8}Sign' : c.text,
+    start: i === 2 ? 3000 : c.start,
+    end: i === 2 ? 6750 : c.end,
+  }));
+  vi.mocked(api.post).mockResolvedValue({
+    data: {
+      ...result,
+      kind: 'cut',
+      cuts: [7000],
+      rows: rows.map((c, i) => [c.start, c.end].map(t => t - (i < 3 ? 800 : 400))),
+    },
+  });
+  setup({ ...track, doc: { ...track.doc, cues: rows } });
+  await screen.findByText('studio.timingLocked');
+  expect(screen.queryByText('studio.timingApply')).toBeNull();
+});
