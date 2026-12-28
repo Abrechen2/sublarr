@@ -13,7 +13,10 @@ import math
 import time
 from collections.abc import Callable
 
+from pysubs2 import SSAEvent
+
 from whisper.base import TranscriptionResult, WhisperBackend, WordTiming
+from whisper.cues import add_reading_time, join_fragments, reading_limits, segment_cues
 
 logger = logging.getLogger(__name__)
 
@@ -200,6 +203,7 @@ class FasterWhisperBackend(WhisperBackend):
         progress_callback: Callable[[float], None] | None = None,
         *,
         word_timestamps: bool = False,
+        subtitle_draft: bool = False,
         initial_prompt: str | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio using faster-whisper with VAD filtering.
@@ -249,42 +253,47 @@ class FasterWhisperBackend(WhisperBackend):
                 vad_filter=vad_filter,
                 vad_parameters={
                     "min_silence_duration_ms": 500,
-                    # Padding changes the first reported word onset by up to a full pad.
-                    "speech_pad_ms": 100 if word_timestamps else 400,
+                    # Allow quiet syllables at phrase edges in whole-file drafts.
+                    # Studio onset measurements need the tighter window.
+                    "speech_pad_ms": 250 if subtitle_draft else (100 if word_timestamps else 400),
                 },
                 word_timestamps=word_timestamps,
                 **({"initial_prompt": initial_prompt} if initial_prompt else {}),
             )
 
-            # Build SRT content from segments
-            srt_lines = []
+            cues = []
             words: list[WordTiming] = []
-            segment_count = 0
             duration = info.duration if info.duration else 0.0
-
+            duration_ms = round(duration * 1000)
             for segment in segments_gen:
-                segment_count += 1
-                start, end = segment.start, segment.end
                 if word_timestamps:
-                    anchors = _word_timings(getattr(segment, "words", None), duration)
-                    if anchors:
-                        words.extend(anchors)
-                        start = anchors[0].start_ms / 1000
-                        end = anchors[-1].end_ms / 1000
-                start_ts = _format_srt_timestamp(start)
-                end_ts = _format_srt_timestamp(end)
-                text = segment.text.strip()
-
-                srt_lines.append(str(segment_count))
-                srt_lines.append(f"{start_ts} --> {end_ts}")
-                srt_lines.append(text)
-                srt_lines.append("")  # Blank line separator
+                    words.extend(_word_timings(getattr(segment, "words", None), duration))
+                    cues.extend(segment_cues(segment, duration_ms))
+                else:
+                    cues.append(
+                        SSAEvent(
+                            start=round(segment.start * 1000),
+                            end=round(segment.end * 1000),
+                            text=segment.text.strip(),
+                        )
+                    )
 
                 # Progress callback based on segment position vs total duration
                 if progress_callback and duration > 0:
                     ratio = min(segment.end / duration, 1.0)
                     progress_callback(ratio)
 
+            limits: tuple[int, ...] = ()
+            if word_timestamps and subtitle_draft:
+                cues = join_fragments(cues)
+                limits = reading_limits(cues, duration_ms)
+                add_reading_time(cues, limits, adjust_start=True)
+            segment_count = len(cues)
+            srt_lines: list[str] = []
+            for index, cue in enumerate(cues, 1):
+                start_ts = _format_srt_timestamp(cue.start / 1000)
+                end_ts = _format_srt_timestamp(cue.end / 1000)
+                srt_lines.extend((str(index), f"{start_ts} --> {end_ts}", cue.text.strip(), ""))
             srt_content = "\n".join(srt_lines)
             elapsed_ms = (time.time() - start_time) * 1000
 
@@ -300,6 +309,7 @@ class FasterWhisperBackend(WhisperBackend):
             return TranscriptionResult(
                 srt_content=srt_content,
                 words=tuple(words),
+                reading_limits=limits,
                 detected_language=info.language,
                 language_probability=info.language_probability,
                 duration_seconds=duration,

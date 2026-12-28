@@ -1144,6 +1144,8 @@ class Settings:
         # breaks from 319 to 129. A blind third-model judge scored the two
         # templates level, so the mapping costs nothing in German.
         #
+        # Describe the prefix in prose. Some models echo a placeholder letter
+        # verbatim, which the numeric line mapper must leave in the dialogue.
         # The numbers are not themselves a mapping — the model renumbers
         # contiguously once it merges two lines — they mark where one output
         # line ends, which is what llm_utils.repair_line_mapping needs to undo
@@ -1151,7 +1153,7 @@ class Settings:
         return (
             f"Translate these anime subtitle lines from {source_name} to {target_name}.\n"
             f"Each input line is numbered. Return EXACTLY one output line per input line,\n"
-            f"prefixed with the same number, in the form 'N: translation'.\n"
+            f"prefixed with the same number followed by a colon and a space.\n"
             f"Never renumber and never skip a number.\n"
             f"Never merge two input lines into one output line: an input line that is only\n"
             f"part of a sentence stays its own line, because the lines are timed subtitle\n"

@@ -23,7 +23,16 @@ def _pkg():
     return sys.modules["translator"]
 
 
-def _translate_with_manager(lines, source_lang, target_lang, arr_context=None, series_id=None):
+def _translate_with_manager(
+    lines,
+    source_lang,
+    target_lang,
+    arr_context=None,
+    series_id=None,
+    *,
+    retry_from=None,
+    resolved_profile=None,
+):
     """Translate lines using TranslationManager with profile-based backend selection.
 
     Resolves the backend and fallback chain from the language profile associated
@@ -36,6 +45,8 @@ def _translate_with_manager(lines, source_lang, target_lang, arr_context=None, s
         target_lang: ISO 639-1 target language code
         arr_context: Optional dict with sonarr_series_id or radarr_movie_id
         series_id: Optional Sonarr series ID for glossary lookup
+        retry_from: Prior answers to keep, with None marking lines requiring a fresh answer.
+        resolved_profile: Backend chain and approved glossary shared with quality evaluation.
 
     Returns:
         tuple[list[str], TranslationResult]: Translated lines and result metadata
@@ -69,24 +80,42 @@ def _translate_with_manager(lines, source_lang, target_lang, arr_context=None, s
     if _src_norm and _src_norm == _tgt_norm:
         raise ValueError(f"refusing same-language translation ({source_lang} → {target_lang})")
 
-    _backend_name, fallback_chain = _resolve_backend_for_context(arr_context, target_lang)
-
-    glossary_entries = _load_glossary_entries(series_id, target_lang)
+    if resolved_profile is None:
+        _, fallback_chain = _resolve_backend_for_context(arr_context, target_lang)
+        glossary_entries = _load_glossary_entries(series_id, target_lang)
+    else:
+        fallback_chain, glossary_entries = resolved_profile
 
     from translation.memory_scope import memory_scope
 
     manager = get_translation_manager()
     with memory_scope(manager, fallback_chain, glossary_entries, series_id):
         return _translate_scoped(
-            manager, lines, source_lang, target_lang, fallback_chain, glossary_entries
+            manager,
+            lines,
+            source_lang,
+            target_lang,
+            fallback_chain,
+            glossary_entries,
+            retry_from=retry_from,
         )
 
 
-def _translate_scoped(manager, lines, source_lang, target_lang, fallback_chain, glossary_entries):
+def _translate_scoped(
+    manager, lines, source_lang, target_lang, fallback_chain, glossary_entries, *, retry_from=None
+):
     # --- Translation memory cache lookup ---
     cache_enabled, similarity_threshold = _get_cache_config()
 
-    if cache_enabled and lines:
+    if retry_from is not None:
+        # A rejected answer may already be in memory. Treat the affected
+        # positions as misses, preserving the original context and good lines.
+        if len(retry_from) != len(lines):
+            raise ValueError("Invalid translation retry window")
+        cached_results = retry_from
+        uncached_indices = [i for i, text in enumerate(retry_from) if text is None]
+        uncached_lines = [lines[i] for i in uncached_indices]
+    elif cache_enabled and lines:
         cached_results, uncached_indices, uncached_lines = _apply_translation_cache(
             lines, source_lang, target_lang, similarity_threshold
         )
@@ -118,6 +147,17 @@ def _translate_scoped(manager, lines, source_lang, target_lang, fallback_chain, 
     # Translate only the uncached lines via LLM, in batch_size chunks
     _get_settings = _pkg().get_settings
     batch_size = getattr(_get_settings(), "batch_size", 15) or 15
+
+    # For a few scattered validation failures do not tell a local model that
+    # unrelated lines are one scene. Bound extra calls and keep paid batching.
+    if (
+        retry_from is not None
+        and fallback_chain == ["ollama"]
+        and 1 < len(uncached_indices) <= 3
+        and uncached_indices[-1] - uncached_indices[0] + 1 > len(uncached_indices)
+        and getattr(_get_settings(), "translation_context_enabled", True)
+    ):
+        batch_size = 1
 
     all_translated, result = _translate_in_batches(
         manager,

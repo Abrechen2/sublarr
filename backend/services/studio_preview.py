@@ -39,8 +39,13 @@ def transcribe_selection(
             studio_video=True,
         )
         options: AlignmentOptions = {}
-        if word_timestamps and backend.supports_word_timestamps is True:
-            options["word_timestamps"] = True
+        if backend.supports_word_timestamps is True:
+            if word_timestamps:
+                # Single-cue replacement and sync compare speech, not display duration.
+                options["word_timestamps"] = True
+            elif backend.name == "faster_whisper":
+                options["word_timestamps"] = True
+                options["subtitle_draft"] = True
         return backend.transcribe(wav, language, task="transcribe", **options)
 
 

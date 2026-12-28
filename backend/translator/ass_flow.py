@@ -46,6 +46,7 @@ from translator.errors import (
     SPARSE_SOURCE,
     TranslationAbortedError,
 )
+from translator.quality import translate_and_review
 
 logger = logging.getLogger(__name__)
 
@@ -374,47 +375,25 @@ def translate_ass(
         # retries used to read settings.source_language directly, so a job
         # with an explicit source silently changed language mid-file.
         src_lang = source_language or settings.source_language
-        # Access _translate_with_manager via package namespace for test patching
-        _tw_manager = _core._pkg()._translate_with_manager
-        translated_texts, translation_result = _tw_manager(
+        # Embedded ASS only reports structural warnings, without extra backend calls.
+        review = translate_and_review(
             dialog_texts,
-            source_lang=src_lang,
-            target_lang=tgt_lang,
-            arr_context=arr_context,
-            series_id=series_id,
+            src_lang,
+            tgt_lang,
+            arr_context,
+            series_id,
+            fmt="ass",
+            validation_retries=0,
         )
-
-        if len(translated_texts) != len(dialog_texts):
+        if len(review.lines) != len(dialog_texts):
             return _core._fail_result(
-                f"Translation count mismatch: expected {len(dialog_texts)}, got {len(translated_texts)}"
-            )
-
-        # Quality check
-        quality_warnings = _core._check_translation_quality(dialog_texts, translated_texts)
-        for w in quality_warnings:
-            logger.warning("Quality: %s", w)
-
-        # LLM quality evaluation + per-line retry for low-quality lines
-        quality_scores = []
-        _q_cfg = _core._pkg()._get_quality_config
-        _q_enabled, _q_threshold, _q_max_retries = _q_cfg()
-        if _q_enabled:
-            _, _q_fallback_chain = _core._resolve_backend_for_context(arr_context, tgt_lang)
-            translated_texts, quality_scores = _core._evaluate_and_retry_lines(
-                dialog_texts,
-                translated_texts,
-                src_lang,
-                tgt_lang,
-                _q_fallback_chain,
-                None,
-                _q_threshold,
-                _q_max_retries,
+                f"Translation count mismatch: expected {len(dialog_texts)}, got {len(review.lines)}"
             )
 
         translated_count, restore_rejected = _restore_translations(
             subs,
             dialog_indices,
-            translated_texts,
+            review.lines,
             dialog_tags,
             dialog_orig_lengths,
             dialog_prefixes,
@@ -425,7 +404,7 @@ def translate_ass(
             subs,
             dialog_indices,
             dialog_texts,
-            translated_texts,
+            review.lines,
             src_lang,
             tgt_lang,
             restore_rejected,
@@ -446,7 +425,7 @@ def translate_ass(
         output_path, output_format = write_translation(subs, output_path, "ass", settings)
         logger.info("Saved translation: %s", output_path)
 
-        _core._write_quality_sidecar(output_path, quality_scores)
+        _core._write_quality_sidecar(output_path, review.scores)
         from translator._helpers import process_translated_output
 
         process_translated_output(output_path)
@@ -455,15 +434,13 @@ def translate_ass(
         maybe_write_nfo(
             output_path,
             {
-                "translation_backend": translation_result.backend_name
-                if "translation_result" in dir()
-                else "",
+                "translation_backend": review.backend_name,
                 "source_language": getattr(settings, "source_language", ""),
                 "target_language": tgt_lang or getattr(settings, "target_language", ""),
             },
         )
         _quality_stats = (
-            _core._compute_quality_stats(quality_scores, _q_threshold) if quality_scores else {}
+            _core._compute_quality_stats(review.scores, review.threshold) if review.scores else {}
         )
 
         return {
@@ -477,10 +454,10 @@ def translate_ass(
                 "signs_styles": list(signs_styles),
                 "format": output_format,
                 "source": "embedded_ass",
-                "quality_warnings": quality_warnings,
+                "quality_warnings": review.warnings,
                 "untranslated": len(dialog_untranslated),
                 "untranslated_events": dialog_untranslated,
-                "backend_name": translation_result.backend_name,
+                "backend_name": review.backend_name,
                 **_quality_stats,
             },
             "error": None,
@@ -559,74 +536,18 @@ def _translate_external_ass(
         # retries used to read settings.source_language directly, so a job
         # with an explicit source silently changed language mid-file.
         src_lang = source_language or settings.source_language
-        _tw_manager = _core._pkg()._translate_with_manager
-        translated_texts, translation_result = _tw_manager(
-            dialog_texts,
-            source_lang=src_lang,
-            target_lang=tgt_lang,
-            arr_context=arr_context,
-            series_id=series_id,
+        review = translate_and_review(
+            dialog_texts, src_lang, tgt_lang, arr_context, series_id, fmt="ass"
         )
-
-        # Validate translation output
-        is_valid, validation_errors = _core.validate_translation_output(
-            dialog_texts, translated_texts, format="ass"
-        )
-        if not is_valid:
-            logger.warning("Translation validation failed: %s", validation_errors)
-            # Retry logic: max 2 retries
-            for retry in range(2):
-                logger.info("Retrying translation (attempt %d/2)...", retry + 1)
-                translated_texts, translation_result = _tw_manager(
-                    dialog_texts,
-                    source_lang=src_lang,
-                    target_lang=tgt_lang,
-                    arr_context=arr_context,
-                    series_id=series_id,
-                )
-                is_valid, validation_errors = _core.validate_translation_output(
-                    dialog_texts, translated_texts, format="ass"
-                )
-                if is_valid:
-                    break
-                logger.warning("Retry %d validation failed: %s", retry + 1, validation_errors)
-
-            if not is_valid:
-                logger.error("Translation validation failed after retries: %s", validation_errors)
-                # Log for manual review but continue (non-fatal)
-
-        if len(translated_texts) != len(dialog_texts):
+        if len(review.lines) != len(dialog_texts):
             return _core._fail_result(
-                f"Translation count mismatch: expected {len(dialog_texts)}, got {len(translated_texts)}"
-            )
-
-        quality_warnings = _core._check_translation_quality(dialog_texts, translated_texts)
-        if validation_errors:
-            quality_warnings.extend([f"Validation: {e}" for e in validation_errors])
-        for w in quality_warnings:
-            logger.warning("Quality: %s", w)
-
-        # LLM quality evaluation + per-line retry for low-quality lines
-        quality_scores = []
-        _q_cfg = _core._pkg()._get_quality_config
-        _q_enabled, _q_threshold, _q_max_retries = _q_cfg()
-        if _q_enabled:
-            _, _q_fallback_chain = _core._resolve_backend_for_context(arr_context, tgt_lang)
-            translated_texts, quality_scores = _core._evaluate_and_retry_lines(
-                dialog_texts,
-                translated_texts,
-                src_lang,
-                tgt_lang,
-                _q_fallback_chain,
-                None,
-                _q_threshold,
-                _q_max_retries,
+                f"Translation count mismatch: expected {len(dialog_texts)}, got {len(review.lines)}"
             )
 
         translated_count, restore_rejected = _restore_translations(
             subs,
             dialog_indices,
-            translated_texts,
+            review.lines,
             dialog_tags,
             dialog_orig_lengths,
             dialog_prefixes,
@@ -637,7 +558,7 @@ def _translate_external_ass(
             subs,
             dialog_indices,
             dialog_texts,
-            translated_texts,
+            review.lines,
             src_lang,
             tgt_lang,
             restore_rejected,
@@ -656,7 +577,7 @@ def _translate_external_ass(
         output_path, output_format = write_translation(subs, output_path, "ass", settings)
         logger.info("Saved translation from external source: %s", output_path)
 
-        _core._write_quality_sidecar(output_path, quality_scores)
+        _core._write_quality_sidecar(output_path, review.scores)
         from translator._helpers import process_translated_output
 
         process_translated_output(output_path)
@@ -665,15 +586,13 @@ def _translate_external_ass(
         maybe_write_nfo(
             output_path,
             {
-                "translation_backend": translation_result.backend_name
-                if "translation_result" in dir()
-                else "",
+                "translation_backend": review.backend_name,
                 "source_language": src_lang,
                 "target_language": target_language or settings.target_language,
             },
         )
         _quality_stats = (
-            _core._compute_quality_stats(quality_scores, _q_threshold) if quality_scores else {}
+            _core._compute_quality_stats(review.scores, review.threshold) if review.scores else {}
         )
 
         return {
@@ -687,10 +606,10 @@ def _translate_external_ass(
                 "signs_styles": list(signs_styles),
                 "format": output_format,
                 "source": "provider_source_ass",
-                "quality_warnings": quality_warnings,
+                "quality_warnings": review.warnings,
                 "untranslated": len(dialog_untranslated),
                 "untranslated_events": dialog_untranslated,
-                "backend_name": translation_result.backend_name,
+                "backend_name": review.backend_name,
                 **_quality_stats,
             },
             "error": None,

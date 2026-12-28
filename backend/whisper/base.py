@@ -34,12 +34,14 @@ class TranscriptionResult:
     error: str | None = None
     success: bool = True
     words: tuple[WordTiming, ...] = ()
+    reading_limits: tuple[int, ...] = ()
 
 
 class AlignmentOptions(TypedDict, total=False):
     """Only passed to a backend offering local word alignment."""
 
     word_timestamps: bool
+    subtitle_draft: bool
     initial_prompt: str
 
 
@@ -78,6 +80,7 @@ class WhisperBackend(ABC):
         progress_callback: Callable[[float], None] | None = None,
         *,
         word_timestamps: bool = False,
+        subtitle_draft: bool = False,
         initial_prompt: str | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio file to SRT subtitle content.

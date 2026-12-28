@@ -117,6 +117,7 @@ class SubgenBackend(WhisperBackend):
         progress_callback: Callable[[float], None] | None = None,
         *,
         word_timestamps: bool = False,
+        subtitle_draft: bool = False,
         initial_prompt: str | None = None,
     ) -> TranscriptionResult:
         """Transcribe audio by sending it to the Subgen /asr endpoint.
@@ -130,7 +131,7 @@ class SubgenBackend(WhisperBackend):
         Returns:
             TranscriptionResult with SRT content
         """
-        if word_timestamps or initial_prompt:
+        if word_timestamps or initial_prompt or subtitle_draft:
             return TranscriptionResult(
                 success=False,
                 error="Local recognition options are unavailable on Subgen",

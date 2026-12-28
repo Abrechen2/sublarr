@@ -142,8 +142,10 @@ class WhisperManager:
             options: AlignmentOptions = {}
             if precise and backend.supports_word_timestamps:
                 options["word_timestamps"] = True
-                if glossary and backend.name == "faster_whisper":
-                    options["initial_prompt"] = glossary
+                if backend.name == "faster_whisper":
+                    options["subtitle_draft"] = True
+                    if glossary:
+                        options["initial_prompt"] = glossary
             result = backend.transcribe(
                 audio_path, language, progress_callback=progress_callback, **options
             )

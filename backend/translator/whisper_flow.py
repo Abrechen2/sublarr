@@ -79,6 +79,7 @@ def translate_speech(video, source, target, context):
             target_language=target,
             arr_context=context,
             source_language=language,
+            speech_limits=job.result.reading_limits,
         )
     if result.get("success"):
         output = result.get("output_path")

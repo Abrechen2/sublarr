@@ -638,3 +638,77 @@ def test_converted_source_uses_actual_saved_extension_for_score(pipeline, monkey
         assert result["status"] == "found", result
     backend.transcribe.assert_called_once()
     assert video.with_suffix(".de.srt").exists()
+
+
+def test_unresolved_silence_never_becomes_an_automatic_download(pipeline):
+    video, backend, translator, record = pipeline
+    backend.transcribe.return_value.srt_content = SRT.replace("07,000", "59,000")
+    result = run(video)
+    assert not result["success"]
+    translator.assert_not_called()
+    record.assert_not_called()
+    assert not video.with_suffix(".de.srt").exists()
+
+
+def test_only_automatic_speech_gets_more_time_for_longer_translation(pipeline):
+    import pysubs2
+
+    video, backend, translator, _ = pipeline
+    backend.transcribe.return_value.srt_content = SRT.replace("03,000", "01,400")
+    result = run(video)
+    assert result["success"], result
+    cues = pysubs2.load(result["output_path"])
+    assert cues[0].start == 1000 and 1650 <= cues[0].end <= 2500
+    assert (cues[1].start, cues[1].end) == (5000, 7000)
+
+
+@pytest.mark.parametrize("answer", [["はい", "いいえ", "朝", "夜"], ["Ja", "Nein", "Tag", ""]])
+def test_whisper_never_publishes_an_echo_or_drops_a_spoken_line(pipeline, answer):
+    video, backend, translator, _ = pipeline
+    backend.transcribe.return_value.segment_count = 4
+    backend.transcribe.return_value.srt_content = "\n".join(
+        f"{i}\n00:00:0{i},000 --> 00:00:0{i},900\n{text}\n"
+        for i, text in enumerate(["はい", "いいえ", "朝", "夜"], 1)
+    )
+    translator.return_value = (answer, _make_result(answer))
+    result = run(video)
+    assert not result["success"]
+    assert not video.with_suffix(".de.srt").exists()
+
+
+def test_speech_translation_uses_the_same_hold_limit_including_last_cue(pipeline):
+    import pysubs2
+
+    video, backend, translator, _ = pipeline
+    response = backend.transcribe.return_value
+    response.duration_seconds = 7.0
+    response.srt_content = (
+        SRT.replace("03,000", "01,800")
+        .replace("07,000", "05,800")
+        .replace("こんにちは", "今日は晴れています")
+        .replace("元気ですか", "今日も晴れています")
+    )
+    response.reading_limits = (2300, 6300)
+    answers = ["Heute scheint die Sonne wieder.", "Heute scheint die Sonne wieder."]
+    translator.return_value = (answers, _make_result(answers))
+    result = run(video)
+    assert result["success"], result
+    assert [c.end for c in pysubs2.load(result["output_path"])] == [2300, 6300]
+
+
+def test_auto_subgen_cannot_claim_a_longer_clip(pipeline, monkeypatch):
+    import wave
+
+    video, backend, translator, _ = pipeline
+
+    def extract(_video, _track, path):
+        with wave.open(path, "wb") as file:
+            file.setparams((1, 2, 16000, 0, "NONE", ""))
+            file.writeframes(bytes(32000))
+
+    monkeypatch.setattr("whisper.queue.extract_audio_to_wav", extract)
+    backend.name = "subgen"
+    backend.transcribe.return_value.backend_name = "subgen"
+    backend.transcribe.return_value.duration_seconds = 7
+    assert not run(video)["success"]
+    translator.assert_not_called()

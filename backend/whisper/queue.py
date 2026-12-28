@@ -13,7 +13,7 @@ import time
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from db.whisper import create_whisper_job, update_whisper_job
 from services.scheduler.cancellation import abort_requested
@@ -50,9 +50,13 @@ class WhisperJob:
     completed_at: datetime | None = None
 
 
-def validate_transcript(result: TranscriptionResult, language: str) -> None:
+def validate_transcript(
+    result: TranscriptionResult, language: str, *, automatic: bool = False
+) -> None:
     """Reject wrong-language, missing, truncated or malformed speech output."""
     import pysubs2
+
+    from whisper.cues import MAX_AUTO_MS, reading_limits
 
     if result.detected_language and normalize_audio_language(result.detected_language) != language:
         raise ValueError("Transcript language does not match the selected audio")
@@ -68,6 +72,24 @@ def validate_transcript(result: TranscriptionResult, language: str) -> None:
         or any(b.start < a.start for a, b in zip(cues, cues[1:]))
     ):
         raise ValueError("Incomplete transcript or invalid timestamps")
+    if automatic and (
+        any(c.duration > MAX_AUTO_MS for c in cues)
+        or any(b.start < a.end for a, b in zip(cues, cues[1:]))
+        or (result.duration_seconds and cues[-1].end > round(result.duration_seconds * 1000))
+    ):
+        raise ValueError("Unreliable speech timing. Review the transcript in Studio.")
+    if automatic:
+        # A decoder stuck on a phrase can emit valid, non-overlapping timestamps.
+        # Allow short chants and repeated dialogue. Never drop any text to repair a loop.
+        previous, run_length = "", 0
+        for cue in cues:
+            phrase = "".join(c for c in cue.plaintext.casefold() if c.isalnum())
+            run_length = run_length + 1 if phrase == previous else 1
+            if len(phrase) >= 8 and run_length >= 12:
+                raise ValueError("Speech recognition repeated the same phrase. Review in Studio.")
+            previous = phrase
+    if automatic and not result.reading_limits:
+        result.reading_limits = reading_limits(cues.events, round(result.duration_seconds * 1000))
 
 
 class JobStorageError(RuntimeError):
@@ -178,13 +200,16 @@ class WhisperQueue:
             raise JobStorageError("Unable to store the Whisper job") from exc
 
         from flask import current_app, has_app_context
+        from werkzeug.local import LocalProxy
 
         # Do not let a queued recording follow a configuration change to a
         # different endpoint. Capture the selected instance, never its credentials.
         backend = whisper_manager.get_active_backend()
         if expected_name and backend and backend.name != expected_name:
             backend = None
-        app = current_app._get_current_object() if has_app_context() else None
+        # Flask types current_app as the wrapped app. A worker needs the
+        # concrete object behind its request-local proxy.
+        app = cast(LocalProxy, current_app)._get_current_object() if has_app_context() else None
 
         def run():
             from contextlib import nullcontext
@@ -388,7 +413,14 @@ class WhisperQueue:
                 if not result.success:
                     raise RuntimeError(result.error or "Transcription failed")
 
-                validate_transcript(result, language)
+                if automatic and result.backend_name == "subgen":
+                    # The remote "duration" is just the final timestamp. Bound
+                    # the result by the actual PCM we sent to the server.
+                    import wave
+
+                    with wave.open(temp_audio_path, "rb") as wav:
+                        result.duration_seconds = wav.getnframes() / wav.getframerate()
+                validate_transcript(result, language, automatic=automatic)
 
                 # The transcript is enough once word timings have been applied.
                 result.words = ()
