@@ -533,9 +533,10 @@ export async function deleteSeriesFansubPrefs(
 // ─── Series Audio Track Preference ────────────────────────────────────────
 
 export async function getSeriesAudioPref(
-  seriesId: number
+  seriesId: number,
+  instance?: string | null
 ): Promise<import('@/lib/types').SeriesAudioPref> {
-  const { data } = await api.get(`/series/${seriesId}/audio-track-pref`);
+  const { data } = await api.get(`/series/${seriesId}/audio-track-pref`, { params: instanceParams(instance) });
   return data;
 }
 

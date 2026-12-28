@@ -16,7 +16,6 @@ import {
   batchTranslate,
   ollamaPullModel,
   convertSubtitle,
-  submitWhisperJob,
   detectOpeningEnding,
 } from '@/api/client'
 import type { BackendConfig } from '@/lib/types'
@@ -308,7 +307,12 @@ export function useSaveWhisperBackendConfig() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: ({ name, config }: { name: string; config: Record<string, string> }) => saveWhisperBackendConfig(name, config),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['whisper-backends'] }) },
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['whisper-backends'] }),
+      qc.invalidateQueries({ queryKey: ['whisper-backend-config'] }),
+      qc.invalidateQueries({ queryKey: ['whisper-config'] }),
+      qc.invalidateQueries({ queryKey: ['studio', 'models'] }),
+    ]),
   })
 }
 export function useWhisperConfig() {
@@ -318,7 +322,10 @@ export function useSaveWhisperConfig() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (config: Record<string, unknown>) => saveWhisperConfig(config),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['whisper-config'] }) },
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ['whisper-config'] }),
+      qc.invalidateQueries({ queryKey: ['studio', 'models'] }),
+    ]),
   })
 }
 export function useWhisperQueue(params?: { status?: string; limit?: number }) {
@@ -418,18 +425,6 @@ export function useConvertSubtitleFormat() {
   return useMutation({
     mutationFn: ({ filePath, targetFormat }: { filePath: string; targetFormat: 'ass' | 'srt' | 'vtt' }) =>
       convertSubtitle({ file_path: filePath, target_format: targetFormat }),
-  })
-}
-
-// ─── Transcribe Episode (Whisper) ─────────────────────────────────────────────
-
-export function useTranscribeEpisode() {
-  const { t: tText } = useTranslation('common')
-  return useMutation({
-    mutationFn: ({ filePath, language }: { filePath: string; language?: string; backend?: string }) =>
-      submitWhisperJob({ file_path: filePath, language }),
-    onSuccess: () => toast(tText('texts.useTranslationApi.transcriptionStarted')),
-    onError: () => toast(tText('texts.useTranslationApi.transcriptionFailed'), 'error'),
   })
 }
 

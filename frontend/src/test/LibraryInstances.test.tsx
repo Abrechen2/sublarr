@@ -76,7 +76,8 @@ vi.mock('@/components/shared/FilterChips', () => ({ FilterChips: () => null }))
 vi.mock('@/components/filters/FilterPresetMenu', () => ({ FilterPresetMenu: () => null }))
 const mockBatchSearch = vi.fn()
 const mockAutoSyncBulk = vi.fn()
-vi.mock('@/api/client', () => ({ autoSyncBulk: (...a: unknown[]) => mockAutoSyncBulk(...a), startSeriesBatchSearch: (...a: unknown[]) => mockBatchSearch(...a) }))
+const mockSyncStatus = vi.fn()
+vi.mock('@/api/client', () => ({ getSyncJobStatus: (...a: unknown[]) => mockSyncStatus(...a), autoSyncBulk: (...a: unknown[]) => mockAutoSyncBulk(...a), startSeriesBatchSearch: (...a: unknown[]) => mockBatchSearch(...a) }))
 
 function Where() {
   const loc = useLocation()
@@ -193,6 +194,17 @@ describe('Library listing the default selection of a reordered install', () => {
     fireEvent.click(screen.getByTestId('library-bulk-sync-toggle'))
     fireEvent.click(screen.getByTestId('library-bulk-sync-start'))
     expect(mockAutoSyncBulk).toHaveBeenCalledWith('library', undefined, undefined, 'Sonarr 4K')
+  })
+
+  it('finishes a batch with rejected jobs and never offers alass without a reference', async () => {
+    mockAutoSyncBulk.mockResolvedValue({ total_items: 2, job_id: 'batch' })
+    mockSyncStatus.mockResolvedValue({ status: 'completed', result: { completed: 1, failed: 1, total: 2 } })
+    renderLibrary('/library')
+    fireEvent.click(screen.getByTestId('library-bulk-sync-toggle'))
+    expect(screen.queryByText('alass')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('library-bulk-sync-start'))
+    await screen.findByTestId('library-bulk-sync-start')
+    expect(mockSyncStatus).toHaveBeenCalledWith('batch')
   })
 
   it('opens a title with the instance it carries', () => {

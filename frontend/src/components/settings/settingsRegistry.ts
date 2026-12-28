@@ -50,7 +50,7 @@ export const SETTINGS_REGISTRY: readonly SettingsEntry[] = [
   { id: 'backends', label: 'Translation Backends', keywords: ['backend', 'ollama', 'model', 'ai', 'llm'], category: 'Translation', route: '/settings/translation' },
   { id: 'prompts', label: 'Prompt Presets', keywords: ['prompt', 'preset', 'template', 'instruction'], category: 'Translation', route: '/settings/translation' },
   { id: 'glossary', label: 'Global Glossary', keywords: ['glossary', 'term', 'dictionary', 'translation'], category: 'Translation', route: '/settings/translation' },
-  { id: 'whisper', label: 'Whisper (Speech-to-Text)', keywords: ['whisper', 'speech', 'stt', 'transcribe', 'audio'], category: 'Translation', route: '/settings/translation' },
+  { id: 'whisper', label: 'Whisper (Speech-to-Text)', keywords: ['whisper', 'speech', 'stt', 'transcribe', 'transkription', 'audio', 'fallback'], category: 'Providers', route: '/settings/providers/transcription' },
 
   // Notifications
   { id: 'notification-channels', label: 'Notification Channels', keywords: ['notification', 'channel', 'webhook', 'discord', 'telegram'], category: 'Notifications', route: '/settings/notifications' },

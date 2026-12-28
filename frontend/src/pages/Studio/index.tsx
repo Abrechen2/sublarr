@@ -1,6 +1,6 @@
 import { useLibrary } from '@/hooks/useLibraryApi';
 import { api } from '@/api/core';
-import { encodings, decodeFile } from './language';
+import { encodings, decodeFile, spokenLanguage } from './language';
 import { useState, useRef, useEffect, useEffectEvent, useMemo, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
@@ -36,10 +36,12 @@ export type Project = {
   episodeId?: number;
   instance?: string | null;
   startIndex?: number;
+  timing?: boolean;
   name: string;
   video?: string;
   doc: TrackDoc;
   audio: string[];
+  audioLanguages?: string[];
 };
 const Editor = lazy(() => import('./Editor'));
 export default function Studio() {
@@ -106,9 +108,10 @@ function Workspace() {
         )
       ).data,
   });
-  const audio = tracks
-    .filter(x => x.codec_type === 'audio')
-    .map((x, i) => [i + 1, x.language, x.title, x.codec].filter(Boolean).join(' · '));
+  const audioTracks = tracks.filter(x => x.codec_type === 'audio');
+  const audio = audioTracks.map((x, i) =>
+    [i + 1, x.language, x.title, x.codec].filter(Boolean).join(' · ')
+  );
   // Keep the first visible collection in place when the slower one arrives.
   const [moviesFirst, setMoviesFirst] = useState(false);
   useEffect(() => {
@@ -139,6 +142,7 @@ function Workspace() {
         doc,
         video,
         audio,
+        audioLanguages: audioTracks.map(x => spokenLanguage(x.language)),
         episodeId: video && title && !title.movie ? episode : undefined,
         instance: title?.instance,
         seriesId: video && title && !title.movie ? title.id : undefined,
@@ -185,6 +189,7 @@ function Workspace() {
           name: path.split('/').pop()!,
           audio: [],
           video: target.video,
+          timing: target.timing,
           startIndex,
         });
       })

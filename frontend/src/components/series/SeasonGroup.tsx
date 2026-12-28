@@ -1,5 +1,5 @@
 import { StudioLink } from '@/components/shared/StudioLink'
-import { useState, useMemo, useCallback, Fragment } from 'react'
+import { useState, useMemo, useCallback, Fragment, lazy, Suspense } from 'react'
 import { ChevronDown, ChevronRight, Play, X, Download, Loader2 } from 'lucide-react'
 import { getRowStatus } from '@/components/library/EpisodeRow'
 import { EpisodeSearchPanel } from './EpisodeSearchPanel'
@@ -12,9 +12,11 @@ import { EpisodeActionMenu } from '@/components/episodes/EpisodeActionMenu'
 import { SubtitleActionsMenu } from '@/components/processing/SubtitleActionsMenu'
 import { useBatchTranslate } from '@/hooks/useTranslationApi'
 import { startWantedBatchSearch, getSubtitleDownloadUrl } from '@/api/client'
-import { useTranscribeEpisode, useDetectOpeningEnding } from '@/hooks/useTranslationApi'
+import { useDetectOpeningEnding } from '@/hooks/useTranslationApi'
 import { Mic, Tv2 } from 'lucide-react'
 import type { EpisodeInfo, WantedSearchResponse, EpisodeHistoryEntry, SidecarSubtitle } from '@/lib/types'
+
+const ManualWhisperDialog = lazy(() => import('./ManualWhisperDialog'))
 
 // ─── SubBadge ─────────────────────────────────────────────────────────────────
 
@@ -105,7 +107,7 @@ export interface SeasonGroupProps {
 // ─── SeasonGroup ──────────────────────────────────────────────────────────────
 
 export function SeasonGroup({
-  season, episodes, targetLanguages, seriesId: _seriesId, instance,
+  season, episodes, targetLanguages, seriesId, instance,
   isExtracting, onExtract, expandedEp,
   onSearch, onInteractiveSearch, onHistory: _onHistory, onTracks: _onTracks, onClose,
   searchResults, searchLoading, historyEntries, historyLoading,
@@ -117,7 +119,7 @@ export function SeasonGroup({
   const [expanded, setExpanded] = useState(true)
   const [selectedEpisodes, setSelectedEpisodes] = useState<Set<number>>(new Set())
   const batchTranslateMutation = useBatchTranslate()
-  const transcribe = useTranscribeEpisode()
+  const [transcribe, setTranscribe] = useState<EpisodeInfo | null>(null)
   const detectOpEd = useDetectOpeningEnding()
 
   const allSelectableIds = useMemo(
@@ -138,6 +140,12 @@ export function SeasonGroup({
 
   return (
     <div>
+      {transcribe && (
+        <Suspense fallback={<Loader2 className="animate-spin text-accent" size={16} />}>
+          <ManualWhisperDialog episode={transcribe} seriesId={seriesId} instance={instance}
+            onClose={() => setTranscribe(null)} />
+        </Suspense>
+      )}
       {/* Season Header */}
       <div
         className="flex items-center"
@@ -447,14 +455,12 @@ export function SeasonGroup({
                       {ep.has_file && (
                         <>
                           <button
-                            className="p-1 rounded transition-colors"
+                            className="rounded p-1 text-muted transition-colors hover:text-accent"
                             title={t('episode_ui.transcribe_whisper')}
-                            onClick={() => transcribe.mutate({ filePath: ep.file_path })}
-                            disabled={transcribe.isPending}
+                            aria-label={t('episode_ui.transcribe_whisper')}
+                            onClick={() => setTranscribe(ep)}
+                            disabled={!ep.file_path}
                             data-testid={`transcribe-btn-${ep.id}`}
-                            style={{ color: 'var(--text-muted)' }}
-                            onMouseEnter={(e) => (e.currentTarget.style.color = 'var(--accent)')}
-                            onMouseLeave={(e) => (e.currentTarget.style.color = 'var(--text-muted)')}
                           >
                             <Mic size={13} />
                           </button>

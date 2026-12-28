@@ -36,6 +36,11 @@ describe('searchSettings', () => {
     expect(searchSettings('   ')).toEqual([])
   })
 
+  it('links Whisper search directly to its transcription settings', () => {
+    const whisper = searchSettings('Whisper').find(entry => entry.id === 'whisper')
+    expect(whisper?.route).toBe('/settings/providers/transcription')
+  })
+
   it('finds settings by label', () => {
     const results = searchSettings('sonarr')
     expect(results.length).toBeGreaterThan(0)

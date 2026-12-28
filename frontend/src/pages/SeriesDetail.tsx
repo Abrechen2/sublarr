@@ -12,6 +12,7 @@ import {
   X, Trash2,
 } from 'lucide-react'
 import { toast } from '@/components/shared/Toast'
+import { useSyncJob } from '@/components/sync/useSyncJob'
 import SubtitleEditorModal from '@/components/editor/SubtitleEditorModal'
 import { PlayerModal } from '@/components/player/PlayerModal'
 import type { PlayerSubtitleTrack } from '@/lib/types'
@@ -359,15 +360,17 @@ export function SeriesDetailPage() {
     setSyncFilePath(filePath)
   }, [])
 
+  const runSync = useSyncJob()
+  const refreshSync = useCallback((path: string) => {
+    void queryClient.invalidateQueries({ queryKey: ['series-subtitles', seriesId] })
+    void queryClient.invalidateQueries({ queryKey: ['subtitle-content', path] })
+  }, [queryClient, seriesId])
   const handleAutoSync = useCallback((subtitlePath: string, videoPath: string) => {
     toast(t('series_detail.auto_syncing'), 'info')
-    void autoSyncFile(subtitlePath, videoPath).then(() => {
-      toast(t('series_detail.auto_sync_started'))
-    }).catch((err: unknown) => {
-      const msg = err instanceof Error ? err.message : t('series_detail.auto_sync_failed')
-      toast(msg, 'error')
+    void runSync(subtitlePath, () => autoSyncFile(subtitlePath, videoPath)).then(failure => {
+      if (!failure) refreshSync(subtitlePath)
     })
-  }, [])
+  }, [runSync, refreshSync, t])
 
   const handleVideoSync = useCallback((ep: EpisodeInfo, subtitlePath: string) => {
     setVideoSyncEp({ ep, subtitlePath })
@@ -1027,13 +1030,14 @@ export function SeriesDetailPage() {
       {videoSyncEp && (
         <Suspense fallback={null}>
           <SyncModal
+            instance={instance}
             episodeId={videoSyncEp.ep.id}
             subtitlePath={videoSyncEp.subtitlePath}
             videoPath={videoSyncEp.ep.file_path}
             onClose={() => setVideoSyncEp(null)}
             onComplete={() => {
-              toast(t('series_detail.video_sync_done'))
-              setVideoSyncEp(null)
+              refreshSync(videoSyncEp.subtitlePath)
+              setVideoSyncEp(current => current === videoSyncEp ? null : current)
             }}
           />
         </Suspense>
@@ -1043,12 +1047,14 @@ export function SeriesDetailPage() {
       {syncCompareEp && (
         <Suspense fallback={null}>
           <SyncOutputCompareModal
+            instance={instance}
+            episodeId={syncCompareEp.ep.id}
             subtitlePath={syncCompareEp.subtitlePath}
             videoPath={syncCompareEp.ep.file_path}
             onClose={() => setSyncCompareEp(null)}
             onApplied={() => {
-              setSyncCompareEp(null)
-              void queryClient.invalidateQueries({ queryKey: ['series-subtitles', seriesId] })
+              refreshSync(syncCompareEp.subtitlePath)
+              setSyncCompareEp(current => current === syncCompareEp ? null : current)
             }}
           />
         </Suspense>

@@ -7,6 +7,7 @@ import {
 } from '@/hooks/useApi'
 import { Save, Loader2, TestTube, ChevronUp, ChevronDown, Activity, Eye, EyeOff } from 'lucide-react'
 import { toast } from '@/components/shared/Toast'
+import { Toggle } from '@/components/shared/Toggle'
 import { SettingRow } from '@/components/shared/SettingRow'
 import type { WhisperBackendInfo, WhisperConfig, WhisperHealthResult, WhisperStats } from '@/lib/types'
 
@@ -250,31 +251,32 @@ export function WhisperTab() {
   const testBackendMut = useTestWhisperBackend()
 
   const [testResults, setTestResults] = useState<Record<string, WhisperHealthResult | 'testing'>>({})
-  const [localConfig, setLocalConfig] = useState<WhisperConfig>({
-    whisper_enabled: false,
-    whisper_backend: '',
-    max_concurrent_whisper: 1,
-    whisper_fallback_min_score: 0,
-  })
-
+  // Keep the user's edits across background refreshes without overwriting
+  // unrelated settings when the form is saved.
+  const [changes, setChanges] = useState<Partial<WhisperConfig>>({})
   const backends: WhisperBackendInfo[] = backendsData?.backends ?? []
   const stats: WhisperStats | undefined = statsData
+  const local: WhisperConfig = { ...whisperConfig, ...changes }
+  const enabled = !!local.whisper_enabled
+  const selected = backends.find(b => b.name === local.whisper_backend)
+  const backendChanged = local.whisper_backend !== whisperConfig?.whisper_backend
+  const automatic = enabled && !!selected && !backendChanged && !!local.whisper_auto_fallback
+  const score = automatic ? local.whisper_fallback_min_score : whisperConfig?.whisper_fallback_min_score
+  const concurrency = local.max_concurrent_whisper
+  const validScore = Number.isInteger(score) && score >= 0 && score <= 100
+  const validConcurrency = Number.isInteger(concurrency) && concurrency >= 1 && concurrency <= 16
+  const dirty = Object.entries(changes).some(([key, value]) => value !== whisperConfig?.[key])
+  const canSave = dirty && (!enabled || !!selected) && validConcurrency && validScore
 
-  // Sync config from server
-  useEffect(() => {
-    if (whisperConfig) {
-      setLocalConfig({
-        whisper_enabled: whisperConfig.whisper_enabled ?? false,
-        whisper_backend: whisperConfig.whisper_backend ?? '',
-        max_concurrent_whisper: whisperConfig.max_concurrent_whisper ?? 1,
-        whisper_fallback_min_score: whisperConfig.whisper_fallback_min_score ?? 0,
-      })
-    }
-  }, [whisperConfig])
-
-  const handleSaveConfig = () => {
-    saveConfigMut.mutate(localConfig as unknown as Record<string, unknown>, {
-      onSuccess: () => toast(t('whisper_tab.config_saved')),
+  function handleSaveConfig() {
+    if (!canSave) return
+    const update = { ...changes }
+    if (!automatic) delete update.whisper_fallback_min_score
+    saveConfigMut.mutate(update, {
+      onSuccess: () => {
+        setChanges({})
+        toast(t('whisper_tab.config_saved'))
+      },
       onError: () => toast(t('whisper_tab.config_save_failed'), 'error'),
     })
   }
@@ -305,122 +307,92 @@ export function WhisperTab() {
     )
   }
 
+  if (!whisperConfig || !backendsData) {
+    return <p role="alert" className="text-sm text-error">{t('whisper_tab.load_failed')}</p>
+  }
+
   return (
     <div className="space-y-4">
-      {/* Global Whisper Config */}
-      <div
-        className="rounded-lg p-5 space-y-4"
-        style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}
-      >
-        <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-          {t('whisper_tab.config_heading')}
-        </h3>
-
-        {/* Enable/disable toggle */}
-        <SettingRow
-          label={t('whisper_tab.enable_whisper')}
-          description={t('whisper_tab.enable_desc')}
-        >
-          <button
-            onClick={() => setLocalConfig((c) => ({ ...c, whisper_enabled: !c.whisper_enabled }))}
-            className="relative w-10 h-5 rounded-full transition-colors duration-200"
-            style={{
-              backgroundColor: localConfig.whisper_enabled ? 'var(--accent)' : 'var(--border)',
-            }}
-          >
-            <span
-              className="absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-transform duration-200"
-              style={{
-                transform: localConfig.whisper_enabled ? 'translateX(22px)' : 'translateX(2px)',
+      <div className="rounded-lg border border-border bg-surface p-5">
+        <h3 className="text-sm font-semibold text-foreground">{t('whisper_tab.config_heading')}</h3>
+        <fieldset disabled={saveConfigMut.isPending} className="min-w-0">
+          <SettingRow label={t('whisper_tab.enable_whisper')} description={t('whisper_tab.enable_desc')}>
+            <Toggle checked={enabled} onChange={value => setChanges(prev => ({
+              ...prev, whisper_enabled: value, whisper_auto_fallback: false,
+            }))} />
+          </SettingRow>
+          <SettingRow label={t('whisper_tab.active_backend')} description={t('whisper_tab.backend_desc')}>
+            <div className="w-full space-y-2">
+              <select
+                aria-label={t('whisper_tab.active_backend')}
+                value={selected?.name ?? ''}
+                onChange={event => {
+                  const name = event.target.value
+                  setChanges(prev => ({ ...prev, whisper_backend: name, whisper_auto_fallback: false }))
+                }}
+                className="w-full rounded border border-border bg-page px-2.5 py-1.5 text-xs text-foreground"
+              >
+                <option value="" disabled>{tc('ui.select_backend')}</option>
+                {backends.map(b => <option key={b.name} value={b.name}>{b.display_name}</option>)}
+              </select>
+              {selected && (
+                <p className={selected.name === 'faster_whisper' ? 'text-xs text-muted' : 'text-xs text-warning'}>
+                  {t(selected.name === 'faster_whisper' ? 'whisper_tab.audio_local' : 'whisper_tab.audio_remote',
+                    { backend: selected.display_name })}
+                </p>
+              )}
+            </div>
+          </SettingRow>
+          <SettingRow label={t('whisper_tab.max_concurrent_jobs')} description={t('whisper_tab.max_concurrent_desc')}>
+            <input
+              type="number" min={1} max={16} aria-invalid={!validConcurrency}
+              value={Number.isNaN(concurrency) ? '' : concurrency}
+              onChange={event => {
+                const value = event.target.valueAsNumber
+                setChanges(prev => ({ ...prev, max_concurrent_whisper: value }))
               }}
+              className="w-24 rounded border border-border bg-page px-2.5 py-1.5 font-mono text-xs aria-invalid:border-error"
             />
-          </button>
-        </SettingRow>
-
-        {/* Backend selection */}
-        <SettingRow
-          label={t('whisper_tab.active_backend')}
-          description={t('whisper_tab.backend_desc')}
-        >
-          <select
-            value={localConfig.whisper_backend}
-            onChange={(e) => setLocalConfig((c) => ({ ...c, whisper_backend: e.target.value }))}
-            className="w-full px-2.5 py-1.5 rounded text-xs transition-all duration-150 focus:outline-none"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-            }}
+          </SettingRow>
+          <SettingRow
+            className="border-t border-border"
+            label={t('whisper_tab.auto_fallback')}
+            description={t('whisper_tab.auto_fallback_desc')}
+            helpText={t('whisper_tab.auto_fallback_help')}
           >
-            <option value="">{tc('ui.select_backend')}</option>
-            {backends.map((b) => (
-              <option key={b.name} value={b.name}>{b.display_name}</option>
-            ))}
-          </select>
-        </SettingRow>
-
-        {/* Max concurrent */}
-        <SettingRow
-          label={t('whisper_tab.max_concurrent_jobs')}
-          description={t('whisper_tab.max_concurrent_desc')}
-        >
-          <input
-            type="number"
-            min={1}
-            max={4}
-            value={localConfig.max_concurrent_whisper}
-            onChange={(e) => setLocalConfig((c) => ({
-              ...c,
-              max_concurrent_whisper: Math.min(4, Math.max(1, parseInt(e.target.value) || 1)),
-            }))}
-            className="w-full px-2.5 py-1.5 rounded text-xs transition-all duration-150 focus:outline-none"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              fontFamily: 'var(--font-mono)',
-            }}
-          />
-        </SettingRow>
-
-        {/* Whisper fallback min score */}
-        <SettingRow
-          label={t('whisper_tab.fallback_min_score')}
-          description={t('whisper_tab.fallback_min_score_desc')}
-        >
-          <input
-            type="number"
-            min={0}
-            max={100}
-            value={localConfig.whisper_fallback_min_score}
-            onChange={(e) => setLocalConfig((c) => ({
-              ...c,
-              whisper_fallback_min_score: Math.min(100, Math.max(0, parseInt(e.target.value) || 0)),
-            }))}
-            className="w-full px-2.5 py-1.5 rounded text-xs transition-all duration-150 focus:outline-none"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              fontFamily: 'var(--font-mono)',
-            }}
-          />
-        </SettingRow>
-
-        {/* Save button */}
-        <button
-          onClick={handleSaveConfig}
-          disabled={saveConfigMut.isPending}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium text-white"
-          style={{ backgroundColor: 'var(--accent)' }}
-        >
-          {saveConfigMut.isPending ? (
-            <Loader2 size={12} className="animate-spin" />
-          ) : (
-            <Save size={12} />
-          )}
-          {t('whisper_tab.save_config')}
-        </button>
+            <div className="flex items-start gap-3">
+              <Toggle
+                label={t('whisper_tab.auto_fallback')}
+                checked={automatic}
+                disabled={!enabled || !selected || backendChanged}
+                onChange={value => setChanges(prev => ({ ...prev, whisper_auto_fallback: value }))}
+              />
+              <p className="text-xs leading-relaxed text-secondary">
+                {t(backendChanged && enabled ? 'whisper_tab.save_backend_first'
+                  : automatic ? 'whisper_tab.fallback_active' : 'whisper_tab.fallback_off')}
+              </p>
+            </div>
+          </SettingRow>
+          <SettingRow label={t('whisper_tab.fallback_min_score')} description={t('whisper_tab.fallback_min_score_desc')}>
+            <input
+              type="number" min={0} max={100} disabled={!automatic} aria-invalid={!validScore}
+              value={Number.isNaN(score) ? '' : score}
+              onChange={event => {
+                const value = event.target.valueAsNumber
+                setChanges(prev => ({ ...prev, whisper_fallback_min_score: value }))
+              }}
+              className="w-24 rounded border border-border bg-page px-2.5 py-1.5 font-mono text-xs aria-invalid:border-error disabled:opacity-50"
+            />
+          </SettingRow>
+          <button
+            onClick={handleSaveConfig}
+            disabled={!canSave || saveConfigMut.isPending}
+            className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
+          >
+            {saveConfigMut.isPending ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />}
+            {t('whisper_tab.save_config')}
+          </button>
+        </fieldset>
 
         {/* Stats summary */}
         {stats && stats.total > 0 && (
@@ -452,6 +424,9 @@ export function WhisperTab() {
           </span>
         </div>
 
+        {backends.length > 0 && !backends.some(backend => backend.name === 'faster_whisper') && (
+          <p className="text-xs text-muted">{t('whisper_tab.local_missing')}</p>
+        )}
         {backends.map((backend) => (
           <WhisperBackendCard
             key={backend.name}

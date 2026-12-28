@@ -41,6 +41,7 @@ import { useBook } from './useBook';
 import { change, addTrack, splitLine, uid, type Snapshot, type Track } from './workspace';
 import { Design } from './Design';
 import { Assistant } from './Assistant';
+import { useStudioAudio } from './useStudioAudio';
 import { usePlayback } from './usePlayback';
 import type { Project } from './index';
 import {
@@ -103,13 +104,19 @@ export default function Editor({
   const [error, setError] = useState('');
   const cue = cues[index];
   const layout = useMemo(() => geometry(doc.ass), [doc.ass]);
-  const player = usePlayback(project, cue, resume?.audio, resume?.at);
+  const { audioLabels, tags } = useStudioAudio(
+    project,
+    !project.audio.length || !project.audioLanguages?.length
+  );
+  const player = usePlayback({ ...project, audio: audioLabels }, cue, resume?.audio, resume?.at);
   const { loaded: playing, now, busy, aspect } = player;
   useEffect(() => {
     clockRef.current = { at: playing ? now : cue.start, audio: player.audio };
   }, [clockRef, playing, now, player.audio, cue.start]);
   const [assistant, setAssistant] = useState<false | 'speech' | 'translate'>(false);
-  const [tool, setTool] = useState<'analysis' | 'tracks' | 'repair' | 'auto' | 'export' | 'help'>();
+  const [tool, setTool] = useState<
+    'analysis' | 'tracks' | 'repair' | 'auto' | 'export' | 'help' | undefined
+  >(project.timing ? 'repair' : undefined);
   function toggleTool(next: typeof tool) {
     setTool(tool === next ? undefined : next);
     setSource(false);
@@ -611,6 +618,9 @@ export default function Editor({
           panel={tool}
           video={project.video}
           audio={player.audio}
+          audioLabel={audioLabels[player.audio]}
+          audioLanguage={tags?.[player.audio] ?? project.audioLanguages?.[player.audio]}
+          pause={player.pause}
           key={track.id + '-' + cues.length}
           track={track}
           parent={parent}

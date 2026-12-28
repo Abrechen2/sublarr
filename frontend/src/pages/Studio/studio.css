@@ -1037,3 +1037,70 @@
     flex-wrap: wrap;
   }
 }
+
+.st-timing-points {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  margin: 10px 0;
+}
+.st-timing .st-timing-points button {
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.st-timing-points span:first-child,
+.st-timing-player button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.st-timing-points strong {
+  color: var(--accent);
+}
+.st-timing summary {
+  margin: 8px 0;
+  cursor: pointer;
+}
+.st-timing-player {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  margin: auto;
+  padding: 16px;
+  width: min(94vw, 840px);
+  max-height: 94dvh;
+  overflow: auto;
+}
+.st-timing-player::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.st-timing-verdict {
+  display: flex;
+  gap: 6px 16px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  margin-top: 12px;
+}
+.st-timing-verdict span {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+.studio .st-delivery .st-timing details {
+  padding: 0;
+  margin-top: 4px;
+}
+.studio .st-timing summary {
+  margin: 0;
+}
+
+.studio .st-delivery .st-row > label {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.studio .st-delivery .st-row > label select {
+  max-width: 100%;
+}

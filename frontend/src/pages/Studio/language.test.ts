@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { direction, isTag, boundary, countText, decodeFile } from './language';
+import { spokenLanguage, direction, isTag, boundary, countText, decodeFile } from './language';
 import { align, linkedTimes, plainExport } from './delivery';
 import { initial, current, addTrack, findings } from './workspace';
 const cues = [
@@ -73,4 +73,21 @@ describe('languages and exports', () => {
     expect(findings(tr)[0]).not.toContain('fast');
     expect(findings({ ...tr, profile: 'slow' })[0]).toContain('fast');
   });
+});
+
+it.each([
+  ['jpn', 'ja'],
+  ['deu', 'de'],
+  ['GER', 'de'],
+  ['zh-Hans', 'zh'],
+  ['pt_BR', 'pt'],
+  ['ara', 'ar'],
+  ['ukr', 'uk'],
+  ['und', ''],
+  ['mul', ''],
+  ['zxx', ''],
+  ['', ''],
+  ['commentary', ''],
+])('resolves audio tag %s without guessing missing speech', (tag, code) => {
+  expect(spokenLanguage(tag)).toBe(code);
 });

@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { useLibrary, useInstances, useLanguageProfiles, useAssignProfile, useBulkAssignProfile, useConfig } from '@/hooks/useApi'
 import { strVal } from '@/lib/configUtils'
 import { FilterPresetMenu } from '@/components/filters/FilterPresetMenu'
-import type { SeriesInfo, MovieInfo, SyncBatchProgress, SyncBatchComplete, FilterGroup } from '@/lib/types'
+import type { SeriesInfo, MovieInfo, FilterGroup } from '@/lib/types'
 import { Tv, Film, Loader2, Settings, ChevronLeft, ChevronRight, Search, RefreshCw, X, LayoutGrid, List } from 'lucide-react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { autoSyncBulk, startSeriesBatchSearch } from '@/api/client'
-import { useWebSocket } from '@/hooks/useWebSocket'
+import { awaitSync } from '@/components/sync/useSyncJob'
 import { toast } from '@/components/shared/Toast'
 import { LibraryCard } from '@/components/library/LibraryCard'
 import { InstanceSwitch } from '@/components/library/InstanceSwitch'
@@ -98,7 +98,6 @@ interface SyncState {
   total: number
   completed: number
   failed: number
-  filePath: string
 }
 
 const INITIAL_SYNC_STATE: SyncState = {
@@ -107,44 +106,15 @@ const INITIAL_SYNC_STATE: SyncState = {
   total: 0,
   completed: 0,
   failed: 0,
-  filePath: '',
 }
 
-function BulkSyncPanel({
-  series,
-  onProgress,
-  onComplete,
-}: {
-  series: SeriesInfo[]
-  onProgress: (d: SyncBatchProgress) => void
-  onComplete: (d: SyncBatchComplete) => void
-}) {
+function BulkSyncPanel({ series, instance }: { series: SeriesInfo[]; instance?: string | null }) {
   const { t: tText } = useTranslation('common')
   const { t } = useTranslation('library')
   const [scope, setScope] = useState<'series' | 'library'>('library')
   const [selectedSeriesId, setSelectedSeriesId] = useState<number | ''>('')
-  const [engine, setEngine] = useState<'' | 'alass' | 'ffsubsync'>('')
   const [loading, setLoading] = useState(false)
   const [syncState, setSyncState] = useState<SyncState>(INITIAL_SYNC_STATE)
-
-  useWebSocket({
-    onSyncBatchProgress: (d) => {
-      setSyncState({
-        isRunning: true,
-        current: d.current,
-        total: d.total,
-        completed: d.completed,
-        failed: d.failed,
-        filePath: d.file_path,
-      })
-      onProgress(d)
-    },
-    onSyncBatchComplete: (d) => {
-      setSyncState((prev) => ({ ...prev, isRunning: false }))
-      toast(t('bulk_sync.complete', { completed: d.completed, failed: d.failed }))
-      onComplete(d)
-    },
-  })
 
   const handleStart = async () => {
     if (scope === 'series' && !selectedSeriesId) {
@@ -156,16 +126,34 @@ function BulkSyncPanel({
       const res = await autoSyncBulk(
         scope,
         scope === 'series' ? Number(selectedSeriesId) : undefined,
-        engine || undefined,
+        undefined,
         // One list holds one instance's titles: the picked series' instance, else the list's.
-        (series.find((s) => s.id === selectedSeriesId) ?? series[0])?.instance ?? undefined,
+        (series.find((s) => s.id === selectedSeriesId) ?? series[0])?.instance ?? instance ?? undefined,
       )
+      if (!res.total_items) {
+        toast(t('bulk_sync.empty'), 'info')
+        return
+      }
       setSyncState({ ...INITIAL_SYNC_STATE, isRunning: true, total: res.total_items })
-      toast(t('bulk_sync.started', { count: res.total_items }))
+      toast(t('bulk_sync.started', { count: res.total_items }), 'info')
+      let completed = 0
+      let failed = 0
+      const error = await awaitSync(res.job_id, progress => {
+        if (typeof progress.completed !== 'number' || typeof progress.failed !== 'number') return
+        completed = progress.completed
+        failed = progress.failed
+        setSyncState({ isRunning: true, current: completed + failed, total: res.total_items, completed, failed })
+      })
+      if (error || completed + failed !== res.total_items) {
+        toast(t('sync_job.unknown'), 'error')
+      } else {
+        toast(t('bulk_sync.complete', { completed, failed }), failed ? 'error' : 'success')
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : t('bulk_sync.failed')
       toast(msg, 'error')
     } finally {
+      setSyncState(INITIAL_SYNC_STATE)
       setLoading(false)
     }
   }
@@ -217,17 +205,6 @@ function BulkSyncPanel({
             </select>
           )}
 
-          {/* Engine override */}
-          <select
-            value={engine}
-            onChange={(e) => setEngine(e.target.value as '' | 'alass' | 'ffsubsync')}
-            className="text-xs px-2 py-1.5 rounded cursor-pointer bg-page text-secondary border border-border"
-          >
-            <option value="">{t('engine_default')}</option>
-            <option value="alass">alass</option>
-            <option value="ffsubsync">ffsubsync</option>
-          </select>
-
           <button
             data-testid="library-bulk-sync-start"
             onClick={() => { void handleStart() }}
@@ -261,14 +238,6 @@ function BulkSyncPanel({
               style={{ width: `${pct}%` }}
             />
           </div>
-          {syncState.filePath && (
-            <p
-              className="text-[11px] truncate text-muted font-mono"
-              title={syncState.filePath}
-            >
-              {syncState.filePath.replaceAll("\\", "/").split("/").slice(-2).join("/")}
-            </p>
-          )}
         </div>
       )}
     </div>
@@ -324,10 +293,6 @@ export function LibraryPage() {
   }, [])
 
   const clearSelection = useCallback(() => setSelectedSeries(new Set()), [])
-
-  // Sync batch callbacks (unused beyond triggering toast in BulkSyncPanel)
-  const handleSyncProgress = useCallback((_d: SyncBatchProgress) => {}, [])
-  const handleSyncComplete = useCallback((_d: SyncBatchComplete) => {}, [])
 
   const handleSort = useCallback((key: SortKey) => {
     if (sortKey === key) {
@@ -665,8 +630,7 @@ export function LibraryPage() {
       {showBulkSync && (
         <BulkSyncPanel
           series={library?.series || []}
-          onProgress={handleSyncProgress}
-          onComplete={handleSyncComplete}
+          instance={sonarrParam}
         />
       )}
 

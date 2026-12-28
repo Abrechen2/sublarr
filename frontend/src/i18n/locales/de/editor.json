@@ -196,7 +196,9 @@
   },
   "editor_modal": {
     "title": "Untertitel-Editor",
-    "auto_sync_tooltip": "Untertitel-Timing automatisch via alass/ffsubsync synchronisieren",
+    "auto_sync_tooltip": "Gespeicherte Datei am Ton ausrichten (ffsubsync)",
+    "sync_video_required": "Öffne den Untertitel über eine Folge mit Video.",
+    "sync_save_required": "Speichere oder verwirf deine Änderungen vor dem Abgleich.",
     "close_esc": "Schließen (Esc)",
     "fullscreen": "Vollbild (F)",
     "exit_fullscreen": "Vollbild verlassen (Esc)",

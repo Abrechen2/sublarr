@@ -1,6 +1,6 @@
 import { withBase } from '@/basePath';
 import { useMemo, useState, useEffect } from 'react';
-import { api } from '@/api/core';
+import { TimingAssistant } from './TimingAssistant';
 import { useTranslation } from 'react-i18next';
 import { align, linkedTimes, profiles, plainExport, destinations, type Profile } from './delivery';
 import { time, visible, type Cue } from './document';
@@ -11,6 +11,9 @@ type Props = {
   panel?: string;
   video?: string;
   audio: number;
+  audioLabel?: string;
+  audioLanguage?: string;
+  pause: () => void;
   track: Track;
   parent?: Track;
   now: number;
@@ -24,6 +27,9 @@ export function Delivery({
   panel,
   video,
   audio,
+  audioLabel,
+  audioLanguage,
+  pause,
   track,
   parent,
   now,
@@ -44,7 +50,7 @@ export function Delivery({
     [last, setLast] = useState(cues.length - 1);
   const [x, setX] = useState(cues[0].start),
     [y, setY] = useState(cues.at(-1)!.start);
-  const [mode, choose] = useState<'manual' | 'linked' | 'audio'>('manual');
+  const [mode, choose] = useState<'manual' | 'linked' | 'audio'>(video ? 'audio' : 'manual');
   const [open, expand] = useState(false);
   const [format, setFormat] = useState<'srt' | 'vtt'>('srt');
   const [site, select] = useState<keyof typeof destinations>('opensubtitles');
@@ -62,39 +68,14 @@ export function Delivery({
       return;
     }
   }, [open, cues, format]);
-  const [offset, setOffset] = useState<{ rows: Cue[]; audio: number; ms: number }>();
-  const [running, run] = useState(false);
-  const [failed, fail] = useState(false);
-  const shift = offset && offset.rows === cues && offset.audio === audio ? offset.ms : undefined;
-  async function estimate() {
-    run(true);
-    fail(false);
-    setOffset(undefined);
-    try {
-      const { data } = await api.post<{ offset_ms: number }>(
-        '/studio/sync',
-        { path: video, audio, start_ms: 0, rows: cues.map(c => [c.start, c.end]) },
-        { timeout: 150000 }
-      );
-      setOffset({ ms: data.offset_ms, rows: cues, audio });
-    } catch {
-      fail(true);
-    } finally {
-      run(false);
-    }
-  }
   const adjusted = useMemo(
     () =>
-      !showSync
+      !showSync || mode === 'audio'
         ? undefined
-        : mode === 'audio'
-          ? shift === undefined
-            ? undefined
-            : align(cues, 0, 1, shift, shift + 1)
-          : mode === 'linked'
-            ? linkedTimes(track, parent)
-            : align(cues, cues[first]?.start, cues[last]?.start, x, y),
-    [mode, track, parent, cues, x, y, first, last, showSync, shift]
+        : mode === 'linked'
+          ? linkedTimes(track, parent)
+          : align(cues, cues[first]?.start, cues[last]?.start, x, y),
+    [mode, track, parent, cues, x, y, first, last, showSync]
   );
   const diff = adjusted?.flatMap((c, i) =>
     c.start !== cues[i].start || c.end !== cues[i].end ? [i] : []
@@ -137,35 +118,41 @@ export function Delivery({
               ))}
             </select>
           </label>
-          {Array.from(new Set([0, Math.floor(cues.length / 2), cues.length - 1])).map(i => (
-            <button key={i} onClick={() => move(i)}>
-              #{i + 1} · {time(cues[i].start)}
-            </button>
-          ))}
-        </div>
-        <div className="st-row">
+          {mode !== 'audio' &&
+            Array.from(new Set([0, Math.floor(cues.length / 2), cues.length - 1])).map(i => (
+              <button key={i} onClick={() => move(i)}>
+                #{i + 1} · {time(cues[i].start)}
+              </button>
+            ))}
           <select
             aria-label={t('studio.adjustTiming')}
             value={mode}
             onChange={e => choose(e.target.value as typeof mode)}
           >
-            {video && <option value="audio">{t('studio.audioMatch')}</option>}
+            {video && <option value="audio">{t('studio.timingMode')}</option>}
             <option value="manual">{t('studio.twoPoints')}</option>
             {parent && <option value="linked">{t('studio.autoLinked')}</option>}
           </select>
           <small>{t('studio.lockSkip')}</small>
         </div>
-        {mode === 'audio' && (
-          <div className="st-row">
-            <small>
-              {t('studio.audioHint')} · #{audio + 1}
-            </small>
-            <button disabled={running || cues.length < 5} onClick={estimate}>
-              {t(running ? 'studio.audioBusy' : 'studio.audioEstimate')}
-            </button>
-            {shift !== undefined && <strong>{shift} ms</strong>}
-            {failed && <p role="alert">{t('studio.audioFailed')}</p>}
-          </div>
+        {mode === 'audio' && video && panel === 'repair' && (
+          <TimingAssistant
+            key={JSON.stringify([video, audio, track.id, track.role])}
+            video={video}
+            audio={audio}
+            label={audioLabel}
+            language={audioLanguage}
+            pause={pause}
+            track={track}
+            edit={edit}
+            manual={shift => {
+              setFirst(0);
+              setLast(cues.length - 1);
+              setX(cues[0].start + shift);
+              setY(cues.at(-1)!.start + shift);
+              choose('manual');
+            }}
+          />
         )}
         {mode === 'manual' && (
           <>
@@ -220,8 +207,7 @@ export function Delivery({
             </button>
           </>
         ) : (
-          showSync &&
-          (mode !== 'audio' || shift !== undefined) && <small>{t('studio.syncInvalid')}</small>
+          showSync && mode !== 'audio' && <small>{t('studio.syncInvalid')}</small>
         )}
       </details>
       <details
