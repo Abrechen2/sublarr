@@ -28,6 +28,7 @@ type Props = {
   label?: string;
   language?: string;
   edit: (rows: Cue[]) => void;
+  move: (index: number) => void;
   pause: () => void;
   manual?: (shift: number) => void;
 };
@@ -272,6 +273,7 @@ export function TimingAssistant({
   language,
   track,
   edit,
+  move,
   pause,
   manual,
 }: Props) {
@@ -283,10 +285,31 @@ export function TimingAssistant({
   const [selected, select] = useState<number>();
   const controller = useRef<AbortController | null>(null);
   const current = request?.cues === cues ? request.data : undefined;
-  const indices = useMemo(() => cues.flatMap((c, i) => (spoken(c) ? [i] : [])), [cues]);
-  const canCheck = ['dialog', 'sdh'].includes(track.role) && indices.length >= 5;
+  // studio_sync validates every pair, including signs and locked rows.
+  // Keep the original indices so neither analysis nor navigation shifts lines.
+  const { indices, duration, range } = useMemo(() => {
+    const indices: number[] = [];
+    const duration: number[] = [];
+    const range: number[] = [];
+    cues.forEach((c, i) => {
+      if (spoken(c)) indices.push(i);
+      if (
+        !Number.isInteger(c.start) ||
+        !Number.isInteger(c.end) ||
+        c.start < 0 ||
+        c.end > 86_400_000
+      )
+        range.push(i);
+      else if (c.end <= c.start) duration.push(i);
+    });
+    return { indices, duration, range };
+  }, [cues]);
+  const dialogue = ['dialog', 'sdh'].includes(track.role) && indices.length >= 5;
+  const tooMany = cues.length > 10_000;
+  const canCheck = dialogue && !tooMany && !duration.length && !range.length;
   useEffect(() => () => controller.current?.abort(), [cues]);
   async function check(mode: 'auto' | 'audio') {
+    if (!canCheck) return;
     const job = new AbortController();
     controller.current = job;
     run(true);
@@ -346,6 +369,26 @@ export function TimingAssistant({
     });
   }, [plan, cues, indices]);
   const [shown, showMore] = useState(40);
+  function timingIssue(message: string, lines: number[]) {
+    if (!lines.length) return null;
+    return (
+      <div className="st-alert" role="alert">
+        {message}
+        <div className="st-row st-scroll">
+          {lines.slice(0, shown).map(i => (
+            <button type="button" key={i} onClick={() => move(i)}>
+              {t('studio.line')} #{i + 1}
+            </button>
+          ))}
+          {lines.length > shown && (
+            <button type="button" onClick={() => showMore(n => n + 100)}>
+              {t('studio.moreAnalysis')}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
   return (
     <section className="st-timing">
       <div className="st-row">
@@ -360,10 +403,13 @@ export function TimingAssistant({
         <button disabled={!canCheck || busy} onClick={() => check('audio')}>
           {t('studio.audioMatch')} · {label || '#' + (audio + 1)}
         </button>
-        {!canCheck && <small>{t('studio.timingDialogue')}</small>}
+        {!dialogue && <small>{t('studio.timingDialogue')}</small>}
         {busy && <span role="status">{t('studio.audioBusy')}</span>}
       </div>
-      {failed && <p role="alert">{t(failed)}</p>}
+      {tooMany && <p role="alert">{t('studio.timingTooMany')}</p>}
+      {timingIssue(t('studio.timingDuration'), duration)}
+      {timingIssue(t('studio.timingRange'), range)}
+      {canCheck && failed && <p role="alert">{t(failed)}</p>}
       {current && (
         <div className="st-timing-verdict" role="status">
           <strong>{t(`studio.timing_${current.kind}`)}</strong>

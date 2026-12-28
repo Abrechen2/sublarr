@@ -8,6 +8,7 @@ import type { Track } from './workspace';
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('@/api/core', () => ({ api: { post: vi.fn(), get: vi.fn() } }));
 const edit = vi.fn();
+const move = vi.fn();
 const cues = Array.from({ length: 6 }, (_, i) => ({
   start: 2000 * i + 1000,
   end: 2000 * i + 2000,
@@ -34,7 +35,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.get).mockResolvedValue({ data: { speech: [] } });
 });
-function setup() {
+function setup(initial = track) {
   const q = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   function panel(t: Track) {
     return (
@@ -46,12 +47,13 @@ function setup() {
           language="de"
           track={t}
           edit={edit}
+          move={move}
           pause={() => {}}
         />
       </QueryClientProvider>
     );
   }
-  const view = render(panel(track));
+  const view = render(panel(initial));
   fireEvent.click(screen.getByText('studio.timingCheck'));
   return (t: Track) => view.rerender(panel(t));
 }
@@ -108,4 +110,58 @@ it('reports occupied capacity separately and allows retrying', async () => {
   fireEvent.click(screen.getByText('studio.timingCheck'));
   await screen.findByText('studio.timingApply');
   expect(screen.queryByRole('alert')).toBeNull();
+});
+
+it('identifies zero and negative durations before either check and opens the original line', async () => {
+  vi.mocked(api.post).mockResolvedValue({ data: result });
+  const rows = [...cues];
+  rows[2] = { ...rows[2], end: rows[2].start };
+  rows[5] = { ...rows[5], end: rows[5].start - 1, text: '{\\an8}Sign' };
+  const update = setup({ ...track, doc: { ...track.doc, cues: rows } });
+  expect(screen.getByRole('alert')).toHaveTextContent('studio.timingDuration');
+  expect(screen.getByText('studio.timingCheck')).toBeDisabled();
+  expect(screen.getByText(/studio.audioMatch/)).toBeDisabled();
+  expect(screen.getByText(/#3$/)).toBeVisible();
+  fireEvent.click(screen.getByText(/#6$/));
+  expect(move).toHaveBeenCalledWith(5);
+  expect(api.post).not.toHaveBeenCalled();
+  expect(edit).not.toHaveBeenCalled();
+  expect(rows[2].end).toBe(rows[2].start);
+  expect(rows[5].end).toBe(rows[5].start - 1);
+  update(track);
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.click(screen.getByText(/studio.audioMatch/));
+  await screen.findByText('studio.timingApply');
+  expect(api.post).toHaveBeenCalledWith(
+    '/studio/timing',
+    expect.objectContaining({ mode: 'audio', rows: cues.map(c => [c.start, c.end]) }),
+    expect.anything()
+  );
+});
+it('flags millisecond values outside the timing API bounds without rounding them', () => {
+  const rows = [...cues];
+  rows[0] = { ...rows[0], start: -1 };
+  rows[1] = { ...rows[1], end: 4000.5 };
+  rows[4] = { ...rows[4], end: 86_400_000 };
+  rows[5] = { ...rows[5], end: 86_400_001 };
+  setup({ ...track, doc: { ...track.doc, cues: rows } });
+  expect(screen.getByRole('alert')).toHaveTextContent('studio.timingRange');
+  for (const n of [1, 2, 6]) expect(screen.getByText(new RegExp('#' + n + '$'))).toBeVisible();
+  expect(screen.queryByText(/#5$/)).toBeNull();
+  expect(api.post).not.toHaveBeenCalled();
+});
+it('explains the timing service limit without truncating the track', () => {
+  const rows = Array.from({ length: 10_001 }, () => cues[0]);
+  setup({ ...track, doc: { ...track.doc, cues: rows } });
+  expect(screen.getByRole('alert')).toHaveTextContent('studio.timingTooMany');
+  expect(api.post).not.toHaveBeenCalled();
+  expect(edit).not.toHaveBeenCalled();
+});
+it('makes every invalid line reachable in a large track', () => {
+  const rows = Array.from({ length: 60 }, () => ({ ...cues[0], end: cues[0].start }));
+  setup({ ...track, doc: { ...track.doc, cues: rows } });
+  fireEvent.click(screen.getByText('studio.moreAnalysis'));
+  fireEvent.click(screen.getByText(/#60$/));
+  expect(move).toHaveBeenCalledWith(59);
+  expect(api.post).not.toHaveBeenCalled();
 });

@@ -92,18 +92,22 @@ class SyncOrchestrator:
                 )
                 continue
 
-            # Success or engine-reported failure
+            unchanged = (
+                result.ok and "backup_path" in result.extra and result.extra["backup_path"] is None
+            )
             write_sync_job_run(
                 engine=name,
-                status="ok" if result.ok else "failure",
+                status="skipped" if unchanged else "ok" if result.ok else "failure",
                 offset_ms=result.offset_ms,
                 duration_ms=result.duration_ms,
                 subtitle_path=subtitle_path,
                 video_path=video_path,
-                reason=result.reason,
+                reason="already_aligned" if unchanged else result.reason,
+                backup_path=result.extra.get("backup_path"),
             )
             if result.ok:
-                carry_origin_after_rewrite(vouch)
+                if not unchanged:
+                    carry_origin_after_rewrite(vouch)
                 return result
 
             last_engine = name

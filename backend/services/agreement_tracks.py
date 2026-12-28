@@ -297,6 +297,45 @@ def embedded_tracks(video: str, budget: list[int]) -> tuple[list[Track], bool]:
     return tracks, pending
 
 
+def mp4_timing_track(video: str) -> Track | None:
+    """Decode a sole full mov_text track for timing previews, never raw health checks."""
+    from pathlib import Path
+    from tempfile import TemporaryDirectory
+
+    from ass_probe import extract_subtitle_stream
+    from services.subtitle_health.raw_io import list_subtitle_streams
+
+    if Path(video).suffix.lower() not in {".mp4", ".m4v", ".mov"}:
+        return None
+    stamp = video_stamp(video)
+    if not stamp or text_streams(stamp):
+        return None
+    candidates = [
+        s
+        for s in list_subtitle_streams(video)
+        if s["codec"] == "mov_text" and not s.get("forced") and _is_full_stream(s)
+    ]
+    if len(candidates) != 1:
+        return None
+    stream = candidates[0]
+    with TemporaryDirectory(prefix="studio-timed-text-") as work:
+        path = Path(work, "reference.srt")
+        extract_subtitle_stream(video, stream, str(path))
+        if path.stat().st_size > 8 * 1024**2 or stamp != video_stamp(video):
+            return None
+        found = _spoken(path.read_bytes())
+    if not found or len(found[0]) < MIN_LINES:
+        return None
+    starts, _, visible, is_ass = found
+    return Track(
+        language=stream.get("lang") or "und",
+        starts=starts,
+        visible=visible,
+        stream=stream["sub_index"],
+        is_ass=is_ass,
+    )
+
+
 def embedded_head(video: str, stream_index: int) -> list[str]:
     """First spoken lines of an embedded track already extracted by this process."""
     stamp = video_stamp(video)

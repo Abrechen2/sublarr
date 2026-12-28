@@ -231,7 +231,7 @@ def rescue(path, video):
 def resolve_rejected_scale(path, video, data, stamp, threshold, *, speech, started):
     """Check the original timeline independently of the rejected tool output.
 
-    Return zero for a confirmed match, or the verified offset actually applied.
+    Return the applied offset and its undo point, or (0, None) for a confirmed match.
     A clock estimate is not evidence that the file belongs to another episode.
     """
     from services.sync_evidence import check_shift
@@ -256,15 +256,15 @@ def resolve_rejected_scale(path, video, data, stamp, threshold, *, speech, start
     if kinds == {"aligned"}:
         check_shift(path, speech, 0)
         verify_inputs()
-        return 0
+        return 0, None
     if kinds != {"offset"}:
         raise ReviewRequiredError("Inconclusive embedded dialogue timing")
     proposal = _offset_plan(data, file.suffix[1:].lower(), tracks, video_duration_s(video), starts)
     if not proposal or abs(proposal[1]) > threshold:
         raise ReviewRequiredError("Cannot verify a safe offset")
     check_shift(path, speech, proposal[1])
-    _publish(path, video, data, stamp, proposal, started)
-    return proposal[1]
+    backup = _publish(path, video, data, stamp, proposal, started)
+    return proposal[1], backup
 
 
 def _publish(path, video, data, stamp, proposal, started):
@@ -285,9 +285,19 @@ def _publish(path, video, data, stamp, proposal, started):
     output, shift = proposal
     vouch = vouch_before_rewrite(path)
     try:
-        publish(path, data, output, guard=guard)
+        backup = publish(path, data, output, guard=guard)
     except RuntimeError as exc:
         raise ReviewRequiredError("Cannot verify original or backup") from exc
     carry_origin_after_rewrite(vouch)
     elapsed = int((monotonic() - started) * 1000)
-    write_sync_job_run("reference", "ok", shift, elapsed, path, video, "verified_embedded_dialogue")
+    write_sync_job_run(
+        "reference",
+        "ok",
+        shift,
+        elapsed,
+        path,
+        video,
+        "verified_embedded_dialogue",
+        backup_path=backup,
+    )
+    return backup

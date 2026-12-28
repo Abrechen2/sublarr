@@ -1,4 +1,5 @@
 import random
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -109,6 +110,7 @@ def test_auto_sync_rejected_shift(tmp_path, protected, backup, enabled):
         else:
             SubtitleAutomationRunner._auto_sync(None, str(side), str(video))
             assert side.read_bytes() == sync.retime(data, "srt", -110980, 900)
+            assert audit.call_args.kwargs["backup_path"] == str(original)
             audit.assert_called_once()
         quarantine.assert_not_called()
 
@@ -367,3 +369,44 @@ def test_scale_rejection_checks_the_original_before_reporting_failure(tmp_path, 
             assert side.read_bytes() == (b"edited" if case == "changed" else original)
         quarantine.assert_not_called()
         trigger.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "offset,manual,changed",
+    [
+        (0, False, False),
+        (-60, False, False),
+        (99, False, False),
+        (100, False, True),
+        (-60, True, True),
+    ],
+)
+def test_automatic_sync_avoids_insignificant_rewrites(tmp_path, offset, manual, changed):
+    from services.video_sync import sync_with_ffsubsync
+
+    video, side = tmp_path / "test.mkv", tmp_path / "test.de.srt"
+    video.touch()
+    original = srt(times())
+    if not offset:
+        # A non-displaying cue is not writable but requires no rewrite here.
+        original += b"135\n00:14:00,000 --> 00:14:00,000\nHeading\n\n"
+    side.write_bytes(original)
+    out = SimpleNamespace(returncode=0, stderr=f"offset seconds: {offset / 1000:.3f}", stdout="")
+    with (
+        patch("services.video_sync.shutil.which", return_value="ffsubsync"),
+        patch("services.sync_evidence.measure", return_value=(out, [])),
+        patch("subtitle_plausibility.file_overruns_video", return_value=None),
+        patch("db.quality.is_user_modified", return_value=False),
+        patch("services.video_sync.vouch_before_rewrite"),
+        patch("services.video_sync.carry_origin_after_rewrite"),
+        patch("services.video_sync._fire_after_sync_trigger") as trigger,
+        patch("services.sync_engines.events.write_sync_job_run") as audit,
+    ):
+        result = sync_with_ffsubsync(str(side), str(video), automatic=not manual)
+        assert trigger.called == changed
+        assert audit.call_args.kwargs["status"] == ("ok" if changed else "skipped")
+        assert (side.read_bytes() != original) == changed
+        if changed:
+            assert Path(result["backup_path"]).read_bytes() == original
+        else:
+            assert result["shift_ms"] == 0 and not list(tmp_path.rglob("*.bak*"))

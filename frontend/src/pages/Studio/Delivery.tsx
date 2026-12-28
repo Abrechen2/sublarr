@@ -145,6 +145,7 @@ export function Delivery({
             pause={pause}
             track={track}
             edit={edit}
+            move={move}
             manual={shift => {
               setFirst(0);
               setLast(cues.length - 1);

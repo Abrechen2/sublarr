@@ -1,6 +1,7 @@
 """Non-destructive Studio timing proposals. Only times cross the API boundary."""
 
 from pathlib import Path
+from subprocess import TimeoutExpired
 from tempfile import TemporaryDirectory
 
 import pysubs2
@@ -127,7 +128,11 @@ def analyze(media: Path, audio: int, rows, limit_ms: int, *, mode="auto", dialog
             # from an arbitrary prefix, even on videos with many languages.
             if pending or len(tracks) > 8:
                 tracks = []
-        except (OSError, RuntimeError, ValueError):
+            elif not tracks:
+                fallback = agreement_tracks.mp4_timing_track(str(media))
+                if fallback is not None:
+                    tracks = [fallback]
+        except (OSError, RuntimeError, ValueError, TimeoutExpired):
             tracks = []
         proposals = []
         for track in tracks:

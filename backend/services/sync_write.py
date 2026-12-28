@@ -82,8 +82,8 @@ def commit_sync(
     *,
     preview_id: str | None = None,
     guard: Callable[[], None] | None = None,
-) -> bool:
-    """Publish only a checked revision. Return whether the file changed."""
+) -> str | None:
+    """Return the verified pre-change backup, or None for a no-op."""
     output = validated_output(subtitle_path, output_path, original)
     if preview_id is not None and preview_key(original, output) != preview_id:
         raise StalePreviewError("Subtitle or result changed since preview")
@@ -92,8 +92,8 @@ def commit_sync(
 
 def publish(
     subtitle_path: str, original: bytes, output: bytes, *, guard: Callable[[], None] | None = None
-) -> bool:
-    """Serialize writes across engines and reference repairs. False means no change."""
+) -> str | None:
+    """Return the exact undo point chosen under the shared lock, or None for no change."""
     from services.subtitle_versions import backup_before_change
 
     source = Path(subtitle_path)
@@ -103,7 +103,7 @@ def publish(
         if read_source(source) != original:
             raise StalePreviewError("Subtitle changed during sync")
         if output == original:
-            return False
+            return None
         backup = backup_before_change(subtitle_path)
         if not backup or read_source(Path(backup)) != original:
             raise RuntimeError("Could not verify sync backup")
@@ -112,4 +112,4 @@ def publish(
         if read_source(source) != original:
             raise RuntimeError("Subtitle changed during backup")
         atomic_write_bytes(subtitle_path, output)
-        return True
+        return backup

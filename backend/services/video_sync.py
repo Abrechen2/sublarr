@@ -40,6 +40,10 @@ from subtitle_encoding import load_subtitle_file
 
 logger = logging.getLogger(__name__)
 
+# Below a tenth of a second speech detection jitter can outweigh the
+# correction. This only governs unattended, constant shifts.
+_MIN_AUTOMATIC_SHIFT_MS = 100
+
 
 def _fire_after_sync_trigger(subtitle_path: str, video_or_ref: str, engine: str) -> None:
     """Fire the after_sync post-processing trigger. Never raises."""
@@ -146,6 +150,7 @@ def sync_with_ffsubsync(
                 subtitle_path=subtitle_path,
                 video_path=video_path,
                 reason=reason,
+                backup_path=backup if status == "ok" else None,
             )
         except Exception as _exc:  # pragma: no cover — defensive
             logger.debug("sync audit write failed: %s", _exc)
@@ -168,7 +173,9 @@ def sync_with_ffsubsync(
     check_original = automatic and preview_id is None
     stamp = agreement_tracks.video_stamp(video_path) if check_original else None
     original = sync_write.read_source(Path(subtitle_path))
-    backup = _make_backup(subtitle_path)
+    # The guarded writer creates the backup if a background job actually
+    # changes a file. A check alone must not create one in the library.
+    backup = None if check_original else _make_backup(subtitle_path)
     logger.info("ffsubsync: syncing %s against %s (backup: %s)", subtitle_path, video_path, backup)
     vouch = vouch_before_rewrite(subtitle_path)
 
@@ -245,12 +252,24 @@ def sync_with_ffsubsync(
             f"ffsubsync shift {shift_ms}ms exceeds sanity threshold {threshold}ms", shift_ms
         )
 
+    def guard_automatic():
+        from db.quality import is_user_modified
+
+        if (
+            not stamp
+            or stamp != agreement_tracks.video_stamp(video_path)
+            or is_user_modified(subtitle_path)
+        ):
+            raise SyncSanityThresholdError(
+                "Manual timing review required: video changed or subtitle protected"
+            )
+
     if scaled and check_original:
         # Even a small clock change can yield a plausible but wrong segment
         # plan. Leave segment corrections for an explicit, interactive sync.
         _safe_remove(out_path)
         try:
-            offset = reference_sync.resolve_rejected_scale(
+            offset, backup = reference_sync.resolve_rejected_scale(
                 subtitle_path, video_path, original, stamp, threshold, speech=starts, started=start
             )
         except reference_sync.ReferencePendingError:
@@ -284,6 +303,19 @@ def sync_with_ffsubsync(
     else:
         try:
             sync_evidence.check_shift(subtitle_path, starts, shift_ms)
+            if check_original and abs(shift_ms) < _MIN_AUTOMATIC_SHIFT_MS:
+                # Check that the input still exists unchanged under the same
+                # lock as a normal commit, without parsing or rewriting a
+                # zero-duration ASS event that does not need to be shifted.
+                sync_write.publish(subtitle_path, original, original, guard=guard_automatic)
+                _safe_remove(out_path)
+                _audit("skipped", shift_ms, "within_tolerance" if shift_ms else "already_aligned")
+                return {
+                    "output_path": subtitle_path,
+                    "shift_ms": 0,
+                    "engine": "ffsubsync",
+                    "backup_path": None,
+                }
             if not shift_original_into(subtitle_path, out_path, shift_ms):
                 raise SyncSanityThresholdError("Timing review required: unreadable original")
         except SyncSanityThresholdError as exc:
@@ -294,20 +326,8 @@ def sync_with_ffsubsync(
             _safe_remove(out_path)
             raise
 
-    def guard_automatic():
-        from db.quality import is_user_modified
-
-        if (
-            not stamp
-            or stamp != agreement_tracks.video_stamp(video_path)
-            or is_user_modified(subtitle_path)
-        ):
-            raise SyncSanityThresholdError(
-                "Manual timing review required: video changed or subtitle protected"
-            )
-
     try:
-        changed = sync_write.commit_sync(
+        undo = sync_write.commit_sync(
             subtitle_path,
             out_path,
             original,
@@ -322,7 +342,8 @@ def sync_with_ffsubsync(
         raise
     finally:
         _safe_remove(out_path)
-    if changed:
+    if undo:
+        backup = undo
         carry_origin_after_rewrite(vouch)
         logger.info("ffsubsync: done, estimated shift %dms", shift_ms)
         _audit("ok", shift_ms, reason)
@@ -373,6 +394,7 @@ def sync_with_alass(
                 subtitle_path=subtitle_path,
                 video_path=reference_path,
                 reason=reason,
+                backup_path=backup if status == "ok" else None,
             )
         except Exception as _exc:  # pragma: no cover — defensive
             logger.debug("sync audit write failed: %s", _exc)
@@ -407,7 +429,7 @@ def sync_with_alass(
             result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
         if result.returncode != 0:
             raise RuntimeError(f"alass failed: {result.stderr.strip()}")
-        sync_write.commit_sync(subtitle_path, out_path, original, preview_id=preview_id)
+        undo = sync_write.commit_sync(subtitle_path, out_path, original, preview_id=preview_id)
     except subprocess.TimeoutExpired:
         _audit("error", "timeout 300s")
         raise RuntimeError("alass timed out after 300s") from None
@@ -416,12 +438,14 @@ def sync_with_alass(
         raise
     finally:
         _safe_remove(out_path)
-    carry_origin_after_rewrite(vouch)
-    logger.info("alass: sync complete")
-    _audit("ok", "")
-
-    # Plan B6 — fire after_sync post-processing trigger on the happy path.
-    _fire_after_sync_trigger(subtitle_path, reference_path, "alass")
+    if undo:
+        backup = undo
+        carry_origin_after_rewrite(vouch)
+        logger.info("alass: sync complete")
+        _audit("ok", "")
+        _fire_after_sync_trigger(subtitle_path, reference_path, "alass")
+    else:
+        _audit("skipped", "already_aligned")
 
     return {
         "output_path": subtitle_path,

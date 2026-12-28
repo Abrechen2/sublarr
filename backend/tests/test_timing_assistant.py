@@ -151,3 +151,77 @@ def test_pending_reference_or_disagreement_falls_back_to_audio_instead_of_one_tr
     with patch("services.studio_sync._audio", return_value=(4000, times)):
         result = studio_sync.analyze(media, 0, rows, 45000, mode="audio")
         assert result["kind"] == "conflict" and not result["rows"]
+
+
+@pytest.mark.parametrize(
+    "forced, title, codecs, expected",
+    [
+        (False, "Full", ["mov_text"], "embedded"),
+        (True, "Full", ["mov_text"], "audio"),
+        (False, "Signs & Songs", ["mov_text"], "audio"),
+        (False, "Full", ["mov_text", "mov_text"], "audio"),
+    ],
+)
+def test_studio_reads_one_unambiguous_mp4_text_track_without_raw_copy(
+    tmp_path, forced, title, codecs, expected
+):
+    from pathlib import Path
+
+    import pysubs2
+
+    media = tmp_path / "movie.mp4"
+    media.touch()
+    rows = _rows()
+    streams = [
+        dict(sub_index=i + 2, codec=c, lang="eng", title=title, forced=forced)
+        for i, c in enumerate(codecs)
+    ]
+
+    def extract(path, stream, out):
+        assert stream["sub_index"] == 2
+        doc = pysubs2.SSAFile()
+        for start, end in rows:
+            doc.append(pysubs2.SSAEvent(start=start, end=end, text="This is spoken dialogue."))
+        doc.save(str(out))
+
+    with (
+        patch("services.subtitle_health.raw_io.list_subtitle_streams", return_value=streams),
+        patch("services.subtitle_health.raw_io.extract_track_raw", side_effect=AssertionError),
+        patch("ass_probe.extract_subtitle_stream", side_effect=extract) as read,
+        patch("services.studio_sync._audio", return_value=(None, [])),
+    ):
+        answer = studio_sync.analyze(media, 0, rows, 45000)
+        assert answer["source"] == expected
+        if expected == "embedded":
+            assert answer["kind"] == "aligned"
+            assert not Path(read.call_args.args[-1]).exists()
+        else:
+            read.assert_not_called()
+
+
+def test_mp4_track_label_and_timeout_fall_back_to_audio(tmp_path):
+    import subprocess
+
+    from services import agreement_tracks
+
+    media = tmp_path / "movie.mp4"
+    media.touch()
+    stream = {
+        "codec_type": "subtitle",
+        "codec_name": "mov_text",
+        "tags": {"handler_name": "Signs & Songs"},
+    }
+    with (
+        patch("ass_probe.get_media_streams", return_value={"streams": [stream]}),
+        patch(
+            "ass_probe.extract_subtitle_stream",
+            side_effect=subprocess.TimeoutExpired("ffmpeg", 300),
+        ) as extract,
+        patch("services.studio_sync._audio", return_value=(None, [])),
+    ):
+        assert studio_sync.analyze(media, 0, _rows(), 45000)["source"] == "audio"
+        extract.assert_not_called()
+        stream["tags"]["handler_name"] = "Full dialogue"
+        agreement_tracks.clear_cache()
+        assert studio_sync.analyze(media, 0, _rows(), 45000)["source"] == "audio"
+        extract.assert_called_once()

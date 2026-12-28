@@ -207,7 +207,7 @@ class FfsubsyncEngine(BaseSyncEngine):
                 sync_evidence.check_shift(subtitle_path, starts, offset_ms)
                 if not shift_original_into(subtitle_path, tmp_path, offset_ms):
                     raise SyncSanityThresholdError("Timing review required: unreadable original")
-            sync_write.commit_sync(subtitle_path, tmp_path, original)
+            undo = sync_write.commit_sync(subtitle_path, tmp_path, original)
         except (SyncSanityThresholdError, RuntimeError, OSError) as exc:
             return SyncResult(
                 engine=self.name,
@@ -218,7 +218,8 @@ class FfsubsyncEngine(BaseSyncEngine):
             )
         finally:
             _remove(tmp_path)
-        _fire_after_sync_trigger(subtitle_path, video_path, self.name)
+        if undo:
+            _fire_after_sync_trigger(subtitle_path, video_path, self.name)
 
         return SyncResult(
             engine=self.name,
@@ -226,5 +227,6 @@ class FfsubsyncEngine(BaseSyncEngine):
             offset_ms=offset_ms,
             duration_ms=int((time.monotonic() - start) * 1000),
             output_path=out_path,
+            extra={"backup_path": undo},
             reason=reason,
         )

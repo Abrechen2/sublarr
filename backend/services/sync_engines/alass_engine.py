@@ -90,7 +90,7 @@ class AlassEngine(BaseSyncEngine):
                     )
                 if proc.returncode:
                     raise RuntimeError((proc.stderr or "").strip()[:64] or "non-zero exit")
-                sync_write.commit_sync(subtitle_path, proposal, original)
+                undo = sync_write.commit_sync(subtitle_path, proposal, original)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             return SyncResult(
                 engine=self.name,
@@ -102,7 +102,8 @@ class AlassEngine(BaseSyncEngine):
                 else str(exc),
             )
 
-        _fire_after_sync_trigger(subtitle_path, reference_path, self.name)
+        if undo:
+            _fire_after_sync_trigger(subtitle_path, reference_path, self.name)
 
         # alass does not report offset in stdout; callers that need a delta can diff timestamps.
         return SyncResult(
@@ -111,4 +112,5 @@ class AlassEngine(BaseSyncEngine):
             offset_ms=0,
             duration_ms=int((time.monotonic() - start) * 1000),
             output_path=out_path,
+            extra={"backup_path": undo},
         )
