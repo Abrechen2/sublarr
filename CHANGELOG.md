@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The auto-sync help text says what else auto-sync may do:** correct the timing from the
+  embedded dialogue tracks when a sync result is rejected.
+
 ## [2.1.0] - 2026-12-29
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,

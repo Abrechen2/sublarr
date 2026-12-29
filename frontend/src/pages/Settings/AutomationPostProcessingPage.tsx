@@ -114,7 +114,7 @@ function ProcessingPipelineContent() {
         label={t('settings.automation.pipeline.autoSync', 'Auto-Sync')}
         hint={t(
           'settings.automation.pipeline.autoSyncHint',
-          'Automatically synchronise subtitles to video timing after download.',
+          'Automatically synchronise subtitles to video timing after download. If a sync result is rejected, auto-sync can instead correct the timing using the embedded dialogue tracks.',
         )}
         htmlFor="auto-sync-after-download"
         data-testid="form-group-auto-sync-after-download"
