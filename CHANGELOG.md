@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   text and the file is reported as partly translated. A file that would keep more than a few lines
   (or a tenth of them) still fails.
 - **The "honorifics" track tagged `enm` is no longer extracted** only to be moved to the trash.
+
 ### Removed
 
 - **The old `ollama_model` setting.** The translation backend never read it, so changing it had no
@@ -25,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migration `om1_remove_ollama_model` rewrites stored settings: a saved `ollama_model` becomes the
   Ollama backend's model if that has none, then the old entry is deleted. Old backups that carry it
   are imported the same way.
+
 ### Changed
 
 - **The auto-sync help text says what else auto-sync may do:** correct the timing from the
