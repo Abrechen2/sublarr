@@ -1,12 +1,15 @@
 """Use speech as a last source inside the existing translation job."""
 
+import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from translator._helpers import _extract_series_id, _fail_result
 from translator.srt_flow import translate_srt_from_file
-from whisper.audio import normalize_audio_language
+from whisper.audio import normalize_audio_language, spoken_language
+
+logger = logging.getLogger(__name__)
 
 
 def _terms(series, target):
@@ -45,6 +48,14 @@ def translate_speech(video, source, target, context):
         index = SeriesAudioRepository().get_audio_track_pref(
             series, (context or {}).get("instance_name")
         )
+    target_code = normalize_audio_language(target)
+    try:
+        language = spoken_language(video, language, target_code, index)
+    except RuntimeError:
+        # The queue probes again and records why the file cannot be read.
+        logger.warning("Unable to read the audio tracks of %s", video, exc_info=True)
+    if language == target_code:
+        return _fail_result("The pinned audio track is already in the target language")
     queue = shared_queue()
     try:
         job_id = queue.submit(

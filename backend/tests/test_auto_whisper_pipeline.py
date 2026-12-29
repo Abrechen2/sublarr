@@ -7,6 +7,7 @@ import pytest
 
 from tests.test_translator_core import _make_result
 from translator import core
+from whisper import audio
 from whisper.base import TranscriptionResult
 from whisper.queue import WhisperQueue
 
@@ -712,3 +713,43 @@ def test_auto_subgen_cannot_claim_a_longer_clip(pipeline, monkeypatch):
     backend.transcribe.return_value.duration_seconds = 7
     assert not run(video)["success"]
     translator.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "tracks, spoken",
+    [
+        # Anime: the profile asks for English subtitles, only Japanese is spoken.
+        ([("jpn", {})], "ja"),
+        # A dub in the profile's language wins over the original.
+        ([("jpn", {"default": 1}), ("eng", {})], "en"),
+        # Never transcribe a commentary, a dub in the target language or an untagged track.
+        ([("ger", {"default": 1}), ("eng", {"comment": 1}), ("und", {}), ("jpn", {})], "ja"),
+    ],
+)
+def test_spoken_language_comes_from_the_dialogue_track(pipeline, monkeypatch, tracks, spoken):
+    video, backend, translator, record = pipeline
+    streams = [
+        {"stream_index": i, "language": lang, "title": "", "disposition": flags}
+        for i, (lang, flags) in enumerate(tracks)
+    ]
+    monkeypatch.setattr("whisper.audio.get_audio_streams", lambda _: streams)
+    monkeypatch.setattr("whisper.queue.select_audio_track", audio.select_audio_track)
+    backend.transcribe.return_value.detected_language = spoken
+    result = core.translate_file(str(video), target_language="de", source_language="en")
+    assert result["success"], result
+    assert backend.transcribe.call_args.args[1] == spoken
+    assert translator.call_args.kwargs["source_lang"] == spoken
+
+
+def test_manual_transcript_gets_the_same_cue_handling(pipeline, monkeypatch):
+    from routes.whisper import _get_queue
+    from whisper import get_whisper_manager
+
+    video, backend, translator, record = pipeline
+    backend.name = "faster_whisper"
+    q = _get_queue()
+    monkeypatch.setattr("whisper.queue.threading.Thread", lambda **kw: Mock(start=kw["target"]))
+    job = q.submit("manual", str(video), "ja", "ja", get_whisper_manager())
+    assert q.get_job(job).status == "completed"
+    assert backend.transcribe.call_args.kwargs["word_timestamps"] is True
+    assert backend.transcribe.call_args.kwargs["subtitle_draft"] is True

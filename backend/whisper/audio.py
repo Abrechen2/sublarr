@@ -121,11 +121,41 @@ def is_dialogue_track(track: dict, language: str) -> bool:
     preferred = normalize_audio_language(language)
     if not preferred or normalize_audio_language(track.get("language")) != preferred:
         return False
+    return not _is_auxiliary(track)
+
+
+def _is_auxiliary(track: dict) -> bool:
     flags = track.get("disposition") or {}
     if any(flags.get(name) for name in _AUXILIARY_FLAGS):
-        return False
+        return True
     title = (track.get("title") or "").replace("_", " ")
-    return not _AUXILIARY_TITLE.search(title)
+    return bool(_AUXILIARY_TITLE.search(title))
+
+
+def spoken_language(file_path: str, preferred: str, target: str, index: int | None = None) -> str:
+    """The language to listen for, which need not be the subtitle source language.
+
+    A pinned track decides. Otherwise dialogue in the preferred language wins,
+    then the default tagged dialogue track that is not already in the target
+    language. ``preferred`` is returned when no tag says otherwise, so track
+    selection reports the problem instead of guessing.
+    """
+    streams = get_audio_streams(file_path)
+    if index is not None:
+        pinned = streams[index] if 0 <= index < len(streams) else {}
+        return normalize_audio_language(pinned.get("language")) or preferred
+    if any(is_dialogue_track(track, preferred) for track in streams):
+        return preferred
+    others = [
+        track
+        for track in streams
+        if normalize_audio_language(track.get("language")) not in ("", target)
+        and not _is_auxiliary(track)
+    ]
+    if not others:
+        return preferred
+    best = max(others, key=lambda t: bool((t.get("disposition") or {}).get("default")))
+    return normalize_audio_language(best.get("language"))
 
 
 def select_audio_track(file_path: str, preferred_language: str = "ja") -> dict:

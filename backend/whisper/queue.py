@@ -404,7 +404,7 @@ class WhisperQueue:
                     progress_callback,
                     expected_backend=backend,
                     glossary=glossary,
-                    precise=automatic,
+                    precise=True,
                 )
                 if not authorised():
                     return

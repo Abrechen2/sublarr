@@ -198,7 +198,7 @@ def sync_with_ffsubsync(
     ]
     try:
         with sync_subprocess_lock:
-            result, starts = sync_evidence.measure(
+            result, speech = sync_evidence.measure(
                 cmd,
                 lambda args: subprocess.run(
                     args, capture_output=True, text=True, timeout=compute_io_timeout(video_path)
@@ -270,7 +270,7 @@ def sync_with_ffsubsync(
         _safe_remove(out_path)
         try:
             offset, backup = reference_sync.resolve_rejected_scale(
-                subtitle_path, video_path, original, stamp, threshold, speech=starts, started=start
+                subtitle_path, video_path, original, stamp, threshold, speech=speech, started=start
             )
         except reference_sync.ReferencePendingError:
             _audit("skipped", None, "reference_pending")
@@ -302,7 +302,7 @@ def sync_with_ffsubsync(
         shift_ms, reason = plan.main_offset_ms, segment_reason(plan)
     else:
         try:
-            sync_evidence.check_shift(subtitle_path, starts, shift_ms)
+            sync_evidence.check_shift(subtitle_path, speech, shift_ms)
             if check_original and abs(shift_ms) < _MIN_AUTOMATIC_SHIFT_MS:
                 # Check that the input still exists unchanged under the same
                 # lock as a normal commit, without parsing or rewriting a

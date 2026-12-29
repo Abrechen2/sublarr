@@ -36,7 +36,7 @@ def _audio(media: Path, audio: int, rows):
     with TemporaryDirectory(prefix="studio-timing-") as work:
         source = Path(work, "source.srt")
         subs.save(str(source))
-        result, starts = sync_evidence.measure(
+        result, speech = sync_evidence.measure(
             [
                 *nice_prefix(),
                 "ffsubsync",
@@ -53,7 +53,8 @@ def _audio(media: Path, audio: int, rows):
         )
         if result.returncode:
             raise RuntimeError("Alignment failed")
-        return _parse_ffsubsync_shift(result.stderr + result.stdout), starts
+        shift = _parse_ffsubsync_shift(result.stderr + result.stdout)
+        return shift, sync_evidence.speech_starts(speech)
 
 
 def estimate(media: Path, audio: int, rows, limit_ms: int):

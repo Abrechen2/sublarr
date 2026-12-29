@@ -34,6 +34,7 @@ def test_tick_stops_a_long_translation_itself_and_requeues_it():
                 raise TranslationAbortedError("asked to stop")
             time.sleep(0.01)
 
+    settings = MagicMock(wanted_auto_translate=True)
     event = cancellation.begin_run("subtitle_automation")
     try:
         with (
@@ -44,6 +45,7 @@ def test_tick_stops_a_long_translation_itself_and_requeues_it():
             patch.object(runner_module, "_eligible_task_types", return_value={"sidecar_translate"}),
             patch.object(runner_module, "_auto_sync_enabled", return_value=True),
             patch.object(runner_module, "_standalone_task_refusal", return_value=None),
+            patch.object(runner_module, "get_settings", return_value=settings),
             patch.object(
                 runner_module.SubtitleAutomationRunner, "_translate_sidecar", long_translation
             ),

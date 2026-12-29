@@ -3,6 +3,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 
 from services import reference_sync as sync
@@ -18,6 +19,14 @@ def times(seed=12):
         t += r.uniform(1, 7)
         values.append(t)
     return values
+
+
+def speech(starts):
+    """A voice-detection mask that is active shortly after every line start."""
+    mask = np.zeros(int((max(starts) + 60) * 100), dtype=bool)
+    for t in starts:
+        mask[int(t * 100) : int((t + 0.8) * 100)] = True
+    return mask
 
 
 def tracks(a):
@@ -307,10 +316,10 @@ def test_scale_rejection_checks_the_original_before_reporting_failure(tmp_path, 
         if case == "video_replaced_offset":
             video.write_bytes(b"edited")
         if case == "speech_conflict":
-            return output, starts
+            return output, speech(starts)
         if case == "speech_veto_aligned":
-            return output, [t + 4 for t in starts]
-        return output, []
+            return output, speech([t + 4 for t in starts])
+        return output, None
 
     settings = SimpleNamespace(
         sync_sanity_threshold_ms=4000 if case == "over_limit" else 45000,
@@ -394,7 +403,7 @@ def test_automatic_sync_avoids_insignificant_rewrites(tmp_path, offset, manual, 
     out = SimpleNamespace(returncode=0, stderr=f"offset seconds: {offset / 1000:.3f}", stdout="")
     with (
         patch("services.video_sync.shutil.which", return_value="ffsubsync"),
-        patch("services.sync_evidence.measure", return_value=(out, [])),
+        patch("services.sync_evidence.measure", return_value=(out, None)),
         patch("subtitle_plausibility.file_overruns_video", return_value=None),
         patch("db.quality.is_user_modified", return_value=False),
         patch("services.video_sync.vouch_before_rewrite"),

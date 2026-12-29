@@ -123,7 +123,7 @@ class FfsubsyncEngine(BaseSyncEngine):
 
         try:
             with sync_subprocess_lock:
-                proc, starts = sync_evidence.measure(
+                proc, speech = sync_evidence.measure(
                     cmd,
                     lambda args: subprocess.run(
                         args, capture_output=True, text=True, timeout=effective_timeout
@@ -204,7 +204,7 @@ class FfsubsyncEngine(BaseSyncEngine):
             offset_ms, reason = plan.main_offset_ms, segment_reason(plan)
         try:
             if not reason:
-                sync_evidence.check_shift(subtitle_path, starts, offset_ms)
+                sync_evidence.check_shift(subtitle_path, speech, offset_ms)
                 if not shift_original_into(subtitle_path, tmp_path, offset_ms):
                     raise SyncSanityThresholdError("Timing review required: unreadable original")
             undo = sync_write.commit_sync(subtitle_path, tmp_path, original)

@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A long translation no longer counts as a failed job run.** When one file takes longer than the
   translation job may run, the job now stops itself in time, puts the file back without spending an
   attempt and continues it on the next run. Before, the scheduler cut it off and recorded a timeout.
+- **Sync no longer moves a whole file when only a part of it is off.** Before a shift is applied, the
+  speech in the video is now checked part by part; if a long stretch clearly fits at another offset,
+  the file is left alone and marked for timing review. This catches most cuts in the middle of an
+  episode, not every short one near the end.
+- **Speech recognition as a fallback works when the audio is not in the subtitle source language**,
+  for example Japanese audio with English as source language. The spoken language now follows the
+  dialogue track.
+- **Manual transcription uses the same line splitting as the automatic one** with the local engine,
+  so a line no longer stays on screen across long pauses.
 
 ## [2.0.2] - 2026-12-27
 

@@ -105,7 +105,7 @@ def _run_ffsubsync_preview(subtitle_path: str, video_path: str) -> tuple[int, st
     # Any failure after the tempfile is created removes it (incl. get_settings /
     # shift-parse errors that sit between the subprocess and the return).
     try:
-        result, starts = sync_evidence.measure(
+        result, speech = sync_evidence.measure(
             cmd, lambda args: _locked_subprocess(args, _FFSUBSYNC_PREVIEW_TIMEOUT)
         )
         if result.returncode != 0:
@@ -126,7 +126,7 @@ def _run_ffsubsync_preview(subtitle_path: str, video_path: str) -> tuple[int, st
             if plan is None:
                 raise SyncSanityThresholdError(framerate_scale_message(scale))
             return plan.main_offset_ms, out_path
-        sync_evidence.check_shift(subtitle_path, starts, shift_ms)
+        sync_evidence.check_shift(subtitle_path, speech, shift_ms)
         if not shift_original_into(subtitle_path, out_path, shift_ms):
             raise SyncSanityThresholdError("Timing review required: unreadable original")
         return shift_ms, out_path
