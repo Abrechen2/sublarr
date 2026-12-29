@@ -110,6 +110,7 @@ def _evaluate_and_retry_lines(
     glossary_entries,
     threshold,
     max_retries,
+    kept=frozenset(),
 ):
     """Evaluate per-line translation quality and retry low-quality lines.
 
@@ -126,6 +127,8 @@ def _evaluate_and_retry_lines(
         glossary_entries: Optional glossary for retries
         threshold: Minimum acceptable score (lines below get retried)
         max_retries: Maximum retry attempts per line
+        kept: Positions holding the source text for want of an answer; their
+            text is never written to the translation memory
 
     Returns:
         (final_lines: list[str], scores: list[int])
@@ -228,7 +231,8 @@ def _evaluate_and_retry_lines(
         # The pass has now judged this text. Writing it back is what makes the
         # skip above legitimate: the batch was cached before this pass ran, so
         # without this the memory would keep serving the unchecked line.
-        _remember_score(source_lang, target_lang, src, best_trans, best_score)
+        if not (idx in kept and best_trans == src):
+            _remember_score(source_lang, target_lang, src, best_trans, best_score)
 
     if reused:
         logger.info(
@@ -479,7 +483,15 @@ def translate_and_review(
     if enabled and len(translated) == len(lines):
         with memory_scope(get_translation_manager(), chain, glossary, series_id):
             translated, scores = core._evaluate_and_retry_lines(
-                lines, translated, source_lang, target_lang, chain, glossary, threshold, max_retries
+                lines,
+                translated,
+                source_lang,
+                target_lang,
+                chain,
+                glossary,
+                threshold,
+                max_retries,
+                kept={i for i in kept if i < len(lines) and translated[i] == lines[i]},
             )
         # The quality loop can replace lines in either direction. A stale
         # verdict can both reject a repair and admit a newly inflated result.
