@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-29
+
+Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,
+and a Bazarr import that takes over profiles and blocked subtitles.
+
+### Added
+
+- **Sync review in Studio.** Corrections are previewed before anything is written, with scene
+  checkpoints, before-and-after playback and an optional local speech check.
+- **Speech recognition for missing sources.** When no subtitle source exists, the translation queue
+  can transcribe the audio with a local engine or Subgen. Off by default.
+- **Bazarr import from a backup.** A native backup ZIP brings language profiles, their assignment to
+  series and movies, and blocked subtitles, shown in a preview and saved in one step.
+
+### Changed
+
+- **Sync is more careful.** Timing is verified across scenes, clock changes and ambiguous cuts are
+  not applied, and the exact version from before a sync is kept.
+
 ### Fixed
 
 - **A long translation no longer counts as a failed job run.** When one file takes longer than the

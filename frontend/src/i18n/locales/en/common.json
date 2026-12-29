@@ -1250,6 +1250,14 @@
     }
   },
   "whatsnew": {
+    "v210": {
+      "sync_title": "More careful sync",
+      "sync_desc": "Studio previews corrections. If only part of the timing is off, the file is left unchanged.",
+      "speech_title": "Speech recognition as a fallback",
+      "speech_desc": "When no source exists, Sublarr can transcribe the audio and translate it. Off by default.",
+      "bazarr_title": "Moving from Bazarr",
+      "bazarr_desc": "A Bazarr backup brings language profiles, assignments and blocked subtitles."
+    },
     "v202": {
       "signs_title": "Signs no longer hide the dialogue",
       "signs_desc": "If a subtitle file holds only signs, Sublarr translates from the full one beside it.",

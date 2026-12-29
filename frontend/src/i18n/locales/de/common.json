@@ -1250,6 +1250,14 @@
     }
   },
   "whatsnew": {
+    "v210": {
+      "sync_title": "Vorsichtigere Synchronisierung",
+      "sync_desc": "Studio zeigt Korrekturen vorab. Passt nur ein Teil der Zeiten nicht, bleibt die Datei unverändert.",
+      "speech_title": "Spracherkennung als Rückfall",
+      "speech_desc": "Fehlt jede Quelle, kann Sublarr die Tonspur transkribieren und übersetzen. Standardmäßig aus.",
+      "bazarr_title": "Umzug von Bazarr",
+      "bazarr_desc": "Ein Bazarr-Backup bringt Sprachprofile, Zuordnungen und gesperrte Untertitel mit."
+    },
     "v202": {
       "signs_title": "Schilder verdecken nichts mehr",
       "signs_desc": "Enthält eine Untertiteldatei nur Schilder, übersetzt Sublarr aus der vollständigen daneben.",
