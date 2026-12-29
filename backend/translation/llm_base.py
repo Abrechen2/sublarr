@@ -444,6 +444,11 @@ class LLMBackend(TranslationBackend):
             lookback=lookback,
             lookahead=lookahead,
         )
+        if len(lines) == 1 and len(resp_retry.translations) > 1:
+            # One caption answered as several rows (#146). The batch check
+            # still screens the joined text for chat filler and echoes.
+            parts = [t.strip() for t in resp_retry.translations if t.strip()]
+            resp_retry.translations = [" ".join(parts)]
         if len(resp_retry.translations) != len(lines):
             # Sum tokens so the error-case event captures full spend
             resp.tokens_in = resp.tokens_in + resp_retry.tokens_in

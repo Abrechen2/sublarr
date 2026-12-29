@@ -408,6 +408,7 @@ def translate_ass(
             src_lang,
             tgt_lang,
             restore_rejected,
+            kept=review.kept,
         )
         dialog_untranslated = [*dialog_untranslated, *restore_rejected, *copied]
 
@@ -562,6 +563,7 @@ def _translate_external_ass(
             src_lang,
             tgt_lang,
             restore_rejected,
+            kept=review.kept,
         )
         dialog_untranslated = [*dialog_untranslated, *restore_rejected, *copied]
 

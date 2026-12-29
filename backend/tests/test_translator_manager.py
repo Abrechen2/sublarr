@@ -254,64 +254,54 @@ class TestTranslateInBatches:
         with pytest.raises(RuntimeError, match="Translation failed"):
             _translate_in_batches(manager, ["Hello"], "en", "de", ["ollama"], None, batch_size=10)
 
-    def test_chunk_count_mismatch_that_survives_the_split_raises(self):
-        """A mismatch is split first; only one that persists to a single line raises.
+    def test_chunk_count_mismatch_that_survives_the_split_keeps_the_source(self):
+        """A mismatch is split first; a line it persists on keeps its source (#146).
 
         The backend returns three lines whatever it is asked for, so no half
-        ever matches and the split bottoms out — which is exactly when the file
-        must still fail rather than come out short.
+        ever matches. Failing a file made of such lines is ``_translate_scoped``'s
+        job (test_translation_keep_failing_line.py).
         """
         from translator.manager import _translate_in_batches
 
         manager = MagicMock()
-        manager.translate_with_fallback.return_value = _make_result(["a", "b", "c"])
+        manager.translate_with_fallback.side_effect = lambda *a, **k: _make_result(["a", "b", "c"])
 
-        with pytest.raises(RuntimeError, match="expected 1"):
-            _translate_in_batches(
-                manager, ["A", "B", "C"], "en", "de", ["ollama"], None, batch_size=2
-            )
+        translated, tr = _translate_in_batches(
+            manager, ["A", "B", "C"], "en", "de", ["ollama"], None, batch_size=2
+        )
 
-    def test_a_chunk_mismatch_is_retried_in_halves_before_it_raises(self):
+        assert translated == ["A", "B", "C"]
+        assert tr.kept_lines == [0, 1, 2]
+
+    def test_a_chunk_mismatch_is_retried_in_halves(self):
         from translator.manager import _translate_in_batches
 
         manager = MagicMock()
-        manager.translate_with_fallback.return_value = _make_result(["a", "b", "c"])
+        manager.translate_with_fallback.side_effect = lambda *a, **k: _make_result(["a", "b", "c"])
 
-        with pytest.raises(RuntimeError):
-            _translate_in_batches(manager, ["A", "B"], "en", "de", ["ollama"], None, batch_size=2)
+        _translate_in_batches(manager, ["A", "B"], "en", "de", ["ollama"], None, batch_size=2)
 
         sizes = [len(call.args[0]) for call in manager.translate_with_fallback.call_args_list]
-        assert sizes == [2, 1], "the failing batch must be halved before giving up"
+        assert sizes == [2, 1, 1]
 
-    def test_single_batch_count_mismatch_raises(self):
+    def test_single_batch_chat_filler_is_not_used_or_cached(self):
         from translator.manager import _translate_in_batches
 
         manager = MagicMock()
-        # Three lines back for whatever is asked: the split cannot rescue this.
-        manager.translate_with_fallback.return_value = _make_result(["a", "b", "c"])
-
-        with pytest.raises(RuntimeError, match="expected 1"):
-            _translate_in_batches(
-                manager, ["Hello", "World"], "en", "de", ["ollama"], None, batch_size=10
-            )
-
-    def test_single_batch_chat_filler_raises_and_does_not_cache(self):
-        from translator.manager import _translate_in_batches
-
-        manager = MagicMock()
-        filler = _make_result(
+        manager.translate_with_fallback.return_value = _make_result(
             ["Okay, please provide the English subtitle lines you want me to translate."]
         )
-        manager.translate_with_fallback.return_value = filler
 
-        with (
-            patch("translator.manager._store_translations_in_cache") as mock_store,
-            pytest.raises(RuntimeError, match="chat filler"),
-        ):
-            _translate_in_batches(manager, ["Hello"], "en", "de", ["ollama"], None, batch_size=10)
+        with patch("translator.manager._store_translations_in_cache") as mock_store:
+            translated, tr = _translate_in_batches(
+                manager, ["Hello"], "en", "de", ["ollama"], None, batch_size=10
+            )
+
+        assert translated == ["Hello"]
+        assert tr.kept_lines == [0]
         mock_store.assert_not_called()
 
-    def test_chunk_chat_filler_raises_and_keeps_earlier_batches(self):
+    def test_chunk_chat_filler_keeps_that_line_and_earlier_batches(self):
         from translator.manager import _translate_in_batches
 
         manager = MagicMock()
@@ -319,14 +309,14 @@ class TestTranslateInBatches:
         bad = _make_result(["Absolutely! Please provide the English subtitle lines."])
         manager.translate_with_fallback.side_effect = [good, bad]
 
-        with (
-            patch("translator.manager._store_translations_in_cache") as mock_store,
-            pytest.raises(RuntimeError, match="chat filler"),
-        ):
-            _translate_in_batches(
+        with patch("translator.manager._store_translations_in_cache") as mock_store:
+            translated, tr = _translate_in_batches(
                 manager, ["A", "B", "C"], "en", "de", ["ollama"], None, batch_size=2
             )
-        # The verified first batch was cached; the filler batch was not.
+
+        assert translated == ["X", "Y", "C"]
+        assert tr.kept_lines == [2]
+        # Only the verified first batch was cached.
         assert mock_store.call_count == 1
         assert mock_store.call_args[0][1] == ["X", "Y"]
 

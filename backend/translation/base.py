@@ -75,6 +75,10 @@ class TranslationResult:
     characters_used: int = 0
     error: str | None = None
     success: bool = True
+    #: Every backend that ran answered, but none with a usable answer for this batch.
+    content_rejected: bool = False
+    #: Positions of ``translated_lines`` that still hold the source text.
+    kept_lines: list[int] = field(default_factory=list)
 
 
 class TranslationBackend(ABC):

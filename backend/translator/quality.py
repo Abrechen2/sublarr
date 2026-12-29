@@ -397,6 +397,8 @@ class ReviewedTranslation:
     warnings: list[str]
     scores: list[int]
     threshold: int
+    #: Positions that hold the source text because no usable answer came back.
+    kept: frozenset[int] = frozenset()
 
 
 def translate_and_review(
@@ -449,6 +451,7 @@ def translate_and_review(
         glossary = _load_glossary_entries(series_id, target_lang)
         options["resolved_profile"] = (chain, glossary)
     translated, result = pkg._translate_with_manager(lines, **options)
+    kept = set(result.kept_lines)
     valid, errors, gaps = validate(translated)
     for attempt in range(validation_retries):
         if valid:
@@ -467,6 +470,7 @@ def translate_and_review(
         )
         previous = translated
         translated, result = pkg._translate_with_manager(lines, **options, retry_from=retry_from)
+        kept.update(result.kept_lines)
         valid, errors, gaps = validate(translated)
         if translated == previous:
             break
@@ -485,4 +489,8 @@ def translate_and_review(
     warnings.extend(f"Validation: {error}" for error in errors)
     for warning in warnings:
         logger.warning("Quality: %s", warning)
-    return ReviewedTranslation(translated, result.backend_name, valid, warnings, scores, threshold)
+    # A retry may have delivered a line an earlier pass had to keep.
+    still_kept = frozenset(i for i in kept if i < len(translated) and translated[i] == lines[i])
+    return ReviewedTranslation(
+        translated, result.backend_name, valid, warnings, scores, threshold, still_kept
+    )

@@ -96,12 +96,18 @@ def needs_retry(src, out, source_lang, target_lang):
     return False
 
 
-def copied_events(subs, indices, sources, answers, source_lang, target_lang, rejected=()):
+def copied_events(subs, indices, sources, answers, source_lang, target_lang, rejected=(), kept=()):
     """Expose residual echoes in the existing partial-translation activity entry."""
     excluded = {e["index"] for e in rejected}
     events = []
-    for i, src, answer in zip(indices, sources, answers):
-        if i in excluded or not copied_dialogue(src, answer, source_lang, target_lang):
+    for position, (i, src, answer) in enumerate(zip(indices, sources, answers)):
+        if i in excluded:
+            continue
+        if position in kept:
+            reason = "no usable answer from the translation model"
+        elif copied_dialogue(src, answer, source_lang, target_lang):
+            reason = "possible untranslated English dialogue"
+        else:
             continue
         event = subs.events[i]
         events.append(
@@ -110,7 +116,7 @@ def copied_events(subs, indices, sources, answers, source_lang, target_lang, rej
                 start_ms=int(event.start),
                 end_ms=int(event.end),
                 text=src[:120],
-                reason="possible untranslated English dialogue",
+                reason=reason,
             )
         )
     return events

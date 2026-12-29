@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **One line the translation model cannot deliver no longer fails the whole episode.** A one-line
+  answer split over several rows is joined; if a line still has no usable answer it keeps its source
+  text and the file is reported as partly translated. A file that would keep more than a few lines
+  (or a tenth of them) still fails.
+
 ## [2.1.0] - 2026-12-29
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,
