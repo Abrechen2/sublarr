@@ -204,7 +204,7 @@ class TestHealthEndpoint:
         """
         import routes.system.health as _mod
 
-        def _hang():
+        def _hang(app=None):
             time.sleep(30)  # far beyond the liveness budget
             return ({"ollama": "ok"}, None)
 

@@ -59,6 +59,8 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 - **The "honorifics" track tagged `enm` is no longer extracted** only to be moved to the trash.
 - **The Shoko connection test says when the account is not an admin.** Such an account can look up
   files, but Shoko refuses its rescans and folder scans, and the test still reported success.
+- **The health check looks for the Ollama model you saved.** It could not read the setting and
+  reported the default model as missing.
 - **The AniDB episode number from Shoko now arrives.** Sublarr did not ask Shoko for it. It is passed
   on as the number within the AniDB entry, not as a series-wide episode number.
 

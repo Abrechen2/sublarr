@@ -49,7 +49,7 @@ def _is_newer_version(tag: str, current: str) -> bool:
     return _parse(tag) > _parse(current)
 
 
-def _health_check_ollama():
+def _health_check_ollama(app=None):
     """Return (dict of service_status entries, overall_healthy bool).
 
     Ollama is an optional translation backend — its unavailability never marks
@@ -57,7 +57,9 @@ def _health_check_ollama():
     """
     from ollama_client import check_ollama_health
 
-    _, message = check_ollama_health()
+    # The saved model lives in the database; this runs in a worker thread.
+    with app.app_context() if app else _nullcontext():
+        _, message = check_ollama_health()
     return {"ollama": message}, None
 
 
@@ -209,7 +211,7 @@ def health():
     # self-expire on its own socket timeout) in the background.
     executor = ThreadPoolExecutor(max_workers=5)
     future_to_name = {
-        executor.submit(_health_check_ollama): "ollama",
+        executor.submit(_health_check_ollama, _app): "ollama",
         executor.submit(_health_check_providers, _app): "providers",
         executor.submit(_health_check_sonarr): "sonarr",
         executor.submit(_health_check_radarr): "radarr",
