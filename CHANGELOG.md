@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The "honorifics" track tagged `enm` is no longer extracted** only to be moved to the trash.
+
 ## [2.1.0] - 2026-12-29
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,

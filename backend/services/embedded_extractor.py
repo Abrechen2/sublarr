@@ -77,6 +77,12 @@ class ExtractResult:
 # ---------------------------------------------------------------------------
 
 
+# MTBB tags its "Full subtitles + honorifics" copy of the English track `enm`
+# (Middle English). Extracted, it is a non-target sidecar and trashed at once
+# (#138). Measured 2026-12-29: 17 of 17,125 files, each with an English track too.
+_SKIPPED_LANG_TAGS = frozenset({"enm"})
+
+
 def collect_subtitle_streams(probe_data: dict) -> list[dict]:
     """Return text-based subtitle streams from an ffprobe output dict.
 
@@ -127,6 +133,9 @@ def collect_subtitle_streams(probe_data: dict) -> list[dict]:
         # defence, same rule as routes/tracks._safe_language).
         if not _LANG_TAG_RE.match(lang):
             lang = "und"
+        if lang in _SKIPPED_LANG_TAGS:
+            sub_index += 1
+            continue
         sub_streams.append(
             {
                 "sub_index": sub_index,
