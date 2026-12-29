@@ -153,10 +153,10 @@ class TestOnlyKeptLanguagesAreExtracted:
 
     def test_unknown_and_und_tags_are_still_extracted(self, pipeline):
         """A track we cannot classify might be the one the user wants."""
-        streams = [_sub_stream(3, "und"), _sub_stream(4, "enm"), _sub_stream(5, "fre")]
+        streams = [_sub_stream(3, "und"), _sub_stream(4, "qaa"), _sub_stream(5, "fre")]
         _result, ex, _rm, _tr = pipeline(streams, keep_langs={"de"})
 
-        assert sorted(c.args[1]["language"] for c in ex.call_args_list) == ["enm", "und"]
+        assert sorted(c.args[1]["language"] for c in ex.call_args_list) == ["qaa", "und"]
 
     def test_empty_keep_set_extracts_everything(self, pipeline):
         """No profile languages → no opinion → the old behaviour."""
