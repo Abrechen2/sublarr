@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Absolute episode numbers from Shoko are used again.** Current Shoko versions call a regular
+  episode `Episode` instead of `Normal`, so Sublarr discarded every number.
+
 ## [2.1.0] - 2026-12-29
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,

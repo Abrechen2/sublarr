@@ -48,6 +48,8 @@ MAX_RETRIES = 2
 #: The folder list: Shoko 6 renamed ``ImportFolder`` to ``ManagedFolder``; try the new name first.
 FOLDER_PATHS = ("/api/v3/ManagedFolder", "/api/v3/ImportFolder")
 BACKOFF_BASE = 2
+#: AniDB episode type of a regular episode: "Episode" in Shoko 5.3 and 6, "Normal" before.
+_NORMAL_EPISODE_TYPES = frozenset({"episode", "normal"})
 
 
 @dataclass
@@ -312,17 +314,17 @@ class ShokoClient:
         return ids
 
     def _get_anidb_episode_number(self, shoko_episode_id: int) -> int | None:
-        """Return the AniDB episode number for a Shoko episode id (Normal type only)."""
+        """Return the AniDB episode number for a Shoko episode id (normal episodes only)."""
         ep = self._get(f"/api/v3/Episode/{shoko_episode_id}")
         if not isinstance(ep, dict):
             return None
         anidb = ep.get("AniDB")
         if not isinstance(anidb, dict):
             return None
-        # Only "Normal" episodes carry a meaningful absolute number; specials,
+        # Only normal episodes carry a meaningful absolute number; specials,
         # OPs/EDs, trailers etc. are numbered in their own AniDB namespace.
         ep_type = str(anidb.get("Type", "") or "").lower()
-        if ep_type and ep_type != "normal":
+        if ep_type and ep_type not in _NORMAL_EPISODE_TYPES:
             return None
         return _as_int(anidb.get("EpisodeNumber"))
 
