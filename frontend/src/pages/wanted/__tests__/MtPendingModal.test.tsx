@@ -80,6 +80,13 @@ describe('MtPendingModal', () => {
     expect(screen.getByText('87')).toBeInTheDocument()
   })
 
+  it('names the episode once when the title already carries it', () => {
+    const item = { ...SAMPLE_ITEM, title: 'Attack on Titan S01E01 [EN]' }
+    mockQueryState = { data: { data: [item], total: 1 }, isLoading: false, isError: false }
+    render(<MtPendingModal open onClose={vi.fn()} />)
+    expect(screen.getByText('Attack on Titan S01E01 [EN]')).toBeInTheDocument()
+  })
+
   it('calls approveMtPending and shows a success toast on Approve click', () => {
     mockQueryState = { data: { data: [SAMPLE_ITEM], total: 1 }, isLoading: false, isError: false }
     mockApproveMutate.mockImplementation((_id, opts) => opts?.onSuccess?.())

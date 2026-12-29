@@ -204,6 +204,8 @@ def select_best_subtitle_stream(ffprobe_data, format_filter=None):
     Returns:
         dict with sub_index, format, language, title — or None
     """
+    from forced_detection import is_forced_track
+
     settings = get_settings()
     source_tags = settings.get_source_lang_tags()
     target_tags = settings.get_target_lang_tags()
@@ -226,6 +228,9 @@ def select_best_subtitle_stream(ffprobe_data, format_filter=None):
     sub_index = 0
     for stream in streams:
         if stream.get("codec_type") != "subtitle":
+            continue
+        if is_forced_track(stream):
+            sub_index += 1
             continue
         codec = stream.get("codec_name", "").lower()
         title = stream.get("tags", {}).get("title", "").lower()

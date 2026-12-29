@@ -40,7 +40,8 @@ def keep_encryption_key():
     """
     import config_crypto
 
-    config_crypto.encrypt("seed")  # make sure the file exists
+    config_crypto.reset_cipher_cache()  # a cached cipher would not create the file
+    config_crypto.encrypt("seed")
     path = config_crypto._key_path()
     with open(path, "rb") as fh:
         original = fh.read()

@@ -24,7 +24,7 @@ FORCED_FILENAME_RE = re.compile(
 
 # Stream title keywords indicating forced/signs content
 FORCED_STREAM_TITLE_RE = re.compile(
-    r"\b(?:forced|signs?|songs?|foreign)\b",
+    r"\b(?:forced(?:[ _-]?narrative)?|signs?|songs?|foreign)\b",
     re.IGNORECASE,
 )
 
@@ -135,7 +135,7 @@ _SIGNS_AND_SONGS_RE = re.compile(r"\bsigns?\s*(?:&|\+|and)?\s*songs?\b")
 _SIGNS_ONLY_RE = re.compile(r"\bsigns?\s+only\b")
 _SIGNS_RE = re.compile(r"\bsigns?\b")
 _SONGS_RE = re.compile(r"\bsongs?\b")
-_FORCED_RE = re.compile(r"\b(?:forced|foreign)\b")
+_FORCED_RE = re.compile(r"\b(?:forced(?: ?narrative)?|foreign)\b")
 _DIALOGUE_RE = re.compile(r"\b(?:full|dialogue|dialog|complete)\b")
 _SUBTITLE_EXT_RE = re.compile(r"\.(?:ass|ssa|srt|vtt|sub|zip)$", re.IGNORECASE)
 
@@ -167,6 +167,20 @@ def classify_track_label(label: str) -> tuple[str, float]:
     return "full", 1.0
 
 
+def is_forced_track(stream: dict) -> bool:
+    """True for an embedded track that holds forced text only.
+
+    Such a track is never a translation source (#147). Some releases set the
+    MKV forced flag on the dialogue track, so a name that says Full/Dialogue
+    outweighs the flag.
+    """
+    title = (stream.get("tags") or {}).get("title") or ""
+    if classify_track_label(title)[0] == "forced":
+        return True
+    flagged = (stream.get("disposition") or {}).get("forced") == 1
+    return flagged and not _DIALOGUE_RE.search(_normalise_label(title))
+
+
 def _classify_filename(result_filename: str) -> tuple[str, float] | None:
     """Only explicit forms count in a release file name: a title may say "Signs"."""
     name_lower = (result_filename or "").lower()
@@ -177,7 +191,7 @@ def _classify_filename(result_filename: str) -> tuple[str, float] | None:
     text = _normalise_label(result_filename)
     if _SIGNS_AND_SONGS_RE.search(text) or _SIGNS_ONLY_RE.search(text):
         return "signs", 0.95
-    if re.search(r"\bforced\b", text):
+    if re.search(r"\bforced(?: ?narrative)?\b", text):
         return "forced", 0.9
     return None
 

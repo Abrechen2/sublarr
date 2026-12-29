@@ -47,7 +47,9 @@ _SRT_EVENT = re.compile(r"[ \t]{0,8}" + _SRT_TS + r"[ \t]{0,8}-->[ \t]{0,8}" + _
 _MAX_TIMING_PREFIX = 128
 #: Upper bound on timing lines examined; far above any real subtitle.
 _MAX_EVENTS = 200_000
-_PARTIAL_RELEASE = re.compile(r"(?<![a-z])(signs?|forced|songs?)(?![a-z])", re.IGNORECASE)
+_PARTIAL_RELEASE = re.compile(
+    r"(?<![a-z])(signs?|forced(?:[ _-]?narrative)?|songs?)(?![a-z])", re.IGNORECASE
+)
 
 
 @dataclass(frozen=True)

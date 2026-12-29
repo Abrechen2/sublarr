@@ -408,7 +408,9 @@ def extract_streams(
     extracted: list[dict] = []
     seen_lang_fmt: set[tuple[str, str]] = set()
 
-    for stream_info in sub_streams:
+    # Full tracks first: the first track of a (lang, fmt) takes the sidecar
+    # name, and a forced track in front of the full one took it (#147).
+    for stream_info in sorted(sub_streams, key=lambda s: s.get("kind") == "forced"):
         lang_fmt = (stream_info["language"], stream_info["format"])
         out = get_subtitle_stream_output_path(file_path, stream_info)
         # A sidecar on disk under this stream's name is only "already

@@ -201,7 +201,9 @@ export function MtPendingModal({ open, onClose }: MtPendingModalProps) {
 
               <ul className="m-0 p-0 list-none space-y-2" data-testid="mt-pending-list">
                 {items.map((item) => {
-                  const label = `${item.title}${item.season_episode ? ` — ${item.season_episode}` : ''}`
+                  const episode = item.season_episode
+                  const label =
+                    episode && !item.title.includes(episode) ? `${item.title} — ${episode}` : item.title
                   const original = item.mt_pending_original
                   const quality = qualityPercent(item)
                   const good = (quality ?? 0) >= GOOD_QUALITY_PERCENT

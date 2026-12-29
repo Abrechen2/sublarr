@@ -40,6 +40,10 @@ and a Bazarr import that takes over profiles and blocked subtitles.
   dialogue track.
 - **Manual transcription uses the same line splitting as the automatic one** with the local engine,
   so a line no longer stays on screen across long pauses.
+- **A "ForcedNarrative" track is no longer used as translation source** or saved as the full
+  subtitle. Forced tracks are skipped when a source is picked, and the full track of a language is
+  extracted first.
+- **The pending originals dialog names an episode once** instead of repeating the number.
 
 ## [2.0.2] - 2026-12-27
 
