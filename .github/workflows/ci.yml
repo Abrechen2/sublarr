@@ -132,10 +132,15 @@ jobs:
       # takes ~50 min on a runner while `concurrency.cancel-in-progress` kills it
       # on the next push to master. Six consecutive commits (18e64fa8..a42dcae1)
       # never produced a completed backend run for exactly that reason.
+      # Each shard measures its own quarter; the "Backend" job below combines
+      # the four data files and enforces the floor. No floor per shard.
       - name: Tests (pytest)
         working-directory: ./backend
+        env:
+          COVERAGE_FILE: coverage-data.${{ matrix.shard }}
         run: |
           pytest --tb=short -q -n auto \
+            --cov=. --cov-report= \
             --ignore=tests/performance \
             --ignore=tests/integration/test_translator_pipeline.py \
             --ignore=tests/integration/test_provider_pipeline.py \
@@ -144,8 +149,18 @@ jobs:
             --ignore=tests/test_wanted_search_reliability.py \
             -k "not (test_sonarr_download_webhook or test_radarr_download_webhook or test_parse_llm_response_too_many_merge or test_record_backend_success)"
 
+      - name: Upload coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-data-${{ matrix.shard }}
+          path: backend/coverage-data.${{ matrix.shard }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 1
+
   # The check branch protection requires, by this exact name. It passes only
-  # when every shard passed, and is skipped exactly when the shards are.
+  # when every shard passed and their combined coverage holds the floor, and is
+  # skipped exactly when the shards are.
   backend:
     name: Backend (Python 3.12)
     needs: [changes, backend-tests]
@@ -154,6 +169,34 @@ jobs:
     steps:
       - name: All shards passed
         run: test "${{ needs.backend-tests.result }}" = success
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+
+      - name: Install coverage
+        working-directory: ./backend
+        run: pip install "$(grep '^coverage==' requirements-dev.txt)"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: coverage-data-*
+          path: backend
+          merge-multiple: true
+
+      # Ratchet (#145): the line coverage of the four shards together. Only
+      # ever raise it, to what a green run of this job reports; never lower it
+      # to get a change through. Line coverage, settings in backend/.coveragerc.
+      - name: Coverage floor
+        working-directory: ./backend
+        env:
+          COVERAGE_FLOOR: '79.2'
+        run: |
+          test "$(ls coverage-data.* | wc -l)" -eq 4
+          coverage combine coverage-data.*
+          coverage report --fail-under="$COVERAGE_FLOOR"
 
   # ─── Frontend ─────────────────────────────────────────────────────────────
   # Node 24, not the 26 the Dockerfile builds with: on Node 26 jsdom leaves
