@@ -73,7 +73,7 @@ def _resolve_anidb_from_shoko(query: VideoQuery) -> bool:
     """Tier 0: set AniDB IDs from Shoko's authoritative file→AniDB mapping.
 
     Shoko already matches every physical file to its exact AniDB anime,
-    AniDB episode and (for Normal episodes) absolute-episode number, so when
+    AniDB episode and (for Normal episodes) the number within that anime, so when
     a Shoko instance is configured this short-circuits the fuzzy resolution
     chain below. No-op (returns False) when Shoko is disabled/unreachable or
     the file is unknown to Shoko.
@@ -102,15 +102,15 @@ def _resolve_anidb_from_shoko(query: VideoQuery) -> bool:
         query.anidb_id = ids.anidb_anime_id
         if ids.anidb_episode_id:
             query.anidb_episode_id = ids.anidb_episode_id
-        if ids.absolute_episode is not None:
-            query.anidb_episode_no = ids.absolute_episode
-        if ids.absolute_episode is not None and query.absolute_episode is None:
-            query.absolute_episode = ids.absolute_episode
+        # Counted within the AniDB entry, so it never becomes absolute_episode
+        # (series-wide): a second cour's "1" would accept season 1's first episode.
+        if ids.anidb_episode_no is not None:
+            query.anidb_episode_no = ids.anidb_episode_no
         logger.debug(
-            "Resolved AniDB ID %d (ep %s, abs %s) from Shoko for %s",
+            "Resolved AniDB ID %d (ep %s, number %s) from Shoko for %s",
             ids.anidb_anime_id,
             ids.anidb_episode_id,
-            ids.absolute_episode,
+            ids.anidb_episode_no,
             query.file_path,
         )
         return True

@@ -10,6 +10,8 @@ Run:
 
 from unittest.mock import MagicMock, patch
 
+import pytest
+
 
 # ---------------------------------------------------------------------------
 # ShokoClient — cross-reference parsing
@@ -45,7 +47,7 @@ class TestShokoClientParsing:
         assert ids.file_id == 42
         assert ids.anidb_anime_id == 6789
         assert ids.anidb_episode_id == 112233
-        assert ids.absolute_episode == 5
+        assert ids.anidb_episode_no == 5
 
     def test_get_file_ids_flat_shape(self):
         client = self._client()
@@ -59,8 +61,8 @@ class TestShokoClientParsing:
 
         assert ids.anidb_anime_id == 555
         assert ids.anidb_episode_id == 999
-        # No Shoko episode ID in flat shape -> no absolute lookup attempted.
-        assert ids.absolute_episode is None
+        # No Shoko episode ID in flat shape -> no number lookup attempted.
+        assert ids.anidb_episode_no is None
 
     def test_get_file_ids_unknown_file_returns_none(self):
         client = self._client()
@@ -72,7 +74,7 @@ class TestShokoClientParsing:
         client = self._client()
         assert client.get_file_ids_by_path("") is None
 
-    def test_special_episode_has_no_absolute_number(self):
+    def test_special_episode_has_no_episode_number(self):
         client = self._client()
         file_obj = {
             "ID": 3,
@@ -89,7 +91,7 @@ class TestShokoClientParsing:
         ids = client.get_file_ids_by_path("/anime/Show/Special.mkv")
 
         assert ids.anidb_anime_id == 1
-        assert ids.absolute_episode is None  # specials excluded
+        assert ids.anidb_episode_no is None  # specials excluded
 
     def test_no_rescan_on_collision_or_missing_parent(self):
         for items in ([], [{"ID": 1}, {"ID": 2}]):
@@ -259,13 +261,14 @@ class TestShokoClientAuth:
         probe_resp = MagicMock()
         probe_resp.status_code = 200
         probe_resp.ok = True
+        probe_resp.json.return_value = {"IsAdmin": True}
         with patch.object(client.session, "get", return_value=probe_resp) as get:
             ok, msg = client.health_check()
         assert ok is True
         assert "Connected to Shoko" in msg
         # The probe must hit a real, existing v3 endpoint — NOT the
         # non-existent /api/v3/Dashboard controller root (#193).
-        assert get.call_args.args[0] == "http://shoko:8111/api/v3/ManagedFolder"
+        assert get.call_args_list[0].args[0] == "http://shoko:8111/api/v3/ManagedFolder"
 
     def test_health_check_probe_falls_back_on_shoko_5(self):
         from metadata.shoko_client import ShokoClient
@@ -275,10 +278,30 @@ class TestShokoClientAuth:
         missing, found = MagicMock(), MagicMock()
         missing.status_code, missing.ok = 404, False
         found.status_code, found.ok = 200, True
-        with patch.object(client.session, "get", side_effect=[missing, found]) as get:
+        no_such_route = MagicMock()
+        no_such_route.status_code, no_such_route.ok = 404, False
+        with patch.object(
+            client.session, "get", side_effect=[missing, found, no_such_route]
+        ) as get:
             ok, _msg = client.health_check()
         assert ok is True
-        assert get.call_args.args[0] == "http://shoko:8111/api/v3/ImportFolder"
+        assert get.call_args_list[1].args[0] == "http://shoko:8111/api/v3/ImportFolder"
+
+    @pytest.mark.parametrize(("is_admin", "healthy"), [(True, True), (False, False)])
+    def test_health_check_says_when_the_account_is_not_an_admin(self, is_admin, healthy):
+        """Shoko 6.0.1 refuses rescan and folder scan to a non-admin (Sublarr#152)."""
+        from metadata.shoko_client import NOT_ADMIN_MESSAGE, ShokoClient
+
+        client = ShokoClient(url="http://shoko:8111", api_key="abc")
+        client._get = MagicMock(return_value={"State": "Started"})
+        resp = MagicMock()
+        resp.status_code, resp.ok = 200, True
+        resp.json.return_value = {"IsAdmin": is_admin}
+        with patch.object(client.session, "get", return_value=resp) as get:
+            ok, msg = client.health_check()
+        assert ok is healthy
+        assert (msg == NOT_ADMIN_MESSAGE) is not healthy
+        assert get.call_args.args[0] == "http://shoko:8111/api/v3/User/Current"
 
     def test_health_check_rejected_key(self):
         """A 401/403 on the probe means the key is bad."""
@@ -489,7 +512,7 @@ class TestShokoEnricher:
         query = self._query()
         fake_client = MagicMock()
         fake_client.get_file_ids_by_path.return_value = _ids(
-            file_id=42, anime=6789, episode=112233, absolute=5
+            file_id=42, anime=6789, episode=112233, number=5
         )
         with (
             patch("config.get_shoko_config", return_value={"url": "http://shoko:8111"}),
@@ -500,7 +523,9 @@ class TestShokoEnricher:
         assert query.anidb_id == 6789
         assert query.anidb_episode_id == 112233
         assert query.anidb_episode_no == 5
-        assert query.absolute_episode == 5
+        # Counted within one AniDB entry, so it is no series-wide number: for a
+        # second cour it would let season 1's episode 5 through.
+        assert query.absolute_episode is None
 
     def test_anidb_episode_number_is_kept_apart_from_sonarrs_absolute(self):
         from wanted_search.metadata_enrichers import _resolve_anidb_from_shoko
@@ -509,7 +534,7 @@ class TestShokoEnricher:
         query.absolute_episode = 29  # Sonarr: series-wide, across seasons
         fake_client = MagicMock()
         fake_client.get_file_ids_by_path.return_value = _ids(
-            file_id=42, anime=18000, episode=300001, absolute=1
+            file_id=42, anime=18000, episode=300001, number=1
         )
         with (
             patch("config.get_shoko_config", return_value={"url": "http://shoko:8111"}),
@@ -554,14 +579,14 @@ class TestShokoEnricher:
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
-def _ids(file_id=None, anime=None, episode=None, absolute=None):
+def _ids(file_id=None, anime=None, episode=None, number=None):
     from metadata.shoko_client import ShokoFileIDs
 
     return ShokoFileIDs(
         file_id=file_id,
         anidb_anime_id=anime,
         anidb_episode_id=episode,
-        absolute_episode=absolute,
+        anidb_episode_no=number,
     )
 
 

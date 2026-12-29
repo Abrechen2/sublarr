@@ -50,6 +50,11 @@ FOLDER_PATHS = ("/api/v3/ManagedFolder", "/api/v3/ImportFolder")
 BACKOFF_BASE = 2
 #: AniDB episode type of a regular episode: "Episode" in Shoko 5.3 and 6, "Normal" before.
 _NORMAL_EPISODE_TYPES = frozenset({"episode", "normal"})
+# Shown by the connection test and translated in the UI (serverTexts.de.json).
+NOT_ADMIN_MESSAGE = (
+    "Shoko is connected, but this account is not an admin, so rescan and folder scan "
+    "will fail. Use an admin account."
+)
 
 
 @dataclass
@@ -59,9 +64,9 @@ class ShokoFileIDs:
     file_id: int | None = None
     anidb_anime_id: int | None = None
     anidb_episode_id: int | None = None
-    # AniDB numbers episodes 1..N within each anime entry, so for a "Normal"
-    # episode this number is the AniDB absolute-order number Sublarr wants.
-    absolute_episode: int | None = None
+    # AniDB numbers normal episodes 1..N within each anime entry. A second cour
+    # or a sequel starts at 1 again, so this is not the series-wide number.
+    anidb_episode_no: int | None = None
 
 
 class ShokoClient:
@@ -224,6 +229,8 @@ class ShokoClient:
             probe_ok, probe_detail = self._probe_auth()
             if not probe_ok:
                 return False, f"Shoko reachable but {probe_detail}"
+            if self._is_not_admin():
+                return False, NOT_ADMIN_MESSAGE
 
         suffix = f" ({state})" if state else ""
         return True, f"Connected to Shoko at {self.url}{suffix}"
@@ -255,6 +262,20 @@ class ShokoClient:
         if not resp.ok:
             return False, f"auth probe got HTTP {resp.status_code}"
         return True, ""
+
+    def _is_not_admin(self) -> bool:
+        """True only when Shoko says the account lacks admin rights.
+
+        Lookups work without them, rescan and folder scan do not. A server that
+        cannot answer (older, or a failed request) is not reported as non-admin.
+        """
+        try:
+            resp = self.session.get(f"{self.url}/api/v3/User/Current", timeout=REQUEST_TIMEOUT)
+            user = resp.json() if resp.ok else None
+        except (requests.RequestException, ValueError) as e:
+            logger.debug("Shoko admin check failed at %s: %s", self.url, e)
+            return False
+        return isinstance(user, dict) and user.get("IsAdmin") is False
 
     def get_file_ids_by_path(self, file_path: str) -> ShokoFileIDs | None:
         """Resolve a physical file to its authoritative AniDB IDs.
@@ -304,24 +325,24 @@ class ShokoClient:
         ids.anidb_anime_id = _extract_anidb_anime_id(xref)
         ids.anidb_episode_id = _extract_anidb_episode_id(xref)
 
-        # The AniDB episode number (== absolute order for Normal episodes) is
-        # not always inlined in the file xref; fetch it from the episode when
-        # we have a Shoko episode id to resolve it from.
+        # The episode's number within its AniDB entry is not part of the file
+        # xref; fetch it from the episode when we have a Shoko episode id.
         shoko_episode_id = _extract_shoko_episode_id(xref)
         if shoko_episode_id:
-            ids.absolute_episode = self._get_anidb_episode_number(shoko_episode_id)
+            ids.anidb_episode_no = self._get_anidb_episode_number(shoko_episode_id)
 
         return ids
 
     def _get_anidb_episode_number(self, shoko_episode_id: int) -> int | None:
         """Return the AniDB episode number for a Shoko episode id (normal episodes only)."""
-        ep = self._get(f"/api/v3/Episode/{shoko_episode_id}")
+        # Shoko leaves the AniDB block out unless it is asked for.
+        ep = self._get(f"/api/v3/Episode/{shoko_episode_id}", params={"includeDataFrom": "AniDB"})
         if not isinstance(ep, dict):
             return None
         anidb = ep.get("AniDB")
         if not isinstance(anidb, dict):
             return None
-        # Only normal episodes carry a meaningful absolute number; specials,
+        # Only normal episodes carry a meaningful number; specials,
         # OPs/EDs, trailers etc. are numbered in their own AniDB namespace.
         ep_type = str(anidb.get("Type", "") or "").lower()
         if ep_type and ep_type not in _NORMAL_EPISODE_TYPES:

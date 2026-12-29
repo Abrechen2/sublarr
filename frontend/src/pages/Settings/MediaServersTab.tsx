@@ -108,7 +108,7 @@ export function MediaServersTab() {
         if (result.healthy) {
           toast(t('media_servers.test_connection_ok', { name: inst.name }))
         } else {
-          toast(`${inst.name}: ${result.message}`, 'error')
+          toast(`${inst.name}: ${serverText(result.message)}`, 'error')
         }
       },
       onError: () => {
@@ -386,7 +386,7 @@ export function MediaServersTab() {
                   {/* Test result inline */}
                   {testResult && testResult !== 'testing' && (
                     <span className="text-xs" style={{ color: testResult.healthy ? 'var(--success)' : 'var(--error)' }}>
-                      {testResult.healthy ? t('media_servers.test_ok') : t('media_servers.test_error')}: {testResult.message}
+                      {testResult.healthy ? t('media_servers.test_ok') : t('media_servers.test_error')}: {serverText(testResult.message)}
                     </span>
                   )}
                 </div>

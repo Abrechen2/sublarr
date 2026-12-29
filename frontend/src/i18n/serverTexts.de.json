@@ -199,6 +199,7 @@
   "Server URL": "Server-URL",
   "Settings were saved but could not be reloaded. Check the connections.": "Die Einstellungen wurden gespeichert, konnten aber nicht neu geladen werden. Prüfe die Verbindungen.",
   "Shoko Server URL (e.g. http://shoko:8111)": "URL des Shoko-Servers (z. B. http://shoko:8111)",
+  "Shoko is connected, but this account is not an admin, so rescan and folder scan will fail. Use an admin account.": "Shoko ist verbunden, aber dieses Konto ist kein Admin. Rescan und Ordnerscan schlagen deshalb fehl. Verwende ein Admin-Konto.",
   "Shoko password (only needed when no API key is set)": "Shoko-Passwort (nur ohne API-Key nötig)",
   "Shoko username (only needed when no API key is set)": "Shoko-Benutzername (nur ohne API-Key nötig)",
   "Some assignments refer to unavailable titles or profiles and were skipped.": "Zuweisungen ohne gültigen Titel oder passendes Profil werden übersprungen.",

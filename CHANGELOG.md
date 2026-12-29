@@ -57,8 +57,10 @@ and a Bazarr import that takes over profiles and blocked subtitles.
   text and the file is reported as partly translated. A file that would keep more than a few lines
   (or a tenth of them) still fails.
 - **The "honorifics" track tagged `enm` is no longer extracted** only to be moved to the trash.
-- **Absolute episode numbers from Shoko are used again.** Current Shoko versions call a regular
-  episode `Episode` instead of `Normal`, so Sublarr discarded every number.
+- **The Shoko connection test says when the account is not an admin.** Such an account can look up
+  files, but Shoko refuses its rescans and folder scans, and the test still reported success.
+- **The AniDB episode number from Shoko now arrives.** Sublarr did not ask Shoko for it. It is passed
+  on as the number within the AniDB entry, not as a series-wide episode number.
 
 ### Upgrade notes
 
