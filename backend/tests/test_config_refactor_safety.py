@@ -93,21 +93,27 @@ def test_get_translation_config_hash_is_12_chars_hex():
     int(h, 16)  # raises if not hex
 
 
-def test_get_translation_config_hash_changes_with_model():
+def test_get_translation_config_hash_changes_with_model(monkeypatch):
+    import ollama_model_setting
     from config import Settings
 
-    s1 = Settings(ollama_model="qwen2.5:14b-instruct")
-    s2 = Settings(ollama_model="llama3:8b")
-    assert s1.get_translation_config_hash() != s2.get_translation_config_hash()
+    hashes = []
+    for model in ("qwen2.5:14b-instruct", "llama3:8b"):
+        monkeypatch.setattr(ollama_model_setting, "effective_ollama_model", lambda m=model: m)
+        hashes.append(Settings().get_translation_config_hash())
+    assert hashes[0] != hashes[1]
 
 
-def test_get_translation_config_hash_non_ollama_ignores_model():
+def test_get_translation_config_hash_non_ollama_ignores_model(monkeypatch):
+    import ollama_model_setting
     from config import Settings
 
-    s1 = Settings(ollama_model="model-a")
-    s2 = Settings(ollama_model="model-b")
+    hashes = []
+    for model in ("model-a", "model-b"):
+        monkeypatch.setattr(ollama_model_setting, "effective_ollama_model", lambda m=model: m)
+        hashes.append(Settings().get_translation_config_hash("deepl"))
     # For non-ollama backend the model field is irrelevant.
-    assert s1.get_translation_config_hash("deepl") == s2.get_translation_config_hash("deepl")
+    assert hashes[0] == hashes[1]
 
 
 def test_get_safe_config_masks_api_keys():

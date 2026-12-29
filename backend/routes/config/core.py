@@ -315,8 +315,6 @@ def update_config():
         logger.debug("could not snapshot provider config before save", exc_info=True)
 
     changes = dict(checked.values)
-    if "ollama_model" in changes:
-        changes["backend.ollama.model"] = changes["ollama_model"]
     save_config_entries(changes)
     saved_keys = list(checked.values)
 
@@ -328,7 +326,7 @@ def update_config():
     # Reload settings with ALL DB overrides applied
     all_overrides = get_all_config_entries()
     settings = reload_settings(all_overrides)
-    if "ollama_model" in checked.values or "ollama_url" in checked.values:
+    if "backend.ollama.model" in checked.values or "ollama_url" in checked.values:
         from translation import get_translation_manager
 
         get_translation_manager().invalidate_backend("ollama")

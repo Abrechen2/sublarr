@@ -45,9 +45,12 @@ def export_keys():
     from config import get_settings
     from db.profiles import get_all_language_profiles
     from db.repositories import TranslationRepository
+    from ollama_model_setting import OLLAMA_MODEL_KEY, stored_ollama_model
 
     settings = get_settings()
     safe_config = settings.get_safe_config()
+    if model := stored_ollama_model():
+        safe_config[OLLAMA_MODEL_KEY] = model
 
     # Collect profiles
     profiles = get_all_language_profiles()
@@ -157,6 +160,7 @@ def _import_zip(uploaded) -> tuple:
     from archive_utils import safe_read_zip_member
     from config import Settings, reload_settings
     from db.config import get_all_config_entries, save_config_entry
+    from ollama_model_setting import adopt_legacy_model
 
     try:
         zf = zipfile.ZipFile(io.BytesIO(uploaded.read()))
@@ -181,7 +185,7 @@ def _import_zip(uploaded) -> tuple:
         valid_keys = (
             set(Settings.model_fields.keys()) if hasattr(Settings, "model_fields") else set()
         )
-        for key, value in config_data.items():
+        for key, value in adopt_legacy_model(config_data).items():
             str_val = str(value)
             # Skip masked secrets
             if "***" in str_val:

@@ -15,6 +15,8 @@ import json
 from dataclasses import dataclass, field
 from typing import Literal
 
+from ollama_model_setting import OLLAMA_MODEL_KEY, adopt_legacy_model
+
 MASK_SENTINEL = "***configured***"
 MAX_STRING_LENGTH = 4096
 
@@ -126,6 +128,8 @@ def deep_unmask_blob(new_raw: str, key: str) -> str | None:
 def _importable_dotted(key: str) -> bool:
     from sensitive_keys import is_sensitive_key
 
+    if key == OLLAMA_MODEL_KEY:
+        return True
     return key.startswith("hub.") and not is_sensitive_key(key)
 
 
@@ -189,6 +193,8 @@ def check_config_payload(data: dict, *, mode: Literal["put", "import"]) -> Check
     from config_values import serialize_config_value, validation_errors
     from routes.config.keys import writable_config_keys
 
+    if mode == "import":
+        data = adopt_legacy_model(data)
     result = CheckedPayload()
     writable = writable_config_keys()
     env_only = env_only_keys()

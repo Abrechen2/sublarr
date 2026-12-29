@@ -136,7 +136,6 @@ class TestRecordConfigHash:
 
         settings = MagicMock()
         settings.get_translation_config_hash.return_value = "abc123"
-        settings.ollama_model = "anime-de-v3"
         settings.get_prompt_template.return_value = "Translate: {text}"
         settings.target_language = "de"
         mock_settings.return_value = settings
@@ -154,7 +153,6 @@ class TestRecordConfigHash:
 
         settings = MagicMock()
         settings.get_translation_config_hash.return_value = "def456"
-        settings.ollama_model = "irrelevant"
         settings.get_prompt_template.return_value = "T"
         settings.target_language = "de"
         mock_settings.return_value = settings

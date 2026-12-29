@@ -70,6 +70,7 @@ def test_configured_whisper_also_obeys_container_limit(monkeypatch, size, blocke
 
 
 def test_empty_ollama_overrides_show_real_fallback_host_and_model():
+    from ollama_model_setting import DEFAULT_OLLAMA_MODEL
     from translation import TranslationManager
     from translation.ollama import OllamaBackend
 
@@ -81,9 +82,8 @@ def test_empty_ollama_overrides_show_real_fallback_host_and_model():
         ),
     ):
         settings.return_value.ollama_url = "https://my-model.example:11434"
-        settings.return_value.ollama_model = "configured-model"
         effective = TranslationManager().backend_config("ollama")
         real = OllamaBackend(url="", model="")
-        assert effective["model"] == real.config["model"] == "configured-model"
+        assert effective["model"] == real.config["model"] == DEFAULT_OLLAMA_MODEL
         assert effective["url"] == real.config["url"]
         assert translation_target("ollama", effective)["host"] == "my-model.example:11434"

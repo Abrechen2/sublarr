@@ -85,7 +85,6 @@ class TranslationSettings(_SettingsView):
             "auto_translate_source_languages",
             "prompt_template",
             "ollama_url",
-            "ollama_model",
             "batch_size",
             "request_timeout",
             "temperature",

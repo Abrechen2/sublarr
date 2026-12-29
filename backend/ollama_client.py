@@ -13,6 +13,7 @@ import logging
 import requests
 
 from config import get_settings
+from ollama_model_setting import effective_ollama_model
 from security_utils import get_with_checked_redirects
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ def check_ollama_health(url: str | None = None, model: str | None = None):
     """
     settings = get_settings()
     url = (url or settings.ollama_url or "").rstrip("/")
-    model = model or settings.ollama_model
+    model = model or effective_ollama_model()
     try:
         resp = get_with_checked_redirects(f"{url}/api/tags", allow_loopback=True, timeout=10)
         if resp.status_code != 200:

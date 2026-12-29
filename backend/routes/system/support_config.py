@@ -34,7 +34,6 @@ SAFE_STRING_FIELDS: frozenset[str] = frozenset(
     {
         "log_level",
         "log_format",
-        "ollama_model",
         "source_language",
         "target_language",
         "source_language_name",
