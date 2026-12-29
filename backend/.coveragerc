@@ -1,0 +1,24 @@
+# Read by coverage.py and pytest-cov when run from backend/.
+# The floor itself lives in .github/workflows/ci.yml (job "Backend"): it only
+# holds for the four CI shards combined, never for a single shard or a local,
+# targeted run.
+
+[run]
+source = .
+omit =
+    tools/*
+    tests/*
+    venv/*
+    .venv/*
+
+[report]
+precision = 2
+skip_covered = True
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    raise AssertionError
+    raise NotImplementedError
+    if __name__ == .__main__.:
+    if TYPE_CHECKING:
+    @abstractmethod

@@ -1,6 +1,8 @@
 # Development and testing dependencies — NOT installed in production Docker image
 pytest==9.0.3
 pytest-cov==6.0.0
+# Pinned: the CI job that combines the shards installs exactly this version.
+coverage==7.18.1
 pytest-mock==3.14.0
 ruff>=0.8.0
 mypy>=1.11.0
