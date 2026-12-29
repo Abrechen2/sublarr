@@ -28,56 +28,35 @@ def preview_migration(config_data: dict, db_data: dict, current: dict | None = N
     Returns:
         Dict with sections describing each import category.
     """
-    current = current or {}
-    preview = {
-        "config_entries": [],
-        "profiles": [],
-        "blacklist_count": 0,
-        "warnings": [],
-    }
-
-    # Collect warnings from both sources
-    preview["warnings"].extend(config_data.get("warnings", []))
-    preview["warnings"].extend(db_data.get("warnings", []))
-
-    planned = planned_config_entries(config_data)
-    for arr, reason in refused_arr_urls(planned).items():
-        preview["warnings"].append(
-            f"{arr}_url will not be imported: {reason}. Set it under Settings instead."
-        )
-    for key, value, source in planned:
-        existing = str(current.get(key) or "")
-        secret = _is_secret(key)
-        preview["config_entries"].append(
+    plan = _plan(config_data, db_data, current or {})
+    entries = []
+    for key, value, source in plan["entries"]:
+        existing = str((current or {}).get(key) or "")
+        entries.append(
             {
                 "key": key,
-                "value": _mask_preview(value) if secret else value,
-                "current_value": (_mask_preview(existing) if secret else existing)
-                if existing
-                else "",
                 "source": source,
+                "value": _mask_preview(value) if _is_secret(key) else value,
+                "current_value": _mask_preview(existing)
+                if existing and _is_secret(key)
+                else existing,
             }
         )
-
-    # Profiles from DB
-    for p in db_data.get("profiles", []):
-        lang_list = [lang.get("language", "?") for lang in p.get("languages", [])]
-        preview["profiles"].append(
-            {
-                "name": p.get("name", "Unnamed"),
-                "languages": lang_list,
-            }
-        )
-
-    # Blacklist count
-    preview["blacklist_count"] = len(db_data.get("blacklist", []))
-
-    # Extended counts from deeper DB reading
-    preview["shows_count"] = len(db_data.get("shows", []))
-    preview["movies_count"] = len(db_data.get("movies", []))
-    preview["history_count"] = len(db_data.get("history", []))
-
-    return preview
+    return {
+        "config_entries": entries,
+        "review_profiles": plan["review_profiles"],
+        "profiles": [
+            {"name": p["name"], "languages": p["target_langs"]} for p in plan["new_profiles"]
+        ],
+        "blacklist_count": len(plan["blocks"]),
+        "assignments": {k: len(v) for k, v in plan["assignments"].items()},
+        "unchanged": plan["unchanged"],
+        "warnings": plan["warnings"],
+        **{
+            key + "_count": db_data.get(key + "_count", len(db_data.get(key, [])))
+            for key in ("shows", "movies", "history")
+        },
+    }
 
 
 def _mask_preview(val: str) -> str:
@@ -165,100 +144,264 @@ def planned_config_entries(config_data: dict) -> list[tuple[str, str, str]]:
 # ---------------------------------------------------------------------------
 
 
-def apply_migration(config_data: dict, db_data: dict) -> dict:
-    """Apply the Bazarr migration, importing config, profiles, and blacklist.
+def _target_state(db_data, entries, refused, warnings):
+    """Read existing IDs once, so a large library does not trigger a query per title."""
+    from flask import has_app_context
 
-    Uses lazy imports for database modules to avoid circular imports.
+    settings = None
+    existing = {}
+    assigned = {"series": {}, "movies": {}}
+    blocked = set()
+    if has_app_context():
+        from sqlalchemy import select
 
-    Args:
-        config_data: Parsed config dict (from parse_bazarr_config).
-        db_data: Parsed DB dict (from migrate_bazarr_db).
+        from config import get_settings
+        from db.models.core import BlacklistEntry, MovieLanguageProfile, SeriesLanguageProfile
+        from db.profiles import get_all_language_profiles
+        from extensions import db
 
-    Returns:
-        Dict with counts of imported items and any warnings.
-    """
-    from db.config import save_config_entry
+        settings = get_settings()
+        for arr in ("sonarr", "radarr"):
+            if not any(k == arr + "_url" for k, _, _ in entries):
+                continue
+            if getattr(settings, arr + "_instances_json", "") not in ("", None, "[]"):
+                refused[arr] = "instances"
+                warnings.append(
+                    "Managed instances already exist. Their connections and assignments were kept."
+                )
+        if db_data.get("profiles"):
+            existing = {p["name"]: p for p in get_all_language_profiles()}
+        if db_data.get("shows"):
+            assigned["series"] = dict(
+                db.session.execute(
+                    select(
+                        SeriesLanguageProfile.sonarr_series_id, SeriesLanguageProfile.profile_id
+                    ).where(SeriesLanguageProfile.instance_name == "")
+                ).all()
+            )
+        if db_data.get("movies"):
+            assigned["movies"] = dict(
+                db.session.execute(
+                    select(
+                        MovieLanguageProfile.radarr_movie_id, MovieLanguageProfile.profile_id
+                    ).where(MovieLanguageProfile.instance_name == "")
+                ).all()
+            )
+        if db_data.get("blacklist"):
+            blocked = set(
+                db.session.execute(
+                    select(BlacklistEntry.provider_name, BlacklistEntry.subtitle_id)
+                ).all()
+            )
 
-    result = {
-        "config_imported": 0,
-        "profiles_imported": 0,
-        "blacklist_imported": 0,
-        "warnings": [],
-        "saved_keys": [],
-    }
+    return settings, existing, assigned, blocked
 
-    # Config entries — a URL goes through the same SSRF guard PUT /config
-    # applies, and a refused URL takes its API key with it (half a connection
-    # is worse than none: the key would sit next to the old URL).
-    planned = planned_config_entries(config_data)
-    refused = refused_arr_urls(planned)
-    for arr, reason in refused.items():
-        result["warnings"].append(
-            f"{arr}_url not imported: {reason}. Set it under Settings instead."
-        )
-    for key, value, _source in planned:
-        if key.split("_", 1)[0] in refused:
+
+def _profile_plan(db_data, existing, warnings):
+    from bazarr_profiles import profile_fields, same_profile
+
+    # Resolve source IDs only after checking whether a matching profile can be reused.
+    names = set()
+    review_profiles = []
+    new_profiles = []
+    profile_ids = {}
+    source_ids = {}
+    unchanged = 0
+    for p in db_data.get("profiles", []):
+        before = len(warnings)
+        fields = profile_fields(p, warnings)
+        if not fields:
             continue
-        save_config_entry(key, value)
-        result["config_imported"] += 1
-        result["saved_keys"].append(key)
-
-    # Import language profiles from DB
-    try:
-        from db.profiles import create_language_profile
-
-        for p in db_data.get("profiles", []):
-            try:
-                languages = p.get("languages", [])
-                if not languages:
-                    result["warnings"].append(f"Skipping profile '{p.get('name')}': no languages")
-                    continue
-
-                # Map Bazarr profile to Sublarr format
-                target_langs = [lang.get("language", "en") for lang in languages]
-                target_names = [lang.get("language", "Unknown") for lang in languages]
-
-                create_language_profile(
-                    name=p.get("name", "Imported from Bazarr"),
-                    source_lang="en",
-                    source_name="English",
-                    target_langs=target_langs,
-                    target_names=target_names,
+        name = fields["name"]
+        if len(warnings) > before:
+            review_profiles.append(name)
+        if name in names:
+            raise ValueError("Duplicate profile names in this backup.")
+        names.add(name)
+        if name in existing:
+            if not same_profile(existing[name], fields):
+                warnings.append(
+                    "A profile with the same name has different settings. It and its assignments were kept."
                 )
-                result["profiles_imported"] += 1
-            except Exception as exc:
-                result["warnings"].append(f"Failed to import profile '{p.get('name')}': {exc}")
-    except ImportError as exc:
-        result["warnings"].append(f"Profile import unavailable: {exc}")
+                review_profiles.append(name)
+                continue
+            profile_ids[name] = existing[name]["id"]
+            unchanged += 1
+        else:
+            new_profiles.append(fields)
+        if p.get("profile_id") is not None:
+            source_id = str(p["profile_id"])
+            if source_id in source_ids:
+                raise ValueError("Invalid Bazarr profile data.")
+            source_ids[source_id] = name
 
-    # Import blacklist entries from DB
-    try:
-        from db.repositories import add_blacklist_entry
+    return new_profiles, profile_ids, source_ids, list(dict.fromkeys(review_profiles)), unchanged
 
-        for entry in db_data.get("blacklist", []):
-            try:
-                add_blacklist_entry(
-                    provider_name=entry.get("provider", "unknown"),
-                    subtitle_id=entry.get("subtitle_id", ""),
-                    language=entry.get("language", ""),
+
+def _assignment_plan(
+    db_data, values, current, settings, assigned, source_ids, profile_ids, warnings
+):
+    """Only import positive IDs into a matching single-instance connection."""
+    unchanged = 0
+    assignments = {"series": {}, "movies": {}}
+    for key, table, column, arr in (
+        ("series", "shows", "sonarrSeriesId", "sonarr"),
+        ("movies", "movies", "radarrId", "radarr"),
+    ):
+        rows = db_data.get(table, [])
+        if not rows:
+            continue
+        url = values.get(arr + "_url")
+        previous = current.get(arr + "_url") or getattr(settings, arr + "_url", "")
+        if not url or (previous and previous.rstrip("/") != url.rstrip("/")):
+            warnings.append(
+                "Assignments require the matching Sonarr or Radarr connection in the same import. Unmatched assignments were skipped."
+            )
+            continue
+        for row in rows:
+            key_id = row.get(column)
+            name = source_ids.get(str(row.get("profileId")))
+            if not name or type(key_id) is not int or not 0 < key_id <= 2147483647:
+                warnings.append(
+                    "Some assignments refer to unavailable titles or profiles and were skipped."
                 )
-                result["blacklist_imported"] += 1
-            except Exception as exc:
-                result["warnings"].append(f"Failed to import blacklist entry: {exc}")
-    except ImportError as exc:
-        result["warnings"].append(f"Blacklist import unavailable: {exc}")
+                continue
+            if key_id in assigned[key]:
+                if assigned[key][key_id] != profile_ids.get(name):
+                    warnings.append(
+                        "Existing title assignments take priority. Review conflicts in the library."
+                    )
+                else:
+                    unchanged += 1
+                continue
+            if key_id in assignments[key] and assignments[key][key_id] != name:
+                raise ValueError("Invalid Bazarr profile data.")
+            assignments[key][key_id] = name
 
-    # Reload settings with new config values
+    return assignments, unchanged
+
+
+def _block_plan(db_data, blocked, warnings):
+    unchanged = 0
+    blocks = []
+    for entry in db_data.get("blacklist", []):
+        provider = str(entry.get("provider") or "").strip()
+        sub_id = str(entry.get("subtitle_id") or "").strip()
+        if not provider or not sub_id:
+            warnings.append("A blacklist entry without a provider or subtitle ID was skipped.")
+            continue
+        # Bazarr 1.6's .com adapter stores attributes.files[].file_id, just
+        # like our native provider. Do not guess at other providers' IDs.
+        if provider == "opensubtitlescom" and sub_id.isascii() and sub_id.isdecimal():
+            provider = "opensubtitles"
+        if (provider, sub_id) in blocked:
+            unchanged += 1
+            continue
+        blocked.add((provider, sub_id))
+        blocks.append(
+            dict(
+                provider_name=provider,
+                subtitle_id=sub_id,
+                language=str(entry.get("language") or ""),
+            )
+        )
+    return blocks, unchanged
+
+
+def _plan(config_data, db_data, current):
+    """Build the same write set for preview and confirmation. Never accept client-side IDs."""
+    warnings = [*config_data.get("warnings", []), *db_data.get("warnings", [])]
+    entries = planned_config_entries(config_data)
+    refused = refused_arr_urls(entries)
+    for arr, reason in refused.items():
+        warnings.append(f"{arr}_url will not be imported: {reason}. Set it under Settings instead.")
+
+    settings, existing, assigned, blocked = _target_state(db_data, entries, refused, warnings)
+    entries = [e for e in entries if e[0].split("_", 1)[0] not in refused]
+    values = {k: v for k, v, _ in entries}
+    if values.get("opensubtitles_username") and not (
+        values.get("opensubtitles_api_key") or current.get("opensubtitles_api_key")
+    ):
+        warnings.append("OpenSubtitles also needs an API key. Add it under Providers.")
+
+    changes = [e for e in entries if current.get(e[0]) != e[1]]
+    new_profiles, profile_ids, source_ids, review_profiles, reused = _profile_plan(
+        db_data, existing, warnings
+    )
+    assignments, kept = _assignment_plan(
+        db_data, values, current, settings, assigned, source_ids, profile_ids, warnings
+    )
+    blocks, duplicates = _block_plan(db_data, blocked, warnings)
+    unchanged = len(entries) - len(changes) + reused + kept + duplicates
+    return dict(
+        entries=changes,
+        review_profiles=review_profiles,
+        new_profiles=new_profiles,
+        profile_ids=profile_ids,
+        blocks=blocks,
+        assignments=assignments,
+        unchanged=unchanged,
+        warnings=list(dict.fromkeys(warnings)),
+    )
+
+
+def apply_migration(config_data: dict, db_data: dict) -> dict:
+    """Commit connections, profiles, assignments and blocks together or roll back all four."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import insert
+
+    from config import reload_settings
+    from db.models.core import BlacklistEntry, MovieLanguageProfile, SeriesLanguageProfile
+    from db.repositories.config import ConfigRepository
+    from db.repositories.profiles import ProfileRepository
+
+    config = ConfigRepository()
+    profiles = ProfileRepository()
+    with profiles.batch():
+        plan = _plan(config_data, db_data, config.get_all_config_entries())
+        for key, value, _ in plan["entries"]:
+            config.stage_config_entry(key, value)
+        ids = plan["profile_ids"]
+        for fields in plan["new_profiles"]:
+            profiles.create_profile(**fields)
+        session = profiles.session
+        session.flush()
+        if plan["new_profiles"]:
+            ids.update({p["name"]: p["id"] for p in profiles.get_profiles()})
+        for key, model, column in (
+            ("series", SeriesLanguageProfile, "sonarr_series_id"),
+            ("movies", MovieLanguageProfile, "radarr_movie_id"),
+        ):
+            rows = plan["assignments"][key]
+            if rows:
+                session.execute(
+                    insert(model),
+                    [
+                        {"instance_name": "", column: i, "profile_id": ids[name]}
+                        for i, name in rows.items()
+                    ],
+                )
+        if plan["blocks"]:
+            now = datetime.now(UTC)
+            session.execute(
+                insert(BlacklistEntry), [dict(row, added_at=now) for row in plan["blocks"]]
+            )
     try:
-        from config import reload_settings
-        from db.config import get_all_config_entries
-
-        all_overrides = get_all_config_entries()
-        reload_settings(all_overrides)
-    except Exception as exc:
-        result["warnings"].append(f"Settings reload failed: {exc}")
-
-    return result
+        reload_settings(config.get_all_config_entries())
+    except Exception:
+        plan["warnings"].append(
+            "Settings were saved but could not be reloaded. Check the connections."
+        )
+    return {
+        "config_imported": len(plan["entries"]),
+        "saved_keys": [k for k, _, _ in plan["entries"]],
+        "profiles_imported": len(plan["new_profiles"]),
+        "blacklist_imported": len(plan["blocks"]),
+        "assignments": {k: len(v) for k, v in plan["assignments"].items()},
+        "unchanged": plan["unchanged"],
+        "warnings": plan["warnings"],
+    }
 
 
 # ---------------------------------------------------------------------------

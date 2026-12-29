@@ -43,63 +43,92 @@ def _get_table_info(conn: sqlite3.Connection, table_name: str) -> list:
 
 
 def _read_language_profiles(conn: sqlite3.Connection, warnings: list) -> list:
-    """Read language profiles from Bazarr database."""
+    """Basic profiles have an item list. Enhanced profiles nest items under groups."""
     profiles = []
-    try:
-        cursor = conn.execute("SELECT * FROM table_languages_profiles")
-        for row in cursor:
-            row_dict = dict(row)
-            profile = {
-                "name": row_dict.get("name", "Unnamed"),
-                "languages": [],
-            }
-
-            # Bazarr stores languages as JSON array in 'items' column
-            items_raw = row_dict.get("items", "[]")
-            try:
-                items = json.loads(items_raw) if isinstance(items_raw, str) else items_raw
-                if isinstance(items, list):
-                    for item in items:
-                        if isinstance(item, dict):
-                            profile["languages"].append(
-                                {
-                                    "language": item.get("language", ""),
-                                    "hi": item.get("hi", "False"),
-                                    "forced": item.get("forced", "False"),
-                                }
-                            )
-            except (json.JSONDecodeError, TypeError):
-                warnings.append(f"Could not parse languages for profile '{profile['name']}'")
-
-            # Include cutoff and original profile_id for reference
-            profile["cutoff"] = row_dict.get("cutoff")
-            profile["profile_id"] = row_dict.get("profileId", row_dict.get("id"))
-            profiles.append(profile)
-    except sqlite3.OperationalError as exc:
-        warnings.append(f"table_languages_profiles not found: {exc}")
-
+    if not _get_table_info(conn, "table_languages_profiles"):
+        warnings.append("Language profile table not found.")
+        return profiles
+    for row in conn.execute("SELECT * FROM table_languages_profiles"):
+        if len(profiles) >= 2000:
+            raise ValueError("Too many language profiles in this backup.")
+        record = dict(row)
+        if len(str(record.get("items") or "")) > 65536 or len(str(record.get("name") or "")) > 512:
+            raise ValueError("Invalid Bazarr profile data.")
+        profile = {
+            "name": str(record.get("name") or "").strip(),
+            "profile_id": record.get("profileId", record.get("id")),
+            "cutoff": record.get("cutoff"),
+            "must_contain": record.get("mustContain"),
+            "must_not_contain": record.get("mustNotContain"),
+            "languages": [],
+        }
+        try:
+            items = json.loads(record.get("items") or "[]")
+            if isinstance(items, dict):
+                groups = items["groups"]
+                if not isinstance(groups, list) or not all(
+                    isinstance(g, dict) and isinstance(g.get("items"), list) for g in groups
+                ):
+                    raise ValueError
+                profile["groups"] = groups
+                items = [item for group in groups for item in group["items"]]
+            if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
+                raise ValueError
+            profile["languages"] = items
+        except (ValueError, TypeError, KeyError, RecursionError):
+            warnings.append("Could not parse a language profile.")
+        profiles.append(profile)
     return profiles
 
 
 def _read_blacklist(conn: sqlite3.Connection, warnings: list) -> list:
-    """Read blacklist entries from Bazarr database."""
-    blacklist = []
-    try:
-        cursor = conn.execute("SELECT * FROM table_blacklist")
-        for row in cursor:
-            row_dict = dict(row)
-            blacklist.append(
+    """Episode and movie blocks share Sublarr's provider + subtitle ID namespace."""
+    entries = []
+    for table in ("table_blacklist", "table_blacklist_movie"):
+        if not _get_table_info(conn, table):
+            continue
+        for row in conn.execute(f"SELECT * FROM {table}"):  # sql-identifiers-only
+            if len(entries) >= 100000:
+                raise ValueError("Too many blacklist entries in this backup.")
+            record = dict(row)
+            entries.append(
                 {
-                    "provider": row_dict.get("provider", ""),
-                    "subtitle_id": row_dict.get("subs_id", ""),
-                    "timestamp": row_dict.get("timestamp", ""),
-                    "language": row_dict.get("language", ""),
+                    "provider": record.get("provider", ""),
+                    "subtitle_id": record.get("subs_id", ""),
+                    "language": record.get("language", ""),
+                    "timestamp": record.get("timestamp", ""),
                 }
             )
-    except sqlite3.OperationalError as exc:
-        warnings.append(f"table_blacklist not found: {exc}")
+    return entries
 
-    return blacklist
+
+def _read_import_rows(conn, result):
+    """For uploads, skip file paths, titles and history payloads, even on large libraries."""
+    for key, table, column in (
+        ("shows", "table_shows", "sonarrSeriesId"),
+        ("movies", "table_movies", "radarrId"),
+    ):
+        fields = _get_table_info(conn, table)
+        result[key + "_count"] = 0
+        if not fields:
+            continue
+        result[key + "_count"] = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[
+            0
+        ]  # sql-identifiers-only
+        if not {"profileId", column}.issubset(fields):
+            continue
+        rows = conn.execute(
+            f"SELECT {column},profileId FROM {table} WHERE profileId IS NOT NULL"
+        )  # sql-identifiers-only
+        for row in rows:
+            if len(result[key]) >= 100000:
+                raise ValueError("Too many profile assignments in this backup.")
+            result[key].append(dict(row))
+    result["history_count"] = sum(
+        conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # sql-identifiers-only
+        for table in ("table_history", "table_history_movie")
+        if _get_table_info(conn, table)
+    )
 
 
 def _read_settings_table(conn: sqlite3.Connection, table_name: str, warnings: list) -> dict:
@@ -218,7 +247,7 @@ def _read_movies(conn: sqlite3.Connection, warnings: list) -> list:
     return movies
 
 
-def migrate_bazarr_db(db_path: str) -> dict:
+def migrate_bazarr_db(db_path: str, *, for_upload: bool = False) -> dict:
     """Read a Bazarr SQLite database and extract relevant data.
 
     Opens the database read-only. Extracts:
@@ -252,12 +281,39 @@ def migrate_bazarr_db(db_path: str) -> dict:
         return result
 
     try:
+        if for_upload:
+            conn.execute("PRAGMA query_only=ON")
+            conn.execute("PRAGMA trusted_schema=OFF")
+            conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 2 * 1024 * 1024)
+            names = {
+                r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            result["recognized"] = bool(
+                names & {"table_languages_profiles", "table_blacklist", "table_blacklist_movie"}
+            )
+            # Uploaded application data must be ordinary tables. Do not query
+            # similarly named views supplied by a different application.
+            if conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='view' AND name LIKE 'table_%'"
+            ).fetchone():
+                raise sqlite3.DatabaseError("Unexpected view")
+            if not result["recognized"]:
+                return result
+            if conn.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+                raise sqlite3.DatabaseError("Invalid SQLite snapshot")
         # Read language profiles
         result["profiles"] = _read_language_profiles(conn, result["warnings"])
 
         # Read blacklist
         result["blacklist"] = _read_blacklist(conn, result["warnings"])
 
+        if for_upload:
+            _read_import_rows(conn, result)
+            if not result["profiles"] and not result["blacklist"]:
+                result["warnings"].append(
+                    "No profiles or blocks found. If expected, use a fresh Bazarr backup."
+                )
+            return result
         # Pre-1.0 Bazarr kept connections in these tables; 1.x keeps them in
         # config.yaml and has no such tables, so a miss is not worth a warning
         # (every current bazarr.db would show two).
@@ -278,7 +334,7 @@ def generate_mapping_report(db_path: str) -> dict:
     """Generate a detailed mapping report of a Bazarr database.
 
     Opens the database read-only and inventories all tables, providing
-    per-table row counts, column lists, and a sample row (with secrets masked).
+    per-table row counts and column lists, without returning private row contents.
     Also generates a migration summary and compatibility information.
 
     Args:
@@ -319,8 +375,8 @@ def generate_mapping_report(db_path: str) -> dict:
         try:
             cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
             report["tables_found"] = [row[0] for row in cursor]
-        except sqlite3.OperationalError as exc:
-            report["warnings"].append(f"Cannot read table list: {exc}")
+        except sqlite3.DatabaseError:
+            report["warnings"].append("Cannot read the Bazarr table list.")
             return report
 
         # Per-table details
@@ -344,26 +400,8 @@ def generate_mapping_report(db_path: str) -> dict:
             except sqlite3.OperationalError:
                 pass
 
-            # Get a sample row with secrets masked
-            if detail["row_count"] > 0 and columns:
-                try:
-                    sample_cursor = conn.execute(
-                        f"SELECT * FROM [{table_name}] LIMIT 1"
-                    )  # sql-identifiers-only
-                    sample_row = sample_cursor.fetchone()
-                    if sample_row:
-                        row_dict = dict(sample_row)
-                        masked = {}
-                        for col_name in columns:
-                            val = row_dict.get(col_name)
-                            if col_name.lower() in _SENSITIVE_FIELDS and val:
-                                masked[col_name] = "***"
-                            else:
-                                masked[col_name] = val
-                        detail["sample_row"] = masked
-                except sqlite3.OperationalError:
-                    pass
-
+            # Keep the nullable sample_row field for older clients. An inventory does
+            # not need credentials, private paths or binary ffprobe cache payloads.
             report["table_details"][table_name] = detail
 
         # Migration summary counts
@@ -371,7 +409,9 @@ def generate_mapping_report(db_path: str) -> dict:
         report["migration_summary"]["profiles_count"] = profiles_detail.get("row_count", 0)
 
         blacklist_detail = report["table_details"].get("table_blacklist", {})
-        report["migration_summary"]["blacklist_count"] = blacklist_detail.get("row_count", 0)
+        report["migration_summary"]["blacklist_count"] = blacklist_detail.get(
+            "row_count", 0
+        ) + report["table_details"].get("table_blacklist_movie", {}).get("row_count", 0)
 
         shows_detail = report["table_details"].get("table_shows", {})
         report["migration_summary"]["shows_count"] = shows_detail.get("row_count", 0)
@@ -380,7 +420,9 @@ def generate_mapping_report(db_path: str) -> dict:
         report["migration_summary"]["movies_count"] = movies_detail.get("row_count", 0)
 
         history_detail = report["table_details"].get("table_history", {})
-        report["migration_summary"]["history_count"] = history_detail.get("row_count", 0)
+        report["migration_summary"]["history_count"] = history_detail.get("row_count", 0) + report[
+            "table_details"
+        ].get("table_history_movie", {}).get("row_count", 0)
 
         sonarr_detail = report["table_details"].get("table_settings_sonarr", {})
         report["migration_summary"]["has_sonarr_config"] = sonarr_detail.get("row_count", 0) > 0

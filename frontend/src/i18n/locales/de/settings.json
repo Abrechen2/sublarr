@@ -586,7 +586,7 @@
       "summary_shows": "Serien",
       "summary_movies": "Filme",
       "summary_history": "Verlauf",
-      "import_path": "Einstellungen > API-Schlüssel > Bazarr-Migration"
+      "import_path": "Einstellungen → System → Diagnose → Migration"
     },
     "compat": {
       "title": "Kompatibilitätsprüfung",
@@ -875,8 +875,8 @@
     "analysis_failed": "Analyse fehlgeschlagen",
     "completed": "Migration erfolgreich abgeschlossen",
     "failed": "Migration fehlgeschlagen",
-    "intro_desc": "Übernimmt aus Bazarr die Verbindung zu Sonarr und Radarr, den OpenSubtitles-Login, die Sprachprofile und die Sperrliste. Deine Untertiteldateien bleiben unverändert.",
-    "subtitle": "Lade die config.yaml und/oder die bazarr.db aus deinem Bazarr-Ordner hoch – oder ein ZIP des ganzen Ordners.",
+    "intro_desc": "Importiere Verbindungen, Sprachprofile und Sperrlisten. Deine Untertiteldateien bleiben unverändert.",
+    "subtitle": "Erstelle in Bazarr unter System → Backups mit „Backup Now“ ein ZIP. Lade es im ersten Feld hoch. Alternativ kannst du die Konfiguration und eine konsistente Datenbankkopie auswählen.",
     "step1_title": "Schritt 1: Dateien hochladen",
     "config_file_label": "Bazarr-Konfiguration (config.yaml, config.ini oder ZIP)",
     "selected": "Ausgewählt: {{name}}",
@@ -886,16 +886,22 @@
     "back": "Zurück",
     "import_button": "Zu Sublarr importieren",
     "start_new": "Neue Migration starten",
-    "not_imported": "Nicht übernommen werden der Download-Verlauf und Anbieter-Einstellungen außer OpenSubtitles.",
+    "not_imported": "Verlauf, Filter für Sonarr und Radarr sowie weitere Anbieter bleiben außen vor. Prüfe vor dem Start der Automatik die Sprachen und Filter.",
     "settings_title": "Einstellungen",
-    "no_settings": "Die Dateien enthalten keine übertragbaren Einstellungen.",
+    "no_settings": "Keine Änderungen an den Einstellungen.",
     "current_value": "bisher: {{value}}",
     "overwrite_hint": "Einträge mit „bisher“ ersetzen deinen aktuellen Wert. Ein Sonarr- oder Radarr-Zugang, den Sublarr nicht erreichen darf (z. B. 127.0.0.1), wird beim Import übersprungen.",
-    "profiles_hint": "Profile werden mit Englisch als Quellsprache angelegt – prüfe sie danach unter Sprachprofile.",
+    "profiles_hint": "Ausgangssprache ist Englisch. Prüfe die Zielsprachen und Regeln unter Sprachprofile.",
     "warnings_title": "Hinweise",
     "imported_settings": "Übernommene Einstellungen",
     "imported_blacklist": "Übernommene Sperrlisten-Einträge",
-    "cancel": "Abbrechen"
+    "cancel": "Abbrechen",
+    "review": "Prüfen",
+    "no_changes": "Keine Änderungen zum Importieren",
+    "review_result": "Import mit Hinweisen",
+    "assignments": "Neue Profilzuweisungen · Serien {{series}} · Filme {{movies}}",
+    "unchanged": "{{total}} Einträge bereits vorhanden",
+    "close": "Schließen"
   },
   "legacy": {
     "import_preview": "Import-Vorschau"
@@ -1478,7 +1484,7 @@
     "integrations_summary": "Erweiterte Integrations-Tools inklusive Bazarr-Kompatibilitäts-Checks, Diagnose und Export-Utilities.",
     "migration_section": "Migration",
     "migration_desc": "Einstellungen, Sprachprofile und Sperrliste aus Bazarr übernehmen.",
-    "migration_summary": "Bestehende Untertitel-Datenbank und Einstellungen aus Bazarr oder anderen kompatiblen Managern migrieren."
+    "migration_summary": "Importiere ein Bazarr-Backup und prüfe vor dem Speichern die Vorschau."
   },
   "system_hooks_page": {
     "title": "Hooks & Webhooks",

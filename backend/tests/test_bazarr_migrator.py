@@ -450,7 +450,13 @@ def test_preview_migration_blacklist_count():
         "radarr_config": {},
     }
     result = preview_migration(config_data, db_data)
-    assert result["blacklist_count"] == 5
+    # The target stores one row per provider + subtitle ID, even across media types.
+    assert result["blacklist_count"] == 1
+    assert result["unchanged"] == 4
+    db_data["blacklist"] = [
+        dict(entry, subtitle_id=str(i)) for i, entry in enumerate(db_data["blacklist"])
+    ]
+    assert preview_migration(config_data, db_data)["blacklist_count"] == 5
 
 
 # ---------------------------------------------------------------------------

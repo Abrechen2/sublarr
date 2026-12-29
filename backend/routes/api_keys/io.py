@@ -14,7 +14,6 @@ from datetime import UTC, datetime
 
 from flask import jsonify, request, send_file
 
-from error_utils import internal_error_response
 from routes.api_keys import bp
 from routes.api_keys.helpers import API_KEY_REGISTRY
 
@@ -347,7 +346,7 @@ def import_bazarr():
         - API Keys
       summary: Import from Bazarr
       description: >
-        Accepts a ZIP of a Bazarr config directory, a config.yaml/config.ini,
+        Accepts a native Bazarr backup ZIP, a config.yaml/config.ini,
         a bazarr.db, or several of these as repeated "file" parts. Returns a
         preview of what will be imported; send the same files again with
         confirm=true to apply. Imports the Sonarr/Radarr connection,
@@ -373,67 +372,36 @@ def import_bazarr():
         400:
           description: No file provided
     """
-    # Several parts may be sent under "file" (config and database side by side).
-    uploads = request.files.getlist("file")
-    if not uploads:
-        return jsonify({"error": "No file provided"}), 400
-    if len(uploads) > _MAX_BAZARR_UPLOADS:
-        return jsonify({"error": f"At most {_MAX_BAZARR_UPLOADS} files per import"}), 400
+    from werkzeug.exceptions import RequestEntityTooLarge
+
+    from bazarr_migrator import apply_migration, planned_config_entries, preview_migration
+    from bazarr_upload import MAX_UPLOAD, read_uploads
+
+    # Flask 3.1 applies this limit to this request only. Werkzeug spools large parts to disk.
+    request.max_content_length = MAX_UPLOAD
+    request.max_form_parts = 6
+    config_data = {}
+    try:
+        uploads = request.files.getlist("file")
+        if not uploads:
+            return jsonify({"error": "No file provided"}), 400
+        if len(uploads) > _MAX_BAZARR_UPLOADS:
+            return jsonify({"error": f"At most {_MAX_BAZARR_UPLOADS} files per import"}), 400
+        configs, db_data = read_uploads(uploads)
+        if db_data and len(configs) > 1:
+            return jsonify(error="Select a single configuration with its matching database."), 400
+        for parsed, name in configs:
+            config_data = _merge_bazarr_config(config_data, parsed, name)
+    except RequestEntityTooLarge:
+        return jsonify(error="Bazarr upload exceeds 256 MiB or has too many files."), 413
+    except (UnicodeError, RecursionError):
+        return jsonify(error="Invalid Bazarr configuration."), 400
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400  # user-facing-error
+    except OSError:
+        return jsonify(error="Cannot stage the backup. Check free temporary space."), 507
 
     confirm = request.form.get("confirm", "false").lower() == "true"
-
-    try:
-        from bazarr_migrator import (
-            apply_migration,
-            migrate_bazarr_db,
-            parse_bazarr_config,
-            planned_config_entries,
-            preview_migration,
-        )
-    except ImportError as exc:
-        return internal_error_response("Bazarr migrator not available", exc)
-
-    config_data = {}
-    db_data = {}
-
-    for uploaded in uploads:
-        content = uploaded.read()
-        filename = uploaded.filename or ""
-
-        # Handle ZIP archive of Bazarr config directory
-        if filename.endswith(".zip") or content[:4] == b"PK\x03\x04":
-            from archive_utils import safe_read_zip_member
-
-            try:
-                zf = zipfile.ZipFile(io.BytesIO(content))
-                for name in zf.namelist():
-                    basename = name.rsplit("/", 1)[-1] if "/" in name else name
-                    if basename in ("config.yaml", "config.yml", "config.ini"):
-                        try:
-                            raw = safe_read_zip_member(zf, name)
-                        except ValueError as exc:
-                            return jsonify({"error": str(exc)}), 400  # user-facing-error
-                        file_content = raw.decode("utf-8", errors="replace")
-                        config_data = _merge_bazarr_config(
-                            config_data, parse_bazarr_config(file_content, basename), basename
-                        )
-                    elif basename.endswith(".db"):
-                        try:
-                            db_bytes = safe_read_zip_member(zf, name)
-                        except ValueError as exc:
-                            return jsonify({"error": str(exc)}), 400  # user-facing-error
-                        db_data = _take_bazarr_db(db_data, db_bytes, basename, migrate_bazarr_db)
-            except zipfile.BadZipFile:
-                return jsonify({"error": "Invalid ZIP file"}), 400
-        elif content[: len(_SQLITE_MAGIC)] == _SQLITE_MAGIC:
-            # A bare bazarr.db — used to be decoded as text and parsed as a config.
-            db_data = _take_bazarr_db(db_data, content, filename, migrate_bazarr_db)
-        else:
-            file_content = content.decode("utf-8", errors="replace")
-            config_data = _merge_bazarr_config(
-                config_data, parse_bazarr_config(file_content, filename), filename
-            )
-
     # A file that parses but holds nothing Sublarr can take (any text file
     # "parses" as an empty config) is answered here, not with an empty preview.
     if (
@@ -445,33 +413,29 @@ def import_bazarr():
         return jsonify({"error": "No importable Bazarr settings found", "warnings": warnings}), 400
 
     if confirm:
-        result = apply_migration(config_data, db_data)
+        try:
+            result = apply_migration(config_data, db_data)
+        except (ValueError, TypeError):
+            return jsonify(error="Invalid Bazarr profile data."), 400
+        except Exception as exc:
+            logger.error("Bazarr import rolled back (%s)", type(exc).__name__)
+            return jsonify(
+                error="Could not save this import. Review the backup and try again."
+            ), 500
         _invalidate_after_bazarr_import(result.get("saved_keys", []))
         return jsonify({"status": "applied", **result})
 
     from db.config import get_all_config_entries
 
-    preview = preview_migration(config_data, db_data, current=get_all_config_entries())
+    try:
+        preview = preview_migration(config_data, db_data, current=get_all_config_entries())
+    except (ValueError, TypeError):
+        return jsonify(error="Invalid Bazarr profile data."), 400
     return jsonify({"status": "preview", **preview})
 
 
-_SQLITE_MAGIC = b"SQLite format 3\x00"
 # config + database, or a couple of config backups; more is not a Bazarr import.
 _MAX_BAZARR_UPLOADS = 4
-
-
-def _read_bazarr_db_bytes(db_bytes: bytes, migrate_bazarr_db) -> dict:
-    """Run the Bazarr DB reader on uploaded bytes (sqlite3 needs a real file)."""
-    import os
-    import tempfile
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=".db") as tmp:
-        tmp.write(db_bytes)
-        tmp_path = tmp.name
-    try:
-        return migrate_bazarr_db(tmp_path)
-    finally:
-        os.unlink(tmp_path)
 
 
 _BAZARR_CONFIG_SECTIONS = ("sonarr", "radarr", "general")
@@ -497,19 +461,6 @@ def _merge_bazarr_config(current: dict, parsed: dict, source: str) -> dict:
     return merged
 
 
-def _take_bazarr_db(current: dict, db_bytes: bytes, source: str, migrate_bazarr_db) -> dict:
-    """Read a Bazarr database, unless one was already read (the first wins)."""
-    if not current:
-        return _read_bazarr_db_bytes(db_bytes, migrate_bazarr_db)
-    return {
-        **current,
-        "warnings": [
-            *current.get("warnings", []),
-            f"Only one Bazarr database is imported; {source} was ignored.",
-        ],
-    }
-
-
 def _invalidate_after_bazarr_import(saved_keys: list[str]) -> None:
     """Drop the clients built from config the import just replaced.
 
@@ -517,6 +468,9 @@ def _invalidate_after_bazarr_import(saved_keys: list[str]) -> None:
     provider manager are singletons that would otherwise keep the old values
     until the next restart.
     """
+    from cache_response import invalidate_response_cache
+
+    invalidate_response_cache()
     if any(k.startswith("sonarr_") for k in saved_keys):
         from sonarr_client import invalidate_client
 

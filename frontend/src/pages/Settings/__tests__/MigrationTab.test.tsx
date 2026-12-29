@@ -95,3 +95,41 @@ describe('MigrationTab', () => {
     expect(screen.getByTestId('bazarr-warnings')).toHaveTextContent('Empty config file')
   })
 })
+
+it('shows assignments and avoids a green success message for partial imports', () => {
+  const assignments = { series: 14, movies: 16 }
+  analyzeMutate.mockImplementation((_f: File[], cb: Callbacks<BazarrMigrationPreview>) =>
+    cb.onSuccess?.({ ...PREVIEW, assignments }))
+  confirmMutate.mockImplementation((_f: File[], cb: Callbacks<BazarrMigrationResult>) =>
+    cb.onSuccess?.({ ...RESULT, assignments }))
+  render(<MigrationTab />)
+  pickFiles()
+  fireEvent.click(screen.getByTestId('bazarr-analyze'))
+  expect(screen.getByTestId('bazarr-preview')).toHaveTextContent('14')
+  fireEvent.click(screen.getByTestId('bazarr-confirm'))
+  expect(screen.getByTestId('bazarr-result')).toHaveTextContent('16')
+  expect(toastMock).not.toHaveBeenCalledWith(expect.anything(), 'success')
+})
+
+it('offers no second write for an identical backup', () => {
+  analyzeMutate.mockImplementation((_f: File[], cb: Callbacks<BazarrMigrationPreview>) =>
+    cb.onSuccess?.({ ...PREVIEW, profiles: [], config_entries: [], blacklist_count: 0, unchanged: 6 }))
+  render(<MigrationTab />)
+  pickFiles()
+  fireEvent.click(screen.getByTestId('bazarr-analyze'))
+  expect(screen.getByTestId('bazarr-preview')).toHaveTextContent('6')
+  expect(screen.queryByTestId('bazarr-confirm')).not.toBeInTheDocument()
+})
+
+it.each([0, 1])('offers a write only when there are changes, including %i new assignments', (movies) => {
+  analyzeMutate.mockImplementation((_f: File[], cb: Callbacks<BazarrMigrationPreview>) =>
+    cb.onSuccess?.({
+      ...PREVIEW, profiles: [], config_entries: [], blacklist_count: 0, unchanged: 0,
+      warnings: ['Skipped connection'], assignments: { series: 0, movies },
+    }))
+  render(<MigrationTab />)
+  pickFiles()
+  fireEvent.click(screen.getByTestId('bazarr-analyze'))
+  expect(screen.getByTestId('bazarr-warnings')).toHaveTextContent('Skipped connection')
+  expect(screen.queryAllByTestId('bazarr-confirm')).toHaveLength(movies)
+})
