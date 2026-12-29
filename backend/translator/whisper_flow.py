@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from config import get_settings
 from translator._helpers import _extract_series_id, _fail_result
 from translator.srt_flow import translate_srt_from_file
 from whisper.audio import normalize_audio_language, spoken_language
@@ -50,7 +51,8 @@ def translate_speech(video, source, target, context):
         )
     target_code = normalize_audio_language(target)
     try:
-        language = spoken_language(video, language, target_code, index)
+        if index is not None or getattr(get_settings(), "auto_translate_any_source", True):
+            language = spoken_language(video, language, target_code, index)
     except RuntimeError:
         # The queue probes again and records why the file cannot be read.
         logger.warning("Unable to read the audio tracks of %s", video, exc_info=True)

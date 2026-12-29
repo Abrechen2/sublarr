@@ -235,6 +235,7 @@ class FasterWhisperBackend(WhisperBackend):
             return TranscriptionResult(
                 success=False,
                 error="This Whisper model supports English only.",
+                request_rejected=True,
                 backend_name=self.name,
             )
 

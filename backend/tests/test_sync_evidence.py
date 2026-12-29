@@ -5,7 +5,7 @@ import random
 import numpy as np
 import pytest
 
-from services.sync_evidence import check_shift
+from services.sync_evidence import check_shift, stretch_conflict
 from services.video_sync import SyncSanityThresholdError
 
 
@@ -79,3 +79,28 @@ def test_failed_speech_detection_decides_nothing(tmp_path):
     quiet[: speech.size // 50] = True
     check_shift(path, quiet, 0)
     check_shift(path, None, 0)
+
+
+def test_a_long_jump_does_not_hide_the_part_that_was_already_right(tmp_path):
+    lines, speech = _episode()
+    path = _write(tmp_path / "a.srt", _moved(lines, -40.0, lambda i: i >= 65))
+    with pytest.raises(SyncSanityThresholdError, match="Timing review required"):
+        check_shift(path, speech, 40000)
+
+
+def test_an_almost_constant_mask_does_not_turn_rounding_into_a_conflict():
+    lines, _ = _episode()
+    speech = np.ones(int((lines[-1][1] + 130) * 100), dtype=bool)
+    speech[int(lines[75][0] * 100) + 50] = False
+    ms = [(round(a * 1000), round(b * 1000)) for a, b in lines]
+    assert stretch_conflict(speech, ms, 0) == 0
+
+
+def test_a_clock_change_against_a_clean_reference_is_still_vetoed(tmp_path):
+    lines, _ = _episode()
+    speech = np.zeros(int((lines[-1][1] + 130) * 100), dtype=bool)
+    for start, end in lines:
+        speech[int(start * 100) : int(end * 100)] = True
+    path = _write(tmp_path / "a.srt", [(a * 1.0015, b * 1.0015) for a, b in lines])
+    with pytest.raises(SyncSanityThresholdError, match="Timing review required"):
+        check_shift(path, speech, -500)

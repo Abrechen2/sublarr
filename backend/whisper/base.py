@@ -33,6 +33,8 @@ class TranscriptionResult:
     processing_time_ms: float = 0.0
     error: str | None = None
     success: bool = True
+    #: The backend cannot serve this request. It is healthy, so no breaker strike.
+    request_rejected: bool = False
     words: tuple[WordTiming, ...] = ()
     reading_limits: tuple[int, ...] = ()
 

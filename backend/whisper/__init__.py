@@ -155,7 +155,7 @@ class WhisperManager:
                 if result.processing_time_ms == 0:
                     result.processing_time_ms = elapsed_ms
                 cb.record_success()
-            else:
+            elif not result.request_rejected:
                 cb.record_failure()
 
             return result

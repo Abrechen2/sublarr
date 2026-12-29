@@ -753,3 +753,29 @@ def test_manual_transcript_gets_the_same_cue_handling(pipeline, monkeypatch):
     assert q.get_job(job).status == "completed"
     assert backend.transcribe.call_args.kwargs["word_timestamps"] is True
     assert backend.transcribe.call_args.kwargs["subtitle_draft"] is True
+
+
+def test_only_the_source_language_is_heard_when_any_source_is_off(pipeline, monkeypatch):
+    from config import get_settings
+
+    video, backend, translator, record = pipeline
+    monkeypatch.setattr(get_settings(), "auto_translate_any_source", False)
+    track = {"stream_index": 0, "language": "jpn", "title": "", "disposition": {}}
+    monkeypatch.setattr("whisper.audio.get_audio_streams", lambda _: [track])
+    monkeypatch.setattr("whisper.queue.select_audio_track", audio.select_audio_track)
+    result = core.translate_file(str(video), target_language="de", source_language="en")
+    assert not result["success"]
+    backend.transcribe.assert_not_called()
+
+
+def test_a_model_without_the_language_is_not_a_broken_backend(pipeline):
+    from whisper import get_whisper_manager
+
+    video, backend, translator, record = pipeline
+    backend.transcribe.return_value = TranscriptionResult(
+        success=False, error="This Whisper model supports English only.", request_rejected=True
+    )
+    manager = get_whisper_manager()
+    for _ in range(8):
+        manager.transcribe("speech.wav", "ja")
+    assert backend.transcribe.call_count == 8

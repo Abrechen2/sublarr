@@ -22,6 +22,8 @@ _SAME_S = 1.5  # a part this close to the proposed shift agrees with it
 # correct files up to 3.3, a 6 s cut through the middle 3.6 to 7 (one 2.8).
 # A cut that moves only the last fifth is found about half of the time.
 _VETO = 3.5
+# A gain below this share of the lines' duration is rounding, not evidence.
+_MIN_GAIN = 0.03
 # Real episodes measured 21-70 % speech; a nearly silent mask decides nothing.
 _MIN_SPEECH = 0.1
 
@@ -75,9 +77,14 @@ def stretch_conflict(speech: np.ndarray, lines: list[tuple[int, int]], shift_s: 
     start, end = (np.asarray(lines, dtype=np.int64).T * _RATE) // 1000
     centre = round(shift_s * _RATE / _STEP) * _STEP
     span = int(_SPAN_S * _RATE)
-    lags = np.arange(centre - span, centre + span + 1, _STEP)
-    here = lags.size // 2
+    # Around zero too: after a long jump the lines that were already right sit
+    # further from the proposed shift than any search window.
+    lags = np.union1d(
+        np.arange(centre - span, centre + span + 1, _STEP), np.arange(-span, span + 1, _STEP)
+    )
+    here = int(np.searchsorted(lags, centre))
     sums = np.zeros((len(lines) + 1, lags.size))
+    frames = np.concatenate(([0], np.cumsum(end - start)))
     for i, (first, last) in enumerate(zip(start, end)):
         covered = total[np.clip(last + lags, 0, speech.size)]
         covered = covered - total[np.clip(first + lags, 0, speech.size)]
@@ -94,8 +101,33 @@ def stretch_conflict(speech: np.ndarray, lines: list[tuple[int, int]], shift_s: 
         gain = scores[np.arange(len(ends)), best] - scores[:, here]
         noise = scores.std(axis=1)
         moved = np.abs(lags[best] - lags[here]) > _SAME_S * _RATE
-        worst = max(worst, float(np.where(moved & (noise > 0), gain / (noise + 1e-9), 0).max()))
+        real = moved & (noise > 0) & (gain > _MIN_GAIN * (frames[ends] - frames[first]))
+        worst = max(worst, float(np.where(real, gain / (noise + 1e-9), 0).max()))
     return worst
+
+
+def _check_onsets(subtitle_path: str, speech: np.ndarray, shift_ms: int) -> None:
+    """Line starts against speech onsets: exact when the reference is clean.
+
+    ffsubsync takes an embedded subtitle track as reference when there is one.
+    Then cuts, clock changes and wrong offsets show directly. Audio onsets are
+    too dense for this comparison, which stays silent on them.
+    """
+    from services.timing_diagnosis import MIN_CUES
+    from services.video_sync import SyncSanityThresholdError
+    from subtitle_dialogue import dialogue_starts
+    from subtitle_timing import diagnose
+
+    starts = speech_starts(speech)
+    times = dialogue_starts(Path(subtitle_path).read_bytes()) if len(starts) >= MIN_CUES else None
+    if not times:
+        return
+    verdict = diagnose(starts, times)
+    if verdict.kind in ("cut", "drift"):
+        raise SyncSanityThresholdError(f"Timing review required: {verdict.kind}")
+    if verdict.kind in ("offset", "aligned") and verdict.match >= 0.75:
+        if abs(verdict.segments[0][2] * 1000 - shift_ms) > 750:
+            raise SyncSanityThresholdError("Timing review required: conflicting offsets")
 
 
 def check_shift(subtitle_path: str, speech: np.ndarray | None, shift_ms: int) -> None:
@@ -104,7 +136,10 @@ def check_shift(subtitle_path: str, speech: np.ndarray | None, shift_ms: int) ->
     from services.video_sync import SyncSanityThresholdError
     from subtitle_dialogue import dialogue_events
 
-    if speech is None or speech.mean() < _MIN_SPEECH:
+    if speech is None:
+        return
+    _check_onsets(subtitle_path, speech, shift_ms)
+    if speech.mean() < _MIN_SPEECH:
         return
     events = dialogue_events(Path(subtitle_path).read_bytes())
     if not events or not MIN_CUES <= len(events) <= MAX_CUES:
