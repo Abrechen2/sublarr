@@ -87,6 +87,8 @@ def _read_blacklist(conn: sqlite3.Connection, warnings: list) -> list:
     for table in ("table_blacklist", "table_blacklist_movie"):
         if not _get_table_info(conn, table):
             continue
+        # Table and column names are literals from this module, never backup content.
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         for row in conn.execute(f"SELECT * FROM {table}"):  # sql-identifiers-only
             if len(entries) >= 100000:
                 raise ValueError("Too many blacklist entries in this backup.")
@@ -112,11 +114,13 @@ def _read_import_rows(conn, result):
         result[key + "_count"] = 0
         if not fields:
             continue
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         result[key + "_count"] = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[
             0
         ]  # sql-identifiers-only
         if not {"profileId", column}.issubset(fields):
             continue
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         rows = conn.execute(
             f"SELECT {column},profileId FROM {table} WHERE profileId IS NOT NULL"
         )  # sql-identifiers-only
@@ -125,6 +129,7 @@ def _read_import_rows(conn, result):
                 raise ValueError("Too many profile assignments in this backup.")
             result[key].append(dict(row))
     result["history_count"] = sum(
+        # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query
         conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]  # sql-identifiers-only
         for table in ("table_history", "table_history_movie")
         if _get_table_info(conn, table)
