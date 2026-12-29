@@ -1,0 +1,223 @@
+{
+ "provider": "supersubtitles",
+ "interactions": [
+  {
+   "url": "https://feliratok.eu/index.php?term=The+Last+of+Us&nyelv=0&action=autoname",
+   "status": 200,
+   "json": [
+    {
+     "name": "The Last of Us (2023)",
+     "ID": "8708"
+    }
+   ]
+  },
+  {
+   "url": "https://feliratok.eu/index.php?action=xbmc&sid=8708&ev=2&rtol=2",
+   "status": 200,
+   "json": {
+    "7": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (AMZN.WEB-DL.1080p-FLUX)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "8": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (AMZN.WEB-DL.1080p-NTb)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "9": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (AMZN.WEB-DL.1080p-playWEB)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "1": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (AMZN.WEB-DL.720p-FLUX)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "2": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (AMZN.WEB-DL.720p-NTb)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "0": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (AMZN.WEBRip-playWEB)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "10": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.1080p-FLUX)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "11": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.1080p-NTb)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "13": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.2160p-FLUX)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "14": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.2160p-NTb)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "15": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.2160p-playWEB)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "3": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.720p-FLUX)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "4": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (MAX.WEB-DL.720p-NTb)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "5": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (WEB.1080p-ETHEL)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "6": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (WEB.1080p-SuccessfulCrab)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    },
+    "12": {
+     "language": "Magyar",
+     "nev": "The Last of Us (Season 2) (WEB.2160p-SuccessfulCrab)",
+     "baselink": "https://feliratok.eu/index.php",
+     "fnev": "The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip",
+     "felirat": "1749308711",
+     "evad": "2",
+     "ep": "2",
+     "feltolto": "REDACTED",
+     "pontos_talalat": "010",
+     "evadpakk": "1"
+    }
+   }
+  },
+  {
+   "url": "https://feliratok.eu/index.php?tipus=adatlap&azon=a_1749308711",
+   "status": 200,
+   "text": "<a href=\"https://www.imdb.com/title/tt3581920/\">IMDb</a>"
+  },
+  {
+   "url": "https://feliratok.eu/index.php?action=letolt&fnev=The.Last.of.Us.S02.MAX.WEB-DL.HUN.zip&felirat=1749308711",
+   "status": 200,
+   "body_b64": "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"
+  }
+ ]
+}
