@@ -45,6 +45,7 @@ def retranslate_status():
     """
     from config import get_settings
     from db.jobs import get_outdated_jobs_count
+    from ollama_model_setting import effective_ollama_model
 
     s = get_settings()
     current_hash = s.get_translation_config_hash()
@@ -54,7 +55,7 @@ def retranslate_status():
         {
             "current_hash": current_hash,
             "outdated_count": outdated,
-            "ollama_model": s.ollama_model,
+            "ollama_model": effective_ollama_model(),
             "target_language": s.target_language,
         }
     )

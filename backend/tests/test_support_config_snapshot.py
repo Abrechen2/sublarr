@@ -131,7 +131,7 @@ class TestAllowListSnapshot:
         from routes.system.support_config import build_config_snapshot
 
         snap = build_config_snapshot(
-            Settings(jimaku_api_key="LeakyKey123", ollama_model="model-LeakyKey123")
+            Settings(jimaku_api_key="LeakyKey123", ai_quality_model="model-LeakyKey123")
         )
         assert "LeakyKey123" not in json.dumps(snap)
 
@@ -141,7 +141,7 @@ def test_non_ascii_secret_in_an_allow_listed_field_is_redacted():
     from routes.system.support_config import build_config_snapshot
 
     snap = build_config_snapshot(
-        Settings(jimaku_api_key="Schlüssel123", ollama_model="m-Schlüssel123")
+        Settings(jimaku_api_key="Schlüssel123", ai_quality_model="m-Schlüssel123")
     )
     assert "Schlüssel123" not in json.dumps(snap, ensure_ascii=False)
 
@@ -149,7 +149,7 @@ def test_non_ascii_secret_in_an_allow_listed_field_is_redacted():
 def test_a_quote_in_an_allow_listed_value_does_not_break_the_snapshot():
     from routes.system.support_config import build_config_snapshot
 
-    snap = build_config_snapshot(Settings(ollama_model='weird "token: x" model'))
+    snap = build_config_snapshot(Settings(ai_quality_model='weird "token: x" model'))
     assert isinstance(snap, dict)
     assert snap["log_level"]
 

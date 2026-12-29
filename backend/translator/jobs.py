@@ -3,6 +3,7 @@
 import logging
 
 from config import get_settings
+from ollama_model_setting import effective_ollama_model
 from translator.output_paths import detect_existing_target_for_lang
 
 logger = logging.getLogger(__name__)
@@ -58,7 +59,7 @@ def _record_config_hash_for_result(result, file_path):
         from db.translation import record_translation_config
 
         # For non-Ollama backends, model is not relevant
-        model_info = settings.ollama_model if backend_name == "ollama" else backend_name
+        model_info = effective_ollama_model() if backend_name == "ollama" else backend_name
         record_translation_config(
             config_hash=config_hash,
             ollama_model=model_info,

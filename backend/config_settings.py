@@ -163,7 +163,6 @@ class UISettings(BaseModel):
 
     # Ollama
     ollama_url: str = "http://localhost:11434"
-    ollama_model: str = "qwen2.5:14b-instruct"
     batch_size: int = 15
     request_timeout: int = 90
     temperature: float = 0.3
@@ -525,7 +524,7 @@ class UISettings(BaseModel):
     # shown as a green/yellow/red badge in History. Read-only by design: the
     # verdict never modifies files and never feeds into scoring or upgrades.
     # Uses the configured Ollama instance (local-first); ai_quality_model
-    # empty = reuse ollama_model.
+    # empty = reuse the Ollama backend's model.
     ai_quality_enabled: bool = False
     ai_quality_model: str = ""
     ai_quality_max_cues: int = 30
@@ -1183,7 +1182,9 @@ class Settings:
     def get_translation_config_hash(self, backend_name: str = "ollama") -> str:
         """SHA256 hash of backend+model+prompt+target_language (first 12 chars)."""
         if backend_name == "ollama":
-            content = f"{backend_name}|{self._ui.ollama_model}|{self.get_prompt_template()[:50]}|{self._ui.target_language}"
+            from ollama_model_setting import effective_ollama_model
+
+            content = f"{backend_name}|{effective_ollama_model()}|{self.get_prompt_template()[:50]}|{self._ui.target_language}"
         else:
             content = f"{backend_name}||{self._ui.target_language}"
         return hashlib.sha256(content.encode()).hexdigest()[:12]

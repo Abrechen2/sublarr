@@ -103,9 +103,10 @@ def _call_ollama(cues: list[str], language: str, settings) -> tuple[dict, str]:
     Raises on transport errors / unparseable output — the caller treats any
     exception as "no verdict".
     """
+    from ollama_model_setting import effective_ollama_model
     from translation.prompt_safety import escape_for_prompt
 
-    model = (getattr(settings, "ai_quality_model", "") or settings.ollama_model).strip()
+    model = (getattr(settings, "ai_quality_model", "") or effective_ollama_model()).strip()
     numbered = "\n".join(f"{i + 1}. {escape_for_prompt(c)}" for i, c in enumerate(cues))
     payload = {
         "model": model,

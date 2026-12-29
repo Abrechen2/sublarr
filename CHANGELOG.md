@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **The old `ollama_model` setting.** The translation backend never read it, so changing it had no
+  effect. The model is set in the Ollama backend settings (`/backends/ollama/config`);
+  `PUT /config` now refuses the old key.
+
+### Upgrade notes
+
+- Migration `om1_remove_ollama_model` rewrites stored settings: a saved `ollama_model` becomes the
+  Ollama backend's model if that has none, then the old entry is deleted. Old backups that carry it
+  are imported the same way.
+
 ## [2.1.0] - 2026-12-29
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,

@@ -251,6 +251,7 @@ def restore_full_backup():
     from config import Settings, get_settings
     from database_backup import DatabaseBackup
     from db.config import save_config_entry
+    from ollama_model_setting import adopt_legacy_model
     from services.database_restore import (
         DatabaseBusyError,
         RestoreInProgressError,
@@ -412,7 +413,7 @@ def restore_full_backup():
                     # list drift behind newly added providers.
                     secret_keys = _secret_import_keys()
 
-                    for key, value in config_data.items():
+                    for key, value in adopt_legacy_model(config_data).items():
                         if key in secret_keys:
                             continue
                         if str(value) == "***configured***":

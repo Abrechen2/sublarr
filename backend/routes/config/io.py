@@ -74,6 +74,7 @@ def export_config():
                 additionalProperties: true
     """
     from config import get_settings
+    from ollama_model_setting import OLLAMA_MODEL_KEY, stored_ollama_model
     from routes.config.core import _hub_config_entries
     from routes.config.payload import env_only_keys
 
@@ -85,6 +86,8 @@ def export_config():
     for key in env_only_keys():
         config.pop(key, None)
     config.update(_hub_config_entries())
+    if model := stored_ollama_model():
+        config[OLLAMA_MODEL_KEY] = model
     return jsonify(config)
 
 

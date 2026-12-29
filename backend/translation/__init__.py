@@ -10,6 +10,7 @@ import threading
 import time
 
 from circuit_breaker import CircuitBreaker
+from ollama_model_setting import DEFAULT_OLLAMA_MODEL
 from translation.base import TranslationBackend, TranslationContentError, TranslationResult
 
 logger = logging.getLogger(__name__)
@@ -382,7 +383,7 @@ class TranslationManager:
                 settings = get_settings()
                 config = {
                     "url": settings.ollama_url,
-                    "model": settings.ollama_model,
+                    "model": DEFAULT_OLLAMA_MODEL,
                     "temperature": str(settings.temperature),
                     "request_timeout": str(settings.request_timeout),
                     "max_retries": str(settings.max_retries),

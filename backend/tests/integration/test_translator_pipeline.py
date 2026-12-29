@@ -81,7 +81,6 @@ def mock_settings():
         "Translate from English to German.\nReturn ONLY the translated lines.\n"
     )
     s.get_translation_config_hash.return_value = "abc123"
-    s.ollama_model = "test-model"
     s.batch_size = 5
     return s
 

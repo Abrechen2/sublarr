@@ -63,7 +63,6 @@ export const HELP_TEXT: Record<string, string> = {
 
   // Translation Backends
   ollama_url: 'Full URL to your Ollama instance (e.g. http://localhost:11434).',
-  ollama_model: 'Ollama model to use for translation (e.g. qwen2.5:7b).',
   ollama_timeout: 'Seconds to wait for Ollama to respond before giving up.',
   deepl_api_key: 'DeepL API authentication key. Get it at deepl.com/pro-api.',
   deepl_formality: 'Preferred translation formality. Options: default, more, less.',

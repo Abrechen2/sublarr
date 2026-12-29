@@ -10,7 +10,7 @@ const MASKED = '***'
 // The config endpoint refuses a loopback ollama_url.
 const LOOPBACK_URL = /^https?:\/\/(localhost|127\.|\[::1\])/
 // Ollama settings from before backends had their own entries.
-const LEGACY_OLLAMA: Record<string, string> = { url: 'ollama_url', model: 'ollama_model' }
+const LEGACY_OLLAMA: Record<string, string> = { url: 'ollama_url' }
 
 type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 

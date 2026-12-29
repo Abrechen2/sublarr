@@ -20,6 +20,7 @@ from decimal import Decimal
 import requests
 
 from config_language_data import normalize_language_code
+from ollama_model_setting import DEFAULT_OLLAMA_MODEL
 from translation.dialogue import plain_dialogue
 from translation.llm_base import LLMBackend, LLMResponse
 from translation.llm_utils import build_translation_prompt, has_cjk_hallucination
@@ -170,7 +171,7 @@ class OllamaBackend(LLMBackend):
             settings = get_settings()
             defaults = {
                 "url": settings.ollama_url,
-                "model": settings.ollama_model,
+                "model": DEFAULT_OLLAMA_MODEL,
                 "temperature": str(settings.temperature),
                 "request_timeout": str(settings.request_timeout),
                 "max_retries": str(settings.max_retries),
@@ -190,7 +191,7 @@ class OllamaBackend(LLMBackend):
 
     @property
     def _model(self) -> str:
-        return self.config.get("model", "qwen2.5:14b-instruct")
+        return self.config.get("model", DEFAULT_OLLAMA_MODEL)
 
     # Expose `model` for the LLMBackend contract — parity with other LLM backends.
     @property
