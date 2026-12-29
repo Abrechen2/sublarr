@@ -144,6 +144,7 @@ class TranslationManager:
         """
         last_error = None
         attempted = 0
+        rejected = 0
 
         for backend_name in fallback_chain:
             # Check circuit breaker
@@ -200,6 +201,7 @@ class TranslationManager:
                 # unrelated translation behind an OPEN breaker. Still recorded
                 # in the stats so the failure stays visible.
                 last_error = _redacted(backend, e)
+                rejected += 1
                 self._record_failure(backend_name, last_error)
                 logger.warning(
                     "Backend %s rejected the batch content: %s", backend_name, last_error
@@ -226,6 +228,7 @@ class TranslationManager:
             backend_name="none",
             error=error,
             success=False,
+            content_rejected=attempted > 0 and rejected == attempted,
         )
 
     def evaluate_line_quality(

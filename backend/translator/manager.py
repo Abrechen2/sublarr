@@ -23,6 +23,10 @@ def _pkg():
     return sys.modules["translator"]
 
 
+#: Source-language lines a translation may hold, or a tenth of the file if that is more.
+_MAX_KEPT_LINES = 3
+
+
 def _translate_with_manager(
     lines,
     source_lang,
@@ -175,6 +179,17 @@ def _translate_scoped(
     output = list(cached_results)
     for out_idx, translated in zip(uncached_indices, all_translated):
         output[out_idx] = translated
+
+    result.kept_lines = [uncached_indices[i] for i in result.kept_lines]
+    # A file of source text is not a translation. A few lines are a partial one.
+    kept_count = len(result.kept_lines)
+    if kept_count and (
+        kept_count == len(lines) or kept_count > max(_MAX_KEPT_LINES, len(lines) // 10)
+    ):
+        raise RuntimeError(
+            f"Translation failed: {kept_count} of {len(lines)} lines would be "
+            "kept in the source language"
+        )
 
     # No bulk write here any more. `_translate_in_batches` stores each batch
     # the moment it is verified, so a run that dies partway keeps what it
@@ -368,8 +383,10 @@ def _translate_batch_or_split(
     sit in the same request. It also costs context, so it happens only after
     the backend's own strict retry has already failed.
 
-    A single line that still fails raises, as before — a file translated short
-    would be worse than one that failed loudly. ``_verify_batch`` screens every
+    A single line whose answer stays unusable keeps its source text and is
+    listed in ``kept_lines``, so one caption does not cost the episode (#146);
+    the caller reports it and limits how many a file may hold. A line that
+    fails because no backend could answer still raises. ``_verify_batch`` screens every
     result on the way back however small the batch got: the batch_size=1 era
     put 1124 chat-filler lines into the production translation memory.
 
@@ -387,8 +404,10 @@ def _translate_batch_or_split(
         lookahead=lookahead,
     )
     failure = None
+    content_failure = True
     if not result.success:
         failure = result.error
+        content_failure = result.content_rejected
     else:
         try:
             _verify_batch(
@@ -418,7 +437,12 @@ def _translate_batch_or_split(
         return list(result.translated_lines), result
 
     if len(batch_lines) <= 1:
-        raise RuntimeError(f"Translation failed on batch {label}: {failure}")
+        if not content_failure:
+            raise RuntimeError(f"Translation failed on batch {label}: {failure}")
+        logger.warning("Batch %s: keeping the source line (%s)", label, failure)
+        result.translated_lines = list(batch_lines)
+        result.kept_lines = [0]
+        return list(batch_lines), result
 
     middle = len(batch_lines) // 2
     first, second = batch_lines[:middle], batch_lines[middle:]
@@ -444,7 +468,7 @@ def _translate_batch_or_split(
     # Each half gets the other as context, so splitting costs as little
     # coherence as it can. LLM backends that ignore context are unaffected.
     context_enabled = getattr(_pkg().get_settings(), "translation_context_enabled", True)
-    first_lines, _first_result = _translate_batch_or_split(
+    first_lines, first_result = _translate_batch_or_split(
         manager,
         first,
         source_lang,
@@ -468,6 +492,9 @@ def _translate_batch_or_split(
         lookback=first if context_enabled else None,
         lookahead=lookahead,
     )
+    second_result.kept_lines = first_result.kept_lines + [
+        len(first_lines) + i for i in second_result.kept_lines
+    ]
     return first_lines + second_lines, second_result
 
 
@@ -556,6 +583,7 @@ def _translate_in_batches(
     )
 
     all_translated: list[str] = []
+    kept: list[int] = []
     last_result = None
 
     for i, chunk in enumerate(chunks):
@@ -592,8 +620,10 @@ def _translate_in_batches(
             lookback=before or None,
             lookahead=after or None,
         )
+        kept.extend(len(all_translated) + i for i in chunk_result.kept_lines)
         all_translated.extend(chunk_lines)
         activity_update(done=len(all_translated))
         last_result = chunk_result
 
+    last_result.kept_lines = kept
     return all_translated, last_result

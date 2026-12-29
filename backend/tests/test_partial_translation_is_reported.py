@@ -72,6 +72,7 @@ def test_the_flow_reports_it_in_its_stats(tmp_path, app_ctx, monkeypatch):
     class _Result:
         backend_name = "stub"
         success = True
+        kept_lines = ()
 
     def _fake_translate(lines, **_kwargs):
         return ["Guten Morgen."] * len(lines), _Result()

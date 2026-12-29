@@ -203,6 +203,7 @@ def test_mixed_event_saves_the_whole_translated_sentence(tmp_path, app_ctx, monk
     class _Result:
         backend_name = "stub"
         success = True
+        kept_lines = ()
 
     def _fake_translate(lines, **kwargs):
         seen["lines"] = list(lines)

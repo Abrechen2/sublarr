@@ -204,7 +204,9 @@ def _translate_srt(
         from whisper.cues import add_reading_time
 
         add_reading_time(subs.events, speech_limits)
-    copied = copied_events(subs, dialog_indices, dialog_texts, review.lines, src_lang, tgt_lang)
+    copied = copied_events(
+        subs, dialog_indices, dialog_texts, review.lines, src_lang, tgt_lang, kept=review.kept
+    )
     if source == "whisper" and (not review.valid or len(copied) == len(dialog_indices)):
         return _core._fail_result("Whisper translation failed validation")
 
