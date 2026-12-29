@@ -7,31 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- **One line the translation model cannot deliver no longer fails the whole episode.** A one-line
-  answer split over several rows is joined; if a line still has no usable answer it keeps its source
-  text and the file is reported as partly translated. A file that would keep more than a few lines
-  (or a tenth of them) still fails.
-- **The "honorifics" track tagged `enm` is no longer extracted** only to be moved to the trash.
-
-### Removed
-
-- **The old `ollama_model` setting.** The translation backend never read it, so changing it had no
-  effect. The model is set in the Ollama backend settings (`/backends/ollama/config`);
-  `PUT /config` now refuses the old key.
-
-### Upgrade notes
-
-- Migration `om1_remove_ollama_model` rewrites stored settings: a saved `ollama_model` becomes the
-  Ollama backend's model if that has none, then the old entry is deleted. Old backups that carry it
-  are imported the same way.
-
-### Changed
-
-- **The auto-sync help text says what else auto-sync may do:** correct the timing from the
-  embedded dialogue tracks when a sync result is rejected.
-
 ## [2.1.0] - 2026-12-29
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,
@@ -50,6 +25,14 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 
 - **Sync is more careful.** Timing is verified across scenes, clock changes and ambiguous cuts are
   not applied, and the exact version from before a sync is kept.
+- **The auto-sync help text says what else auto-sync may do:** correct the timing from the
+  embedded dialogue tracks when a sync result is rejected.
+
+### Removed
+
+- **The old `ollama_model` setting.** The translation backend never read it, so changing it had no
+  effect. The model is set in the Ollama backend settings (`/backends/ollama/config`);
+  `PUT /config` now refuses the old key.
 
 ### Fixed
 
@@ -69,6 +52,19 @@ and a Bazarr import that takes over profiles and blocked subtitles.
   subtitle. Forced tracks are skipped when a source is picked, and the full track of a language is
   extracted first.
 - **The pending originals dialog names an episode once** instead of repeating the number.
+- **One line the translation model cannot deliver no longer fails the whole episode.** A one-line
+  answer split over several rows is joined; if a line still has no usable answer it keeps its source
+  text and the file is reported as partly translated. A file that would keep more than a few lines
+  (or a tenth of them) still fails.
+- **The "honorifics" track tagged `enm` is no longer extracted** only to be moved to the trash.
+- **Absolute episode numbers from Shoko are used again.** Current Shoko versions call a regular
+  episode `Episode` instead of `Normal`, so Sublarr discarded every number.
+
+### Upgrade notes
+
+- Migration `om1_remove_ollama_model` rewrites stored settings: a saved `ollama_model` becomes the
+  Ollama backend's model if that has none, then the old entry is deleted. Old backups that carry it
+  are imported the same way.
 
 ## [2.0.2] - 2026-12-27
 
