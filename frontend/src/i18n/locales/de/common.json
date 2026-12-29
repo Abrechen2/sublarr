@@ -1,4 +1,6 @@
 {
+  "restore_paused": "Die Datenbank wird wiederhergestellt. Bitte versuche es danach erneut.",
+  "restore_busy": "Die Wiederherstellung konnte nicht starten. Warte, bis laufende Schreibvorgänge oder eine andere Wiederherstellung abgeschlossen sind.",
   "mcp": {
     "used": "Zuletzt genutzt",
     "never": "Noch nie",

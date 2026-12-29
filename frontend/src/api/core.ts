@@ -1,5 +1,7 @@
 import type { AuthStatus } from '@/lib/types'
 import axios from 'axios'
+import i18n from '@/i18n'
+import { toast } from '@/components/shared/Toast'
 import { basePath, withBase } from '@/basePath'
 
 export const api = axios.create({
@@ -30,6 +32,12 @@ api.interceptors.response.use(
     // request in dev — a refused PUT /config looked like a successful save in
     // local testing (#61 A32).
     const method = (error.config?.method || 'get').toLowerCase()
+    const code = error.response?.data?.code
+    if (code === 'restore_paused' || code === 'restore_busy') {
+      // Background polling must neither flood the UI nor mask a 503 with mock data.
+      if (method !== 'get' && method !== 'head') toast(i18n.t(code), 'info')
+      return Promise.reject(error)
+    }
     if (
       import.meta.env.DEV &&
       import.meta.env.VITE_MOCK_API === 'true' &&

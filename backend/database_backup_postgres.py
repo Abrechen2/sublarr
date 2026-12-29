@@ -297,6 +297,7 @@ class _PostgresBackupMixin:
         # table; pg_restore then waited on its own caller (RC 2026-09-17: 300 s
         # on DROP INDEX idx_jobs_status, then a timeout). Release it last.
         from services.database_restore import release_db_connections
+        from services.restore_pause import restore_fds
 
         release_db_connections()
 
@@ -304,11 +305,13 @@ class _PostgresBackupMixin:
         # connection would stall the restore (and the app queued behind it)
         # for the whole timeout. The dump's own SET lock_timeout = 0 rules out a
         # server-side limit, so a watchdog cancels the backend instead.
+        lock_fds = restore_fds()
         watchdog = _start_lock_watchdog(database_url, app_name)
         try:
             result = subprocess.run(
                 cmd,
                 env=env,
+                pass_fds=lock_fds,
                 capture_output=True,
                 text=True,
                 timeout=300,

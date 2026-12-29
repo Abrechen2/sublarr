@@ -26,6 +26,7 @@ from apscheduler.triggers.base import BaseTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 from flask import Flask
 
+from services.restore_pause import PauseError, admit_work
 from services.scheduler import cancellation
 from services.scheduler.results import encode_job_result
 
@@ -441,6 +442,8 @@ def _tick_wrapper(
             token = cancellation.activate(cancel_event)
             try:
                 with app.app_context():
+                    # An abandoned worker can outlive the dispatcher's timeout.
+                    admit_work()
                     returned["value"] = spec.func()
             finally:
                 cancellation.deactivate(token)
@@ -600,4 +603,13 @@ def _tick_wrapper(
         with app.app_context():
             _write_job_run(**run_record)
 
-    return _runner
+    def _admitted_runner() -> None:
+        with app.app_context():
+            try:
+                admit_work()
+            except PauseError:
+                logger.info("scheduler: %s paused for restore", spec.id)
+                return
+            _runner()
+
+    return _admitted_runner

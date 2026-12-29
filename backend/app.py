@@ -436,8 +436,6 @@ def create_app(testing=False):
     from routes.auth_ui import auth_ui_bp
     from ui_auth import init_ui_auth
 
-    init_auth(app)
-
     # ---- Flask-SQLAlchemy + Alembic initialization ----
     app.config["SQLALCHEMY_DATABASE_URI"] = settings.get_database_url()
     # Only set pool options for non-SQLite (SQLite uses StaticPool)
@@ -460,7 +458,12 @@ def create_app(testing=False):
     sa_db.init_app(app)
     sa_migrate.init_app(app, sa_db, directory="db/migrations", render_as_batch=True)
 
+    from services.restore_pause import admit_work, install_restore_pause
+
     with app.app_context():
+        install_restore_pause(app, sa_db.engine)
+        admit_work(wait=True)  # A restarting worker must wait before schema work.
+        init_auth(app)
         # Import all models so they register with metadata
         # For new databases: create all tables (skip if Alembic already tracks schema)
         from sqlalchemy import inspect as _inspect

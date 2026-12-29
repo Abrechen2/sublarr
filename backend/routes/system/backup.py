@@ -208,6 +208,7 @@ def restore_backup():
         restore_guard,
         running_job_count,
     )
+    from services.restore_pause import PauseError, pause_response
 
     data = request.get_json() or {}
     filename = data.get("filename", "")
@@ -244,7 +245,7 @@ def restore_backup():
 
             result = backup.restore_backup(backup_path)
             refresh_after_restore()
-    except RestoreInProgressError:
-        return jsonify({"error": "Another restore is already running — wait for it to finish"}), 409
+    except (RestoreInProgressError, PauseError):
+        return pause_response()
 
     return jsonify(result)

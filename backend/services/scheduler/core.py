@@ -16,7 +16,9 @@ from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.base import BaseTrigger
 from flask import Flask
+from sqlalchemy.exc import SQLAlchemyError
 
+from services.restore_pause import PauseError, admit_work, guard_jobstore
 from services.scheduler.errors import JobNotRegisteredError, OneshotAlreadyPendingError
 from services.scheduler.ticks import (
     JobSpec,
@@ -35,6 +37,27 @@ logger = logging.getLogger(__name__)
 #: Stored as the APScheduler job name when the trigger was set by the user
 #: (admin API); nothing else reads the name.
 USER_TRIGGER_MARK = "sublarr:user-trigger"
+
+
+class _RestoreAwareScheduler(BackgroundScheduler):
+    """Guard APScheduler's own due-job lookup, dispatch and jobstore updates."""
+
+    def __init__(self, app: Flask | None, **kwargs):
+        self._app = app
+        super().__init__(**kwargs)
+
+    def _process_jobs(self) -> float | None:
+        if self._app is None:
+            return super()._process_jobs()
+        with self._app.app_context():
+            try:
+                admit_work()
+            except PauseError:
+                return 1.0  # Poll again without advancing any due jobs.
+            except (OSError, SQLAlchemyError):
+                logger.warning("Cannot verify scheduler admission", exc_info=True)
+                return 5.0
+            return super()._process_jobs()
 
 
 class SublarrScheduler:
@@ -94,7 +117,10 @@ class SublarrScheduler:
                 tablename="apscheduler_jobs",
                 engine_options={"pool_pre_ping": True},
             )
-            self._scheduler = BackgroundScheduler(
+            if self._app is not None:
+                guard_jobstore(self._app, jobstore.engine)
+            self._scheduler = _RestoreAwareScheduler(
+                self._app,
                 jobstores={"default": jobstore},
                 timezone="UTC",
             )

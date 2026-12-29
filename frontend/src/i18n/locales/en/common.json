@@ -1,4 +1,6 @@
 {
+  "restore_paused": "The database is being restored. Please try again when the restore finishes.",
+  "restore_busy": "The restore could not start. Wait for active writes or another restore to finish, then try again.",
   "mcp": {
     "used": "Last used",
     "never": "Never",

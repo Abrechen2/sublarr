@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { isAxiosError } from 'axios'
 import { useTranslation } from 'react-i18next'
 import {
   useFullBackups,
@@ -79,7 +80,12 @@ export function BackupTab() {
         toast(t('backup_tab.restored_toast', { count: imported, db }))
         setRestoreFile(null)
       },
-      onError: () => toast(t('backup_tab.restore_failed_toast'), 'error'),
+      onError: (error) => {
+        const code = isAxiosError(error) && error.response?.data?.code
+        if (code !== 'restore_busy' && code !== 'restore_paused') {
+          toast(t('backup_tab.restore_failed_toast'), 'error')
+        }
+      },
     })
   }
 
@@ -99,18 +105,17 @@ export function BackupTab() {
         </a>
       </p>
       {/* Create Backup */}
-      <div className="rounded-lg p-5" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-        <h3 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>
+      <div className="rounded-lg p-5 bg-surface border border-border">
+        <h3 className="text-sm font-semibold mb-3 text-foreground">
           {t('backup_tab.create_title')}
         </h3>
-        <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-xs mb-3 text-muted">
           {t('backup_tab.create_desc')}
         </p>
         <button
           onClick={handleCreate}
           disabled={createBackup.isPending}
-          className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-white"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium text-white bg-accent"
         >
           {createBackup.isPending ? (
             <Loader2 size={14} className="animate-spin" />
@@ -122,16 +127,16 @@ export function BackupTab() {
       </div>
 
       {/* Backup List */}
-      <div className="rounded-lg p-5" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-        <h3 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>
+      <div className="rounded-lg p-5 bg-surface border border-border">
+        <h3 className="text-sm font-semibold mb-3 text-foreground">
           {t('backup_tab.existing_title')}
         </h3>
         {isLoading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 size={20} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
+            <Loader2 size={20} className="animate-spin text-muted" />
           </div>
         ) : backups.length === 0 ? (
-          <p className="text-xs py-4 text-center" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs py-4 text-center text-muted">
             {t('backup_tab.no_backups')}
           </p>
         ) : (
@@ -139,14 +144,13 @@ export function BackupTab() {
             {backups.map((backup: FullBackupInfo) => (
               <div
                 key={backup.filename}
-                className="flex items-center justify-between px-3 py-2 rounded-md"
-                style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border)' }}
+                className="flex items-center justify-between px-3 py-2 rounded-md bg-page border border-border"
               >
                 <div>
-                  <div className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                  <div className="text-xs font-medium text-foreground">
                     {backup.filename}
                   </div>
-                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <div className="text-[11px] text-muted">
                     {formatSize(backup.size_bytes)} &middot; {formatDate(backup.created_at)}
                   </div>
                 </div>
@@ -155,12 +159,7 @@ export function BackupTab() {
                     href={downloadFullBackupUrl(backup.filename)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-all"
-                    style={{
-                      border: '1px solid var(--border)',
-                      color: 'var(--text-secondary)',
-                      backgroundColor: 'var(--bg-surface)',
-                    }}
+                    className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium transition-all bg-surface border border-border text-secondary"
                   >
                     <Download size={12} />
                     {t('backup_tab.download')}
@@ -173,23 +172,18 @@ export function BackupTab() {
       </div>
 
       {/* Restore from File */}
-      <div className="rounded-lg p-5" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-        <h3 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-primary)' }}>
+      <div className="rounded-lg p-5 bg-surface border border-border">
+        <h3 className="text-sm font-semibold mb-3 text-foreground">
           {t('backup_tab.restore_title')}
         </h3>
-        <div className="flex items-center gap-2 mb-2" style={{ color: 'var(--warning)' }}>
+        <div className="flex items-center gap-2 mb-2 text-warning">
           <AlertTriangle size={14} />
           <span className="text-xs">{t('backup_tab.restore_warning')}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-all"
-            style={{
-              border: '1px solid var(--border)',
-              color: 'var(--text-secondary)',
-              backgroundColor: 'var(--bg-primary)',
-            }}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-all bg-page border border-border text-secondary"
           >
             <Upload size={14} />
             {t('backup_tab.select_zip')}
@@ -203,14 +197,13 @@ export function BackupTab() {
           />
           {restoreFile && (
             <>
-              <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+              <span className="text-xs text-secondary">
                 {restoreFile.name}
               </span>
               <button
                 onClick={handleRestoreFromFile}
                 disabled={restoreBackup.isPending}
-                className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-medium text-white"
-                style={{ backgroundColor: 'var(--accent)' }}
+                className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-medium text-white bg-accent"
               >
                 {restoreBackup.isPending ? (
                   <Loader2 size={12} className="animate-spin" />
@@ -225,11 +218,11 @@ export function BackupTab() {
       </div>
 
       {/* Retention Policy */}
-      <div className="rounded-lg p-5 space-y-3" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}>
-        <h3 className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+      <div className="rounded-lg p-5 space-y-3 bg-surface border border-border">
+        <h3 className="text-sm font-semibold text-foreground">
           {t('backup_tab.retention_title')}
         </h3>
-        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-xs text-muted">
           {t('backup_tab.retention_desc')}
         </p>
         <SettingRow label={t('backup_tab.backup_dir')} description={t('backup_tab.backup_dir_desc')}>
@@ -238,14 +231,7 @@ export function BackupTab() {
             value={localBackupDir}
             onChange={(e) => setLocalBackupDir(e.target.value)}
             onBlur={() => saveField('backup_dir', localBackupDir)}
-            className="w-full px-3 py-2 rounded-md text-sm"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              fontFamily: 'var(--font-mono)',
-              fontSize: '13px',
-            }}
+            className="w-full px-3 py-2 rounded-md text-[13px] bg-page border border-border text-foreground font-mono"
           />
         </SettingRow>
         <SettingRow label={t('backup_tab.daily_backups')} description={t('backup_tab.daily_backups_desc')}>
@@ -255,13 +241,7 @@ export function BackupTab() {
             value={localRetentionDaily}
             onChange={(e) => setLocalRetentionDaily(e.target.value)}
             onBlur={() => saveField('backup_retention_daily', localRetentionDaily)}
-            className="w-24 px-3 py-2 rounded-md text-sm"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              fontSize: '13px',
-            }}
+            className="w-24 px-3 py-2 rounded-md text-[13px] bg-page border border-border text-foreground"
           />
         </SettingRow>
         <SettingRow label={t('backup_tab.weekly_backups')} description={t('backup_tab.weekly_backups_desc')}>
@@ -271,13 +251,7 @@ export function BackupTab() {
             value={localRetentionWeekly}
             onChange={(e) => setLocalRetentionWeekly(e.target.value)}
             onBlur={() => saveField('backup_retention_weekly', localRetentionWeekly)}
-            className="w-24 px-3 py-2 rounded-md text-sm"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              fontSize: '13px',
-            }}
+            className="w-24 px-3 py-2 rounded-md text-[13px] bg-page border border-border text-foreground"
           />
         </SettingRow>
         <SettingRow label={t('backup_tab.monthly_backups')} description={t('backup_tab.monthly_backups_desc')}>
@@ -287,13 +261,7 @@ export function BackupTab() {
             value={localRetentionMonthly}
             onChange={(e) => setLocalRetentionMonthly(e.target.value)}
             onBlur={() => saveField('backup_retention_monthly', localRetentionMonthly)}
-            className="w-24 px-3 py-2 rounded-md text-sm"
-            style={{
-              backgroundColor: 'var(--bg-primary)',
-              border: '1px solid var(--border)',
-              color: 'var(--text-primary)',
-              fontSize: '13px',
-            }}
+            className="w-24 px-3 py-2 rounded-md text-[13px] bg-page border border-border text-foreground"
           />
         </SettingRow>
       </div>

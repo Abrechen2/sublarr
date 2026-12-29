@@ -247,19 +247,8 @@ def restore_full_backup():
         400:
           description: Invalid or missing file
     """
-    from archive_utils import safe_extract_zip_member_to, safe_read_zip_member
-    from config import Settings, get_settings
-    from database_backup import DatabaseBackup
-    from db.config import save_config_entry
-    from ollama_model_setting import adopt_legacy_model
-    from services.database_restore import (
-        DatabaseBusyError,
-        RestoreInProgressError,
-        acquire_restore_slot,
-        refresh_after_restore,
-        release_restore_slot,
-        running_job_count,
-    )
+    from services.database_restore import RestoreInProgressError, restore_guard
+    from services.restore_pause import PauseError, pause_response
 
     # Every other request body is capped at 16 MB against a DoS, but a full
     # backup of a real library is far larger (a production database made a
@@ -272,6 +261,36 @@ def restore_full_backup():
 
     file = request.files["file"]
 
+    # The upload is spooled to disk by Werkzeug and is seekable, so the archive
+    # is read from there. Materialising it (file.read()) meant the whole archive
+    # sat in memory next to the database member extracted from it.
+    file_stream = file.stream
+    file_stream.seek(0)
+    if not zipfile.is_zipfile(file_stream):
+        return jsonify({"error": "Uploaded file is not a valid ZIP archive"}), 400
+
+    file_stream.seek(0)
+
+    try:
+        with restore_guard():
+            return _restore_archive(file_stream)
+    except (RestoreInProgressError, PauseError):
+        return pause_response()
+
+
+def _restore_archive(file_stream):
+    from archive_utils import safe_extract_zip_member_to, safe_read_zip_member
+    from config import Settings, get_settings
+    from database_backup import DatabaseBackup
+    from db.config import save_config_entry
+    from ollama_model_setting import adopt_legacy_model
+    from services.database_restore import (
+        DatabaseBusyError,
+        refresh_after_restore,
+        running_job_count,
+    )
+    from services.restore_pause import verify_restore_lock
+
     # Replacing the data under a running job lets it write its pre-restore view
     # back. Checked before anything — including the master key — is touched.
     try:
@@ -283,24 +302,6 @@ def restore_full_backup():
         return jsonify(
             {"error": "The database is busy — another connection is holding it. Try again shortly."}
         ), 409
-
-    # The upload is spooled to disk by Werkzeug and is seekable, so the archive
-    # is read from there. Materialising it (file.read()) meant the whole archive
-    # sat in memory next to the database member extracted from it.
-    file_stream = file.stream
-    file_stream.seek(0)
-    if not zipfile.is_zipfile(file_stream):
-        return jsonify({"error": "Uploaded file is not a valid ZIP archive"}), 400
-
-    file_stream.seek(0)
-
-    # Exactly one restore at a time: two of them replacing the database at once
-    # is the one case where "all or nothing" stops holding. Claimed last, so
-    # every path from here on runs inside the try/finally that releases it.
-    try:
-        acquire_restore_slot()
-    except RestoreInProgressError:
-        return jsonify({"error": "Another restore is already running — wait for it to finish"}), 409
 
     try:
         with zipfile.ZipFile(file_stream, "r") as zf:
@@ -343,6 +344,7 @@ def restore_full_backup():
             import config_crypto
             from config_crypto import _key_path
 
+            verify_restore_lock()
             dest = _key_path()
             key_touched = False
             old_key_bytes = None
@@ -454,8 +456,6 @@ def restore_full_backup():
         # ValueError covers safe_read_zip_member's bomb/ratio rejections.
         logger.warning("backup restore: invalid backup file: %s", exc)
         return jsonify({"error": "Invalid backup file"}), 400
-    finally:
-        release_restore_slot()
 
 
 @bp.route("/backup/full/list", methods=["GET"])

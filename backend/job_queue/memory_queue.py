@@ -125,7 +125,10 @@ class MemoryJobQueue(QueueBackend):
         # Run inside a Flask app context when available so DB-touching jobs
         # (translation, etc.) can use db.session / config in this worker thread.
         if self._app is not None:
+            from services.restore_pause import admit_work
+
             with self._app.app_context():
+                admit_work(wait=True)
                 return func(*args, **kwargs)
         return func(*args, **kwargs)
 

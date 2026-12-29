@@ -42,7 +42,15 @@ class _AppContextWorker:
 
     def perform_job(self, job, queue, *args, **kwargs):
         if self._app is not None:
+            from extensions import db
+            from services.restore_pause import admit_work
+
             with self._app.app_context():
+                # RQ forks a work horse per job. It must not reuse the parent's
+                # pooled sockets, including the independent admission pool.
+                db.engine.dispose(close=False)
+                self._app.extensions["restore_pause"].after_fork()
+                admit_work(wait=True)
                 return super().perform_job(job, queue, *args, **kwargs)
         return super().perform_job(job, queue, *args, **kwargs)
 
