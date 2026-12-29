@@ -25,6 +25,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Migration `om1_remove_ollama_model` rewrites stored settings: a saved `ollama_model` becomes the
   Ollama backend's model if that has none, then the old entry is deleted. Old backups that carry it
   are imported the same way.
+### Changed
+
+- **The auto-sync help text says what else auto-sync may do:** correct the timing from the
+  embedded dialogue tracks when a sync result is rejected.
 
 ## [2.1.0] - 2026-12-29
 
