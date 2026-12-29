@@ -154,6 +154,9 @@ export interface ApiKeyExportData {
 
 /** Preview of POST /api-keys/import/bazarr. Secrets arrive masked ("abcd***"). */
 export interface BazarrMigrationPreview {
+  assignments?: { series: number; movies: number }
+  unchanged?: number
+  review_profiles?: string[]
   status: 'preview'
   config_entries: {
     key: string
@@ -169,6 +172,8 @@ export interface BazarrMigrationPreview {
 
 /** Result of the same request sent with confirm=true. */
 export interface BazarrMigrationResult {
+  assignments?: { series: number; movies: number }
+  unchanged?: number
   status: 'applied'
   config_imported: number
   profiles_imported: number

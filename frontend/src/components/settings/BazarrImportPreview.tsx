@@ -7,8 +7,9 @@
  */
 
 import { useTranslation } from 'react-i18next'
-import { Check, Loader2, X } from 'lucide-react'
-import type { BazarrMigrationPreview } from '@/lib/types'
+import { Check, CheckCircle, TriangleAlert, Loader2, X } from 'lucide-react'
+import { serverText } from '@/lib/serverText'
+import type { BazarrMigrationPreview, BazarrMigrationResult } from '@/lib/types'
 
 interface Props {
   preview: BazarrMigrationPreview
@@ -19,6 +20,8 @@ interface Props {
 
 export function BazarrImportPreview({ preview, onConfirm, onCancel, isPending }: Props) {
   const { t } = useTranslation('settings')
+  const noChanges = !preview.config_entries.length && !preview.profiles.length
+    && !preview.blacklist_count && !preview.assignments?.series && !preview.assignments?.movies
   const overwrites = preview.config_entries.some((e) => e.current_value)
 
   return (
@@ -60,6 +63,9 @@ export function BazarrImportPreview({ preview, onConfirm, onCancel, isPending }:
               <li key={`${p.name}-${i}`}>
                 <span className="text-foreground">{p.name}</span>
                 {p.languages.length > 0 && <span className="font-mono text-muted"> — {p.languages.join(', ')}</span>}
+                {preview.review_profiles?.includes(p.name) && (
+                  <span className="ml-2 text-warning">{t('migration.review')}</span>
+                )}
               </li>
             ))}
           </ul>
@@ -74,19 +80,22 @@ export function BazarrImportPreview({ preview, onConfirm, onCancel, isPending }:
         </div>
       )}
 
+      <AssignmentCounts data={preview} />
       <p className="text-xs text-muted">{t('migration.not_imported')}</p>
 
       <div className="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={isPending}
-          data-testid="bazarr-confirm"
-          className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {isPending ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
-          {t('apiKeys.confirm_import')}
-        </button>
+        {noChanges ? <span className="text-sm text-secondary">{t('migration.no_changes')}</span> : (
+          <button
+            type="button"
+            onClick={onConfirm}
+            disabled={isPending}
+            data-testid="bazarr-confirm"
+            className="flex items-center gap-1.5 rounded bg-accent px-3 py-1.5 text-xs font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {isPending ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+            {t('apiKeys.confirm_import')}
+          </button>
+        )}
         <button
           type="button"
           onClick={onCancel}
@@ -94,7 +103,7 @@ export function BazarrImportPreview({ preview, onConfirm, onCancel, isPending }:
           className="flex items-center gap-1 rounded px-3 py-1.5 text-xs text-muted hover:text-foreground"
         >
           <X size={12} />
-          {t('migration.cancel')}
+          {t(noChanges ? 'migration.close' : 'migration.cancel')}
         </button>
       </div>
     </div>
@@ -107,9 +116,54 @@ export function WarningList({ title, warnings }: { title: string; warnings: stri
       <div className="text-xs font-semibold text-warning">{title}</div>
       {warnings.map((w, i) => (
         <div key={i} className="rounded bg-warning-bg px-2 py-1 text-xs text-warning">
-          {w}
+          {serverText(w)}
         </div>
       ))}
+    </div>
+  )
+}
+
+function AssignmentCounts({ data }: { data: BazarrMigrationPreview | BazarrMigrationResult }) {
+  const { t } = useTranslation('settings')
+  const counts = data.assignments
+  return (
+    <>
+      {counts && counts.series + counts.movies > 0 && (
+        <p className="text-sm text-secondary">{t('migration.assignments', { ...counts })}</p>
+      )}
+      {!!data.unchanged && (
+        <p className="text-xs text-muted">{t('migration.unchanged', { total: data.unchanged })}</p>
+      )}
+    </>
+  )
+}
+
+export function BazarrResult({ result, onClose }: { result: BazarrMigrationResult; onClose: () => void }) {
+  const { t } = useTranslation('settings')
+  const needsReview = result.warnings.length > 0
+  return (
+    <div role="status" className="space-y-4 rounded-lg border border-border bg-surface p-6" data-testid="bazarr-result">
+      <div className="flex items-center gap-3">
+        {needsReview ? <TriangleAlert className="h-7 w-7 text-warning" /> : <CheckCircle className="h-7 w-7 text-success" />}
+        <h3 className="text-lg font-semibold">{t(needsReview ? 'migration.review_result' : 'migration.completed')}</h3>
+      </div>
+      <dl className="space-y-2">
+        {[
+          [t('migration.imported_settings'), result.config_imported],
+          [t('migration.profiles_imported'), result.profiles_imported],
+          [t('migration.imported_blacklist'), result.blacklist_imported],
+        ].map(([label, amount]) => (
+          <div key={label} className="flex items-center justify-between gap-2 rounded bg-page p-3">
+            <dt>{label}</dt>
+            <dd className="font-mono">{amount}</dd>
+          </div>
+        ))}
+      </dl>
+      <AssignmentCounts data={result} />
+      {needsReview && <WarningList title={t('migration.warnings_title')} warnings={result.warnings} />}
+      <button type="button" onClick={onClose} className="rounded bg-accent px-4 py-2 text-white hover:bg-accent-hover">
+        {t('migration.close')}
+      </button>
     </div>
   )
 }

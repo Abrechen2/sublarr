@@ -301,6 +301,8 @@ export function useConfirmBazarrImport() {
       void qc.invalidateQueries({ queryKey: ['config'] })
       void qc.invalidateQueries({ queryKey: ['language-profiles'] })
       void qc.invalidateQueries({ queryKey: ['blacklist'] })
+      void qc.invalidateQueries({ queryKey: ['library'] })
+      void qc.invalidateQueries({ queryKey: ['library-instances'] })
     },
   })
 }

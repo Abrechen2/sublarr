@@ -22,11 +22,15 @@ class ConfigRepository(BaseRepository):
     def save_config_entry(self, key: str, value: str):
         """Save a config entry (INSERT OR REPLACE). Sensitive keys are
         encrypted at rest transparently."""
+        self.stage_config_entry(key, value)
+        self._commit()
+
+    def stage_config_entry(self, key: str, value: str):
+        """Stage a setting inside a larger transaction owned by the caller."""
         stored = encrypt(value) if is_sensitive_key(key) else value
         now = self._now()
         entry = ConfigEntry(key=key, value=stored, updated_at=now)
         self.session.merge(entry)
-        self._commit()
 
     def save_config_entries(self, entries: dict[str, str]) -> None:
         """Save several entries in one transaction: all of them or none.

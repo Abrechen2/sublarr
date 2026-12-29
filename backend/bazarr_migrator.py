@@ -93,8 +93,8 @@ def _parse_yaml(content: str) -> dict:
     except ImportError:
         warnings.append("PyYAML not installed -- cannot parse YAML config")
         return {"sonarr": {}, "radarr": {}, "general": {}, "raw": {}, "warnings": warnings}
-    except Exception as exc:
-        warnings.append(f"YAML parse error: {exc}")
+    except Exception:
+        warnings.append("YAML parse error")
         return {"sonarr": {}, "radarr": {}, "general": {}, "raw": {}, "warnings": warnings}
 
     if not isinstance(data, dict):
@@ -109,11 +109,11 @@ def _parse_ini(content: str) -> dict:
     import configparser
 
     warnings = []
-    parser = configparser.ConfigParser()
+    parser = configparser.ConfigParser(interpolation=None)
     try:
         parser.read_string(content)
-    except configparser.Error as exc:
-        warnings.append(f"INI parse error: {exc}")
+    except configparser.Error:
+        warnings.append("INI parse error")
         return {"sonarr": {}, "radarr": {}, "general": {}, "raw": {}, "warnings": warnings}
 
     # Convert sections to nested dict

@@ -586,7 +586,7 @@
       "summary_shows": "Shows",
       "summary_movies": "Movies",
       "summary_history": "History",
-      "import_path": "Settings > API Keys > Bazarr Migration"
+      "import_path": "Settings → System → Diagnostics → Migration"
     },
     "compat": {
       "title": "Compatibility Check",
@@ -885,8 +885,8 @@
     "analysis_failed": "Analysis failed",
     "completed": "Migration completed successfully",
     "failed": "Migration failed",
-    "intro_desc": "Brings over your Sonarr and Radarr connection, OpenSubtitles login, language profiles and blacklist from Bazarr. Your subtitle files stay untouched.",
-    "subtitle": "Upload the config.yaml and/or bazarr.db from your Bazarr folder — or a ZIP of the whole folder.",
+    "intro_desc": "Import connections, language profiles and blocks. Your subtitle files stay untouched.",
+    "subtitle": "In Bazarr, go to System → Backups and select Backup Now. Upload the ZIP in the first field. You can also use a config file and a consistent database snapshot.",
     "step1_title": "Step 1: Upload Files",
     "config_file_label": "Bazarr configuration (config.yaml, config.ini or ZIP)",
     "selected": "Selected: {{name}}",
@@ -896,16 +896,22 @@
     "back": "Back",
     "import_button": "Import to Sublarr",
     "start_new": "Start New Migration",
-    "not_imported": "Download history and provider settings other than OpenSubtitles are not imported.",
+    "not_imported": "History, Sonarr and Radarr filters and other providers are excluded. Check languages and filters before enabling automation.",
     "settings_title": "Settings",
-    "no_settings": "The files contain no settings that can be imported.",
+    "no_settings": "No changes to settings.",
     "current_value": "currently: {{value}}",
     "overwrite_hint": "Entries marked “currently” replace your current value. A Sonarr or Radarr address Sublarr may not reach (e.g. 127.0.0.1) is skipped on import.",
-    "profiles_hint": "Profiles are created with English as the source language — check them under Language Profiles afterwards.",
+    "profiles_hint": "The source language is English. Check target languages and rules under Language Profiles.",
     "warnings_title": "Notes",
     "imported_settings": "Settings imported",
     "imported_blacklist": "Blacklist entries imported",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "review": "Review",
+    "no_changes": "No changes to import",
+    "review_result": "Import needs review",
+    "assignments": "New profile assignments · Series {{series}} · Movies {{movies}}",
+    "unchanged": "{{total}} entries already present",
+    "close": "Close"
   },
   "legacy": {
     "import_preview": "Import Preview"
@@ -1488,7 +1494,7 @@
     "integrations_summary": "Advanced integration tools including Bazarr compatibility checks, diagnostics, and export utilities.",
     "migration_section": "Migration",
     "migration_desc": "Bring over settings, language profiles and blacklist from Bazarr.",
-    "migration_summary": "Migrate your existing subtitle database and settings from Bazarr or other compatible managers."
+    "migration_summary": "Preview a Bazarr backup before saving changes."
   },
   "post_processing": {
     "enabled_hint": "Enable the post-processing pipeline. When disabled, no automatic fixes are applied after download.",

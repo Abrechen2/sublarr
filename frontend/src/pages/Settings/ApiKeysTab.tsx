@@ -7,12 +7,12 @@ import {
 } from '@/hooks/useApi'
 import { toast } from '@/components/shared/Toast'
 import { apiErrorMessage } from '@/lib/apiError'
-import { BazarrImportPreview } from '@/components/settings/BazarrImportPreview'
+import { BazarrImportPreview, BazarrResult, WarningList } from '@/components/settings/BazarrImportPreview'
 import {
   Loader2, Shield, ShieldCheck, ShieldAlert, TestTube,
   FileDown, Upload, Eye, EyeOff, Check, X, KeyRound,
 } from 'lucide-react'
-import type { ApiKeyService, BazarrMigrationPreview } from '@/lib/types'
+import type { ApiKeyService, BazarrMigrationPreview, BazarrMigrationResult } from '@/lib/types'
 
 // ─── Service Key Card ────────────────────────────────────────────────────────
 
@@ -195,6 +195,8 @@ export function ApiKeysTab({
   const bazarrFileRef = useRef<HTMLInputElement>(null)
   const [bazarrPreview, setBazarrPreview] = useState<BazarrMigrationPreview | null>(null)
   // Confirm re-sends the file: the preview masks every secret it would write.
+  const [bazarrResult, setBazarrResult] = useState<BazarrMigrationResult | null>(null)
+  const [bazarrError, setBazarrError] = useState<string | null>(null)
   const [bazarrFile, setBazarrFile] = useState<File | null>(null)
 
   const handleUpdate = (service: string, keyName: string, value: string) => {
@@ -247,6 +249,10 @@ export function ApiKeysTab({
   const handleBazarrFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
+    setBazarrPreview(null)
+    setBazarrFile(null)
+    setBazarrResult(null)
+    setBazarrError(null)
     bazarrMigrate.mutate([file], {
       onSuccess: (preview) => {
         setBazarrFile(file)
@@ -254,7 +260,7 @@ export function ApiKeysTab({
       },
       onError: (err) => {
         const message = (err as { response?: { data?: { error?: string } } })?.response?.data?.error
-        toast(message ?? t('apiKeys.bazarr_parse_failed'), 'error')
+        setBazarrError(message ?? t('apiKeys.bazarr_parse_failed'))
       },
     })
     e.target.value = ''
@@ -262,15 +268,14 @@ export function ApiKeysTab({
 
   const handleBazarrConfirm = () => {
     if (!bazarrFile) return
+    setBazarrError(null)
     confirmBazarr.mutate([bazarrFile], {
       onSuccess: (result) => {
         setBazarrPreview(null)
         setBazarrFile(null)
-        const count = result.config_imported + result.profiles_imported + result.blacklist_imported
-        toast(t('apiKeys.bazarr_import_complete', { count }))
-        result.warnings.forEach((w) => toast(w, 'error'))
+        setBazarrResult(result)
       },
-      onError: (err) => toast(apiErrorMessage(err, t('apiKeys.bazarr_import_failed')), 'error'),
+      onError: (err) => setBazarrError(apiErrorMessage(err, t('apiKeys.bazarr_import_failed'))),
     })
   }
 
@@ -326,6 +331,7 @@ export function ApiKeysTab({
           <div className="h-5 border-l border-border" />
 
           <button
+            disabled={bazarrMigrate.isPending || confirmBazarr.isPending}
             onClick={() => bazarrFileRef.current?.click()}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-all duration-150 border border-border text-secondary bg-page"
             onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent-dim)'; e.currentTarget.style.color = 'var(--accent)' }}
@@ -338,6 +344,8 @@ export function ApiKeysTab({
         </div>
       </div>
 
+      {bazarrError && <WarningList title={t('migration.failed')} warnings={[bazarrError]} />}
+      {bazarrResult && <BazarrResult result={bazarrResult} onClose={() => setBazarrResult(null)} />}
       {/* Bazarr Preview */}
       {bazarrPreview && (
         <BazarrImportPreview
