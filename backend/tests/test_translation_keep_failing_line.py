@@ -112,3 +112,33 @@ def test_a_kept_line_reaches_the_partial_translation_report(client, tmp_path, mo
 
     assert result["success"], result["error"]
     assert [e["index"] for e in result["stats"]["untranslated_events"]] == [2]
+
+
+def test_a_kept_line_never_enters_the_memory_through_quality_scoring(client, monkeypatch):
+    import translator.quality as quality
+
+    lines = ["Go now.", "Come on."]
+    stored = []
+    answers = ["Das ist eins.", lines[1]]
+
+    monkeypatch.setattr(
+        "db.translation.store_translation_cache", lambda *a, **k: stored.append(a[2])
+    )
+    monkeypatch.setattr(quality, "_memory_enabled", lambda: True)
+    monkeypatch.setattr(quality, "_remembered_scores", lambda *a: [None, None])
+
+    class _Manager:
+        def evaluate_line_quality(self, *a):
+            return 10
+
+        def translate_with_fallback(self, *a, **k):
+            return TranslationResult(success=False)
+
+    monkeypatch.setattr("translation.get_translation_manager", lambda: _Manager())
+
+    with client.application.app_context():
+        quality._evaluate_and_retry_lines(
+            lines, answers, "en", "de", ["fake"], None, 50, 1, kept={1}
+        )
+
+    assert stored == [lines[0]]
