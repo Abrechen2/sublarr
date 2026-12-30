@@ -4,6 +4,7 @@ dist
 build
 
 # Generated files
+src/types/api.generated.ts
 *.min.js
 *.min.css
 

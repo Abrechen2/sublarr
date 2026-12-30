@@ -44,6 +44,11 @@ jobs:
               - '.github/workflows/ci.yml'
             frontend:
               - 'frontend/**'
+              - 'backend/schemas/**'
+              - 'backend/tools/export_api_components.py'
+              - 'backend/requirements.txt'
+              - 'package.json'
+              - 'package-lock.json'
               - '.github/workflows/ci.yml'
 
   # ─── Backend ─────────────────────────────────────────────────────────────
@@ -221,6 +226,16 @@ jobs:
       - name: Install dependencies
         working-directory: ./frontend
         run: npm ci
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: '3.12'
+
+      - name: Check generated API types
+        run: |
+          python -m pip install "$(grep '^pydantic==' backend/requirements.txt)"
+          npm ci --ignore-scripts
+          npm run types:check
 
       - name: Lint (eslint)
         working-directory: ./frontend

@@ -4,7 +4,7 @@ import type {
   HealthCheckResult, HealthCheckBatchResult, HealthFixResult, QualityTrend,
   ComparisonResponse, SyncResult, SyncPreviewResult,
   ChapterList,
-  DiskSpaceStats, ScanStatus, DuplicateGroup, OrphanedFile, CleanupRule, CleanupHistoryEntry, CleanupPreviewData,
+  DiskSpaceStats, ScanStatus, DuplicateGroup, OrphanedFile, CleanupRule, NewCleanupRule, CleanupHistoryEntry, CleanupPreviewData,
 } from '@/lib/types'
 
 // ─── Scheduler Tasks ─────────────────────────────────────────────────────────
@@ -212,7 +212,7 @@ export async function getCleanupRules(): Promise<CleanupRule[]> {
   return Array.isArray(data) ? data : (data.rules ?? [])
 }
 
-export async function createCleanupRule(rule: Omit<CleanupRule, 'id' | 'last_run_at' | 'created_at'>): Promise<CleanupRule> {
+export async function createCleanupRule(rule: NewCleanupRule): Promise<CleanupRule> {
   const { data } = await api.post('/cleanup/rules', rule)
   return data
 }

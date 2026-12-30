@@ -3,3 +3,6 @@
 # (the Dockerfile also strips \r defensively, this is belt-and-suspenders).
 *.sh text eol=lf
 docker-entrypoint.sh text eol=lf
+
+# Keep the generated TypeScript byte-identical across checkouts.
+frontend/src/types/api.generated.ts text eol=lf linguist-generated=true

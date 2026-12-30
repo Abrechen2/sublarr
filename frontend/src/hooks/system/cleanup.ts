@@ -102,7 +102,7 @@ export function useCleanupRules() {
 export function useCreateCleanupRule() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (rule: Omit<CleanupRule, 'id' | 'last_run_at' | 'created_at'>) => createCleanupRule(rule),
+    mutationFn: createCleanupRule,
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ['cleanup-rules'] }) },
   })
 }

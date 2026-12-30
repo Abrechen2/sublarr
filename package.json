@@ -6,7 +6,9 @@
     "dev": "concurrently -n \"backend,frontend\" -c \"cyan,yellow\" \"npm run dev:backend\" \"npm run dev:frontend\"",
     "dev:backend": "cd backend && cross-env FLASK_APP=app.py FLASK_ENV=development FLASK_DEBUG=1 python -m flask run --host=0.0.0.0 --port=5765 --reload",
     "dev:frontend": "cd frontend && npm run dev",
-    "build": "cd frontend && npm run build",
+    "build": "npm run types:check && cd frontend && npm run build",
+    "types:generate": "cd backend && python -m tools.export_api_components | openapi-typescript --no-default-non-nullable --empty-objects-unknown -o ../frontend/src/types/api.generated.ts",
+    "types:check": "npm run types:generate -- --check",
     "check:public": "node scripts/check-public-tree.mjs && node --test scripts/check-public-tree.test.mjs",
     "install:all": "npm install && cd frontend && npm install",
     "setup": "node -e \"console.log('Use: npm run setup:ps1 (Windows) or ./scripts/setup-dev.sh (Linux/Mac)')\"",
@@ -15,6 +17,7 @@
   },
   "devDependencies": {
     "concurrently": "^9.1.2",
-    "cross-env": "^7.0.3"
+    "cross-env": "^7.0.3",
+    "openapi-typescript": "7.13.0"
   }
 }

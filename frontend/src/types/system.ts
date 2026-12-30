@@ -1,5 +1,6 @@
 /** System-level types — blacklist, history, standalone, statistics, backup, scheduler, subtitle tools, health, sync, cleanup, integrations, notifications, diff, player, support. */
 
+import type { components } from './api.generated'
 import type { ProviderHealthStats } from './providers'
 
 // ─── Blacklist ──────────────────────────────────────────────────────────────
@@ -514,16 +515,8 @@ export interface DuplicateGroup {
   cross_episode?: boolean
 }
 
-export interface CleanupRule {
-  id: number
-  name: string
-  rule_type: 'dedup' | 'orphaned' | 'old_backups' | 'old_subtitle_baks' | 'language_filter' | 'format_upgrade' | 'orphan_files' | 'orphan_db' | 'foreign_tracks' | 'alias_duplicates'
-  config_json: Record<string, unknown>
-  enabled: boolean
-  schedule: 'manual' | 'daily' | 'weekly' | 'after_scan'
-  last_run_at: string | null
-  created_at: string
-}
+export type CleanupRule = components['schemas']['CleanupRule']
+export type NewCleanupRule = Omit<CleanupRule, 'id' | 'last_run_at' | 'created_at' | 'updated_at'>
 
 export interface CleanupHistoryEntry {
   id: number
