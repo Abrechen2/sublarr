@@ -110,14 +110,17 @@ export function EventsHooksTab() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Toggle
+                      label={`${t('hooks.shell_hooks')} · ${hook.name}`}
                       checked={hook.enabled}
                       onChange={() => updateHook.mutate({ id: hook.id, data: { enabled: !hook.enabled } })}
                     />
                     <button
+                      aria-label={`${t('common:actions.edit')} · ${hook.name}`}
                       onClick={() => { setEditingHookId(hook.id); setHookForm({ name: hook.name, event_name: hook.event_name, script_path: hook.script_path, timeout_seconds: hook.timeout_seconds }) }}
                       className="p-1 rounded hover:opacity-80" style={{ color: 'var(--text-muted)' }}
                     ><Edit2 size={13} /></button>
                     <button
+                      aria-label={`${t('common:actions.test')} · ${hook.name}`}
                       onClick={() => testHookMut.mutate(hook.id, {
                         onSuccess: (r) => toast(r.success ? t('events_hooks_page.toast_test_passed', { code: r.exit_code }) : t('events_hooks_page.toast_test_failed', { error: r.stderr || r.error }), r.success ? 'success' : 'error'),
                         onError: () => toast(t('events_hooks_page.toast_test_failed_generic'), 'error'),
@@ -126,6 +129,7 @@ export function EventsHooksTab() {
                       className="p-1 rounded hover:opacity-80" style={{ color: 'var(--accent)' }}
                     >{testHookMut.isPending ? <Loader2 size={13} className="animate-spin" /> : <TestTube size={13} />}</button>
                     <button
+                      aria-label={`${t('common:actions.delete')} · ${hook.name}`}
                       onClick={() => { if (confirm(t('events_hooks_page.confirm_delete_hook'))) deleteHook.mutate(hook.id) }}
                       className="p-1 rounded hover:opacity-80" style={{ color: 'var(--error)' }}
                     ><Trash2 size={13} /></button>
@@ -144,11 +148,13 @@ export function EventsHooksTab() {
               <div className="rounded-md p-3 space-y-2" style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--accent-dim)' }}>
                 <div className="grid grid-cols-2 gap-2">
                   <input
+                    aria-label={t('events_hooks_page.hook_name')}
                     value={hookForm.name} onChange={(e) => setHookForm({ ...hookForm, name: e.target.value })}
                     placeholder={t('events_hooks_page.hook_name')}
                     className="px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   />
                   <select
+                    aria-label={`${t('hooks.shell_hooks')} · ${t('events_hooks_page.select_event')}`}
                     value={hookForm.event_name} onChange={(e) => setHookForm({ ...hookForm, event_name: e.target.value })}
                     className="px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   >
@@ -158,6 +164,7 @@ export function EventsHooksTab() {
                 </div>
                 <div className="grid grid-cols-[1fr_auto] gap-2">
                   <input
+                    aria-label={t('system_hooks_page.form.script_path')}
                     value={hookForm.script_path} onChange={(e) => setHookForm({ ...hookForm, script_path: e.target.value })}
                     placeholder="/config/hooks/my-script.sh"
                     className="px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}
@@ -173,7 +180,7 @@ export function EventsHooksTab() {
                     className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-medium text-white" style={{ backgroundColor: 'var(--accent)' }}>
                     <Check size={12} />{editingHookId ? t('events_hooks_page.update') : t('events_hooks_page.create')}
                   </button>
-                  <button onClick={() => { setHookForm(null); setEditingHookId(null) }} className="px-3 py-1.5 rounded text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <button aria-label={`${t('common:actions.cancel')} · ${t('hooks.shell_hooks')}`} onClick={() => { setHookForm(null); setEditingHookId(null) }} className="px-3 py-1.5 rounded text-xs" style={{ color: 'var(--text-muted)' }}>
                     <X size={12} />
                   </button>
                 </div>
@@ -218,14 +225,17 @@ export function EventsHooksTab() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Toggle
+                      label={`${t('hooks.outgoing_webhooks')} · ${wh.name}`}
                       checked={wh.enabled}
                       onChange={() => updateWebhook.mutate({ id: wh.id, data: { enabled: !wh.enabled } })}
                     />
                     <button
+                      aria-label={`${t('common:actions.edit')} · ${wh.name}`}
                       onClick={() => { setEditingWebhookId(wh.id); setWebhookForm({ name: wh.name, event_name: wh.event_name, url: wh.url, secret: wh.secret, retry_count: wh.retry_count, timeout_seconds: wh.timeout_seconds }) }}
                       className="p-1 rounded hover:opacity-80" style={{ color: 'var(--text-muted)' }}
                     ><Edit2 size={13} /></button>
                     <button
+                      aria-label={`${t('common:actions.test')} · ${wh.name}`}
                       onClick={() => testWebhookMut.mutate(wh.id, {
                         onSuccess: (r) => toast(r.success ? t('events_hooks_page.toast_webhook_ok', { code: r.status_code }) : t('events_hooks_page.toast_webhook_failed', { error: r.error || r.status_code }), r.success ? 'success' : 'error'),
                         onError: () => toast(t('events_hooks_page.toast_test_failed_generic'), 'error'),
@@ -234,6 +244,7 @@ export function EventsHooksTab() {
                       className="p-1 rounded hover:opacity-80" style={{ color: 'var(--accent)' }}
                     >{testWebhookMut.isPending ? <Loader2 size={13} className="animate-spin" /> : <TestTube size={13} />}</button>
                     <button
+                      aria-label={`${t('common:actions.delete')} · ${wh.name}`}
                       onClick={() => { if (confirm(t('events_hooks_page.confirm_delete_webhook'))) deleteWebhook.mutate(wh.id) }}
                       className="p-1 rounded hover:opacity-80" style={{ color: 'var(--error)' }}
                     ><Trash2 size={13} /></button>
@@ -252,11 +263,13 @@ export function EventsHooksTab() {
               <div className="rounded-md p-3 space-y-2" style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--accent-dim)' }}>
                 <div className="grid grid-cols-2 gap-2">
                   <input
+                    aria-label={t('events_hooks_page.webhook_name')}
                     value={webhookForm.name} onChange={(e) => setWebhookForm({ ...webhookForm, name: e.target.value })}
                     placeholder={t('events_hooks_page.webhook_name')}
                     className="px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   />
                   <select
+                    aria-label={`${t('hooks.outgoing_webhooks')} · ${t('events_hooks_page.select_event')}`}
                     value={webhookForm.event_name} onChange={(e) => setWebhookForm({ ...webhookForm, event_name: e.target.value })}
                     className="px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                   >
@@ -266,6 +279,7 @@ export function EventsHooksTab() {
                   </select>
                 </div>
                 <input
+                  aria-label={t('webhooks_page.webhook_url_label')}
                   value={webhookForm.url} onChange={(e) => setWebhookForm({ ...webhookForm, url: e.target.value })}
                   placeholder="https://example.com/webhook"
                   className="w-full px-2 py-1.5 rounded text-sm" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)', fontFamily: 'var(--font-mono)' }}
@@ -274,11 +288,12 @@ export function EventsHooksTab() {
                   <div className="relative">
                     <input
                       type={showWebhookSecret ? 'text' : 'password'}
+                      aria-label={t('events_hooks_page.secret_hmac')}
                       value={webhookForm.secret} onChange={(e) => setWebhookForm({ ...webhookForm, secret: e.target.value })}
                       placeholder={t('events_hooks_page.secret_hmac')}
                       className="w-full px-2 py-1.5 rounded text-sm pr-8" style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
                     />
-                    <button onClick={() => setShowWebhookSecret(!showWebhookSecret)} className="absolute right-2 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }}>
+                    <button aria-label={t(showWebhookSecret ? 'webhooks_page.secret_hide' : 'webhooks_page.secret_show')} onClick={() => setShowWebhookSecret(!showWebhookSecret)} className="absolute right-2 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }}>
                       {showWebhookSecret ? <EyeOff size={13} /> : <Eye size={13} />}
                     </button>
                   </div>
@@ -298,7 +313,7 @@ export function EventsHooksTab() {
                     className="flex items-center gap-1 px-3 py-1.5 rounded text-xs font-medium text-white" style={{ backgroundColor: 'var(--accent)' }}>
                     <Check size={12} />{editingWebhookId ? t('events_hooks_page.update') : t('events_hooks_page.create')}
                   </button>
-                  <button onClick={() => { setWebhookForm(null); setEditingWebhookId(null); setShowWebhookSecret(false) }} className="px-3 py-1.5 rounded text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <button aria-label={`${t('common:actions.cancel')} · ${t('hooks.outgoing_webhooks')}`} onClick={() => { setWebhookForm(null); setEditingWebhookId(null); setShowWebhookSecret(false) }} className="px-3 py-1.5 rounded text-xs" style={{ color: 'var(--text-muted)' }}>
                     <X size={12} />
                   </button>
                 </div>

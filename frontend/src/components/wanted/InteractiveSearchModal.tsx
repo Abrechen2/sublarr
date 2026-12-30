@@ -202,6 +202,7 @@ export function InteractiveSearchModal({
       {/* Modal */}
       <div
         className="fixed inset-0 z-50 flex items-center justify-center p-4 pointer-events-none"
+        aria-label={`${t('interactive_search.title')} · ${itemTitle}`}
         aria-modal="true"
         role="dialog"
       >
@@ -230,6 +231,7 @@ export function InteractiveSearchModal({
                 </button>
               )}
               <button
+                aria-label={t('interactive_search.close')}
                 onClick={onClose}
                 className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
               >
@@ -381,6 +383,7 @@ export function InteractiveSearchModal({
                         </td>
                         <td className="px-4 py-2.5 text-right">
                           <button
+                            aria-label={`${t('interactive_search.download')} · ${result.filename}`}
                             data-download-btn
                             onClick={(e) => handleDownloadBtn(e, result)}
                             disabled={isDownloading}
@@ -462,6 +465,7 @@ interface FilterSelectProps {
 function FilterSelect({ label, value, onChange, options, allLabel }: FilterSelectProps & { allLabel: string }) {
   return (
     <select
+      aria-label={label}
       value={value}
       onChange={e => onChange(e.target.value)}
       className="text-xs rounded px-2.5 py-1.5 focus:outline-none transition-colors"

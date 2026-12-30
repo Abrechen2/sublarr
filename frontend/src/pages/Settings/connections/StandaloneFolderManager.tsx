@@ -152,6 +152,7 @@ export function StandaloneFolderManager() {
           </div>
         </div>
         <Toggle
+          label={t('library_sources.enable_standalone')}
           checked={isAutoActivated ? true : standaloneEnabled}
           onChange={handleToggleStandalone}
           disabled={isAutoActivated || updateConfig.isPending}
@@ -196,6 +197,7 @@ export function StandaloneFolderManager() {
                   <div className="space-y-2">
                     <input
                       type="text"
+                      aria-label={`${t('library_sources_tab.edit_folder')} · ${t('general.media_path')}`}
                       value={editPath}
                       onChange={(e) => setEditPath(e.target.value)}
                       placeholder="/path/to/media"
@@ -211,6 +213,7 @@ export function StandaloneFolderManager() {
                     <div className="flex gap-2">
                       <input
                         type="text"
+                        aria-label={`${t('library_sources_tab.edit_folder')} · ${t('library_sources.label_placeholder')}`}
                         value={editLabel}
                         onChange={(e) => setEditLabel(e.target.value)}
                         placeholder={t('library_sources.label_placeholder')}
@@ -223,6 +226,7 @@ export function StandaloneFolderManager() {
                         }}
                       />
                       <select
+                        aria-label={`${t('library_sources_tab.edit_folder')} · ${t('events_hooks_page.col_type')}`}
                         value={editMediaType}
                         onChange={(e) => setEditMediaType(e.target.value as 'auto' | 'tv' | 'movie')}
                         className="px-2.5 py-1.5 rounded text-sm focus:outline-none"
@@ -305,6 +309,7 @@ export function StandaloneFolderManager() {
                         className="p-1.5 rounded transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed"
                         style={{ color: 'var(--accent)', border: '1px solid var(--accent-dim)', backgroundColor: 'var(--bg-surface)' }}
                         title={t('library_sources_tab.scan_folder')}
+                        aria-label={`${t('library_sources_tab.scan_folder')} · ${folder.label || folder.path}`}
                       >
                         {scanFolder.isPending && scanFolder.variables === folder.id ? (
                           <Loader2 size={12} className="animate-spin" />
@@ -317,6 +322,7 @@ export function StandaloneFolderManager() {
                         className="p-1.5 rounded transition-all duration-150"
                         style={{ color: 'var(--text-muted)', border: '1px solid var(--border)', backgroundColor: 'var(--bg-surface)' }}
                         title={t('library_sources_tab.edit_folder')}
+                        aria-label={`${t('library_sources_tab.edit_folder')} · ${folder.label || folder.path}`}
                       >
                         <Edit2 size={12} />
                       </button>
@@ -325,6 +331,7 @@ export function StandaloneFolderManager() {
                         className="p-1.5 rounded transition-all duration-150"
                         style={{ color: 'var(--text-muted)', border: '1px solid var(--border)', backgroundColor: 'var(--bg-surface)' }}
                         title={t('library_sources_tab.remove_folder')}
+                        aria-label={`${t('library_sources_tab.remove_folder')} · ${folder.label || folder.path}`}
                         onMouseEnter={(e) => { e.currentTarget.style.color = 'var(--error)' }}
                         onMouseLeave={(e) => { e.currentTarget.style.color = 'var(--text-muted)' }}
                       >
@@ -352,6 +359,7 @@ export function StandaloneFolderManager() {
         >
           <input
             type="text"
+            aria-label={`${t('library_sources.add_folder')} · ${t('general.media_path')}`}
             value={newPath}
             onChange={(e) => setNewPath(e.target.value)}
             placeholder="/path/to/media"
@@ -368,6 +376,7 @@ export function StandaloneFolderManager() {
           <div className="flex gap-2">
             <input
               type="text"
+              aria-label={`${t('library_sources.add_folder')} · ${t('library_sources.label_placeholder')}`}
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
               placeholder={t('library_sources_tab.label_optional')}
@@ -380,6 +389,7 @@ export function StandaloneFolderManager() {
               }}
             />
             <select
+              aria-label={`${t('library_sources.add_folder')} · ${t('events_hooks_page.col_type')}`}
               value={newMediaType}
               onChange={(e) => setNewMediaType(e.target.value as 'auto' | 'tv' | 'movie')}
               className="px-2.5 py-1.5 rounded text-sm focus:outline-none"

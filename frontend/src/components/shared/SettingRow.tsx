@@ -1,5 +1,5 @@
 import { FieldLabel } from '@/components/shared/FieldLabel'
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { InfoTooltip } from './InfoTooltip'
 import { useAdvancedSettings } from '@/contexts/AdvancedSettingsContext'
@@ -23,6 +23,7 @@ export function SettingRow({
   children,
   className = '',
 }: SettingRowProps) {
+  const labelId = useId()
   const { showAdvanced } = useAdvancedSettings()
   const { t } = useTranslation('settings')
 
@@ -36,11 +37,11 @@ export function SettingRow({
       <div className="flex flex-col gap-0.5 pt-0.5 min-w-0">
         <div className="flex items-center gap-1.5 flex-wrap">
           {htmlFor ? (
-            <label htmlFor={htmlFor} className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+            <label id={labelId} htmlFor={htmlFor} className="text-[13px] font-medium text-foreground">
               {label}
             </label>
           ) : (
-            <span className="text-[13px] font-medium" style={{ color: 'var(--text-primary)' }}>
+            <span id={labelId} className="text-[13px] font-medium text-foreground">
               {label}
             </span>
           )}
@@ -55,12 +56,14 @@ export function SettingRow({
           )}
         </div>
         {description && (
-          <span className="text-[12px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          <span className="text-[12px] leading-relaxed text-muted">
             {description}
           </span>
         )}
       </div>
-      <div className="flex items-center min-w-0 min-h-[32px]"><FieldLabel value={label}>{children}</FieldLabel></div>
+      <div className="flex items-center min-w-0 min-h-[32px]">
+        <FieldLabel labelId={labelId} htmlFor={htmlFor}>{children}</FieldLabel>
+      </div>
     </div>
   )
 }

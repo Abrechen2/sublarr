@@ -309,6 +309,7 @@ describe('NotificationsSettings — Quiet Hours stub (Step 24)', () => {
       wrapper.querySelector('[data-testid="settings-section-advanced-toggle"]') as HTMLElement
     )
     const toggle = screen.getByTestId('quiet-hours-enabled-toggle')
+    expect(toggle).toHaveAccessibleName('Enable Quiet Hours')
     expect(toggle).toHaveAttribute('aria-checked', 'false')
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-checked', 'true')

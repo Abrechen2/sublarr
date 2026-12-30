@@ -18,7 +18,7 @@ describe('LanguagePillSelector', () => {
   it('calls onChange with new value when a language is removed', () => {
     const onChange = vi.fn()
     render(<LanguagePillSelector value={['de', 'en']} options={LANGUAGES} onChange={onChange} />)
-    fireEvent.click(screen.getAllByLabelText('Remove')[0])
+    fireEvent.click(screen.getByRole('button', { name: /Remove.*Deutsch/ }))
     expect(onChange).toHaveBeenCalledWith(['en'])
   })
 
@@ -26,6 +26,7 @@ describe('LanguagePillSelector', () => {
     const onChange = vi.fn()
     render(<LanguagePillSelector value={['de']} options={LANGUAGES} onChange={onChange} />)
     const select = screen.getByRole('combobox')
+    expect(select).toHaveAccessibleName(/Add language/)
     fireEvent.change(select, { target: { value: 'ja' } })
     expect(onChange).toHaveBeenCalledWith(['de', 'ja'])
   })

@@ -1,6 +1,6 @@
 import i18n from '@/i18n'
 import { serverText } from '@/lib/serverText'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -50,6 +50,7 @@ interface OpConfigFormProps {
 function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
   const { t: tText } = useTranslation('common')
   const qc = useQueryClient()
+  const formId = useId()
   const cfgQuery = useQuery({
     queryKey: ['post-processing', 'op-config', opId],
     queryFn: () => fetchOpConfig(opId),
@@ -127,12 +128,12 @@ function OpConfigForm({ opId, onClose }: OpConfigFormProps) {
               : 'text'
         return (
           <div key={entry.key} className="flex flex-col gap-1">
-            <label className="text-xs text-muted" htmlFor={`${opId}-${entry.key}`}>
+            <label className="text-xs text-muted" htmlFor={`${formId}-${entry.key}`}>
               {serverText(entry.label)}
               {entry.required ? ' *' : ''}
             </label>
             <input
-              id={`${opId}-${entry.key}`}
+              id={`${formId}-${entry.key}`}
               type={inputType}
               className="bg-surface border border-border rounded-md p-2 text-sm"
               value={draft[entry.key] ?? ''}
@@ -190,6 +191,7 @@ const OPS_WITH_CONFIG = new Set<string>([
 
 function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionProps) {
   const { t: tText } = useTranslation('common')
+  const triggerLabel = tText(`post_processing_tab.trigger.${trigger}`)
   const available = ops.map((op) => op.op_id)
   const opById = new Map(ops.map((op) => [op.op_id, op] as const))
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null)
@@ -217,7 +219,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
 
   return (
     <div className="bg-surface border border-border rounded-md p-4 mb-6">
-      <h2 className="font-medium mb-3">{tText(`post_processing_tab.trigger.${trigger}`)}</h2>
+      <h2 className="font-medium mb-3">{triggerLabel}</h2>
       {configured.length === 0 ? (
         <p className="text-muted text-sm mb-3">
           {tText('texts.postProcessingTab.noOpsConfiguredForThis')}
@@ -226,6 +228,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
         <ul className="space-y-2 mb-3">
           {configured.map((opId, idx) => {
             const meta = opById.get(opId)
+            const step = `${triggerLabel} · ${idx + 1}. ${meta ? serverText(meta.label) : opId}`
             const hasConfig = OPS_WITH_CONFIG.has(opId)
             const isExpanded = expandedIdx === idx
             return (
@@ -246,7 +249,9 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                       type="button"
                       className="text-xs px-2 py-1 rounded border border-border hover:bg-surface-hover"
                       onClick={() => setExpandedIdx(isExpanded ? null : idx)}
-                      aria-label={tText('texts.postProcessingTab.configureOp', { op: opId })}
+                      aria-label={isExpanded
+                        ? `${tText('texts.postProcessingTab.close')} · ${step}`
+                        : tText('texts.postProcessingTab.configureOp', { op: step })}
                       aria-expanded={isExpanded}
                     >
                       {isExpanded ? tText('texts.postProcessingTab.close') : tText('texts.postProcessingTab.configure')}
@@ -257,7 +262,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                     className="text-xs px-2 py-1 rounded border border-border hover:bg-surface-hover"
                     onClick={() => move(idx, -1)}
                     disabled={idx === 0}
-                    aria-label={tText('texts.postProcessingTab.moveUp', { op: opId })}
+                    aria-label={tText('texts.postProcessingTab.moveUp', { op: step })}
                   >
                     ↑
                   </button>
@@ -266,7 +271,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                     className="text-xs px-2 py-1 rounded border border-border hover:bg-surface-hover"
                     onClick={() => move(idx, 1)}
                     disabled={idx === configured.length - 1}
-                    aria-label={tText('texts.postProcessingTab.moveDown', { op: opId })}
+                    aria-label={tText('texts.postProcessingTab.moveDown', { op: step })}
                   >
                     ↓
                   </button>
@@ -275,7 +280,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
                     className="text-xs px-2 py-1 rounded border"
                     style={{ color: 'var(--error)', borderColor: 'var(--error)' }}
                     onClick={() => remove(idx)}
-                    aria-label={tText('texts.postProcessingTab.removeOp', { op: opId })}
+                    aria-label={tText('texts.postProcessingTab.removeOp', { op: step })}
                   >
                     {tText('texts.postProcessingTab.remove')}
                   </button>
@@ -295,7 +300,7 @@ function TriggerSection({ trigger, configured, ops, onChange }: TriggerSectionPr
           add(e.target.value)
           e.currentTarget.value = ''
         }}
-        aria-label={tText('texts.postProcessingTab.addOpTo', { trigger })}
+        aria-label={tText('texts.postProcessingTab.addOpTo', { trigger: triggerLabel })}
       >
         <option value="">{tText('texts.postProcessingTab.addOp')}</option>
         {ops.map((op) => (

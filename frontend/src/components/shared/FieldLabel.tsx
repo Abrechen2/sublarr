@@ -1,16 +1,25 @@
-import { Children, cloneElement, createContext, isValidElement, type ReactNode } from 'react'
+import { cloneElement, isValidElement, type ReactNode } from 'react'
+import { FieldContext } from './useFieldLabel'
 
-export const FieldName = createContext<string | undefined>(undefined)
+interface Props {
+  labelId: string
+  htmlFor?: string
+  children: ReactNode
+}
 
-/** Use the row label for a single unnamed form field. Explicit labels always win. */
-export function FieldLabel({ value, children }: { value: ReactNode; children: ReactNode }) {
-  const name = typeof value === 'string' ? value : undefined
-  return <FieldName.Provider value={name}>
-    {Children.map(children, child => {
-      if (!name || !isValidElement<Record<string, unknown>>(child)
-        || !['select', 'input', 'textarea'].includes(String(child.type))
-        || child.props['aria-label'] || child.props['aria-labelledby']) return child
-      return cloneElement(child, { 'aria-label': name })
-    })}
-  </FieldName.Provider>
+/** Connect the primary field to the visible label. Composite fields opt in via context. */
+export function FieldLabel({ labelId, htmlFor, children }: Props) {
+  const field = { id: htmlFor, 'aria-labelledby': labelId }
+  if (
+    isValidElement<Record<string, unknown>>(children) &&
+    typeof children.type === 'string' &&
+    ['select', 'input', 'textarea'].includes(children.type)
+  ) {
+    const props = children.props
+    return cloneElement(children, {
+      id: props.id ?? htmlFor,
+      ...(!props['aria-label'] && !props['aria-labelledby'] && { 'aria-labelledby': labelId }),
+    })
+  }
+  return <FieldContext.Provider value={field}>{children}</FieldContext.Provider>
 }

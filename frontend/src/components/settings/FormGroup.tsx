@@ -1,5 +1,5 @@
 import { FieldLabel } from '@/components/shared/FieldLabel'
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useId, useState, useEffect, useRef, useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { cn } from '@/lib/utils'
 import { ExplainerButton } from './ExplainerButton'
@@ -53,6 +53,7 @@ export function FormGroup({
   labelMaxWidth = 320,
   explainer,
 }: FormGroupProps) {
+  const labelId = useId()
   const { t } = useTranslation('settings')
   const { t: tc } = useTranslation('common')
   const [tooltipVisible, setTooltipVisible] = useState(false)
@@ -123,6 +124,7 @@ export function FormGroup({
           {htmlFor ? (
             <label
               htmlFor={htmlFor}
+              id={labelId}
               data-testid="form-group-label"
               className="text-[13px] font-medium text-[var(--text-primary)] cursor-pointer"
             >
@@ -130,6 +132,7 @@ export function FormGroup({
             </label>
           ) : (
             <span
+              id={labelId}
               data-testid="form-group-label"
               className="text-[13px] font-medium text-[var(--text-primary)]"
             >
@@ -235,7 +238,7 @@ export function FormGroup({
         className="flex items-center gap-2 min-w-0 md:min-w-[260px]"
         style={{ justifyContent: 'flex-end' }}
       >
-        <FieldLabel value={label}>{children}</FieldLabel>
+        <FieldLabel labelId={labelId} htmlFor={htmlFor}>{children}</FieldLabel>
       </div>
     </div>
   )

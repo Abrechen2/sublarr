@@ -85,6 +85,16 @@ function openEditor() {
 // ─── Tests ───────────────────────────────────────────────────────────────────
 
 describe('LanguageProfilesTab — per-profile backend override', () => {
+  it('associates the profile choices, including the conditional fallback, with their labels', () => {
+    openEditor()
+    fireEvent.change(screen.getByTestId('profile-backend'), { target: { value: 'deepl' } })
+    expect(screen.getByLabelText('language_profiles.translation_backend_label')).toBe(screen.getByTestId('profile-backend'))
+    expect(screen.getByLabelText('language_profiles.translation_backend_fallback')).toBe(screen.getByTestId('profile-fallback'))
+    fireEvent.change(screen.getByLabelText('language_profiles.combine_format_label'), { target: { value: 'ass' } })
+    for (const select of screen.getAllByRole('combobox')) expect(select).toHaveAccessibleName(/\S/)
+    expect(screen.getByTitle('language_profiles.edit_profile')).toHaveAccessibleName(/Anime DE/)
+  })
+
   it('sends translation_backend + fallback_chain in the update payload', () => {
     openEditor()
 

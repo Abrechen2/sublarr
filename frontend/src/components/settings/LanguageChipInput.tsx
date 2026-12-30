@@ -1,6 +1,7 @@
 /** Language codes as removable chips; a comma or Enter commits the typed code. */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useFieldLabel } from '@/components/shared/useFieldLabel'
 import { X } from 'lucide-react'
 
 interface LanguageChipInputProps {
@@ -10,6 +11,7 @@ interface LanguageChipInputProps {
 
 export function LanguageChipInput({ value, onChange }: LanguageChipInputProps) {
   const { t } = useTranslation('settings')
+  const field = useFieldLabel()
   const [draft, setDraft] = useState('')
 
   const commit = (raw: string) => {
@@ -40,6 +42,7 @@ export function LanguageChipInput({ value, onChange }: LanguageChipInputProps) {
         </span>
       ))}
       <input
+        {...field}
         value={draft}
         onChange={(e) => {
           const next = e.target.value

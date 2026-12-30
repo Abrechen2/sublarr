@@ -1,5 +1,5 @@
 import { serverText } from '@/lib/serverText'
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   useLanguageProfiles,
@@ -68,6 +68,7 @@ const EMPTY_FORM = {
 // ─── Language Profiles Tab ────────────────────────────────────────────────────
 
 export function LanguageProfilesTab() {
+  const id = useId()
   const { t } = useTranslation('settings')
   const { data: profiles, isLoading } = useLanguageProfiles()
   const createProfile = useCreateProfile()
@@ -224,8 +225,9 @@ export function LanguageProfilesTab() {
 
             {/* Profile name */}
             <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('language_profiles.profile_name')}</label>
+              <label htmlFor={`${id}-name`} className="text-xs font-medium text-secondary">{t('language_profiles.profile_name')}</label>
               <input
+                id={`${id}-name`}
                 type="text" value={form.name}
                 onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                 placeholder={t('language_profiles.profile_name_placeholder')}
@@ -236,13 +238,14 @@ export function LanguageProfilesTab() {
 
             {/* Target languages */}
             <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <label htmlFor={`${id}-languages`} className="text-xs font-medium text-secondary">
                 {t('language_profiles.target_languages')}
                 <span className="ml-1.5 text-[10px] font-normal" style={{ color: 'var(--text-muted)' }}>
                   {t('language_profiles.target_languages_order')}
                 </span>
               </label>
               <LanguagePillSelector
+                id={`${id}-languages`}
                 value={form.target_languages}
                 options={LANGUAGE_OPTIONS.map((o) => ({ value: o.value, label: getLangLabel(o.value) }))}
                 onChange={(langs) => setForm((f) => ({
@@ -260,8 +263,9 @@ export function LanguageProfilesTab() {
 
             {/* Forced Subtitles Preference */}
             <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('language_profiles.forced_subtitles')}</label>
+              <label htmlFor={`${id}-forced`} className="text-xs font-medium text-secondary">{t('language_profiles.forced_subtitles')}</label>
               <select
+                id={`${id}-forced`}
                 value={form.forced_preference}
                 onChange={(e) => setForm((f) => ({ ...f, forced_preference: e.target.value as 'disabled' | 'separate' | 'auto' }))}
                 className="w-full px-2.5 py-1.5 rounded text-xs"
@@ -316,8 +320,9 @@ export function LanguageProfilesTab() {
 
             {/* HI Subtitles Preference */}
             <div className="space-y-1">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>{t('language_profiles.hi_subtitles')}</label>
+              <label htmlFor={`${id}-hi`} className="text-xs font-medium text-secondary">{t('language_profiles.hi_subtitles')}</label>
               <select
+                id={`${id}-hi`}
                 value={form.hi_preference}
                 onChange={(e) => setForm((f) => ({ ...f, hi_preference: e.target.value as 'include' | 'prefer' | 'exclude' | 'only' }))}
                 className="w-full px-2.5 py-1.5 rounded text-xs"
@@ -338,10 +343,11 @@ export function LanguageProfilesTab() {
 
             {/* Cutoff Language */}
             <div className="space-y-1 md:col-span-2">
-              <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+              <label htmlFor={`${id}-cutoff`} className="text-xs font-medium text-secondary">
                 {t('language_profiles.cutoff_language_label')}
               </label>
               <select
+                id={`${id}-cutoff`}
                 value={form.cutoff_language}
                 onChange={(e) => setForm((f) => ({ ...f, cutoff_language: e.target.value }))}
                 className="w-full px-2.5 py-1.5 rounded text-xs"
@@ -365,8 +371,9 @@ export function LanguageProfilesTab() {
 
             {/* Translation Backend override */}
             <div className="space-y-1">
-              <label className="text-xs font-medium text-secondary">{t('language_profiles.translation_backend_label')}</label>
+              <label htmlFor={`${id}-backend`} className="text-xs font-medium text-secondary">{t('language_profiles.translation_backend_label')}</label>
               <BackendSelect
+                id={`${id}-backend`}
                 data-testid="profile-backend"
                 value={form.translation_backend}
                 backends={backends}
@@ -385,8 +392,9 @@ export function LanguageProfilesTab() {
             </div>
             {form.translation_backend && (
               <div className="space-y-1">
-                <label className="text-xs font-medium text-secondary">{t('language_profiles.translation_backend_fallback')}</label>
+                <label htmlFor={`${id}-fallback`} className="text-xs font-medium text-secondary">{t('language_profiles.translation_backend_fallback')}</label>
                 <BackendSelect
+                  id={`${id}-fallback`}
                   data-testid="profile-fallback"
                   value={form.fallback_backend}
                   backends={backends}
@@ -422,10 +430,11 @@ export function LanguageProfilesTab() {
                 {form.mt_keep_seeking_original && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-1 pt-2">
                     <div className="space-y-1">
-                      <label className="text-xs font-medium text-secondary">
+                      <label htmlFor={`${id}-original`} className="text-xs font-medium text-secondary">
                         {t('language_profiles.mt_on_original_found_label')}
                       </label>
                       <select
+                        id={`${id}-original`}
                         data-testid="profile-mt-on-original-found"
                         value={form.mt_on_original_found}
                         onChange={(e) =>
@@ -509,10 +518,11 @@ export function LanguageProfilesTab() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {/* Providers this profile searches */}
                 <div className="space-y-1 md:col-span-2">
-                  <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <label htmlFor={`${id}-providers`} className="text-xs font-medium text-secondary">
                     {t('language_profiles.enabled_providers_label')}
                   </label>
                   <LanguagePillSelector
+                    id={`${id}-providers`}
                     value={form.enabled_providers.filter((p) => providerNames.includes(p))}
                     options={providerNames.map((n) => ({ value: n, label: n }))}
                     onChange={(names) => setForm((f) => ({ ...f, enabled_providers: names }))}
@@ -527,10 +537,11 @@ export function LanguageProfilesTab() {
 
                 {/* Scoring preset */}
                 <div className="space-y-1">
-                  <label className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  <label htmlFor={`${id}-preset`} className="text-xs font-medium text-secondary">
                     {t('language_profiles.scoring_preset_label')}
                   </label>
                   <select
+                    id={`${id}-preset`}
                     value={form.scoring_preset}
                     onChange={(e) => setForm((f) => ({ ...f, scoring_preset: e.target.value }))}
                     className="w-full px-2.5 py-1.5 rounded text-xs"
@@ -572,8 +583,9 @@ export function LanguageProfilesTab() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pl-1 pt-1">
                   {/* Format */}
                   <div className="space-y-1">
-                    <label className="text-xs font-medium text-secondary">{t('language_profiles.combine_format_label')}</label>
+                    <label htmlFor={`${id}-format`} className="text-xs font-medium text-secondary">{t('language_profiles.combine_format_label')}</label>
                     <select
+                      id={`${id}-format`}
                       value={form.combine_format}
                       onChange={(e) => setForm((f) => ({ ...f, combine_format: e.target.value as 'ass' | 'srt' }))}
                       className="w-full px-2.5 py-1.5 rounded text-xs"
@@ -586,8 +598,9 @@ export function LanguageProfilesTab() {
 
                   {/* Languages to combine (subset of target languages) */}
                   <div className="space-y-1 md:col-span-2">
-                    <label className="text-xs font-medium text-secondary">{t('language_profiles.combine_languages_label')}</label>
+                    <label htmlFor={`${id}-combine`} className="text-xs font-medium text-secondary">{t('language_profiles.combine_languages_label')}</label>
                     <LanguagePillSelector
+                      id={`${id}-combine`}
                       value={form.combine_languages.filter((l) => form.target_languages.includes(l))}
                       options={form.target_languages.map((l) => ({ value: l, label: getLangLabel(l) }))}
                       onChange={(langs) => setForm((f) => ({ ...f, combine_languages: langs }))}
@@ -607,6 +620,7 @@ export function LanguageProfilesTab() {
                           <div key={field} className="flex items-center gap-1.5">
                             <span className="text-[11px] text-muted">{t(`language_profiles.${labelKey}`)}</span>
                             <select
+                              aria-label={`${t('language_profiles.combine_position_label')} · ${t(`language_profiles.${labelKey}`)}`}
                               value={value}
                               onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value as CombineVertical }))}
                               className="px-2 py-1 rounded text-xs"
@@ -690,6 +704,7 @@ export function LanguageProfilesTab() {
                 className="p-1.5 rounded transition-all duration-150"
                 style={{ border: '1px solid var(--border)', color: 'var(--text-secondary)', backgroundColor: 'var(--bg-primary)' }}
                 title={t('language_profiles.edit_profile')}
+                aria-label={`${t('language_profiles.edit_profile')} · ${p.name}`}
               >
                 <Edit2 size={12} />
               </button>
@@ -700,6 +715,7 @@ export function LanguageProfilesTab() {
                   className="p-1.5 rounded transition-all duration-150"
                   style={{ border: '1px solid var(--border)', color: 'var(--error)', backgroundColor: 'var(--bg-primary)' }}
                   title={t('language_profiles.delete_profile')}
+                  aria-label={`${t('language_profiles.delete_profile')} · ${p.name}`}
                 >
                   <Trash2 size={12} />
                 </button>

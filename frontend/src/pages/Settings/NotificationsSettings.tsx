@@ -96,6 +96,7 @@ const QH_DEFAULTS = {
 
 function QuietHoursConfigStub() {
   const { t } = useTranslation('settings')
+  const enabledLabel = t('settings.notifications.quietHours.enabled', 'Enable Quiet Hours')
   const { data: configs, isLoading } = useQuietHours()
   const createMut = useCreateQuietHours()
   const updateMut = useUpdateQuietHours()
@@ -181,7 +182,7 @@ function QuietHoursConfigStub() {
       </div>
 
       <FormGroup
-        label={t('settings.notifications.quietHours.enabled', 'Enable Quiet Hours')}
+        label={enabledLabel}
         hint={t(
           'settings.notifications.quietHours.enabledHint',
           'Suppress all notifications during the configured window.',
@@ -193,6 +194,7 @@ function QuietHoursConfigStub() {
             data-testid="quiet-hours-enabled-toggle"
             type="button"
             role="switch"
+            aria-label={enabledLabel}
             aria-checked={enabled}
             onClick={handleToggle}
             disabled={createMut.isPending || updateMut.isPending}

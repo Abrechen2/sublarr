@@ -17,7 +17,8 @@ import {
 } from '@/hooks/useIntegrationApi'
 import { useState } from 'react'
 import { toast } from '@/components/shared/Toast'
-import { Loader2, Plus, Edit2, Trash2, TestTube, X } from 'lucide-react'
+import { Plus, Edit2, Trash2, TestTube } from 'lucide-react'
+import { HookFormModal, type HookFormData } from './HookFormModal'
 import type { HookConfig } from '@/lib/types'
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
@@ -32,106 +33,6 @@ function SectionSkeleton() {
           style={{ backgroundColor: 'var(--bg-surface-hover)', width: i === 0 ? '70%' : '100%' }}
         />
       ))}
-    </div>
-  )
-}
-
-// ─── Hook Form ────────────────────────────────────────────────────────────────
-
-type HookFormData = { name: string; event_name: string; script_path: string; timeout_seconds: number }
-
-function HookFormModal({
-  initialData,
-  eventNames,
-  onSave,
-  onCancel,
-  isPending,
-}: {
-  initialData: HookFormData | null
-  eventNames: string[]
-  onSave: (data: HookFormData) => void
-  onCancel: () => void
-  isPending: boolean
-}) {
-  const { t } = useTranslation('settings')
-  const { t: tc } = useTranslation('common')
-  const [form, setForm] = useState<HookFormData>(
-    initialData ?? { name: '', event_name: eventNames[0] ?? '', script_path: '', timeout_seconds: 30 }
-  )
-
-  const update = (field: keyof HookFormData, value: string | number) =>
-    setForm((prev) => ({ ...prev, [field]: value }))
-
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center"
-      style={{ backgroundColor: 'rgba(0,0,0,0.6)' }}
-      role="dialog"
-      aria-modal="true"
-    >
-      <div
-        className="w-full max-w-md mx-4 rounded-xl p-5 space-y-4"
-        style={{ backgroundColor: 'var(--bg-surface)', border: '1px solid var(--border)' }}
-      >
-        <div className="flex items-center justify-between">
-          <h3 className="font-semibold text-sm" style={{ color: 'var(--text-primary)' }}>
-            {initialData ? t('system_hooks_page.edit_hook') : t('system_hooks_page.new_hook')}
-          </h3>
-          <button onClick={onCancel} style={{ color: 'var(--text-muted)' }}>
-            <X size={14} />
-          </button>
-        </div>
-
-        <div className="space-y-3">
-          <div>
-            <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{t('system_hooks_page.form.name')}</label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={(e) => update('name', e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded text-sm"
-              style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
-              data-testid="hook-form-name"
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{t('system_hooks_page.form.event')}</label>
-            <select
-              value={form.event_name}
-              onChange={(e) => update('event_name', e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded text-sm"
-              style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
-              data-testid="hook-form-event"
-            >
-              {eventNames.map((e) => <option key={e} value={e}>{e}</option>)}
-            </select>
-          </div>
-          <div>
-            <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{t('system_hooks_page.form.script_path')}</label>
-            <input
-              type="text"
-              value={form.script_path}
-              onChange={(e) => update('script_path', e.target.value)}
-              className="w-full mt-1 px-3 py-2 rounded text-sm font-mono"
-              style={{ backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
-              data-testid="hook-form-script-path"
-            />
-          </div>
-        </div>
-
-        <div className="flex gap-2 justify-end pt-1">
-          <button className="btn-secondary text-sm" onClick={onCancel}>{tc('actions.cancel')}</button>
-          <button
-            className="btn-primary text-sm"
-            onClick={() => onSave(form)}
-            disabled={isPending || !form.name.trim() || !form.script_path.trim()}
-            style={{ backgroundColor: 'var(--accent)', color: 'white', border: 'none', borderRadius: '6px', padding: '6px 14px', cursor: 'pointer' }}
-          >
-            {isPending ? <Loader2 size={14} className="animate-spin inline mr-1" /> : null}
-            {t('system_hooks_page.save')}
-          </button>
-        </div>
-      </div>
     </div>
   )
 }
@@ -219,6 +120,7 @@ function OutgoingHooksSection() {
           <div className="flex items-center gap-1.5">
             <button
               title={t('settings:system_hooks_page.action.test')}
+              aria-label={`${t('settings:system_hooks_page.action.test')} · ${hook.name}`}
               onClick={() => handleTest(hook.id)}
               className="p-1.5 rounded"
               style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}
@@ -228,6 +130,7 @@ function OutgoingHooksSection() {
             </button>
             <button
               title={t('settings:system_hooks_page.action.edit')}
+              aria-label={`${t('settings:system_hooks_page.action.edit')} · ${hook.name}`}
               onClick={() => { setEditingHook(hook); setShowModal(true) }}
               className="p-1.5 rounded"
               style={{ color: 'var(--text-muted)', border: '1px solid var(--border)' }}
@@ -237,6 +140,7 @@ function OutgoingHooksSection() {
             </button>
             <button
               title={t('settings:system_hooks_page.action.delete')}
+              aria-label={`${t('settings:system_hooks_page.action.delete')} · ${hook.name}`}
               onClick={() => setDeleteConfirmId(hook.id)}
               className="p-1.5 rounded"
               style={{ color: 'var(--error)', border: '1px solid var(--border)' }}

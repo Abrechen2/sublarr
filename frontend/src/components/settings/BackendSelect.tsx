@@ -1,8 +1,8 @@
-import {useContext} from 'react'
-import {FieldName} from '@/components/shared/FieldLabel'
+import { useFieldLabel } from '@/components/shared/useFieldLabel'
 import type { TranslationBackendInfo } from '@/lib/types'
 
 interface BackendSelectProps {
+  id?: string
   value: string
   onChange: (name: string) => void
   backends: TranslationBackendInfo[]
@@ -13,6 +13,7 @@ interface BackendSelectProps {
 }
 
 export function BackendSelect({
+  id,
   value,
   onChange,
   backends,
@@ -22,9 +23,11 @@ export function BackendSelect({
   'data-testid': testId,
 }: BackendSelectProps) {
   const emptyLabel = inheritLabel ?? noneLabel
-  const label = useContext(FieldName)
+  const field = useFieldLabel()
   return (
-    <select aria-label={label}
+    <select
+      {...field}
+      id={id ?? field.id}
       data-testid={testId}
       value={value}
       onChange={(e) => onChange(e.target.value)}
