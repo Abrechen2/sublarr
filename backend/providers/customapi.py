@@ -334,6 +334,8 @@ class CustomApiProvider(SubtitleProvider):
             resp = self.session.get(
                 self._base + self._search_path, params=params, timeout=self.timeout
             )
+        except ProviderRateLimitError:
+            raise
         except Exception as e:
             logger.warning("%s: search request failed: %s", self.name, e)
             return []

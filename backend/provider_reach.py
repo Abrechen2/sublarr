@@ -13,6 +13,8 @@ the ``decision_log_enabled`` diagnostics setting. All recording happens on the
 coordinating thread (see ``decision_log``'s module docstring).
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, field
 
@@ -41,6 +43,27 @@ class _Reach:
 _current: ContextVar[_Reach | None] = ContextVar("sublarr_provider_reach", default=None)
 
 
+_watcher: ContextVar[list[tuple[str, str]] | None] = ContextVar(
+    "sublarr_provider_watch", default=None
+)
+
+
+@contextmanager
+def watch_unavailable() -> Iterator[list[tuple[str, str]]]:
+    """Collect ``(provider, transient reason)`` of everything run inside the block.
+
+    Unlike the per-run tracker it outlives the ``start``/``finish`` of each
+    ``process_wanted_item`` call inside, so a caller can tell afterwards whether
+    the provider it depends on was asked at all.
+    """
+    seen: list[tuple[str, str]] = []
+    token = _watcher.set(seen)
+    try:
+        yield seen
+    finally:
+        _watcher.reset(token)
+
+
 def start() -> Token:
     """Begin tracking for the current run; pass the token to :func:`finish`."""
     return _current.set(_Reach())
@@ -59,8 +82,13 @@ def note_answered() -> None:
 
 def note_unavailable(name: str, reason: str) -> None:
     """A provider was skipped or failed. Only transient reasons are kept."""
+    if reason not in TRANSIENT_REASONS:
+        return
+    seen = _watcher.get()
+    if seen is not None:
+        seen.append((name, reason))
     reach = _current.get()
-    if reach is not None and reason in TRANSIENT_REASONS:
+    if reach is not None:
         reach.unavailable.append(f"{name} {reason}")
 
 

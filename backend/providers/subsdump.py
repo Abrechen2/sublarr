@@ -14,6 +14,7 @@ from archive_utils import extract_subtitles_from_zip
 from providers import _stream_download, register_provider
 from providers.base import (
     ProviderError,
+    ProviderRateLimitError,
     SubtitleFormat,
     SubtitleProvider,
     SubtitleResult,
@@ -241,6 +242,8 @@ class SubsDumpProvider(SubtitleProvider):
                 )
                 r.raise_for_status()
                 data = r.json() or {}
+            except ProviderRateLimitError:
+                raise
             except Exception as exc:
                 logger.warning(
                     "subsdump: search failed imdb=%s lang=%s: %s",

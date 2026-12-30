@@ -14,6 +14,7 @@ except ImportError:
 from providers import _stream_download, register_provider
 from providers.base import (
     ProviderError,
+    ProviderRateLimitError,
     SubtitleFormat,
     SubtitleProvider,
     SubtitleResult,
@@ -181,6 +182,8 @@ class Subf2mProvider(SubtitleProvider):
             if a:
                 href = a.get("href", "")
                 return f"{_BASE_URL}{href}" if href.startswith("/") else href
+        except ProviderRateLimitError:
+            raise
         except Exception as e:
             logger.debug("Subf2m: detail page error: %s", e)
         return None

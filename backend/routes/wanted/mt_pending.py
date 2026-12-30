@@ -214,7 +214,20 @@ def approve_mt_pending(item_id):
     if payload is None:
         return jsonify({"error": "No pending original for this item"}), 400
 
-    if not approve_one(item, payload):
+    outcome = approve_one(item, payload)
+    if outcome == "deferred":
+        return (
+            jsonify(
+                {
+                    "error": "Provider temporarily unavailable; machine translation kept, "
+                    "try again later",
+                    "id": item_id,
+                    "deferred": True,
+                }
+            ),
+            409,
+        )
+    if outcome != "installed":
         # Nothing was installed and the machine translation is back in place.
         # Keep the marker so the approve can be retried from the modal.
         return (
