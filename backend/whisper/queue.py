@@ -56,7 +56,7 @@ def validate_transcript(
     """Reject wrong-language, missing, truncated or malformed speech output."""
     import pysubs2
 
-    from whisper.cues import MAX_AUTO_MS, reading_limits
+    from whisper.cues import cap_long_cues, reading_limits
 
     if result.detected_language and normalize_audio_language(result.detected_language) != language:
         raise ValueError("Transcript language does not match the selected audio")
@@ -73,8 +73,7 @@ def validate_transcript(
     ):
         raise ValueError("Incomplete transcript or invalid timestamps")
     if automatic and (
-        any(c.duration > MAX_AUTO_MS for c in cues)
-        or any(b.start < a.end for a, b in zip(cues, cues[1:]))
+        any(b.start < a.end for a, b in zip(cues, cues[1:]))
         or (result.duration_seconds and cues[-1].end > round(result.duration_seconds * 1000))
     ):
         raise ValueError("Unreliable speech timing. Review the transcript in Studio.")
@@ -88,6 +87,9 @@ def validate_transcript(
             if len(phrase) >= 8 and run_length >= 12:
                 raise ValueError("Speech recognition repeated the same phrase. Review in Studio.")
             previous = phrase
+        # Last, so that shortening cannot hide an overlap or a cue past the end.
+        if cap_long_cues(cues.events):
+            result.srt_content = cues.to_string("srt")
     if automatic and not result.reading_limits:
         result.reading_limits = reading_limits(cues.events, round(result.duration_seconds * 1000))
 

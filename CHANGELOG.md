@@ -36,6 +36,8 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 
 ### Fixed
 
+- **One over-long line no longer discards a whole transcript.** In the automatic speech recognition
+  fallback, a single stretched line is now shortened to ten seconds and the rest is kept.
 - **A long translation no longer counts as a failed job run.** When one file takes longer than the
   translation job may run, the job now stops itself in time, puts the file back without spending an
   attempt and continues it on the next run. Before, the scheduler cut it off and recorded a timeout.

@@ -165,3 +165,65 @@ def test_sustained_decoder_loop_only_stops_automatic_delivery():
     validate_transcript(transcript(25), "de")
     with pytest.raises(ValueError, match="repeated"):
         validate_transcript(transcript(25), "de", automatic=True)
+
+
+def speech_result(durations_ms, *, gap_ms=500):
+    from whisper.base import TranscriptionResult
+
+    subs, start = pysubs2.SSAFile(), 0
+    for i, duration in enumerate(durations_ms):
+        subs.append(pysubs2.SSAEvent(start=start, end=start + duration, text=f"Zeile {i}."))
+        start += duration + gap_ms
+    return TranscriptionResult(
+        srt_content=subs.to_string("srt"),
+        segment_count=len(durations_ms),
+        duration_seconds=start / 1000,
+    )
+
+
+def test_one_over_long_cue_is_shortened_and_the_transcript_kept():
+    from whisper.queue import validate_transcript
+
+    result = speech_result([2000] * 150 + [12000] + [2000] * 160)
+
+    validate_transcript(result, "de", automatic=True)
+
+    cues = pysubs2.SSAFile.from_string(result.srt_content, format_="srt")
+    assert [c.plaintext for c in cues] == [f"Zeile {i}." for i in range(311)]
+    assert cues[150].duration == 10000
+    assert cues[151].start == 150 * 2500 + 12500  # no other timing moves
+    assert len(result.reading_limits) == 311
+    assert result.segment_count == 311
+
+
+@pytest.mark.parametrize(
+    "durations",
+    [
+        [2000] * 100 + [45000],  # longer than a whole decoder window
+        [2000] * 90 + [12000] * 10,  # long cues are the rule, not an outlier
+    ],
+)
+def test_really_unreliable_timing_is_still_rejected(durations):
+    from whisper.queue import validate_transcript
+
+    result = speech_result(durations)
+    original = result.srt_content
+
+    with pytest.raises(ValueError, match="Unreliable speech timing"):
+        validate_transcript(result, "de", automatic=True)
+    assert result.srt_content == original
+
+
+@pytest.mark.parametrize("problem", ["overlap", "past_audio_end"])
+def test_shortening_never_hides_another_timing_fault(problem):
+    from whisper.queue import validate_transcript
+
+    if problem == "overlap":
+        result = speech_result([12000, 2000], gap_ms=-1000)
+        result.duration_seconds = 60
+    else:
+        result = speech_result([2000, 12000])
+        result.duration_seconds = 13
+
+    with pytest.raises(ValueError, match="Unreliable speech timing"):
+        validate_transcript(result, "de", automatic=True)

@@ -8,6 +8,10 @@ from pysubs2 import SSAEvent
 PAUSE_MS = 850
 SPLIT_MS = 6500
 MAX_AUTO_MS = 10000
+# A stray stretched cue is repairable. Longer than one decoder window, or more
+# than one cue in this many, means the timing as a whole cannot be trusted.
+MAX_REPAIR_MS = 30000
+CUES_PER_REPAIR = 50
 MIN_READING_MS = 800
 MAX_HOLD_MS = 1100
 
@@ -88,6 +92,22 @@ def join_fragments(cues: list[SSAEvent]) -> list[SSAEvent]:
         if cue.text.strip():
             output.append(cue)
     return output
+
+
+def cap_long_cues(cues: list[SSAEvent]) -> bool:
+    """Shorten isolated over-long cues in place. Text and onsets stay as they are.
+
+    Returns whether anything changed; raises before changing anything when the
+    over-long cues are too long or too many to be outliers.
+    """
+    long = [c for c in cues if c.duration > MAX_AUTO_MS]
+    if len(long) > max(1, len(cues) // CUES_PER_REPAIR) or any(
+        c.duration > MAX_REPAIR_MS for c in long
+    ):
+        raise ValueError("Unreliable speech timing. Review the transcript in Studio.")
+    for cue in long:
+        cue.end = cue.start + MAX_AUTO_MS
+    return bool(long)
 
 
 def reading_limits(cues: list[SSAEvent], duration_ms: int) -> tuple[int, ...]:
