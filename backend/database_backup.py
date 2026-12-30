@@ -447,7 +447,12 @@ def _emit_backup_failure_notification(exc: Exception) -> None:
 
 def _run_one_backup(backup: "DatabaseBackup", notify_on_failure: bool) -> None:
     """Run a single backup + rotation. Captures failures locally."""
+    from services.restore_pause import admit_work
+
     try:
+        # pg_dump and the SQLite backup API bypass SQLAlchemy. Wait for a
+        # restore to finish, then hold admission through rotation.
+        admit_work(wait=True)
         backup.create_backup(label=_label_for(datetime.now(UTC)))
         backup.rotate()
     except Exception as exc:

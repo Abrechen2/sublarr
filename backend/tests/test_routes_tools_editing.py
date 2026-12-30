@@ -542,11 +542,12 @@ class TestAdjustTiming:
     def test_adjust_internal_error(self, client):
         srt = _make_srt("test_adjust_error.srt")
         try:
-            with patch("builtins.open", side_effect=PermissionError("locked")):
+            with patch("routes.tools.timing.open", side_effect=PermissionError("locked")) as denied:
                 rv = client.post(
                     "/api/v1/tools/adjust-timing",
                     json={"file_path": srt, "offset_ms": 100},
                 )
+            assert denied.call_args.args[0] == srt
             assert rv.status_code == 500
             assert "error" in rv.get_json()
         finally:
@@ -770,11 +771,14 @@ class TestCommonFixes:
     def test_common_fixes_internal_error(self, client):
         srt = _make_srt("test_fixes_error.srt")
         try:
-            with patch("builtins.open", side_effect=PermissionError("locked")):
+            with patch(
+                "routes.tools.common_fixes.open", side_effect=PermissionError("locked")
+            ) as denied:
                 rv = client.post(
                     "/api/v1/tools/common-fixes",
                     json={"file_path": srt, "fixes": ["whitespace"]},
                 )
+            assert denied.call_args.args[0] == srt
             assert rv.status_code == 500
             assert "error" in rv.get_json()
         finally:

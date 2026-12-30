@@ -193,8 +193,14 @@ def test_sqlite_restore_under_a_connection_held_by_another_thread(client, backup
     """VM test of 1.14.4-rc.2: a second thread holding an ordinary pooled
     connection (having read a setting) survived release_db_connections(), the
     file was swapped under it, the restore returned 500 and a fresh SQLite
-    connection failed with "disk I/O error". No running job was needed."""
+    connection failed with "disk I/O error". No running job was needed.
+
+    A participating app context can still write after its first read. Refuse
+    until it exits, then retry with an idle SQLite handle outside the gate to
+    keep covering the original in-place restore regression.
+    """
     import threading
+    from contextlib import closing
 
     _set_page_size(client, 25)
     created = client.post("/api/v1/database/backup", json={"label": "manual"})
@@ -232,10 +238,25 @@ def test_sqlite_restore_under_a_connection_held_by_another_thread(client, backup
         release.set()
         worker.join(30)
 
-    assert response.status_code == 200, response.get_json()
+    assert not worker.is_alive()
+    assert response.status_code == 409, response.get_json()
+    assert response.get_json()["code"] == "restore_busy"
+    assert response.headers["Retry-After"]
+    assert seen_after["items_per_page"] == "47"
+    assert _page_size(client) == 47
+
+    from config import get_settings
+
+    query = "SELECT value FROM config_entries WHERE key = 'items_per_page'"
+    with closing(sqlite3.connect(get_settings().db_path)) as idle:
+        assert idle.execute(query).fetchone() == ("47",)
+        retry = client.post(
+            "/api/v1/database/restore", json={"filename": filename, "confirm": True}
+        )
+        assert retry.status_code == 200, retry.get_json()
+        assert idle.execute(query).fetchone() == ("25",)
+        assert _fresh_sqlite_count("config_entries") >= 1  # no "disk I/O error"
     assert _page_size(client) == 25
-    assert _fresh_sqlite_count("config_entries") >= 1  # no "disk I/O error"
-    assert seen_after["items_per_page"] == "25"
 
 
 def _replace_zip_member(zip_bytes, name, content):

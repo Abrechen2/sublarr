@@ -268,3 +268,48 @@ def test_start_backup_scheduler_uses_app_context_when_provided(tmp_path):
             database_backup._scheduler_thread.join(timeout=2.0)
 
     fake_app.app_context.assert_called()
+
+
+def test_scheduled_backup_waits_for_restore_and_holds_admission_until_rotation(client):
+    """External tools like pg_dump do not start a SQLAlchemy transaction."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import pytest
+
+    from database_backup import _run_one_backup
+    from services.database_restore import restore_guard
+    from services.restore_pause import PauseError
+
+    app = client.application
+    started, dumping, finish = threading.Event(), threading.Event(), threading.Event()
+    backup = MagicMock()
+    backup.create_backup.side_effect = lambda **kw: dumping.set()
+    rotating = threading.Event()
+
+    def rotate():
+        rotating.set()
+        finish.wait(10)
+
+    backup.rotate.side_effect = rotate
+
+    def run():
+        with app.app_context():
+            started.set()
+            _run_one_backup(backup, notify_on_failure=False)
+
+    with ThreadPoolExecutor(1) as pool, app.app_context():
+        try:
+            with restore_guard():
+                future = pool.submit(run)
+                assert started.wait(5)
+                assert not dumping.wait(0.5)
+            assert rotating.wait(5)
+            assert dumping.is_set()
+            with pytest.raises(PauseError), restore_guard():
+                pass
+        finally:
+            finish.set()
+        future.result(timeout=5)
+        backup.rotate.assert_called_once()
+        with restore_guard():
+            pass
