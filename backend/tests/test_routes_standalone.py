@@ -355,7 +355,10 @@ class TestGetMovie:
     def test_200_with_enriched_data(self, client):
         movie = {"id": 1, "title": "Spirited Away", "file_path": "/media/spirited.mkv"}
         enriched = {**movie, "wanted_count": 1}
+        # A positive id is the standalone row only without Radarr; a settings
+        # object left behind by another test must not decide that.
         with (
+            patch("services.media_ids._radarr_configured", return_value=False),
             patch(f"{DB_STANDALONE}.get_standalone_movies", return_value=movie),
             patch(f"{SVC_STANDALONE}.enrich_movie_detail", return_value=enriched),
         ):
