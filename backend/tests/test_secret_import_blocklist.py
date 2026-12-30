@@ -87,9 +87,26 @@ class TestExcludedKeysAreNotBlocked:
 
 
 class TestBothCallSitesShareOneSource:
-    def test_restore_path_uses_the_same_helper(self):
+    def test_restore_path_uses_the_same_helper(self, client, tmp_path, monkeypatch):
         """The restore path had the shorter of the two lists — it did not even
-        cover deepl or the JSON blobs. It must not diverge again."""
-        import routes.system.backup_full as backup_full
+        cover deepl or the JSON blobs. It now goes through the import's check."""
+        import io
+        import json
+        import zipfile
 
-        assert backup_full._secret_import_keys is _secret_import_keys
+        monkeypatch.setenv("SUBLARR_CONFIG_DIR", str(tmp_path))
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("manifest.json", '{"schema_version": 1}')
+            zf.writestr(
+                "config.json",
+                json.dumps(
+                    {name: "planted" for name in ("deepl_api_key", "opensubtitles_password")}
+                ),
+            )
+        archive.seek(0)
+
+        response = client.post("/api/v1/backup/full/restore", data={"file": (archive, "b.zip")})
+
+        assert response.status_code == 200, response.get_json()
+        assert response.get_json()["config_imported"] == []
