@@ -601,7 +601,9 @@ def test_a_failure_after_the_database_restore_keeps_its_matching_key(
     with open(key_path, "wb") as fh:  # a different key is live now
         fh.write(b"0" * len(key_in_backup))
 
-    with patch("db.config.save_config_entry", side_effect=RuntimeError("disk full")):
+    with patch(
+        "services.database_restore.refresh_after_restore", side_effect=RuntimeError("disk full")
+    ):
         response = _restore_zip(client, zip_bytes)
 
     assert response.status_code >= 400

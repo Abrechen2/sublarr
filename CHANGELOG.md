@@ -36,6 +36,12 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 
 ### Fixed
 
+- **A full-backup restore keeps your settings as they were saved.** It no longer writes every
+  setting, including those from environment variables, into the database on top of the restored one.
+  Without a database in the backup, only settings that differ are imported. An unknown backup name
+  now answers "not found".
+- **A restore no longer breaks the open page.** Reloading during a restore shows the app, and the
+  restore waits a few seconds for running requests instead of refusing at once.
 - **One over-long line no longer discards a whole transcript.** In the automatic speech recognition
   fallback, a single stretched line is now shortened to ten seconds and the rest is kept.
 - **Approving an original now postpones it when its provider is only temporarily unavailable** (rate limit, budget, circuit breaker) instead of keeping it as not found; rate limits on follow-up requests are no longer read as empty results.

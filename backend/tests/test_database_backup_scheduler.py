@@ -270,7 +270,7 @@ def test_start_backup_scheduler_uses_app_context_when_provided(tmp_path):
     fake_app.app_context.assert_called()
 
 
-def test_scheduled_backup_waits_for_restore_and_holds_admission_until_rotation(client):
+def test_scheduled_backup_waits_for_restore_and_holds_admission_until_rotation(client, monkeypatch):
     """External tools like pg_dump do not start a SQLAlchemy transaction."""
     from concurrent.futures import ThreadPoolExecutor
 
@@ -305,6 +305,8 @@ def test_scheduled_backup_waits_for_restore_and_holds_admission_until_rotation(c
                 assert not dumping.wait(0.5)
             assert rotating.wait(5)
             assert dumping.is_set()
+            # The restore waits a while for running work; this backup stays busy.
+            monkeypatch.setattr("services.restore_pause.DRAIN_TIMEOUT_S", 0.2)
             with pytest.raises(PauseError), restore_guard():
                 pass
         finally:

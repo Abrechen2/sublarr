@@ -1122,8 +1122,8 @@
     "monthly_backups_desc": "Number of monthly backups to keep",
     "created_toast": "Backup created: {{filename}}",
     "create_failed": "Failed to create backup",
-    "db_restored": "restored",
     "db_skipped": "skipped",
+    "restored_db_toast": "Database and settings restored",
     "restored_toast_one": "Restored: {{count}} config key, DB {{db}}",
     "restored_toast_other": "Restored: {{count}} config keys, DB {{db}}",
     "restore_failed_toast": "Restore failed"

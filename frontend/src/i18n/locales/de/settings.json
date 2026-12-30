@@ -1122,8 +1122,8 @@
     "monthly_backups_desc": "Anzahl der monatlich zu behaltenden Backups",
     "created_toast": "Backup erstellt: {{filename}}",
     "create_failed": "Backup konnte nicht erstellt werden",
-    "db_restored": "wiederhergestellt",
     "db_skipped": "übersprungen",
+    "restored_db_toast": "Datenbank und Einstellungen wiederhergestellt",
     "restored_toast_one": "Wiederhergestellt: {{count}} Konfig-Schlüssel, DB {{db}}",
     "restored_toast_other": "Wiederhergestellt: {{count}} Konfig-Schlüssel, DB {{db}}",
     "restore_failed_toast": "Wiederherstellung fehlgeschlagen"

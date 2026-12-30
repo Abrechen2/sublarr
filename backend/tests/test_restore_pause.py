@@ -32,6 +32,8 @@ def pg_app(tmp_path, monkeypatch):
     reload_settings()
     app = create_app(testing=True)
     app.testing = True
+    # The refusal tests keep work running on purpose.
+    monkeypatch.setattr("services.restore_pause.DRAIN_TIMEOUT_S", 0.2)
 
     monkeypatch.setattr(get_settings(), "backup_dir", str(tmp_path / "backups"))
 

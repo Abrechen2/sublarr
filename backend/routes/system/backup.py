@@ -196,6 +196,8 @@ def restore_backup():
                     type: string
         400:
           description: Missing filename or confirmation
+        404:
+          description: No backup with that filename
         409:
           description: Jobs are running; restore refused
     """

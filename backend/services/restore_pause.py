@@ -24,6 +24,9 @@ from error_handler import SublarrError
 logger = logging.getLogger(__name__)
 _KEY = 0x53554252  # SUBR, distinct from the migration advisory lock
 _EXTENSION = "restore_pause"
+#: How long a restore waits for requests that are already being served.
+DRAIN_TIMEOUT_S = 10.0
+_DRAIN_POLL_S = 0.1
 
 
 class PauseError(SublarrError):
@@ -55,6 +58,8 @@ class RestoreGate:
         self._active = ExitStack()
         self._users = 0
         self._exclusive = False
+        #: A restore is waiting; new web requests are turned away meanwhile.
+        self.draining = False
 
     def after_fork(self) -> None:
         # A work horse must neither inherit admission nor close parent sockets.
@@ -84,6 +89,34 @@ class RestoreGate:
                 if not self._users:
                     self._exclusive = False
                     self._active.close()
+
+    @contextmanager
+    def drained(self, timeout: float) -> Iterator[Connection | None]:
+        """Take the exclusive lock once the work already running has finished.
+
+        New web requests are refused meanwhile (``draining``), so a busy UI
+        cannot keep the restore out. Contexts opened by the work being waited
+        for must still get in. Polling, not a blocking database lock: a queued
+        exclusive waiter would refuse that work's next transaction.
+        """
+        with self._mutex:
+            if self.draining or self._exclusive:
+                raise PauseError("Restore lock busy")
+            self.draining = True
+        deadline = time.monotonic() + timeout
+        try:
+            with ExitStack() as stack:
+                while True:
+                    try:
+                        conn = stack.enter_context(self.hold(exclusive=True))
+                        break
+                    except PauseError:
+                        if time.monotonic() >= deadline:
+                            raise
+                        time.sleep(_DRAIN_POLL_S)
+                yield conn
+        finally:
+            self.draining = False
 
     @contextmanager
     def _lock(self, exclusive: bool) -> Iterator[Connection | None]:
@@ -181,7 +214,7 @@ def exclusive_pause() -> Iterator[None]:
     _release_work()
     with ExitStack() as stack:
         try:
-            conn = stack.enter_context(gate.hold(exclusive=True))
+            conn = stack.enter_context(gate.drained(DRAIN_TIMEOUT_S))
         except (OSError, SQLAlchemyError) as exc:
             raise PauseError("Could not verify the pause") from exc
         g._restoring = True
@@ -234,7 +267,13 @@ def install_restore_pause(app: Flask, engine: Engine) -> None:
 
     @app.before_request
     def _admit_request():
+        # The page and its assets come from disk. Refusing them showed a tab
+        # reloaded during a restore one line of JSON instead of the app.
+        if request.method in ("GET", "HEAD") and not request.path.startswith("/api/"):
+            return None
         try:
+            if app.extensions[_EXTENSION].draining:
+                raise PauseError("Restore is waiting for running work")
             admit_work()
         except PauseError:
             if request.method == "GET" and request.path == "/api/v1/health":

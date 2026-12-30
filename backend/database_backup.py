@@ -303,6 +303,7 @@ class DatabaseBackup(_PostgresBackupMixin):
             raise DatabaseRestoreError(
                 f"Backup file not found: {backup_path}",
                 context={"backup_path": backup_path},
+                http_status=404,
             )
 
         if backup_path.endswith(".pgdump"):

@@ -76,8 +76,12 @@ export function BackupTab() {
     restoreBackup.mutate(restoreFile, {
       onSuccess: (result) => {
         const imported = result.config_imported?.length || 0
-        const db = result.db_restored ? t('backup_tab.db_restored') : t('backup_tab.db_skipped')
-        toast(t('backup_tab.restored_toast', { count: imported, db }))
+        // A restored database brings its settings along; none are imported then.
+        toast(
+          result.db_restored
+            ? t('backup_tab.restored_db_toast')
+            : t('backup_tab.restored_toast', { count: imported, db: t('backup_tab.db_skipped') }),
+        )
         setRestoreFile(null)
       },
       onError: (error) => {

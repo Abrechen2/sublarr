@@ -15,7 +15,6 @@ from datetime import UTC, datetime
 
 from flask import jsonify, request, send_file
 
-from routes.config.io import _secret_import_keys
 from routes.system import bp
 from version import __version__
 
@@ -280,10 +279,8 @@ def restore_full_backup():
 
 def _restore_archive(file_stream):
     from archive_utils import safe_extract_zip_member_to, safe_read_zip_member
-    from config import Settings, get_settings
+    from config import get_settings
     from database_backup import DatabaseBackup
-    from db.config import save_config_entry
-    from ollama_model_setting import adopt_legacy_model
     from services.database_restore import (
         DatabaseBusyError,
         refresh_after_restore,
@@ -402,27 +399,11 @@ def _restore_archive(file_stream):
 
                 # Import config only after the database restore succeeded: it
                 # used to run first, so a failing database left a half-imported
-                # configuration behind an error response.
-                # Import config if present
-                if config_data is not None:
-                    valid_keys = (
-                        set(Settings.model_fields.keys())
-                        if hasattr(Settings, "model_fields")
-                        else set()
-                    )
-                    # Same derivation as the config-import path — see
-                    # routes/config/io.py. Enumerating these by hand let the
-                    # list drift behind newly added providers.
-                    secret_keys = _secret_import_keys()
-
-                    for key, value in adopt_legacy_model(config_data).items():
-                        if key in secret_keys:
-                            continue
-                        if str(value) == "***configured***":
-                            continue
-                        if not valid_keys or key in valid_keys:
-                            save_config_entry(key, str(value))
-                            imported_keys.append(key)
+                # configuration behind an error response. A restored database
+                # already holds its settings; writing config.json on top pinned
+                # every environment and default value into it.
+                if config_data is not None and not db_restored:
+                    imported_keys = _import_differing_settings(config_data)
 
                 # Settings, API clients and the GET response cache still hold
                 # the pre-restore state.
@@ -456,6 +437,21 @@ def _restore_archive(file_stream):
         # ValueError covers safe_read_zip_member's bomb/ratio rejections.
         logger.warning("backup restore: invalid backup file: %s", exc)
         return jsonify({"error": "Invalid backup file"}), 400
+
+
+def _import_differing_settings(config_data: dict) -> list[str]:
+    """Store what differs from the running settings, checked like /config/import."""
+    from config import get_settings
+    from db.config import save_config_entries
+    from routes.config.payload import check_config_payload
+
+    current = get_settings().get_safe_config()
+    differing = {k: v for k, v in config_data.items() if k not in current or current[k] != v}
+    checked = check_config_payload(differing, mode="import")
+    if checked.errors:
+        logger.warning("Backup restore skipped settings: %s", checked.errors)
+    save_config_entries(checked.values)
+    return list(checked.values)
 
 
 @bp.route("/backup/full/list", methods=["GET"])
