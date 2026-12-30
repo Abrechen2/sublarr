@@ -36,6 +36,8 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 
 ### Fixed
 
+- **A season pack without the wanted episode is no longer logged as an error.** It is a skip and no
+  longer counts against the provider.
 - **A full-backup restore keeps your settings as they were saved.** It no longer writes every
   setting, including those from environment variables, into the database on top of the restored one.
   Without a database in the backup, only settings that differ are imported. An unknown backup name
