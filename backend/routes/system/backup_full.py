@@ -444,9 +444,17 @@ def _import_differing_settings(config_data: dict) -> list[str]:
     from config import get_settings
     from db.config import save_config_entries
     from routes.config.payload import check_config_payload
+    from services import risk_gate
 
     current = get_settings().get_safe_config()
     differing = {k: v for k, v in config_data.items() if k not in current or current[k] != v}
+    # An uploaded file must not switch on an automation that changes or deletes
+    # library data; that takes the owner's acknowledgement in Settings.
+    risky = risk_gate.current_values()
+    for key in list(differing):
+        if risk_gate.first_unacknowledged_switch_on({key: differing[key]}, risky):
+            logger.warning("Backup restore left %s off: it needs to be switched on by hand", key)
+            del differing[key]
     checked = check_config_payload(differing, mode="import")
     if checked.errors:
         logger.warning("Backup restore skipped settings: %s", checked.errors)

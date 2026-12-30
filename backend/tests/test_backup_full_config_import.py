@@ -83,3 +83,17 @@ def test_restoring_an_unknown_database_backup_is_404(client):
         "/api/v1/database/restore", json={"filename": "nope.db", "confirm": True}
     )
     assert response.status_code == 404
+
+
+def test_an_uploaded_config_cannot_switch_on_destructive_automations(client):
+    """The risk acknowledgement of PUT /config applies to a config-only restore too."""
+    config = {**_current(client), "items_per_page": 73, "wanted_auto_extract": True}
+    with client.application.app_context():
+        get_settings().wanted_auto_extract = False
+
+    response = _restore(client, config)
+
+    assert response.status_code == 200, response.get_json()
+    assert "wanted_auto_extract" not in response.get_json()["config_imported"]
+    assert "wanted_auto_extract" not in _entries(client)
+    assert _entries(client)["items_per_page"] == "73"
