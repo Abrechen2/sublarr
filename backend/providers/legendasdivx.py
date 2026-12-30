@@ -430,6 +430,8 @@ class LegendasDivxProvider(SubtitleProvider, _LegendasDivxParseMixin):
                 if any(href.lower().endswith(ext) for ext in [".zip", ".rar", ".srt", ".ass"]):
                     return urljoin(BASE_URL, href)
 
+        except ProviderRateLimitError:
+            raise
         except Exception as e:
             logger.warning("LegendasDivx: failed to resolve download URL: %s", e)
 

@@ -271,20 +271,20 @@ class SearchCoordinatorMixin(SearchRetryMixin, SearchScoringMixin, SearchCacheMi
 
             # Check auto-disable status
             if is_provider_auto_disabled(name):
-                logger.debug("Skipping provider %s -- auto-disabled", name)
+                logger.info("Skipping provider %s -- auto-disabled", name)
                 decision_log.provider_skipped(name, "auto_disabled")
                 continue
 
             # Check circuit breaker
             cb = self._circuit_breakers.get(name)
             if cb and not cb.allow_request():
-                logger.debug("Skipping provider %s -- circuit breaker OPEN", name)
+                logger.info("Skipping provider %s -- circuit breaker OPEN", name)
                 decision_log.provider_skipped(name, "circuit_open")
                 continue
 
             # Check rate limit
             if not self._check_rate_limit(name):
-                logger.debug("Skipping provider %s due to rate limit", name)
+                logger.info("Skipping provider %s due to rate limit", name)
                 decision_log.provider_skipped(name, "rate_limited")
                 continue
 
@@ -335,7 +335,7 @@ class SearchCoordinatorMixin(SearchRetryMixin, SearchScoringMixin, SearchCacheMi
                         time.sleep(decision.wait_seconds)
                         decision = budget.check(name, limits)
                     if not decision.allow:
-                        logger.debug(
+                        logger.info(
                             "Skipping provider %s -- budget: %s (wait %ds)",
                             name,
                             decision.reason,
@@ -372,6 +372,8 @@ class SearchCoordinatorMixin(SearchRetryMixin, SearchScoringMixin, SearchCacheMi
                             )
                             # Rows that exist but are all exhausted or 429-cooling
                             # are "not now"; no row and no credential is "never".
+                            if pool_rows_exist:
+                                logger.info("Skipping provider %s -- pool keys cooling", name)
                             decision_log.provider_skipped(
                                 name, "pool_cooling" if pool_rows_exist else "no_pool_key"
                             )

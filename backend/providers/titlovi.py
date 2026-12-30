@@ -318,6 +318,8 @@ class TitloviProvider(SubtitleProvider):
                 request_params["pg"] = page
             try:
                 resp = self.session.get(_SEARCH_URL, params=request_params, timeout=self.timeout)
+            except ProviderRateLimitError:
+                raise
             except Exception as e:
                 logger.debug("Titlovi: search request failed: %s", _safe_err(e))
                 break

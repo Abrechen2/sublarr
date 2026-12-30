@@ -293,6 +293,8 @@ class AnimeToshoProvider(SubtitleProvider):
                 )
                 return None
             return resp.json()
+        except ProviderRateLimitError:
+            raise
         except Exception as e:
             logger.debug("AnimeTosho: torrent detail fetch error for id=%d: %s", entry_id, e)
             return None
@@ -526,6 +528,8 @@ class AnimeToshoProvider(SubtitleProvider):
             content = _stream_download(
                 self.session, url, timeout=self.timeout, provider_name=self.name
             )
+        except ProviderRateLimitError:
+            raise
         except Exception as e:
             raise RuntimeError(f"AnimeTosho download failed: {e}") from e
 

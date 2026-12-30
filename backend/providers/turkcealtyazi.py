@@ -24,6 +24,7 @@ from providers import _stream_download, register_provider
 from providers.base import (
     ProviderAuthError,
     ProviderError,
+    ProviderRateLimitError,
     SubtitleFormat,
     SubtitleProvider,
     SubtitleResult,
@@ -219,6 +220,8 @@ class TurkcealtyaziProvider(SubtitleProvider):
                 href = a.get("href", "")
                 if href:
                     return href if href.startswith("http") else f"{_BASE_URL}{href}"
+        except ProviderRateLimitError:
+            raise
         except Exception as e:
             logger.debug("Turkcealtyazi: detail page error: %s", e)
         return None

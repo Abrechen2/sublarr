@@ -36,6 +36,7 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 
 ### Fixed
 
+- **Approving an original now postpones it when its provider is only temporarily unavailable** (rate limit, budget, circuit breaker) instead of keeping it as not found; rate limits on follow-up requests are no longer read as empty results.
 - **A long translation no longer counts as a failed job run.** When one file takes longer than the
   translation job may run, the job now stops itself in time, puts the file back without spending an
   attempt and continues it on the next run. Before, the scheduler cut it off and recorded a timeout.

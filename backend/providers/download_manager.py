@@ -14,6 +14,7 @@ import time
 import requests
 
 import decision_log
+import provider_reach
 
 # Plan B6 — post-processing pipeline trigger (module-level import so tests can
 # patch("providers.download_manager.run_trigger")).
@@ -189,7 +190,8 @@ def download_subtitle(
 
     breaker = circuit_breakers.get(result.provider_name)
     if breaker and not breaker.allow_request():
-        logger.debug("Skipping download from %s: circuit breaker OPEN", result.provider_name)
+        logger.info("Skipping download from %s: circuit breaker OPEN", result.provider_name)
+        provider_reach.note_unavailable(result.provider_name, "circuit_open")
         return None
 
     if not _wait_for_rate_limit_slot(rate_limit_checker, result.provider_name):
@@ -199,6 +201,7 @@ def download_subtitle(
             result.subtitle_id,
             RATE_LIMIT_MAX_WAIT_S,
         )
+        provider_reach.note_unavailable(result.provider_name, "rate_limited")
         if raise_skips:
             raise DownloadRateLimitedError(result.provider_name)
         return None
@@ -224,6 +227,8 @@ def download_subtitle(
         # provider's problem and already counted by the breaker below; ERROR
         # is kept for what Sublarr itself got wrong. 49 provider 404s in two
         # days of prod logs were filed as application errors.
+        if isinstance(e, ProviderRateLimitError):
+            provider_reach.note_unavailable(result.provider_name, "provider_rate_limited")
         level = logging.WARNING if _is_provider_side_failure(e) else logging.ERROR
         logger.log(level, "Download from %s failed: %s", result.provider_name, e)
         if breaker:

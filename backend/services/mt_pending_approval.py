@@ -44,17 +44,34 @@ def load_pending_payload(item: dict) -> dict | None:
         return None
 
 
-def approve_one(item: dict, payload: dict) -> bool:
-    """Install the pending original; clear the marker only when it installed."""
+def approve_one(item: dict, payload: dict) -> str:
+    """Install the pending original; clear the marker only when it installed.
+
+    Returns ``"installed"``, ``"deferred"`` (the provider that found the original
+    was temporarily unavailable, so the miss says nothing) or ``"kept"``.
+    """
+    import provider_reach
     from db.wanted import set_mt_pending_original
     from services.mt_reseek import _replace_original
 
-    if not _replace_original(item, payload):
-        return False
+    with provider_reach.watch_unavailable() as unavailable:
+        installed = _replace_original(item, payload)
+    if not installed:
+        provider = payload.get("provider")
+        reasons = dict.fromkeys(reason for name, reason in unavailable if name == provider)
+        if not reasons:
+            return "kept"
+        logger.info(
+            "mt-pending: wanted %s deferred, %s temporarily unavailable (%s)",
+            item.get("id"),
+            provider,
+            ", ".join(reasons),
+        )
+        return "deferred"
     # On success the wanted row is deleted by the normal success path; this
     # is then a harmless no-op.
     set_mt_pending_original(item["id"], None)
-    return True
+    return "installed"
 
 
 def batch_state() -> dict:
@@ -136,22 +153,26 @@ def run_batch(app, item_ids: list[int]) -> None:
 
     try:
         for item_id in item_ids:
-            installed = False
-            deferred = False
+            outcome = "kept"
             try:
                 with app.app_context():
                     item = get_wanted_item(item_id)
                     payload = load_pending_payload(item) if item else None
                     if item and payload is not None:
                         if _provider_paused(payload):
-                            deferred = True
+                            logger.info(
+                                "mt-pending batch: wanted %s deferred, %s is paused",
+                                item_id,
+                                payload.get("provider"),
+                            )
+                            outcome = "deferred"
                         else:
-                            installed = approve_one(item, payload)
+                            outcome = approve_one(item, payload)
             except Exception:
                 logger.exception("mt-pending batch: approving wanted %s failed", item_id)
             with _lock:
                 _state["done"] += 1
-                _state["installed" if installed else "deferred" if deferred else "kept"] += 1
+                _state[outcome] += 1
     finally:
         with _lock:
             _state["running"] = False
