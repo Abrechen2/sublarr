@@ -87,13 +87,13 @@ def test_restoring_an_unknown_database_backup_is_404(client):
 
 def test_an_uploaded_config_cannot_switch_on_destructive_automations(client):
     """The risk acknowledgement of PUT /config applies to a config-only restore too."""
-    config = {**_current(client), "items_per_page": 73, "wanted_auto_extract": True}
+    config = {**_current(client), "items_per_page": 73, "sign_cue_auto_clean": True}
     with client.application.app_context():
-        get_settings().wanted_auto_extract = False
+        get_settings().sign_cue_auto_clean = False
 
     response = _restore(client, config)
 
     assert response.status_code == 200, response.get_json()
-    assert "wanted_auto_extract" not in response.get_json()["config_imported"]
-    assert "wanted_auto_extract" not in _entries(client)
+    assert "sign_cue_auto_clean" not in response.get_json()["config_imported"]
+    assert "sign_cue_auto_clean" not in _entries(client)
     assert _entries(client)["items_per_page"] == "73"
