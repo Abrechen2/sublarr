@@ -108,3 +108,15 @@ def test_restore_gives_up_on_work_that_does_not_finish(client, gate, monkeypatch
     with gate.hold():
         pass
     thread.join()
+
+
+def test_live_connection_during_a_restore_is_refused_so_the_client_retries(client, monkeypatch):
+    """An exception in the handshake sent no answer at all: live updates stayed dead."""
+    from extensions import socketio
+
+    def paused(_key):
+        raise restore_pause.PauseError("Restore lock busy")
+
+    monkeypatch.setattr("ui_auth.socket_connect_allowed", paused)
+
+    assert not socketio.test_client(client.application).is_connected()

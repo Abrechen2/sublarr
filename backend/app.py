@@ -813,12 +813,20 @@ def create_app(testing=False):
         @socketio.on("connect")
         def handle_connect(auth):
             import ui_auth as _ui_auth_ws
+            from services.restore_pause import PauseError
 
             # Same rules as the HTTP API gate, which /socket.io/ is exempt
             # from: UI session or API key, and before the first setup only the
             # local network (#79). A logged-in browser without a key in
             # localStorage keeps its WebSocket (log streaming, live updates).
-            if not _ui_auth_ws.socket_connect_allowed((auth or {}).get("apikey", "")):
+            try:
+                allowed = _ui_auth_ws.socket_connect_allowed((auth or {}).get("apikey", ""))
+            except PauseError:
+                # A refusal is answered and the client retries; an exception
+                # sent no answer and left live updates dead until a reload.
+                logger.info("WebSocket connection refused during a restore")
+                return False
+            if not allowed:
                 logger.warning("WebSocket connection rejected: not authenticated")
                 return False
             logger.debug("WebSocket client connected")
