@@ -218,6 +218,7 @@
         "timing_adjusted": "Timing adjusted",
         "converted": "Subtitles converted",
         "default_track_set": "Default track set",
+        "sidecar_moved": "Subtitle moved to the episode it belongs to: {{from}} → {{to}}",
         "trash_restored": "Restored from the trash",
         "remux_restored": "Video restored from backup",
         "nfo_exported": "NFO exported",
