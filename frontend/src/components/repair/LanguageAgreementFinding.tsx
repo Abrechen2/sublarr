@@ -18,8 +18,15 @@ export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) 
   const { t } = useTranslation('common')
   const name = fileName(finding.culprit)
   const misaligned = finding.kind === 'misaligned'
-  const reference =
-    finding.source_b === 'embedded'
+  // A synopsis finding has no second file: side B is the season's synopses.
+  const synopsis = finding.synopsis
+  const reference = synopsis
+    ? t('repair.language_agreement.against_synopsis', {
+        episode: synopsis.episode,
+        other: synopsis.other.toFixed(2),
+        own: synopsis.own.toFixed(2),
+      })
+    : finding.source_b === 'embedded'
       ? t('repair.language_agreement.against_embedded', { language: finding.language_b })
       : t('repair.language_agreement.against_sidecar', { file: fileName(finding.sidecar_b) })
   return (

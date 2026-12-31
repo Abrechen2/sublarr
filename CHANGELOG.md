@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   instead of being trashed and its release blocked.
 - **A page loaded during a database restore says so and loads its data again afterwards.** It used
   to keep showing empty values until the next manual reload.
+- **A synopsis finding of the language-agreement audit says which episode the subtitle reads
+  like.** Its row showed "Compared with" and no file; it now names the episode and both scores.
 - **A season pack without the wanted episode is no longer logged as an error.** It is a skip and no
   longer counts against the provider.
 
