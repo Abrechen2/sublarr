@@ -1644,6 +1644,7 @@
       "confirm_button": "Verschieben und neu suchen",
       "duplicate_video": "doppelte Videodatei",
       "duplicate_video_note": "Diese Videos sind dieselbe Datei unter mehreren Folgen (gleiche Größe). Die Untertitel sind in Ordnung, das Video ist doppelt: In Sonarr prüfen, welche Folge es wirklich ist. Hier wird nichts verschoben.",
+      "evidence_owner_elsewhere": "Besitzer in anderem Format",
       "evidence_history": "Download-Protokoll",
       "ambiguous": "Abschnitt wiederholt sich",
       "ambiguous_note": "Der gemeinsame Text ist so kurz oder wiederholt sich so oft (Vorspann, Rückblick), dass er keine falsche Kopie beweist. Hier wird nichts verschoben.",
