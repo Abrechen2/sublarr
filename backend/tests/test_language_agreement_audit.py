@@ -393,3 +393,53 @@ def test_the_route_passes_the_exact_path_on(app_ctx, library, culprit_en):
         client.post("/api/v1/repair/language-agreement/requeue", json={"items": [bad]}).status_code
         == 400
     )
+
+
+def test_requeue_checks_the_bytes_even_when_new_file_still_has_the_same_fault(
+    app_ctx, library, culprit_en
+):
+    """The replacement still runs past the end. The user only selected the first file."""
+    import hashlib
+
+    (finding,) = scan_language_agreement()
+    path = library / "Show - S01E02.en.srt"
+    before = path.read_bytes()
+    stat = path.stat()
+    item = _exact(finding) | {"sha256": hashlib.sha256(before).hexdigest()}
+    path.write_bytes(before.replace(b"Line number", b"Next number"))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        resp = app_ctx.test_client().post(
+            "/api/v1/repair/language-agreement/requeue", json={"items": [item]}
+        )
+    assert resp.get_json() == {"requeued": 0}
+    assert finding.as_dict()["culprit_sha256"] == item["sha256"]
+    assert path.is_file()
+    requeue.assert_not_called()
+
+
+def test_requeue_rejects_bad_content_token(app_ctx, library, culprit_en):
+    (finding,) = scan_language_agreement()
+    item = _exact(finding) | {"sha256": ""}
+    with patch("services.suspect_sidecars.requeue_videos"):
+        resp = app_ctx.test_client().post(
+            "/api/v1/repair/language-agreement/requeue", json={"items": [item]}
+        )
+    assert resp.status_code == 400
+    assert (library / "Show - S01E02.en.srt").is_file()
+
+
+def test_legacy_requeue_uses_last_scan_digest_when_available(app_ctx, library, culprit_en):
+    client = app_ctx.test_client()
+    url = "/api/v1/repair/language-agreement"
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        assert client.post(f"{url}/run", json={}).status_code == 202
+    (finding,) = scan_language_agreement()
+    path = library / "Show - S01E02.en.srt"
+    st = path.stat()
+    path.write_bytes(path.read_bytes().replace(b"Line number", b"Next number"))
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    with patch("services.suspect_sidecars.requeue_videos"):
+        response = client.post(f"{url}/requeue", json={"items": [_exact(finding)]})
+    assert response.get_json() == {"requeued": 0}
+    assert path.is_file()

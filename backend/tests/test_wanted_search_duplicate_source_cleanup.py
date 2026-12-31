@@ -242,3 +242,32 @@ def test_source_retention_uses_the_effective_series_policy_and_sweep_languages(t
         assert disposable_source(path, "en", sweeping, preexisting=before, item=item) is None
         rule["config_json"] = {"keep_languages": ["de"]}
         assert disposable_source(path, "en", sweeping, preexisting=before, item=item)
+
+
+def test_temporary_source_is_kept_after_an_equal_length_edit_with_original_mtime(tmp_path):
+    import os
+    from types import SimpleNamespace
+
+    from wanted_search.source_retention import disposable_source, remove_temporary_source
+
+    path = tmp_path / "Episode.en.ass"
+    path.write_bytes(b"source")
+    stat = path.stat()
+    before = disposable_source(str(path), "en", SimpleNamespace(), preexisting=set())
+    assert before
+    path.write_bytes(b"edited")
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    remove_temporary_source(str(path), before)
+    assert path.read_bytes() == b"edited"
+
+
+def test_cleanup_knows_existing_sources_in_another_format_or_language_spelling(tmp_path):
+    from wanted_search.source_retention import existing_sources
+
+    original = tmp_path / "Episode.ENG.SRT"
+    original.write_bytes(b"keep")
+    other = tmp_path / "EpisodeTwo.en.srt"
+    other.write_bytes(b"other")
+    sources = existing_sources(str(tmp_path / "Episode.en.ass"))
+    assert str(original) in sources
+    assert str(other) not in sources

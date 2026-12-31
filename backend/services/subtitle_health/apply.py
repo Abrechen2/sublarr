@@ -28,6 +28,12 @@ def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=s
     lang = finding.get("lang", "und")
     sub_index = finding.get("stream_index")
 
+    if kind == "sidecar" and finding.get("raw_hash"):
+        from services.subtitle_health.fixers.rollback import matches_digest
+
+        if not matches_digest(path, finding["raw_hash"]):
+            return {"changed": False, "reason": "subtitle changed since the scan"}
+
     try:
         if action == "repair_escapes":
             from services.subtitle_health.fixers import repair_escapes

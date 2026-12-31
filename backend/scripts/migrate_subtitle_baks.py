@@ -32,9 +32,11 @@ import sys
 from dataclasses import dataclass
 
 from subtitle_filename import (
+    active_path_for_bak,
     bak_path_for,
     parse_subtitle_filename,
 )
+from utils.atomic_write import move_no_replace
 
 logger = logging.getLogger("migrate_subtitle_baks")
 
@@ -85,20 +87,6 @@ def _iter_legacy_baks(media_root: str):
             yield fpath
 
 
-def _derive_active_path_from_legacy(legacy_bak: str) -> str | None:
-    """Return the active sub path that ``legacy_bak`` is a backup of.
-
-    Legacy layout: ``<dir>/<base>.<lang>.bak.<ext>`` -> active is the
-    same path with the ``.bak`` modifier stripped.
-    """
-    parsed = parse_subtitle_filename(legacy_bak)
-    if parsed is None or not parsed.is_backup:
-        return None
-    other_mods = [m for m in parsed.modifiers if m != "bak"]
-    parts = [parsed.base, parsed.language, *other_mods, parsed.extension]
-    return os.path.join(os.path.dirname(legacy_bak), ".".join(parts))
-
-
 def migrate(
     media_roots: list[str],
     dry_run: bool = False,
@@ -118,7 +106,7 @@ def migrate(
             logger.warning("media_root does not exist, skipping: %s", media_root)
             continue
         for legacy_bak in _iter_legacy_baks(media_root):
-            active = _derive_active_path_from_legacy(legacy_bak)
+            active = active_path_for_bak(legacy_bak)
             if active is None:
                 skipped_unparseable += 1
                 continue
@@ -132,7 +120,7 @@ def migrate(
                 skipped_already_migrated += 1
                 continue
 
-            if os.path.exists(dest):
+            if os.path.lexists(dest):
                 # Conflict: a canonical bak already exists. Don't
                 # overwrite — that would silently destroy the user's
                 # most recent backup. Leave the legacy file in place
@@ -152,9 +140,12 @@ def migrate(
 
             try:
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
-                os.rename(legacy_bak, dest)
+                move_no_replace(legacy_bak, dest)
                 logger.info("moved %s -> %s", legacy_bak, dest)
                 moved.append((legacy_bak, dest))
+            except FileExistsError:
+                logger.warning("Backup destination was claimed during migration: %s", dest)
+                skipped_dest_exists += 1
             except OSError as exc:
                 logger.error("failed to move %s: %s", legacy_bak, exc)
                 errors.append({"path": legacy_bak, "error": str(exc)})

@@ -4,7 +4,6 @@ import datetime
 import glob
 import logging
 import os
-import shutil
 
 from flask import jsonify, request
 
@@ -112,8 +111,14 @@ def cleanup_non_target_subs():
     from config_language_data import normalize_language_code
     from db.profiles import get_default_profile
     from db.repositories.profiles import ProfileRepository
-    from remux import _SIDECAR_EXTS, _parse_sidecar_language, _resolve_trash_dir
+    from remux import (
+        _SIDECAR_EXTS,
+        _parse_sidecar_language,
+        _resolve_trash_dir,
+        non_target_language,
+    )
     from services.cleanup_executors import _media_path_reachable, _safe_walk
+    from services.sidecar_trash import move_into_folder
 
     data = request.get_json(silent=True) or {}
     dry_run = bool(data.get("dry_run", True))
@@ -187,14 +192,11 @@ def cleanup_non_target_subs():
             video_path = os.path.join(root, fname)
             video_base = os.path.splitext(video_path)[0]
             for ext in _SIDECAR_EXTS:
-                for candidate in glob.glob(f"{video_base}.*{ext}"):
-                    raw_lang = _parse_sidecar_language(candidate, video_base)
-                    if raw_lang is None:
-                        continue
-                    normalised = normalize_language_code(raw_lang)
-                    if not normalised or normalised == "und":
-                        continue
-                    if normalised in keep_langs:
+                for candidate in glob.glob(f"{glob.escape(video_base)}.*{ext}"):
+                    normalised = non_target_language(
+                        _parse_sidecar_language(candidate, video_base), keep_langs
+                    )
+                    if normalised is None:
                         continue
                     to_trash.append((candidate, normalised))
 
@@ -205,14 +207,7 @@ def cleanup_non_target_subs():
                 resolved = _resolve_trash_dir(candidate, trash_dir_setting or ".sublarr")
                 date_str = datetime.date.today().isoformat()
                 dest_dir = os.path.join(resolved, "trash", date_str)
-                os.makedirs(dest_dir, exist_ok=True)
-                dest = os.path.join(dest_dir, os.path.basename(candidate))
-                if os.path.exists(dest):
-                    import time as _time
-
-                    stem, dext = os.path.splitext(dest)
-                    dest = f"{stem}.{int(_time.time())}{dext}"
-                shutil.move(candidate, dest)
+                move_into_folder(candidate, dest_dir)
                 trashed_count += 1
             except OSError as exc:
                 logger.warning("non-target-subs: could not trash %s: %s", candidate, exc)

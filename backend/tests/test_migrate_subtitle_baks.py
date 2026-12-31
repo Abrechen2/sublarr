@@ -134,3 +134,32 @@ class TestMigrate:
 
         assert result.moved == []
         assert stray.exists()  # not touched
+
+
+def test_migration_preserves_spelling_and_modifier_order(tmp_path):
+    legacy = _touch(tmp_path / "Show.GER.HI.SDH.bak.SRT")
+    result = migrate([str(tmp_path)])
+    assert result.moved == [
+        (str(legacy), str(tmp_path / BAK_HIDDEN_DIR / BAK_SUBDIR / legacy.name))
+    ]
+
+
+def test_migration_preserves_a_backup_that_appears_while_making_the_directory(
+    tmp_path, monkeypatch
+):
+    import os
+
+    legacy = _touch(tmp_path / "ep.en.bak.srt", "legacy")
+    canonical = tmp_path / BAK_HIDDEN_DIR / BAK_SUBDIR / legacy.name
+    mkdir = os.makedirs
+
+    def race(path, *args, **kwargs):
+        mkdir(path, *args, **kwargs)
+        if Path(path) == canonical.parent:
+            canonical.write_text("new backup")
+
+    monkeypatch.setattr(os, "makedirs", race)
+    result = migrate([str(tmp_path)])
+    assert result.skipped_dest_exists == 1
+    assert canonical.read_text() == "new backup"
+    assert legacy.read_text() == "legacy"

@@ -12,13 +12,23 @@ import os
 from unittest.mock import MagicMock, patch
 
 from remux import _make_backup
-from remux.backup_cleanup import cleanup_old_backups, list_backups, origin_path_for
+from remux.backup_cleanup import (
+    cleanup_old_backups,
+    list_backups,
+    origin_path_for,
+    record_replacement,
+)
 
 
 def _backup(media, video):
     settings = MagicMock(media_path=str(media))
     with patch("config.get_settings", return_value=settings):
-        return _make_backup(str(video), use_reflink=False)
+        bak = _make_backup(str(video), use_reflink=False)
+    output = video.with_suffix(".tmp")
+    output.write_bytes(b"remuxed")
+    output.replace(video)
+    record_replacement(bak, str(video))
+    return bak
 
 
 def _setup(tmp_path):

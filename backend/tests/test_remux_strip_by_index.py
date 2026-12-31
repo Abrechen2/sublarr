@@ -13,6 +13,7 @@ IDs because _remux_mkvmerge expects global IDs.
 
 from __future__ import annotations
 
+from pathlib import Path
 from unittest.mock import patch
 
 
@@ -49,14 +50,12 @@ def test_maps_subtitle_relative_index_to_global_track_id(tmp_path):
     with (
         patch("remux.get_media_streams", return_value=probe),
         patch("remux._which", return_value=True),
-        patch("remux._make_backup", return_value=str(tmp_path / "ep.mkv.bak")) as mk,
         patch("remux._remux_mkvmerge") as run,
         patch("remux._verify"),
     ):
-        backup = remove_subtitle_streams_by_index(str(video), [1])
+        backup = remove_subtitle_streams_by_index(str(video), [1], trash_dir=str(tmp_path))
 
-    assert backup == str(tmp_path / "ep.mkv.bak")
-    mk.assert_called_once()
+    assert Path(backup).read_bytes() == b"fake"
     run.assert_called_once()
 
     # Second positional arg to _remux_mkvmerge is the GLOBAL stream_indices.
@@ -85,14 +84,12 @@ def test_builds_mkvmerge_negative_track_selector(tmp_path):
     with (
         patch("remux.get_media_streams", return_value=probe),
         patch("remux._which", return_value=True),
-        patch("remux._make_backup", return_value=str(tmp_path / "ep.mkv.bak")) as mk,
         patch("remux._remux_mkvmerge") as run,
         patch("remux._verify"),
     ):
-        backup = remove_subtitle_streams_by_index(str(video), [2, 0])
+        backup = remove_subtitle_streams_by_index(str(video), [2, 0], trash_dir=str(tmp_path))
 
-    assert backup == str(tmp_path / "ep.mkv.bak")
-    mk.assert_called_once()
+    assert Path(backup).read_bytes() == b"fake"
     run.assert_called_once()
 
     # sub_rel 0 -> global 2, sub_rel 2 -> global 4; sorted -> [2, 4].

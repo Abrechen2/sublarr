@@ -46,7 +46,6 @@ _RESTORED = "restored"
 _SWEEP = "sweep"
 _ORIGIN_KINDS = frozenset({"extraction", _RESYNC, _SWEEP})
 _SIDECAR_FORMATS = ("srt", "ass")
-_VIDEO_EXTS = (".mkv", ".mp4", ".m4v", ".webm", ".mov", ".avi", ".ts")
 # Rows that describe the MAIN sidecar. A forced/hi row describes
 # ``.de.forced.srt`` and says nothing about the ``.de.srt`` next to it.
 _MAIN_SUBTITLE_TYPES = (None, "", "full")
@@ -255,24 +254,22 @@ def _identify(sidecar_path: str) -> tuple[str, str, str] | None:
     next to it never does.
     """
     from config_language_data import normalize_language_code
+    from providers.download_manager import _video_for_sidecar
+    from subtitle_filename import parse_subtitle_filename
     from translator import find_existing_target_file
 
-    base, ext = os.path.splitext(sidecar_path)
-    fmt = ext.lstrip(".").lower()
-    if fmt not in _SIDECAR_FORMATS or "." not in os.path.basename(base):
+    parsed = parse_subtitle_filename(sidecar_path)
+    if not parsed or parsed.modifiers:
         return None
-    video_base, tag = base.rsplit(".", 1)
-    language = normalize_language_code(tag.lower())
-    if not language:
+    language = normalize_language_code(parsed.language)
+    video = _video_for_sidecar(sidecar_path)
+    if not video or not language:
         return None
-    wanted = os.path.normcase(os.path.abspath(sidecar_path))
-    for video_ext in _VIDEO_EXTS:
-        video = video_base + video_ext
-        if not os.path.isfile(video):
-            continue
-        found = find_existing_target_file(video, language, fmt)
-        if found and os.path.normcase(os.path.abspath(found)) == wanted:
-            return video, language, fmt
+    found = find_existing_target_file(video, language, parsed.extension)
+    if found and os.path.normcase(os.path.abspath(found)) == os.path.normcase(
+        os.path.abspath(sidecar_path)
+    ):
+        return video, language, parsed.extension
     return None
 
 

@@ -28,8 +28,6 @@ from dataclasses import asdict, dataclass, replace
 
 logger = logging.getLogger(__name__)
 
-_SIDECAR_FORMATS = ("ass", "srt", "ssa", "vtt")
-
 #: A video shorter than this says nothing about a cut-off subtitle.
 MIN_VIDEO_S = 900.0
 
@@ -56,25 +54,27 @@ class SparseSidecarFinding:
     reason: str
     #: The language's sidecars in other formats, all of them cut short as well.
     other_sidecars: tuple[str, ...] = ()
+    #: Each sidecar's bytes at the time its dialogue was counted.
+    digests: tuple[tuple[str, str], ...] = ()
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-def _measure(path: str) -> tuple[int, int, float | None] | None:
-    """(dialogue lines, visible events, start of the last dialogue line) or None."""
+def _measure(path: str) -> tuple[int, int, float | None, str] | None:
+    """Dialogue lines, visible events, last dialogue start and file digest."""
     import subtitle_dialogue as sd
 
-    counts = sd._sidecar_counts(path)
+    counts = sd.sidecar_measurement(path)
     if counts is None:
         return None
-    lines, visible = counts
+    lines, visible, digest = counts
     last = None
     if lines >= _MIN_LINES_FOR_TRUNCATION:
         with open(path, "rb") as fh:
             starts = sd.dialogue_starts(fh.read())
         last = starts[-1] if starts else None
-    return lines, visible, last
+    return lines, visible, last, digest
 
 
 def _judge(path: str, video: str, language: str, duration: float) -> SparseSidecarFinding | None:
@@ -84,7 +84,7 @@ def _judge(path: str, video: str, language: str, duration: float) -> SparseSidec
     measured = _measure(path)
     if measured is None:
         return None
-    lines, visible, last = measured
+    lines, visible, last, digest = measured
     reason = sd.judge(lines, visible, duration).sparse_reason
     verdict = None
     if reason:
@@ -104,12 +104,13 @@ def _judge(path: str, video: str, language: str, duration: float) -> SparseSidec
         last_event_s=last,
         duration_s=duration,
         reason=reason or "",
+        digests=((path, digest),),
     )
 
 
 def _finding_for(video: str, language: str) -> SparseSidecarFinding | None:
     import subtitle_plausibility
-    from translator import find_existing_target_file
+    from services.sidecar_lookup import is_partial, matching_sidecars
 
     if not video or not os.path.isfile(video):
         return None
@@ -117,10 +118,11 @@ def _finding_for(video: str, language: str) -> SparseSidecarFinding | None:
     if not duration or duration < MIN_VIDEO_S:
         return None
     found: list[SparseSidecarFinding] = []
-    for fmt in _SIDECAR_FORMATS:
-        path = find_existing_target_file(video, language, fmt)
-        if not path or not os.path.isfile(path) or any(f.sidecar == path for f in found):
+    for path, parsed in matching_sidecars(video, language):
+        if is_partial(parsed):
             continue
+        if parsed.modifiers:
+            return None  # An accessibility variant can serve the language. Leave it alone.
         finding = _judge(path, video, language, duration)
         if finding is None:
             return None  # one complete sidecar of the language is enough
@@ -130,7 +132,7 @@ def _finding_for(video: str, language: str) -> SparseSidecarFinding | None:
     # A format the counter cannot judge may be the full subtitle: then nothing is requeued.
     lead = next((f for f in found if f.verdict not in REQUEUE_VERDICTS), found[0])
     others = tuple(f.sidecar for f in found if f is not lead)
-    return replace(lead, other_sidecars=others)
+    return replace(lead, other_sidecars=others, digests=tuple(d for f in found for d in f.digests))
 
 
 def scan_sparse_sidecars(language: str | None = None) -> list[SparseSidecarFinding]:
@@ -166,14 +168,21 @@ def requeue_findings(findings: list[SparseSidecarFinding]) -> int:
     be asked for a replacement; the trash is restorable.
     """
     from services.sidecar_trash import trash_batch
-    from services.suspect_sidecars import requeue_videos
+    from services.suspect_sidecars import _file_digest, requeue_videos
 
-    chosen = [f for f in findings if f.verdict in REQUEUE_VERDICTS]
+    chosen = [
+        f
+        for f in findings
+        if f.verdict in REQUEUE_VERDICTS
+        and f.digests
+        and all(_file_digest(path) == digest for path, digest in f.digests)
+    ]
     moved = set(
         trash_batch(
             [path for f in chosen for path in (f.sidecar, *f.other_sidecars)],
             log_action="requeued",
             summary_key="sparse_requeued",
+            expected_sha256={path: digest for f in chosen for path, digest in f.digests},
         )
     )
     # Searched again only when every format is out of the way: one left on disk would

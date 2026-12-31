@@ -329,9 +329,12 @@ def active_path_for_bak(bak_path: str) -> str | None:
     parsed = parse_subtitle_filename(bak_path)
     if parsed is None or not parsed.is_backup:
         return None
-    other_mods = [m for m in parsed.modifiers if m != "bak"]
-    parts: list[str] = [parsed.base, parsed.language, *other_mods, parsed.extension]
-    new_name = ".".join(parts)
+    # The parser normalizes case and pops modifiers right-to-left. Remove
+    # only the backup token from the original spelling, never from the stem.
+    parts = os.path.basename(bak_path).split(".")
+    first_modifier = len(parts) - len(parsed.modifiers) - 1
+    modifiers = [m for m in parts[first_modifier:-1] if m.lower() != "bak"]
+    new_name = ".".join([*parts[:first_modifier], *modifiers, parts[-1]])
 
     parent = os.path.dirname(bak_path)
     if (

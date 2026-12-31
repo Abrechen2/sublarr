@@ -35,7 +35,7 @@ Audit 2026-05-09 (extract+cleanup audit):
 import logging
 import os
 
-from config_language_data import _get_language_tags
+from config_language_data import _get_language_tags as _get_language_tags
 
 logger = logging.getLogger(__name__)
 
@@ -318,10 +318,8 @@ def _trash_path(path: str) -> bool:
     ``cleanup_non_target_subs``.
     """
     import datetime
-    import shutil
-    import time as _time
-    import uuid
 
+    from services.sidecar_trash import move_into_folder
     from services.trash_actions import trash_into_active_batch
 
     # Inside a recorded run (``_records_run``) a subtitle goes into its
@@ -339,15 +337,7 @@ def _trash_path(path: str) -> bool:
         resolved = _resolve_trash_dir(path, trash_setting)
         date_str = datetime.date.today().isoformat()
         dest_dir = os.path.join(resolved, "trash", date_str)
-        os.makedirs(dest_dir, exist_ok=True)
-        dest = os.path.join(dest_dir, os.path.basename(path))
-        if os.path.exists(dest):
-            # The trash is flat, so two episodes of the same name from different
-            # season folders land on each other. A whole-second suffix was not
-            # enough: three files trashed inside one second overwrote each other.
-            stem, ext = os.path.splitext(dest)
-            dest = f"{stem}.{int(_time.time())}.{uuid.uuid4().hex[:8]}{ext}"
-        shutil.move(path, dest)
+        move_into_folder(path, dest_dir)
         return True
     except OSError as exc:
         logger.warning("Cleanup: could not trash %s: %s", path, exc)
@@ -480,9 +470,9 @@ def execute_language_filter(media_path: str, config: dict, dry_run: bool = False
             "aborted": "media_path unreachable",
         }
 
-    keep_languages: set[str] = set()
-    for lang in config.get("keep_languages", []) or []:
-        keep_languages.update(_get_language_tags(lang.lower()))
+    from remux import non_target_language
+
+    keep_languages = set(config.get("keep_languages", []) or [])
     if not keep_languages:
         # Audit C0-2: empty keep set would otherwise delete every
         # recognised sidecar in the library.
@@ -523,7 +513,7 @@ def execute_language_filter(media_path: str, config: dict, dry_run: bool = False
             kept += 1
             would_keep += 1
             continue
-        if lang.lower() in keep_languages or _is_sweep_owned(path, sweep_owned):
+        if non_target_language(lang, keep_languages) is None or _is_sweep_owned(path, sweep_owned):
             kept += 1
             would_keep += 1
             continue

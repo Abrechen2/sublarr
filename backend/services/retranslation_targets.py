@@ -6,9 +6,11 @@ import logging
 import os
 
 from security_utils import is_safe_path
+from services.sidecar_lookup import is_partial, matching_sidecars
 from services.sidecar_trash import get_trash_root, restore_batch
 from services.trash_actions import TrashBatch
 from translator.target_resolution import target_sidecar_patterns
+from utils.file_revision import file_sha256
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +37,20 @@ class RetranslationTargets:
             for fmt in ("ass", "srt")
             for pattern in target_sidecar_patterns(language, fmt)
         }
+        # Preserve the actual spelling for rollback. A main-track request
+        # never retires a distinct SDH, forced or other alternate track.
+        suffixes = {path.lower() for path in self.paths}
+        self.preserved: dict[str, str] = {}
+        for path, parsed in matching_sidecars(video, language):
+            if not parsed.modifiers and path.lower() in suffixes:
+                self.paths.add(path)
+            elif not is_partial(parsed):
+                # Only a requested retranslation may run beside an existing
+                # full alternate. Never let a later arrival inherit that right.
+                try:
+                    self.preserved[path] = file_sha256(path)
+                except OSError as exc:
+                    raise TargetConflictError(path, "cannot verify alternate subtitle") from exc
         self.video = video
         self.language = language
         self.batch = TrashBatch()
@@ -43,7 +59,12 @@ class RetranslationTargets:
     def guard(self):
         from translator.target_guard import protect_target
 
-        return protect_target(self.video, self.language, (e["trashed"] for e in self.batch.entries))
+        return protect_target(
+            self.video,
+            self.language,
+            (e["trashed"] for e in self.batch.entries),
+            preserved=self.preserved,
+        )
 
     def _safe_trash(self) -> bool:
         return not (
@@ -52,8 +73,9 @@ class RetranslationTargets:
         )
 
     def changed(self) -> bool:
-        """A sidecar appeared between staging and the worker starting."""
-        return any(os.path.lexists(path) for path in self.paths)
+        """Check the same targets at worker start and just before publication."""
+        with self.guard() as guard:
+            return guard.conflict() is not None
 
     def stage(self) -> None:
         try:

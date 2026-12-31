@@ -375,3 +375,19 @@ def test_db_undo_refuses_a_row_that_is_gone(client):
     resp = _undo(client, row_id)
     assert resp.status_code == 410
     assert resp.get_json()["code"] == "target_missing"
+
+
+@pytest.mark.parametrize("changed", ["target", "backup"])
+def test_sub_bak_checks_both_files_even_if_stat_is_unchanged(client, media, changed):
+    from pathlib import Path
+
+    row_id, sidecar, bak = _hi_removed(client, media)
+    path = Path(sidecar if changed == "target" else bak)
+    st = path.stat()
+    path.write_bytes(b"x" * st.st_size)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    before = _read(sidecar), _read(bak)
+    resp = _undo(client, row_id)
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "changed_since"
+    assert (_read(sidecar), _read(bak)) == before

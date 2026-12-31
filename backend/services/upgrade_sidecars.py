@@ -7,10 +7,9 @@ longer fit. Observed 2026-12-04 on Horimiya after a WEB-DL was replaced by a
 Crunchyroll release.
 
 A sidecar counts as Sublarr's own when the database has a download row or an
-origin row for that video and language, and the file on disk was written at the time
-of that record. The records are kept per video and language, not per file: a
-same-named subtitle that Sonarr imported with the new release, or that the user put
-there, has another age and is left alone, and so is a file whose age cannot be read.
+origin row for that video and language and its recorded output digest matches.
+For older records without a digest, check the write time instead. A subtitle
+the user restored after the download is left alone even with the same timestamp.
 Anything without a record is left alone as well. The files go to
 the restorable subtitle trash and the languages are searched again; an embedded
 track of the new video counts as present on that search.
@@ -54,7 +53,7 @@ def _provenance(video_path: str):
     """(download rows, origin rows) Sublarr recorded for ``video_path``.
 
     Download rows: (language, format, subtitle_type, source, downloaded_at). Origin
-    rows (extractions and syncs of a genuine sidecar): the times per language.
+    rows: keep the latest origin per language so a restore supersedes an old download.
     """
     from config_language_data import normalize_language_code as canon
     from db.models.providers import SidecarOrigin, SubtitleDownload
@@ -81,37 +80,51 @@ def _provenance(video_path: str):
     downloads = [
         (lang, fmt, kind, source, at) for (lang, fmt, kind), (source, at) in newest.items()
     ]
-    origins: dict[str, list] = {}
-    for lang, at in db.session.query(SidecarOrigin.language, SidecarOrigin.recorded_at).filter(
-        SidecarOrigin.video_path == video_path
+    origins = {}
+    for lang, origin, at in (
+        db.session.query(SidecarOrigin.language, SidecarOrigin.origin, SidecarOrigin.recorded_at)
+        .filter(SidecarOrigin.video_path == video_path)
+        .order_by(SidecarOrigin.recorded_at, SidecarOrigin.id)
     ):
-        origins.setdefault(canon(lang), []).append(at)
+        origins[canon(lang)] = (origin, at)
     return downloads, origins
 
 
-def _is_sublarrs(sidecar: dict, downloads, origins) -> bool:
+def _is_sublarrs(sidecar: dict, downloads, origins, digest: str) -> bool:
     """Whether Sublarr itself wrote this very file.
 
     Provenance is per sidecar, not per language: a download row for ``.en.srt`` says
     nothing about a ``.en.forced.srt`` or a ``.en.ass`` the user put there, and a
-    subtitle saved by hand in the editor (source "manual") is the user's. The file must
-    also have been written when the record was made (see ``_written_with``).
+    subtitle saved by hand in the editor (source "manual") is the user's.
     """
     from config_language_data import normalize_language_code as canon
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+    from services.foreign_tracks.sidecars import _aware
 
     lang = canon(sidecar.get("language") or "")
     fmt = (sidecar.get("format") or "").lower().lstrip(".")
     modifier = sidecar.get("modifier")
     kind = modifier or "full"
-    mtime = _mtime(sidecar.get("path") or "")
-    if mtime is None:
-        return False  # unknowable: leave it
+    path = sidecar["path"]
+    origin, origin_at = origins.get(lang, (None, None))
     for d_lang, d_fmt, d_kind, source, at in downloads:
-        if d_lang == lang and d_fmt == fmt and d_kind == kind and source != "manual":
-            return _written_with(mtime, at)
-    # An extraction or a sync of a genuine sidecar is recorded by language only: it
-    # covers the full sidecar, never a forced/hearing-impaired variant.
-    return not modifier and any(_written_with(mtime, at) for at in origins.get(lang, ()))
+        if (d_lang, d_fmt, d_kind) != (lang, fmt, kind):
+            continue
+        if source == "manual" or (origin == "restored" and _aware(origin_at) >= _aware(at)):
+            return False
+        recorded = (
+            db.session.query(SubtitleHash.download_output_sha).filter_by(file_path=path).scalar()
+        )
+        if recorded:
+            return recorded == digest
+        return _written_with(_mtime(path), at)
+    # An extraction or sync is recorded by language only and covers full tracks.
+    return (
+        not modifier
+        and origin in {"extraction", "resync", "sweep"}
+        and _written_with(_mtime(path), origin_at)
+    )
 
 
 def quarantine_for_upgrade(video_path: str) -> int:
@@ -125,17 +138,29 @@ def quarantine_for_upgrade(video_path: str) -> int:
         from services.sidecar_scan import scan_subtitle_sidecars
         from services.sidecar_trash import trash_batch
         from services.suspect_sidecars import requeue_videos
+        from utils.file_revision import file_sha256
 
         downloads, origins = _provenance(video_path)
         if not downloads and not origins:
             return 0
-        stale = [
-            sidecar
-            for sidecar in scan_subtitle_sidecars(video_path)
-            if sidecar.get("language") and _is_sublarrs(sidecar, downloads, origins)
-        ]
+
+        stale = []
+        expected = {}
+        for sidecar in scan_subtitle_sidecars(video_path):
+            if not sidecar.get("language"):
+                continue
+            path = sidecar["path"]
+            try:
+                digest = file_sha256(path)
+            except OSError as exc:
+                logger.warning("upgrade: leaving %s in place: %s", path, exc)
+                continue
+            if _is_sublarrs(sidecar, downloads, origins, digest):
+                stale.append(sidecar)
+                expected[path] = digest
         moved = trash_batch(
-            [sidecar["path"] for sidecar in stale],
+            list(expected),
+            expected_sha256=expected,
             log_action="trashed",
             summary_key="upgrade_quarantined",
         )

@@ -76,10 +76,11 @@ def test_every_trash_batch_caller_asks_for_a_row(module, summary_key):
 
 def test_suspect_quarantine_records_one_row_with_its_batch(media):
     from services.suspect_sidecars import _trash
+    from utils.file_revision import file_sha256
 
     paths = _files(media, "Frieren - S01E02.de.srt")
-    with patch("services.suspect_sidecars._holds_flagged_bytes", return_value=True):
-        assert _trash(paths, notify=False) == paths
+    digests = {path: file_sha256(path) for path in paths}
+    assert _trash(paths, notify=False, expected_sha256=digests) == paths
     rows = _rows()
     assert [(r.action, r.summary_key) for r in rows] == [("trashed", "suspect_quarantined")]
     assert rows[0].undo_kind == "trash_batch"

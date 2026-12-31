@@ -158,3 +158,89 @@ def test_a_symlink_source_is_refused(tmp_path, links):
 
     assert not dst.exists()
     assert src.is_symlink()
+
+
+@pytest.mark.parametrize("changed", ["src", "dst"])
+def test_a_successful_copy_does_not_unlink_a_racing_replacement(tmp_path, changed):
+    import shutil
+
+    src, dst = tmp_path / "source.srt", tmp_path / "target.srt"
+    src.write_bytes(b"old")
+    copy = shutil.copyfileobj
+
+    def replace_during_copy(reader, writer):
+        copy(reader, writer)
+        incoming = tmp_path / "incoming"
+        incoming.write_bytes(b"new")
+        os.replace(incoming, src if changed == "src" else dst)
+
+    with (
+        patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")),
+        patch("utils.atomic_write.shutil.copyfileobj", side_effect=replace_during_copy),
+        pytest.raises(OSError),
+    ):
+        move_no_replace(str(src), str(dst))
+    assert src.read_bytes() == (b"new" if changed == "src" else b"old")
+    assert dst.read_bytes() == (b"old" if changed == "src" else b"new")
+
+
+@pytest.mark.parametrize("operation", ["via", "copy"])
+def test_exclusive_publication_keeps_an_existing_target(tmp_path, operation):
+    from pathlib import Path
+
+    from utils.atomic_write import atomic_copyfile, atomic_write_via
+
+    src, dst = tmp_path / "a.srt", tmp_path / "b.srt"
+    src.write_bytes(b"new")
+    dst.write_bytes(b"old")
+    with pytest.raises(FileExistsError):
+        if operation == "via":
+            atomic_write_via(str(dst), lambda p: Path(p).write_bytes(b"new"), replace=False)
+        else:
+            atomic_copyfile(str(src), str(dst), replace=False)
+    assert dst.read_bytes() == b"old"
+    assert src.read_bytes() == b"new"
+
+
+def test_preserved_mtime_edit_during_destination_check_is_never_unlinked(tmp_path, monkeypatch):
+    from utils import file_revision
+
+    src, dst = tmp_path / "source.ass", tmp_path / "target.ass"
+    src.write_bytes(b"old")
+    st = src.stat()
+    digest = file_revision.file_sha256
+
+    def change_during_check(path):
+        result = digest(path)
+        if path == str(dst):
+            src.write_bytes(b"new")
+            os.utime(src, ns=(st.st_atime_ns, st.st_mtime_ns))
+        return result
+
+    monkeypatch.setattr(file_revision, "file_sha256", change_during_check)
+    with (
+        patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")),
+        pytest.raises(OSError),
+    ):
+        move_no_replace(str(src), str(dst))
+    assert src.read_bytes() == b"new"
+    assert dst.read_bytes() == b"old"
+
+
+def test_cross_drive_move_retains_source_on_late_in_place_target_change(tmp_path):
+    src, dst = tmp_path / "source.ass", tmp_path / "target.ass"
+    src.write_bytes(b"old")
+
+    def rewrite(*_args, **_kwargs):
+        st = dst.stat()
+        dst.write_bytes(b"new")
+        os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    with (
+        patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")),
+        patch("utils.atomic_write.shutil.copystat", side_effect=rewrite),
+        pytest.raises(OSError),
+    ):
+        move_no_replace(str(src), str(dst))
+    assert src.read_bytes() == b"old"
+    assert dst.read_bytes() == b"new"

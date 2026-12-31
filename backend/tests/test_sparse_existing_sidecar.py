@@ -352,16 +352,18 @@ def test_sweep_requeues_a_sparse_finding(app_ctx):
 def test_a_full_srt_retires_the_sparse_ass_it_replaces(video):
     sparse = _write(video, ".de.ass", credits_only_ass())
     saved = _write(video, ".de.srt", full_srt(300))
-    with patch.object(suspect_sidecars, "_trash", side_effect=lambda paths: list(paths)) as trash:
+    with patch.object(suspect_sidecars, "_trash", return_value=[sparse]) as trash:
         suspect_sidecars.retire_sparse_siblings(saved, "de")
-    trash.assert_called_once_with([sparse])
+    trash.assert_called_once_with(
+        [sparse], expected_sha256={sparse: suspect_sidecars._file_digest(sparse)}
+    )
 
 
 def test_a_sparse_save_or_a_forced_save_retires_nothing(video):
     _write(video, ".de.ass", credits_only_ass())
     sparse_srt = _write(video, ".de.srt", credits_only_ass())
     forced = _write(video, ".de.forced.srt", full_srt(300))
-    with patch.object(suspect_sidecars, "_trash", side_effect=lambda paths: list(paths)) as trash:
+    with patch.object(suspect_sidecars, "_trash", return_value=[]) as trash:
         suspect_sidecars.retire_sparse_siblings(sparse_srt, "de")
         suspect_sidecars.retire_sparse_siblings(forced, "de")
     assert all(call.args == ([],) for call in trash.call_args_list)
@@ -370,6 +372,42 @@ def test_a_sparse_save_or_a_forced_save_retires_nothing(video):
 def test_a_full_sibling_is_never_retired(video):
     _write(video, ".de.ass", full_ass())
     saved = _write(video, ".de.srt", full_srt(300))
-    with patch.object(suspect_sidecars, "_trash", side_effect=lambda paths: list(paths)) as trash:
+    with patch.object(suspect_sidecars, "_trash", return_value=[]) as trash:
         suspect_sidecars.retire_sparse_siblings(saved, "de")
-    trash.assert_called_once_with([])
+    trash.assert_called_once_with([], expected_sha256={})
+
+
+def test_sparse_counts_and_requeue_do_not_survive_an_equal_size_replacement(video):
+    full = full_ass()
+    credits = credits_only_ass().ljust(len(full))
+    path = _write(video, ".de.ass", credits)
+    st = os.stat(path)
+    assert sparse_sidecar_reason(path, video)
+    with patch.object(suspect_sidecars, "requeue_videos"):
+        assert suspect_sidecars.requeue_sparse_sidecar(video, "de")
+        _write(video, ".de.ass", credits.replace(b"Card", b"Text"))
+        os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+        assert suspect_sidecars.requeue_sparse_sidecar(video, "de")
+    _write(video, ".de.ass", full)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert sparse_sidecar_reason(path, video) is None
+
+
+def test_sparse_sibling_actually_reaches_restorable_trash(app_ctx, video, tmp_path, monkeypatch):
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(tmp_path))
+    sparse = _write(video, ".de.ass", credits_only_ass())
+    saved = _write(video, ".de.srt", full_srt(300))
+    suspect_sidecars.retire_sparse_siblings(saved, "de")
+    assert not os.path.exists(sparse)
+    (trashed,) = (tmp_path / ".sublarr_trash").glob("*/*.de.ass")
+    assert trashed.read_bytes() == credits_only_ass()
+    assert (trashed.parent / "manifest.json").is_file()
+
+
+def test_full_language_variant_satisfies_wanted_alongside_sparse_file(video):
+    _write(video, ".de.ass", credits_only_ass())
+    _write(video, ".GER.SDH.ASS", full_ass())
+    assert suspect_sidecars.existing_ignoring_suspects(video, "de", "ass") == "ass"
+    assert suspect_sidecars.sparse_full_sidecar(video, "de") is None

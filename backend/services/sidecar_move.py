@@ -49,11 +49,26 @@ def episode_video_in_folder(video: str, season: int, episode: int) -> str | None
 
 
 def has_sidecar(video: str, language: str) -> bool:
-    """Whether ``video`` has a ``<name>.<language>.<ext>`` sidecar in any subtitle format."""
-    from services.wrong_episode_audit import _SIDECAR_FORMATS
+    """Block moves into any active variant of this language, in any supported format."""
+    from services.sidecar_lookup import matching_sidecars
 
-    stem = os.path.splitext(video)[0]
-    return any(os.path.lexists(f"{stem}.{language}.{ext}") for ext in _SIDECAR_FORMATS)
+    try:
+        return bool(matching_sidecars(video, language, occupancy=True))
+    except OSError as exc:
+        logger.warning("Cannot check subtitle destination %s: %s", video, exc)
+        return True
+
+
+def has_sidecar_for_path(sidecar: str, language: str) -> bool:
+    """Check the original slot again before moving a subtitle back on undo."""
+    from services.sidecar_lookup import matches_language
+    from subtitle_filename import parse_subtitle_filename
+
+    parsed = parse_subtitle_filename(sidecar)
+    if not parsed or parsed.is_backup or not matches_language(parsed.language, language):
+        return True
+    video = os.path.join(os.path.dirname(sidecar), parsed.base + ".mkv")
+    return has_sidecar(video, language)
 
 
 def destination_for(finding) -> str | None:
@@ -72,17 +87,19 @@ def destination_for(finding) -> str | None:
     return f"{os.path.splitext(target)[0]}.{finding.language}{extension}"
 
 
-def move_without_overwrite(source: str, destination: str) -> bool:
+def move_without_overwrite(
+    source: str, destination: str, *, expected_sha256: str | None = None
+) -> bool:
     """Move ``source`` to ``destination``; False, with both untouched, when ``destination`` exists.
 
     ``move_no_replace`` never replaces a file at the destination, also not one that
     appeared a moment ago, and where the share cannot hard-link it creates the
     destination exclusively instead of renaming over it.
     """
-    from utils.atomic_write import move_no_replace
+    from services.sidecar_trash import move_pair
 
     try:
-        move_no_replace(source, destination)
+        move_pair(source, destination, expected_sha256=expected_sha256)
     except FileExistsError:
         return False
     return True
@@ -115,9 +132,13 @@ def move_wrong_sidecar(finding) -> str | None:
             finding.sidecar,
             finding.video,
             reason,
+            expected_sha256=finding.sidecar_sha,
         )
         invalidate_cache()
-        if not move_without_overwrite(finding.sidecar, destination):
+        # A download in another format can arrive during the database write.
+        if destination_for(finding) != destination or not move_without_overwrite(
+            finding.sidecar, destination, expected_sha256=finding.sidecar_sha
+        ):
             return None
         logger.warning(
             "wrong-episode audit: %s moved to %s (the release names that episode)",
@@ -132,7 +153,12 @@ def move_wrong_sidecar(finding) -> str | None:
                 "from": os.path.basename(finding.sidecar),
                 "to": os.path.basename(destination),
             },
-            details={"from": finding.sidecar, "to": destination, "release": finding.release},
+            details={
+                "from": finding.sidecar,
+                "to": destination,
+                "release": finding.release,
+                "_moved_sha256": finding.sidecar_sha,
+            },
             undo_kind="sidecar_move",
             undo_ref=finding.sidecar,
         )

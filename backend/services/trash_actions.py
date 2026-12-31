@@ -108,17 +108,21 @@ class TrashBatch:
 
     def move(self, path: str) -> str | None:
         """Move ``path`` into the batch. Returns None, or why it stayed."""
+        from security_utils import is_safe_path
         from services.sidecar_trash import trash_sidecar
+        from utils.file_revision import file_sha256, require_content
 
-        if not self.accepts(path):
+        if not self.accepts(path) or not is_safe_path(self.batch_dir, self.media_path):
             return "The trash cannot keep this file"
         if not os.path.isfile(path):
             return "File not found"
         try:
+            digest = file_sha256(path)
             self._check_space(path)
             if len(self.entries) < MANIFEST_EXACT_UP_TO or self._since_manifest >= MANIFEST_EVERY:
                 planned = os.path.join(self.batch_dir, os.path.basename(path))
-                self._write_manifest({"original": path, "trashed": planned})
+                self._write_manifest({"original": path, "trashed": planned, "sha256": digest})
+            require_content(path, digest)
         except OSError as exc:
             logger.warning("trash: %s stays where it is: %s", path, exc)
             return str(exc)
@@ -126,7 +130,7 @@ class TrashBatch:
         if error:
             logger.warning("trash: could not trash %s: %s", path, error)
             return error
-        self.entries.append({"original": path, "trashed": trashed})
+        self.entries.append({"original": path, "trashed": trashed, "sha256": digest})
         self._since_manifest += 1
         return None
 
@@ -140,12 +144,9 @@ class TrashBatch:
             return
         if self._media_path is None:
             return  # never used: nothing was created
-        try:
-            shutil.rmtree(self.batch_dir)
-        except FileNotFoundError:
-            pass
-        except OSError as exc:
-            logger.debug("trash: could not drop empty batch %s: %s", self.batch_dir, exc)
+        from services.sidecar_trash import drop_empty_batch
+
+        drop_empty_batch(self.batch_dir)
 
     def undo_kwargs(self) -> dict:
         """``record_action`` undo arguments, or {} when nothing was moved."""
@@ -217,7 +218,7 @@ def trash_replaced_targets(paths: list[str], **record_kwargs) -> list[tuple[str,
     ``(path, why)`` for every target that stayed: the caller must then not
     retranslate, or the new file would overwrite it.
     """
-    existing = [p for p in paths if os.path.exists(p)]
+    existing = [p for p in paths if os.path.lexists(p)]
     if not existing:
         return []
     batch, failed = trash_files(existing)

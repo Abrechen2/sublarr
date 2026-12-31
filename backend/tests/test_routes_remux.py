@@ -724,7 +724,7 @@ class TestRestoreBackup:
             patch("routes.remux.is_safe_path", return_value=True),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("remux.backup_cleanup.read_origin", return_value="/media/Show A/ep.mkv"),
-            patch("routes.remux.os.replace") as mock_replace,
+            patch("remux.backup_cleanup.restore_backup_file") as mock_restore,
         ):
             rv = client.post(
                 "/api/v1/remux/backups/restore",
@@ -732,7 +732,7 @@ class TestRestoreBackup:
             )
 
         assert rv.status_code == 409
-        mock_replace.assert_not_called()
+        mock_restore.assert_not_called()
 
     def test_restore_success(self, client):
         with (
@@ -741,7 +741,7 @@ class TestRestoreBackup:
             patch("routes.remux.is_safe_path", return_value=True),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("remux.backup_cleanup.read_origin", return_value="/media/ep.mkv"),
-            patch("routes.remux.os.replace") as mock_replace,
+            patch("remux.backup_cleanup.restore_backup_file") as mock_restore,
         ):
             rv = client.post(
                 "/api/v1/remux/backups/restore",
@@ -753,7 +753,7 @@ class TestRestoreBackup:
         assert data["restored"] == "/media/ep.mkv"
         assert data["backup_removed"] == "/safe/trash/ep.bak"
         assert data["sidecars_deleted"] == 0
-        mock_replace.assert_called_once_with("/safe/trash/ep.bak", "/media/ep.mkv")
+        mock_restore.assert_called_once_with("/safe/trash/ep.bak", "/media/ep.mkv")
 
     def test_restore_os_error(self, client):
         with (
@@ -762,7 +762,7 @@ class TestRestoreBackup:
             patch("routes.remux.is_safe_path", return_value=True),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("remux.backup_cleanup.read_origin", return_value="/media/ep.mkv"),
-            patch("routes.remux.os.replace", side_effect=OSError("disk full")),
+            patch("remux.backup_cleanup.restore_backup_file", side_effect=OSError("disk full")),
         ):
             rv = client.post(
                 "/api/v1/remux/backups/restore",
@@ -779,7 +779,7 @@ class TestRestoreBackup:
             patch("routes.remux.is_safe_path", return_value=True),
             patch("routes.remux.os.path.exists", return_value=True),
             patch("remux.backup_cleanup.read_origin", return_value="/media/ep.mkv"),
-            patch("routes.remux.os.replace"),
+            patch("remux.backup_cleanup.restore_backup_file"),
             patch("routes.remux._purge_sidecars_for_video", return_value=3),
         ):
             rv = client.post(

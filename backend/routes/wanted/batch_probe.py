@@ -14,7 +14,6 @@ path stay in lock-step. This module only owns:
 """
 
 import logging
-import os
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -83,18 +82,16 @@ def _update_item_db_state(item_id: int, file_path: str, target_lang: str | None)
     Bumps `found` when the target-language file is present, `extracted` when only
     source-language subs were extracted (translation still needed).
     """
+    from config import get_settings
     from db.wanted import update_existing_sub
-    from translator import get_output_path_for_lang
+    from translator import detect_existing_target_for_lang
 
-    target_ass = get_output_path_for_lang(file_path, "ass", target_lang)
-    target_srt = get_output_path_for_lang(file_path, "srt", target_lang)
-    if os.path.exists(target_ass):
-        update_existing_sub(item_id, "ass")
-        logger.info("[batch-probe] item %d: target-lang ASS found", item_id)
-        _bump_probe_state_counter("found")
-    elif os.path.exists(target_srt):
-        update_existing_sub(item_id, "srt")
-        logger.info("[batch-probe] item %d: target-lang SRT found", item_id)
+    found = detect_existing_target_for_lang(
+        file_path, target_lang or get_settings().target_language
+    )
+    if found:
+        update_existing_sub(item_id, found)
+        logger.info("[batch-probe] item %d: target-lang %s found", item_id, found)
         _bump_probe_state_counter("found")
     else:
         # Source-lang subs extracted, need translation

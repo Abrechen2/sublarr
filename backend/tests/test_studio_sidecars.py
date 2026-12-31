@@ -52,3 +52,14 @@ def test_studio_is_excluded_from_duplicate_and_stream_candidates(tmp_path):
         str(video), ["de"], SimpleNamespace(mode=MODE_ONE, sidecar_policy=SIDECAR_DROP)
     )
     assert all(f.read_text() == TEXT for f in paths)
+
+
+def test_wanted_export_recognizes_aliases_and_case_without_confusing_roles(tmp_path):
+    video = tmp_path / "Film.mkv"
+    video.touch()
+    (tmp_path / "Film.studio.GER.FORCED.SRT").write_text(TEXT)
+    assert wanted_export(video, "de", "forced") == "srt"
+    assert wanted_export(video, "de", "full") is None
+    (tmp_path / "Film.studio.DEU.SRT").write_text(TEXT)
+    assert wanted_export(video, "de", "full") == "srt"
+    assert wanted_export(video, "fr", "full") is None

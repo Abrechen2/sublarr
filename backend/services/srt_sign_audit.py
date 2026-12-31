@@ -199,11 +199,11 @@ def _video_of(sidecar: str) -> str | None:
 def _backup(path: str) -> str | None:
     """Keep the original: the single-slot ``.bak``, or a uniquely named dated copy when that
     is taken. Returns the backup's path once it is verified equal to the original."""
-    import filecmp
-    import shutil
     import uuid
 
     from subtitle_filename import bak_dir_for, bak_path_for, find_existing_bak
+    from utils.atomic_write import atomic_copyfile
+    from utils.file_revision import file_sha256
 
     try:
         if find_existing_bak(path) is None:
@@ -215,10 +215,7 @@ def _backup(path: str) -> str | None:
                 bak_dir_for(path), f"{base}.signs{stamp}-{uuid.uuid4().hex[:8]}.bak{ext}"
             )
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copy2(path, target)
-        if not filecmp.cmp(path, target, shallow=False):
-            os.unlink(target)
-            return None
+        atomic_copyfile(path, target, replace=False, source_sha256=file_sha256(path))
         return target
     except OSError as exc:
         logger.warning("sign-cue clean: no backup of %s: %s", path, exc)
@@ -260,7 +257,7 @@ def clean_sidecar(path: str, positions: set[int], sha256: str) -> str:
     if backup is None:
         return "no_backup"
     try:
-        atomic_write_bytes(path, cleaned.encode("utf-8"))
+        atomic_write_bytes(path, cleaned.encode("utf-8"), expected_sha256=digest)
     except OSError as exc:
         logger.warning("sign-cue clean: could not write %s: %s", path, exc)
         return "failed"

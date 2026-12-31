@@ -109,6 +109,7 @@ class AgreementFinding:
     # A string: a nanosecond timestamp exceeds 2**53, which JavaScript cannot hold as a number.
     culprit_mtime_ns: str | None = None
     culprit_size: int | None = None
+    culprit_sha256: str | None = None
     #: Synopsis evidence only: the episode the sidecar reads like and both scores.
     synopsis: dict | None = None
 
@@ -319,6 +320,7 @@ def _finding(video: str, verdict: Verdict, duration_s: float | None) -> Agreemen
         duration_s=round(duration_s, 1) if duration_s else None,
         culprit_mtime_ns=token[0],
         culprit_size=token[1],
+        culprit_sha256=culprit.sha256 or None,
         synopsis=verdict.detail,
     )
 
@@ -495,18 +497,17 @@ def _twin_stands(twin: str, budget: list[int]) -> bool:
     return not (judged.pending or judged.verdicts or judged.unclear)
 
 
-def _twins_of_last_pass(videos: list[str], budget: list[int]) -> dict[str, dict[str, str]]:
+def _twins_of_last_pass(
+    videos: list[str], budget: list[int], findings: list[dict]
+) -> dict[str, dict[str, str]]:
     """``{video: {sidecar: twin video}}`` the last pass named, where the copy still stands.
 
     The re-check of a requeue reads the picked videos alone and cannot see the other
     episode, so it takes the twin from the last result and reads that one video to
     confirm that it still holds the same dialogue.
     """
-    from services import audit_jobs
-
-    last = (audit_jobs.language_agreement.state()["last"] or {}).get("result") or {}
     out: dict[str, dict[str, str]] = {}
-    for finding in last.get("findings") or []:
+    for finding in findings:
         video, twin = finding.get("video"), finding.get("twin_of")
         if video not in videos or not twin:
             continue
@@ -523,9 +524,9 @@ def _twins_of_last_pass(videos: list[str], budget: list[int]) -> dict[str, dict[
     return out
 
 
-def _is_the_scanned_file(path: str, exact: dict) -> bool:
+def _is_the_scanned_file(path: str, sha256: str, exact: dict) -> bool:
     """Whether ``path`` is the file the finding named, unchanged since the scan."""
-    if exact.get("path") != path:
+    if exact.get("path") != path or exact.get("sha256", sha256) != sha256:
         return False
     try:
         stat = os.stat(path)
@@ -550,17 +551,23 @@ def requeue_findings(
     another one.
 
     ``exact`` optionally maps a picked pair to the finding's ``path`` (and ``mtime_ns``,
-    ``size``): the pair then only counts when the culprit is still that very file,
+    ``size``, ``sha256``): the pair only counts when the culprit is still that very file,
     unchanged, so a language never resolves to some other sidecar than the one shown.
     """
+    from services import audit_jobs
     from services.sidecar_trash import trash_batch
     from services.suspect_sidecars import requeue_videos
 
     videos = _library_videos_among({video for video, _language in chosen})
     budget = [len(videos) * _REQUEUE_EXTRACTS_PER_VIDEO]
-    twins = _twins_of_last_pass(videos, budget)
+    last = (audit_jobs.language_agreement.state()["last"] or {}).get("result") or {}
+    findings = last.get("findings") or []
+    twins = _twins_of_last_pass(videos, budget, findings)
+    # Older clients omit the digest. Use the same scan that supplied their list.
+    displayed = {f["culprit"]: f["culprit_sha256"] for f in findings if f.get("culprit_sha256")}
     witness = SynopsisWitness()
     paths: dict[tuple[str, str], str] = {}
+    digests: dict[str, str] = {}
     for video in videos:
         try:
             judged = _evidence_for(video, budget, twins.get(video), witness=witness)
@@ -568,20 +575,25 @@ def requeue_findings(
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
             continue
         for verdict in judged.verdicts:  # the reference side is never touched
-            pair = (video, verdict.culprit.language)
-            if (
-                exact
-                and pair in exact
-                and not _is_the_scanned_file(verdict.culprit.path, exact[pair])
-            ):
+            culprit = verdict.culprit
+            pair = (video, culprit.language)
+            if not culprit.sha256:
                 continue
-            paths[pair] = verdict.culprit.path
+            if exact and pair in exact:
+                token = exact[pair]
+                if "sha256" not in token and culprit.path in displayed:
+                    token = {**token, "sha256": displayed[culprit.path]}
+                if not _is_the_scanned_file(culprit.path, culprit.sha256, token):
+                    continue
+            paths[pair] = culprit.path
+            digests[culprit.path] = culprit.sha256
     wanted = sorted({pair for pair in chosen if pair in paths})
     moved = set(
         trash_batch(
             [paths[pair] for pair in wanted],
             log_action="requeued",
             summary_key="language_mismatch_requeued",
+            expected_sha256=digests,
         )
     )
     pairs = [pair for pair in wanted if paths[pair] in moved]

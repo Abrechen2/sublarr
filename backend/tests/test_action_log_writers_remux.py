@@ -91,7 +91,7 @@ def test_restore_and_delete_record_their_rows(client, spy):
         patch("routes.remux.is_safe_path", return_value=True),
         patch("routes.remux.os.path.exists", return_value=True),
         patch("remux.backup_cleanup.read_origin", return_value="/media/ep.mkv"),
-        patch("routes.remux.os.replace"),
+        patch("remux.backup_cleanup.restore_backup_file"),
         patch("routes.remux.os.remove"),
     ):
         client.post(

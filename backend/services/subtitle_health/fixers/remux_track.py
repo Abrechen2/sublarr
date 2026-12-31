@@ -12,10 +12,11 @@ import os
 import subprocess
 import tempfile
 
-from remux import _inherit_file_mode, _make_backup, _new_remux_temp, _safe_arg_path
+from remux import _make_backup, _new_remux_temp, _replace_with_backup, _safe_arg_path, file_identity
 from services.subtitle_health.fixers.common import FixValidationError
 from services.subtitle_health.fixers.repair_escapes import repair_bytes
 from services.subtitle_health.raw_io import extract_track_raw
+from utils.file_revision import file_sha256
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,8 @@ def apply(
     if (codec or "").lower() not in _TEXT_CODECS:
         return {"changed": False, "reason": f"unsupported codec for remux: {codec}"}
 
+    identity = file_identity(video_path)
+    original_hash = file_sha256(video_path)
     info = _mkvmerge_identify(video_path)
     sub_ids = _subtitle_track_ids(info)
     if sub_index >= len(sub_ids):
@@ -137,11 +140,11 @@ def apply(
             return {"changed": False, "reason": "mkvmerge failed"}
 
         _validate_remux(video_path, out_path)
-        # mkstemp created the output 0600; take the original's mode while it is
-        # still in place, so the media server can keep playing the video.
-        _inherit_file_mode(video_path, out_path)
+        fixed_hash = file_sha256(out_path)
+        if file_sha256(video_path) != original_hash:
+            return {"changed": False, "reason": "video changed during remux"}
         backup = _make_backup(video_path, use_reflink=False)
-        os.replace(out_path, video_path)
+        _replace_with_backup(video_path, out_path, backup, identity)
         out_path = ""
 
         fix_id = store.record_fix(
@@ -150,8 +153,8 @@ def apply(
             action="remux_track",
             target_path=video_path,
             trashed_original_path=backup,
-            original_hash="",
-            fixed_hash="",
+            original_hash=original_hash,
+            fixed_hash=fixed_hash,
             reversible=True,
         )
         return {"changed": True, "fix_id": fix_id, "status": "resolved"}

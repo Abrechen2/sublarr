@@ -125,6 +125,7 @@ def _ctx(video, *, upgrade=True, score=40):
 
 @pytest.fixture
 def _step1_side_effects():
+    from services.subtitle_versions import backup_before_change
     from wanted_search import process as proc
 
     with (
@@ -136,7 +137,9 @@ def _step1_side_effects():
         patch.object(proc, "verify_dubtitle_on_keep", return_value=True),
         patch.object(proc, "_try_auto_sync"),
         patch("nfo_export.maybe_write_nfo"),
-        patch("services.subtitle_restore.backup_before_replace") as backup,
+        patch(
+            "services.subtitle_versions.backup_before_change", wraps=backup_before_change
+        ) as backup,
         patch("db.quality.is_user_modified", return_value=False) as guard,
         patch("db.quality.clear_user_modified"),
         patch("db.providers.get_latest_download_id", return_value=None),

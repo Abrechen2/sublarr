@@ -20,7 +20,6 @@ Safety rules:
 from __future__ import annotations
 
 import errno
-import filecmp
 import logging
 import os
 import shutil
@@ -34,6 +33,7 @@ from subtitle_filename import (
     version_dir_for,
     version_path_for,
 )
+from utils.file_revision import file_sha256, regular_stat, require_content
 
 logger = logging.getLogger(__name__)
 
@@ -95,7 +95,8 @@ def version_created_at(path: str) -> float | None:
 
 def _same_content(a: str, b: str) -> bool:
     try:
-        return filecmp.cmp(a, b, shallow=False)
+        # filecmp caches even deep comparisons by size and mtime.
+        return file_sha256(a) == file_sha256(b)
     except OSError:
         return False
 
@@ -113,14 +114,22 @@ def _new_version_path(active_path: str) -> str:
     return version_path_for(active_path, stamp.strftime(VERSION_STAMP_FORMAT))
 
 
-def _copy_backup(src: str, dst: str) -> None:
+def _copy_backup(
+    src: str, dst: str, *, replacing: str | None = None, source_digest: str | None = None
+) -> None:
     """Atomic copy of ``src`` to ``dst`` that keeps ``src``'s mtime."""
     from utils.atomic_write import atomic_copyfile
 
-    st = os.stat(src)
+    st = regular_stat(src)
     os.makedirs(os.path.dirname(dst), exist_ok=True)
     ensure_space(os.path.dirname(dst), st.st_size)
-    atomic_copyfile(src, dst)
+    atomic_copyfile(
+        src,
+        dst,
+        replace=replacing is not None,
+        expected_sha256=replacing,
+        source_sha256=source_digest or file_sha256(src),
+    )
     try:
         os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
     except OSError as exc:  # the copy is good; only the undo chain loses its mtime
@@ -217,13 +226,17 @@ def restore_version(active_path: str, version_path: str) -> dict:
     if not os.path.isfile(version_path):
         raise RestoreError("The backup version no longer exists", http_status=404)
     try:
-        if os.path.isfile(active_path):
-            if _same_content(version_path, active_path):
+        source_digest = file_sha256(version_path)
+        replacing = None
+        if os.path.lexists(active_path):
+            replacing = file_sha256(active_path)
+            if source_digest == replacing:
                 return {"status": "restored", "path": active_path, "swapped": False}
-            snapshot_version(active_path, keep=(version_path,))
+            current = snapshot_version(active_path, keep=(version_path,))
+            require_content(current, replacing)
         directory = os.path.dirname(active_path)
         ensure_space(directory, os.path.getsize(version_path))
-        _copy_backup(version_path, active_path)
+        _copy_backup(version_path, active_path, replacing=replacing, source_digest=source_digest)
     except OSError as exc:
         logger.warning("versions: restore of %s failed: %s", active_path, exc)
         raise RestoreError(f"Could not restore backup: {exc}") from exc

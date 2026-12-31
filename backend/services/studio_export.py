@@ -13,8 +13,10 @@ import pysubs2
 
 from subtitle_tags import valid_tag
 from utils.atomic_write import move_no_replace
+from utils.file_revision import file_sha256, video_revision
 
 _guard = Lock()
+_MAX_EXPORT_BYTES = 5_000_000
 
 
 class ChangedError(Exception):
@@ -32,7 +34,7 @@ def target_for(media, language, role, fmt):
     return media.with_name(f"{media.stem}.studio.{language}{suffix}.{fmt}")
 
 
-def _revision(file):
+def _revision(file, *, sidecar=False):
     if file.is_symlink():
         raise ChangedError
     if not file.exists():
@@ -40,11 +42,21 @@ def _revision(file):
     if not file.is_file():
         raise ChangedError
     stat = file.stat()
-    return f"{stat.st_ino}-{stat.st_size}-{stat.st_mtime_ns}"
+    try:
+        if not sidecar:
+            # Keep the legacy prefix for receipts already issued. Bounded
+            # reads are enough to notice a changed container without scanning GBs.
+            device, inode, size, mtime, sample, ctime = video_revision(str(file))
+            return f"{inode}-{size}-{mtime}:{device}-{ctime}-{sample}"
+        if stat.st_size > _MAX_EXPORT_BYTES:
+            raise ChangedError
+        return f"{stat.st_ino}-{stat.st_size}-{stat.st_mtime_ns}:{file_sha256(str(file))}"
+    except OSError as exc:
+        raise ChangedError from exc
 
 
 def _fingerprint(media, target):
-    return [_revision(media), _revision(target)]
+    return [_revision(media), _revision(target, sidecar=True)]
 
 
 def _write(target, content, check, new):
@@ -81,6 +93,7 @@ def export(media, config, body):
 
     with _guard:
         version = _fingerprint(media, target)
+        current_digest = version[1].partition(":")[2] if version[1] else None
         if operation == "inspect":
             return {"name": target.name, "version": version, "exists": version[1] is not None}
         if operation == "undo":
@@ -93,10 +106,10 @@ def export(media, config, body):
             info = json.loads(receipt.read_text())
             if (
                 info["target"] != str(target)
-                or info["media"] != version[0]
+                or not version[0]
+                or info["media"] not in (version[0], version[0].partition(":")[0])
                 or version[1] is None
-                or target.stat().st_size > 5000000
-                or _digest(target.read_bytes()) != info["after"]
+                or current_digest != info["after"]
             ):
                 raise ChangedError
             if info["before"] is None:
@@ -113,10 +126,15 @@ def export(media, config, body):
             raise ValueError("Unknown operation")
         unchanged(body.get("version"))
         exists = version[1] is not None
-        if exists and (body.get("replace") is not True or target.stat().st_size > 5000000):
+        if exists and body.get("replace") is not True:
             raise ChangedError
         text = body.get("content")
-        if not isinstance(text, str) or not text or len(text.encode()) > 5000000 or "\x00" in text:
+        if (
+            not isinstance(text, str)
+            or not text
+            or len(text.encode()) > _MAX_EXPORT_BYTES
+            or "\x00" in text
+        ):
             raise ValueError("Invalid content")
         parsed = pysubs2.SSAFile.from_string(text, format_=body["format"])
         if not parsed.events or any(e.end <= e.start for e in parsed if not e.is_comment):
@@ -127,11 +145,13 @@ def export(media, config, body):
         before = None
         if exists:
             old = target.read_bytes()
+            before = _digest(old)
+            if before != current_digest:
+                raise ChangedError
             backup = root / (token + ".bak")
             backup.write_bytes(old)
             if backup.read_bytes() != old:
                 raise OSError("Backup verification failed")
-            before = _digest(old)
         receipt = root / (token + ".json")
         receipt.write_text(
             json.dumps(
@@ -178,21 +198,24 @@ def wanted_export(video_path, language, subtitle_type):
     """Recognise only complete, unambiguous Studio exports without granting cleanup rights."""
     from providers.format_validator import _validate_subtitle_content, detect_format_from_content
     from services.foreign_tracks.sidecars import _usable
-    from subtitle_tags import valid_tag
+    from services.sidecar_lookup import matching_sidecars
 
     if not valid_tag(language) or subtitle_type not in {"full", "forced"}:
         return None
     media = Path(video_path)
-    role = "forced" if subtitle_type == "forced" else "dialog"
+    candidates = matching_sidecars(str(media.with_name(media.stem + ".studio.mkv")), language)
+    if not candidates or has_studio_video(media):
+        return None
+    modifiers = ("forced",) if subtitle_type == "forced" else ()
     for fmt in ("ass", "srt"):
-        path = target_for(media, language, role, fmt)
-        if path.is_symlink() or not path.is_file() or has_studio_video(media):
-            continue
-        if role == "dialog":
-            if _usable(str(path), fmt):
-                return fmt
-        else:
-            data = path.read_bytes()
+        for path, parsed in candidates:
+            if parsed.extension != fmt or parsed.modifiers != modifiers:
+                continue
+            if subtitle_type == "full":
+                if _usable(path, fmt):
+                    return fmt
+                continue
+            data = Path(path).read_bytes()
             if (
                 _validate_subtitle_content(data, fmt)[0]
                 and detect_format_from_content(data).value == fmt

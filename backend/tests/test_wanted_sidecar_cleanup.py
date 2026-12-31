@@ -233,3 +233,15 @@ def test_same_named_sidecars_from_different_folders_all_survive_in_the_trash(cli
     trashed = [Path(f["trashed"]) for f in manifest["files"]]
     assert len(set(trashed)) == 3, trashed
     assert sorted(p.read_bytes() for p in trashed) == sorted(contents)
+
+
+def test_other_cuts_and_backups_are_never_wanted_cleanup_candidates(client, media):
+    video = media / "Film.mkv"
+    video.touch()
+    for suffix in ("fr.bak.srt", "fr.extra.de.srt", "en.directors.cut.srt", "GER.SRT"):
+        video.with_suffix("." + suffix).write_bytes(_SRT)
+    _extracted_item(client, video, "de")
+
+    response = client.post("/api/v1/wanted/cleanup", json={"dry_run": True})
+
+    assert response.get_json()["deleted"] == []

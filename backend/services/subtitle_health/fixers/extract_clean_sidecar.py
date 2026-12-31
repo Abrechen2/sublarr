@@ -4,39 +4,52 @@ from __future__ import annotations
 
 import os
 
-from services.subtitle_health.fixers.common import atomic_write_bytes
+from services.subtitle_health.fixers.common import atomic_write_bytes, read_revision
 from services.subtitle_health.fixers.repair_escapes import repair_bytes
 from services.subtitle_health.raw_io import extract_track_raw, md5_bytes
 
-_LANG3 = {"ger": "de", "deu": "de", "eng": "en"}
-
 
 def _lang2(lang: str) -> str:
-    n = (lang or "und").lower().split("-")[0]
-    return _LANG3.get(n, n)
+    from config_language_data import normalize_language_code
+
+    return normalize_language_code(lang or "und")
 
 
 def apply(video_path: str, *, sub_index: int, codec: str, lang: str, finding_id=None) -> dict:
+    from services.sidecar_lookup import is_partial, matching_sidecars
     from services.subtitle_health import store
+    from subtitle_tags import valid_tag
 
     lang2 = _lang2(lang)
+    if not valid_tag(lang2):
+        return {"changed": False, "reason": "invalid language tag"}
     base, _ = os.path.splitext(video_path)
     out_path = f"{base}.{lang2}.srt"
 
     raw = extract_track_raw(video_path, sub_index, codec)
     fixed = repair_bytes(raw, codec)
 
-    if os.path.exists(out_path):
-        with open(out_path, "rb") as fh:
-            existing_hash = md5_bytes(fh.read())
-        if not _is_prior_artifact(out_path, existing_hash):
-            return {
-                "changed": False,
-                "reason": "would overwrite foreign sidecar",
-                "target_path": out_path,
-            }
-
-    atomic_write_bytes(out_path, fixed)
+    conflict = {
+        "changed": False,
+        "reason": "would overwrite foreign sidecar",
+        "target_path": out_path,
+    }
+    previous = None
+    for path, parsed in matching_sidecars(video_path, lang2, occupancy=True):
+        if is_partial(parsed):
+            continue
+        if path != out_path:
+            return conflict
+        previous = read_revision(path)
+        if previous is None or not _is_prior_artifact(path, md5_bytes(previous.data)):
+            return conflict
+    if previous is not None and read_revision(out_path) != previous:
+        return conflict
+    try:
+        if not atomic_write_bytes(out_path, fixed, replace=previous is not None, previous=previous):
+            return conflict
+    except FileExistsError:
+        return conflict
     fix_id = store.record_fix(
         finding_id=finding_id,
         fixer="extract_clean_sidecar",

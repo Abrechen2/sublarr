@@ -96,6 +96,7 @@ export function LanguageAgreementPanel({ language }: { language: string }) {
         path: f.culprit,
         mtime_ns: f.culprit_mtime_ns,
         size: f.culprit_size,
+        sha256: f.culprit_sha256 ?? undefined,
       }))
 
   return (

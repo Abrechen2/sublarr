@@ -217,3 +217,58 @@ def test_retention_purges_an_old_version(sidecar):
     assert ref in result["deleted"]
     assert not os.path.exists(ref)
     assert _read(sidecar) == _V0
+
+
+def test_equal_stat_does_not_reuse_a_cached_comparison(sidecar):
+    from services.subtitle_versions import snapshot_version
+
+    first = snapshot_version(sidecar)
+    assert snapshot_version(sidecar) == first
+    st = os.stat(sidecar)
+    newer = _V0.replace("Hallo", "Hello")
+    _write(sidecar, newer)
+    os.utime(sidecar, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    second = snapshot_version(sidecar)
+    assert _read(second) == newer
+    assert _read(first) == _V0
+
+
+def test_version_changing_during_copy_is_never_published(sidecar, monkeypatch):
+    import shutil
+
+    from services.subtitle_restore import RestoreError
+    from services.subtitle_versions import restore_version, snapshot_version
+
+    version = snapshot_version(sidecar)
+    _write(sidecar, _V2)
+    copy = shutil.copyfileobj
+
+    def change_during_copy(reader, writer):
+        copy(reader, writer)
+        if reader.name == version:
+            _write(version, _V3)
+
+    monkeypatch.setattr(shutil, "copyfileobj", change_during_copy)
+    with pytest.raises(RestoreError):
+        restore_version(sidecar, version)
+    assert _read(sidecar) == _V2
+
+
+def test_version_replaced_while_preserving_active_is_not_installed(sidecar, monkeypatch):
+    from services import subtitle_versions
+    from services.subtitle_restore import RestoreError
+
+    snapshot = subtitle_versions.snapshot_version
+    version = snapshot(sidecar)
+    _write(sidecar, _V2)
+
+    def preserve(*args, **kwargs):
+        result = snapshot(*args, **kwargs)
+        _write(version, _V3)
+        return result
+
+    monkeypatch.setattr(subtitle_versions, "snapshot_version", preserve)
+    with pytest.raises(RestoreError):
+        subtitle_versions.restore_version(sidecar, version)
+    assert _read(sidecar) == _V2 and _read(version) == _V3

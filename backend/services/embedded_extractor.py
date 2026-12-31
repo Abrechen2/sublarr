@@ -215,26 +215,12 @@ def _sidecar_matches_tag(path: str, language: str, log_label: str) -> bool:
 
 
 def _full_ass_sidecar_for(file_path: str, language: str) -> str | None:
-    """An .ass next to ``file_path`` named with any code of ``language`` and no modifier.
+    """A styled full track, including aliases, already covers an embedded SRT."""
+    from services.sidecar_lookup import is_partial, matching_sidecars
 
-    ``Show.de.ass``, ``Show.ger.ass`` and ``Show.deu.ass`` all qualify for
-    "ger"; ``Show.de.forced.ass`` does not — a forced-only file is no full
-    subtitle.
-    """
-    import glob
-
-    from config_language_data import normalize_language_code
-
-    base = os.path.splitext(file_path)[0]
-    wanted = normalize_language_code(language)
-    for candidate in sorted(glob.glob(f"{glob.escape(base)}.*.ass")):
-        tokens = candidate[len(base) + 1 : -len(".ass")].split(".")
-        if (
-            len(tokens) == 1
-            and normalize_language_code(tokens[0]) == wanted
-            and _has_dialogue(candidate)
-        ):
-            return candidate
+    for path, parsed in matching_sidecars(file_path, language):
+        if parsed.extension in ("ass", "ssa") and not is_partial(parsed) and _has_dialogue(path):
+            return path
     return None
 
 
@@ -288,8 +274,7 @@ def _sparse_full_track(path: str, video_path: str, stream_info: dict) -> str | N
 def _quarantine_mislabelled_sidecar(path: str, log_label: str) -> None:
     """Move a sidecar whose content contradicts its name into the trash.
 
-    Recoverable like every other trash move. If the move fails the file stays
-    and the caller extracts over it, which is the same end state.
+    If the move fails, keep the file and leave the embedded track in place.
     """
     if _trash_path(path):
         logger.info("[%s]: trashed mislabelled sidecar %s", log_label, path)
@@ -406,11 +391,8 @@ def extract_streams(
     Duplicate (lang, fmt) combinations are collapsed: only the first
     occurrence is extracted; the rest stay in the container untouched.
     """
-    from ass_utils import (
-        extract_subtitle_stream,
-        get_legacy_subtitle_stream_output_path,
-        get_subtitle_stream_output_path,
-    )
+    from ass_utils import extract_subtitle_stream, get_subtitle_stream_output_path
+    from services.sidecar_lookup import is_partial, matching_sidecars
 
     any_extracted = False
     streams_to_remove: list[tuple[int, int]] = []
@@ -427,25 +409,23 @@ def extract_streams(
         # spring-2026 extractor had written the first foreign track under the
         # target-language name, and the name alone made the pipeline report an
         # ARABIC ``.de.srt`` as the German output on every pass for a week.
-        # A rejected file is moved to the trash; if that move fails it is
-        # overwritten by the fresh extract below — it is never adopted.
+        # Check all spellings before extracting. A failed quarantine
+        # must neither lead to an overwrite nor cause a second copy.
         adopt = False
-        if os.path.exists(out):
-            if _sidecar_matches_tag(out, stream_info["language"], log_label):
+        blocked = os.path.islink(out)
+        for candidate, parsed in matching_sidecars(file_path, stream_info["language"]):
+            if parsed.extension != stream_info["format"] or is_partial(parsed):
+                continue
+            if _sidecar_matches_tag(candidate, stream_info["language"], log_label):
+                out = candidate
                 adopt = True
-            else:
-                _quarantine_mislabelled_sidecar(out, log_label)
-        if not adopt:
-            # A sidecar written before the code was canonicalised carries the
-            # raw container tag. Accept it as-is: re-extracting under the new
-            # name would put the same track on disk twice.
-            legacy = get_legacy_subtitle_stream_output_path(file_path, stream_info)
-            if legacy != out and os.path.exists(legacy):
-                if _sidecar_matches_tag(legacy, stream_info["language"], log_label):
-                    out = legacy
-                    adopt = True
-                else:
-                    _quarantine_mislabelled_sidecar(legacy, log_label)
+                break
+            # Only quarantine the main file, never e.g. an SDH variant.
+            if not parsed.modifiers:
+                _quarantine_mislabelled_sidecar(candidate, log_label)
+            blocked |= os.path.lexists(candidate)
+        if not adopt and blocked:
+            continue
         if not adopt and stream_info["format"] == "srt":
             # An .ass for this language already covers it. Extracting the srt
             # track beside it only feeds the "keep ass" format rule: prod
@@ -469,6 +449,7 @@ def extract_streams(
                 extracted.append(
                     {
                         "language": stream_info["language"],
+                        "adopted": True,
                         # The adopted file's own format — an .ass may cover an srt track
                         "format": os.path.splitext(out)[1].lstrip(".").lower(),
                         "sub_index": stream_info["sub_index"],
@@ -724,13 +705,11 @@ def purge_signs_after_extract(
 
     Returns the number of sidecars trashed.
     """
-    import glob as _glob
-
     # Late imports so ``patch("config.get_settings", ...)`` works in tests and
     # so the heavy subtitle-signs deps load only when actually needed.
     from config import get_settings as _get_settings
-    from remux import _SIDECAR_EXTS
     from services.cleanup_executors import _classify_sidecar
+    from services.sidecar_lookup import matching_sidecars
     from services.subtitle_signs import SignsRemovalLevel, classify_sidecar, is_removable
 
     try:
@@ -743,14 +722,9 @@ def purge_signs_after_extract(
         return 0
 
     use_density = level is SignsRemovalLevel.SIGNS_FORCED_SONGS
-    video_base = os.path.splitext(video_path)[0]
-
-    # Enumerate all sidecars belonging to this video (same glob pattern used
-    # by trash_non_target_sidecars in remux) — needed for the last-sub guard
-    # even when the purge itself is scoped to extracted_paths.
-    all_sidecars: list[str] = []
-    for ext in _SIDECAR_EXTS:
-        all_sidecars.extend(_glob.glob(f"{_glob.escape(video_base)}.*{ext}"))
+    # Only independent, active files of the same video can protect the last
+    # subtitle. A link to the file being moved would become a dangling link.
+    all_sidecars = [path for path, _ in matching_sidecars(video_path)]
 
     if extracted_paths is not None:
         extracted_set = {os.path.abspath(p) for p in extracted_paths}
@@ -959,7 +933,7 @@ def extract_and_cleanup(
         sidecars_trashed += purge_signs_after_extract(
             file_path,
             log_label=log_label,
-            extracted_paths=[e["output_path"] for e in extracted],
+            extracted_paths=[e["output_path"] for e in extracted if not e.get("adopted")],
         )
 
     primary_output_path, primary_format, primary_language = _pick_primary(

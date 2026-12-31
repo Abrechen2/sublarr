@@ -17,12 +17,9 @@ from __future__ import annotations
 
 import logging
 import os
-import shutil
 from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
-
-_QUALITY_SUFFIX = ".quality.json"
 
 
 def mt_sidecar_paths(item: dict, fallback_path: str | None) -> list[str]:
@@ -34,6 +31,7 @@ def mt_sidecar_paths(item: dict, fallback_path: str | None) -> list[str]:
     to record — which matches the behaviour before provenance was consulted.
     """
     from db.providers import get_machine_translation_formats
+    from services.sidecar_lookup import matching_sidecars
     from translator.output_paths import get_output_path_for_lang
 
     video_path = item.get("file_path") or ""
@@ -48,7 +46,23 @@ def mt_sidecar_paths(item: dict, fallback_path: str | None) -> list[str]:
     candidates = [get_output_path_for_lang(video_path, fmt, language) for fmt in formats]
     if not formats and fallback_path:
         candidates = [fallback_path]
-    return [path for path in candidates if os.path.exists(path)]
+    if not candidates or not video_path or not language:
+        return []
+    # The MT row names the exact tag and format. Keep the actual case but
+    # never claim a second file under another tag (e.g. .eng beside .en).
+    files = matching_sidecars(video_path, language)
+    paths = []
+    for expected in candidates:
+        matches = [
+            path
+            for path, parsed in files
+            if not parsed.modifiers and path.lower() == expected.lower()
+        ]
+        if expected in matches:
+            paths.append(expected)
+        elif len(matches) == 1:
+            paths.append(matches[0])
+    return paths
 
 
 def machine_translation_paths(video_path: str) -> set[str]:
@@ -58,8 +72,9 @@ def machine_translation_paths(video_path: str) -> set[str]:
     (owner decision 2026-09-16). A failed lookup yields an empty set and a
     warning: better one avoidable translation than no translation at all.
     """
+    from config_language_data import normalize_language_code
     from db.providers import get_machine_translation_sidecars
-    from translator.output_paths import get_output_path_for_lang
+    from services.sidecar_lookup import matching_sidecars
 
     if not video_path:
         return set()
@@ -68,23 +83,43 @@ def machine_translation_paths(video_path: str) -> set[str]:
     except Exception as exc:  # noqa: BLE001 — provenance lookup is best-effort
         logger.warning("mt_sidecars: MT provenance lookup failed for %s: %s", video_path, exc)
         return set()
-    return {
-        os.path.normcase(os.path.normpath(get_output_path_for_lang(video_path, fmt, lang)))
-        for lang, fmt in recorded
-    }
+    if not recorded:
+        return set()
+    files = matching_sidecars(video_path)
+    machine = set()
+    for lang, fmt in recorded:
+        # A row describes a main track. Prefer its actual tag, including
+        # case variants, over another file with the same canonical language.
+        code = normalize_language_code(lang)
+        candidates = [
+            path
+            for path, parsed in files
+            if not parsed.modifiers
+            and parsed.extension == fmt.lower()
+            and normalize_language_code(parsed.language) == code
+        ]
+        expected = f"{os.path.splitext(video_path)[0]}.{lang}.{fmt}"
+        matches = [path for path in candidates if path.lower() == expected.lower()]
+        if expected in matches:
+            machine.add(expected)
+        elif matches:
+            machine.update(matches)
+        elif len(candidates) == 1:
+            machine.add(candidates[0])
+    return {os.path.normcase(os.path.normpath(path)) for path in machine}
 
 
 def target_sidecars(item: dict) -> set[str]:
     """Every existing subtitle sidecar in the item's target language."""
-    from subtitle_filename import SUBTITLE_EXTS
-    from translator.output_paths import get_output_path_for_lang
+    from services.sidecar_lookup import matching_sidecars
 
     video_path = item.get("file_path") or ""
     language = item.get("target_language") or ""
     if not video_path or not language:
         return set()
-    paths = (get_output_path_for_lang(video_path, ext, language) for ext in SUBTITLE_EXTS)
-    return {path for path in paths if os.path.exists(path)}
+    return {
+        path for path, parsed in matching_sidecars(video_path, language) if not parsed.modifiers
+    }
 
 
 def original_installed(
@@ -160,18 +195,11 @@ def restore(moved: list[tuple[str, str]]) -> None:
     Never overwrites: if something now occupies the original path, the MT stays
     in the trash and the conflict is logged.
     """
+    from services.sidecar_trash import move_pair
+
     for original, trashed in moved:
-        if os.path.exists(original):
-            logger.warning(
-                "mt_sidecars: not restoring %s — the path is occupied; MT stays at %s",
-                original,
-                trashed,
-            )
-            continue
         try:
-            shutil.move(trashed, original)
-            if os.path.exists(trashed + _QUALITY_SUFFIX):
-                shutil.move(trashed + _QUALITY_SUFFIX, original + _QUALITY_SUFFIX)
+            move_pair(trashed, original)
             logger.info("mt_sidecars: restored MT sidecar %s", original)
             from services.subtitle_restore import mark_restored_safely
 

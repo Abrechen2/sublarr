@@ -46,6 +46,8 @@ from typing import NamedTuple
 
 from db.repositories.blacklist import SUSPECT_BLOCKED_EVERYWHERE, SUSPECT_REASON_PREFIX
 from services import auto_repair
+from services.sidecar_lookup import is_partial, matching_sidecars
+from utils.file_revision import file_sha256
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +93,7 @@ def _file_digest(path: str) -> str | None:
     none of them). Only flagged sidecars are hashed, a handful of small files.
     """
     try:
-        with open(path, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
+        return file_sha256(path)
     except OSError:
         return None
 
@@ -148,20 +149,21 @@ def record_processed_download(path: str, original: bytes) -> None:
         )
 
 
-def _flag_line(sidecar: str) -> str:
+def _flag_line(sidecar: str, expected_sha256: str | None = None) -> str:
     from db.models.cleanup import SubtitleHash
     from extensions import db
 
     digest = _file_digest(sidecar)
-    line = f"{sidecar}\t{datetime.now(UTC).isoformat()}\t{digest or ''}"
-    if digest:
-        source = (
-            db.session.query(SubtitleHash.download_input_sha)
-            .filter_by(file_path=sidecar, download_output_sha=digest)
-            .scalar()
-        )
-        if source:
-            line += "\t" + source
+    if not digest or (expected_sha256 is not None and digest != expected_sha256):
+        raise OSError("Subtitle unavailable or changed before quarantine")
+    line = f"{sidecar}\t{datetime.now(UTC).isoformat()}\t{digest}"
+    source = (
+        db.session.query(SubtitleHash.download_input_sha)
+        .filter_by(file_path=sidecar, download_output_sha=digest)
+        .scalar()
+    )
+    if source:
+        line += "\t" + source
     return line
 
 
@@ -259,10 +261,26 @@ def _flag_holds(path: str, flag: _Flag) -> bool:
     return mtime <= flag.at + _REPLACED_GRACE
 
 
+def _flagged_bytes(path: str) -> tuple[str | None, bool]:
+    """Return the matching digest and whether the user restored those bytes.
+
+    Old time-only flags still keep editing and repair jobs away from the file.
+    """
+    flags = _suspects().get(_norm(path))
+    if not flags:
+        return None, False
+    digest = _file_digest(path)
+    matching = [flag for flag in flags if flag.digest == digest]
+    if not digest or not matching:
+        return None, False
+    return digest, _restored_since_flagged(path, matching)
+
+
 def _discounted(path: str, video_path: str) -> bool:
     """True when ``path`` must not count as the subtitle: suspect or signs/credits only."""
-    if is_suspect_sidecar(path):
-        return True
+    digest, restored = _flagged_bytes(path)
+    if digest:
+        return not restored
     if not auto_repair.auto_repair_enabled():
         return False
     from subtitle_dialogue import sparse_sidecar_reason
@@ -278,13 +296,15 @@ def sparse_full_sidecar(video_path: str, language: str) -> str | None:
     if not auto_repair.auto_repair_enabled():
         return None
     from subtitle_dialogue import sparse_sidecar_reason
-    from translator import find_existing_target_file
 
-    for fmt in _SIDECAR_FORMATS:
-        found = find_existing_target_file(video_path, language, fmt)
-        if found and sparse_sidecar_reason(found, video_path):
-            return found
-    return None
+    sparse = None
+    for path, parsed in matching_sidecars(video_path, language):
+        if is_partial(parsed):
+            continue
+        if not sparse_sidecar_reason(path, video_path) or _flagged_bytes(path)[1]:
+            return None  # Another spelling or format already supplies the dialogue.
+        sparse = sparse or path
+    return sparse
 
 
 def existing_ignoring_suspects(video_path: str, language: str, existing: str | None):
@@ -299,22 +319,27 @@ def existing_ignoring_suspects(video_path: str, language: str, existing: str | N
     """
     if existing not in _SIDECAR_FORMATS:
         return existing
-    from translator import find_existing_target_file
+    from subtitle_content import has_subtitle_lines
 
-    found = {fmt: find_existing_target_file(video_path, language, fmt) for fmt in _SIDECAR_FORMATS}
-    if not found[existing] or not _discounted(found[existing], video_path):
-        # The answer came from a genuine sidecar, or from an embedded track:
-        # an embedded ASS next to an SRT sidecar reads "ass" and must stay so
-        # (it read "srt" whenever anything at all was suspect).
+    found = {"ass": [], "srt": []}
+    for path, parsed in matching_sidecars(video_path, language):
+        if not is_partial(parsed):
+            family = "ass" if parsed.extension in ("ass", "ssa") else "srt"
+            found[family].append(path)
+    if not found[existing]:
+        # A genuine embedded ASS must not be discounted because of a suspect SRT.
         return existing
     for fmt in _SIDECAR_FORMATS:
-        if found[fmt] and not _discounted(found[fmt], video_path):
+        if any(
+            not _discounted(path, video_path) and has_subtitle_lines(path, unreadable=True)
+            for path in found[fmt]
+        ):
             return fmt
     return None
 
 
 _noted_lock = threading.Lock()
-_noted: set[tuple[str, int, int]] = set()
+_noted: set[tuple[str, str]] = set()
 
 
 def note_sparse_sidecar(video_path: str, language: str) -> None:
@@ -331,8 +356,10 @@ def note_sparse_sidecar(video_path: str, language: str) -> None:
         path = sparse_full_sidecar(video_path, language)
         if not path:
             return
-        st = os.stat(path)
-        key = (_norm(path), st.st_mtime_ns, st.st_size)
+        digest = _file_digest(path)
+        if not digest:
+            return
+        key = (_norm(path), digest)
         with _noted_lock:
             if key in _noted:
                 return
@@ -378,19 +405,16 @@ def _put_back(trashed: str, original: str) -> bool:
     return True
 
 
-def _holds_flagged_bytes(original: str, trashed: str) -> bool:
-    """Whether the file moved out of ``original`` is the one that was flagged there."""
-    return any(_flag_holds(trashed, flag) for flag in _suspects().get(_norm(original), ()))
-
-
-def _trash(sidecars: list[str], *, notify: bool = True) -> list[str]:
+def _trash(
+    sidecars: list[str], *, expected_sha256: dict[str, str], notify: bool = True
+) -> list[str]:
     """Move ``sidecars`` into one restorable trash batch; returns those quarantined.
 
     The batch's manifest names a file before the file is moved: a batch
     without one never shows on the trash page, so a move it does not record
     would lose the file. A file whose entry cannot be written is not moved.
 
-    Each file is checked after the move, not before: what was moved is what
+    Each file is checked again after the move: what was moved is what
     was at the path then, so a replacement saved in between is never taken
     for the quarantined file. It goes straight back, or — if yet another file
     landed there — stays restorable in the batch. Never raises: a file the
@@ -401,21 +425,29 @@ def _trash(sidecars: list[str], *, notify: bool = True) -> list[str]:
     in_trash: list[dict] = []
     quarantined: list[str] = []
     try:
-        import shutil
         import uuid
 
         from config import get_settings
-        from services.sidecar_trash import get_batch_dir, trash_sidecar, write_manifest
+        from services.sidecar_trash import (
+            drop_empty_batch,
+            get_batch_dir,
+            trash_sidecar,
+            write_manifest,
+        )
 
         media_path = getattr(get_settings(), "media_path", "/media")
         batch_id = uuid.uuid4().hex
         batch_dir = get_batch_dir(media_path, batch_id)
         for sidecar in sidecars:
+            digest = expected_sha256.get(sidecar)
+            if not digest or _file_digest(sidecar) != digest:
+                continue
             # A fresh batch of one folder's files: no name collides, so this is
             # where trash_sidecar puts it.
             planned = {
                 "original": sidecar,
                 "trashed": os.path.join(batch_dir, os.path.basename(sidecar)),
+                "sha256": digest,
             }
             try:
                 write_manifest(batch_dir, batch_id, [*in_trash, planned])
@@ -428,7 +460,8 @@ def _trash(sidecars: list[str], *, notify: bool = True) -> list[str]:
                 continue
             entry = {"original": sidecar, "trashed": trashed}
             in_trash.append(entry)
-            if _holds_flagged_bytes(sidecar, trashed):
+            if _file_digest(trashed) == digest:
+                entry["sha256"] = digest
                 quarantined.append(sidecar)
                 continue
             logger.info("suspect sidecar: %s was replaced meanwhile, putting it back", sidecar)
@@ -441,7 +474,7 @@ def _trash(sidecars: list[str], *, notify: bool = True) -> list[str]:
             if quarantined:
                 _record_quarantine(quarantined, batch_id)
         else:
-            shutil.rmtree(batch_dir, ignore_errors=True)
+            drop_empty_batch(batch_dir)
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning("suspect sidecar: could not trash %s: %s", sidecars, exc)
     if notify and quarantined:
@@ -500,17 +533,17 @@ def trash_quarantined_on_disk() -> int:
     refresh for all of them. Never raises.
     """
     try:
-        by_folder: dict[str, list[str]] = {}
-        for path, flags in _suspects().items():
-            if not os.path.isfile(path) or not is_suspect_sidecar(path):
+        by_folder: dict[str, dict[str, str]] = {}
+        for path in _suspects():
+            if not os.path.isfile(path):
                 continue
-            if _restored_since_flagged(path, flags):
-                continue
-            by_folder.setdefault(os.path.dirname(path), []).append(path)
+            digest, restored = _flagged_bytes(path)
+            if digest and not restored:
+                by_folder.setdefault(os.path.dirname(path), {})[path] = digest
         moved = [
             sidecar
             for paths in by_folder.values()
-            for sidecar in _trash(sorted(paths), notify=False)
+            for sidecar in _trash(sorted(paths), notify=False, expected_sha256=paths)
         ]
         if moved:
             _notify(moved)
@@ -530,17 +563,26 @@ def retire_suspect_siblings(saved_path: str, language: str) -> None:
         if not _suspects():
             return
         from providers.download_manager import _video_for_sidecar
-        from translator import find_existing_target_file
+        from services.sidecar_trash import trash_batch
+        from subtitle_filename import parse_subtitle_filename
 
+        parsed = parse_subtitle_filename(saved_path)
+        if not parsed or parsed.modifiers:
+            return
         video = _video_for_sidecar(saved_path)
         if not video:
             return
         keep = _norm(saved_path)
-        for fmt in _SIDECAR_FORMATS:
-            other = find_existing_target_file(video, language, fmt)
-            if other and _norm(other) != keep and is_suspect_sidecar(other):
-                os.remove(other)
-                logger.info("suspect sidecar %s retired, replaced by %s", other, saved_path)
+        stale = {}
+        for other, variant in matching_sidecars(video, language):
+            if variant.modifiers or _norm(other) == keep:
+                continue
+            digest, restored = _flagged_bytes(other)
+            if digest and not restored:
+                stale[other] = digest
+        if stale:
+            for path in trash_batch(list(stale), log_action="trashed", expected_sha256=stale):
+                logger.info("suspect sidecar %s retired, replaced by %s", path, saved_path)
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning("suspect sidecar: could not retire siblings of %s: %s", saved_path, exc)
 
@@ -563,18 +605,19 @@ def retire_sparse_siblings(saved_path: str, language: str) -> None:
         if parsed is None or parsed.primary_modifier is not None:
             return  # only a full subtitle replaces a full one
         from providers.download_manager import _video_for_sidecar
-        from translator import find_existing_target_file
 
         video = _video_for_sidecar(saved_path)
         if not video or sparse_sidecar_reason(saved_path, video):
             return
         keep = _norm(saved_path)
-        stale = []
-        for fmt in _SIDECAR_FORMATS:
-            other = find_existing_target_file(video, language, fmt)
-            if other and _norm(other) != keep and sparse_sidecar_reason(other, video):
-                stale.append(other)
-        for path in _trash(stale):
+        stale = {}
+        for other, variant in matching_sidecars(video, language):
+            if variant.modifiers or _norm(other) == keep:
+                continue
+            digest = _file_digest(other)
+            if digest and sparse_sidecar_reason(other, video) and not _flagged_bytes(other)[1]:
+                stale[other] = digest
+        for path in _trash(list(stale), expected_sha256=stale):
             logger.info("sparse sidecar %s retired, replaced by %s", path, saved_path)
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning("sparse sidecar: could not retire siblings of %s: %s", saved_path, exc)
@@ -601,15 +644,14 @@ def dialogue_loss_against_existing(
             return None  # a forced/SDH variant is not the full subtitle
         language = language or parsed.language
         from providers.download_manager import _video_for_sidecar
-        from translator import find_existing_target_file
 
         video = _video_for_sidecar(saved_path)
         existing = {saved_path}
         if video and language:
             existing.update(
                 other
-                for fmt in _SIDECAR_FORMATS
-                if (other := find_existing_target_file(video, language, fmt))
+                for other, variant in matching_sidecars(video, language)
+                if not is_partial(variant)
             )
         for path in sorted(existing):
             if not os.path.isfile(path) or (video and sparse_sidecar_reason(path, video)):
@@ -654,10 +696,14 @@ def _download_vouching_for(subtitle_path: str, expected=None):
         from pathlib import Path
 
         from providers.format_validator import detect_format_from_content
+        from services.sidecar_lookup import matching_sidecars
 
         path = Path(subtitle_path)
         if (
-            path.with_suffix(".srt").exists()
+            any(
+                parsed.extension == "srt" and not parsed.modifiers
+                for _, parsed in matching_sidecars(video, language, occupancy=True)
+            )
             or not path.is_file()
             or path.stat().st_size > 16 * 1024 * 1024
         ):
@@ -676,7 +722,14 @@ def _download_vouching_for(subtitle_path: str, expected=None):
 
 
 def _blacklist_for(
-    provider_name: str, subtitle_id: str, language: str, sidecar: str, video: str, reason: str
+    provider_name: str,
+    subtitle_id: str,
+    language: str,
+    sidecar: str,
+    video: str,
+    reason: str,
+    *,
+    expected_sha256: str | None = None,
 ) -> None:
     """Add a suspect entry, or add ``sidecar`` to the suspect entry already there."""
     from sqlalchemy import select
@@ -696,7 +749,7 @@ def _blacklist_for(
             provider_name=provider_name,
             subtitle_id=subtitle_id,
             language=language,
-            file_path=_flag_line(sidecar),
+            file_path=_flag_line(sidecar, expected_sha256),
             title=os.path.basename(video),
             reason=f"{SUSPECT_REASON_PREFIX}: {reason}"[:500],
         )
@@ -710,12 +763,18 @@ def _blacklist_for(
         for line in (entry.file_path or "").splitlines()
         if line and _norm(line.partition("\t")[0]) != _norm(sidecar)
     ]
-    entry.file_path = "\n".join([*lines, _flag_line(sidecar)])
+    entry.file_path = "\n".join([*lines, _flag_line(sidecar, expected_sha256)])
     db.session.commit()
 
 
 def quarantine_wrong_sidecar(
-    subtitle_path: str, video_path: str, reason: str, *, requeue: bool = True, expected=None
+    subtitle_path: str,
+    video_path: str,
+    reason: str,
+    *,
+    requeue: bool = True,
+    expected=None,
+    expected_sha256: str | None = None,
 ) -> bool:
     """Blacklist, flag and requeue a downloaded sidecar that belongs elsewhere.
 
@@ -723,6 +782,9 @@ def quarantine_wrong_sidecar(
     is a sync failure path that must still book its own outcome.
     """
     try:
+        digest = expected_sha256 or _file_digest(subtitle_path)
+        if not digest:
+            return False
         vouched = _download_vouching_for(subtitle_path, expected)
         if vouched is None:
             logger.info(
@@ -732,6 +794,8 @@ def quarantine_wrong_sidecar(
             )
             return False
         video, language, download = vouched
+        if _file_digest(subtitle_path) != digest:
+            return False
         _blacklist_for(
             download.provider_name,
             download.subtitle_id,
@@ -739,9 +803,10 @@ def quarantine_wrong_sidecar(
             subtitle_path,
             video_path or video,
             reason,
+            expected_sha256=digest,
         )
         invalidate_cache()
-        trashed = bool(_trash([subtitle_path]))
+        trashed = bool(_trash([subtitle_path], expected_sha256={subtitle_path: digest}))
         logger.warning(
             "suspect sidecar: %s (%s/%s) does not fit %s — blacklisted, %s, wanted "
             "search requeued: %s",
@@ -827,7 +892,7 @@ def requeue_videos(videos: list[tuple[str, str]]) -> None:
         _clear_backoff(video, language)
 
 
-_requeued: set[tuple[str, int, int]] = set()
+_requeued: set[tuple[str, str]] = set()
 
 
 def requeue_sparse_sidecar(video_path: str, language: str) -> bool:
@@ -843,8 +908,10 @@ def requeue_sparse_sidecar(video_path: str, language: str) -> bool:
         path = sparse_full_sidecar(video_path, language)
         if not path:
             return False
-        st = os.stat(path)
-        key = (_norm(path), st.st_mtime_ns, st.st_size)
+        digest = _file_digest(path)
+        if not digest:
+            return False
+        key = (_norm(path), digest)
         with _noted_lock:
             if key in _requeued:
                 return False

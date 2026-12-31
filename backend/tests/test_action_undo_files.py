@@ -154,7 +154,7 @@ def test_trash_undo_refuses_a_malformed_batch_id(client, media):
 
 def _stripped(client, media) -> tuple[int, str, str]:
     """A real container backup as remux leaves it: original in the trash + origin record."""
-    from remux.backup_cleanup import write_origin
+    from remux.backup_cleanup import record_replacement, write_origin
 
     video = os.path.join(media, "Show - S01E01.mkv")
     trash = os.path.join(os.environ["SUBLARR_MEDIA_PATH"], ".sublarr", "trash", "2026-12-11")
@@ -163,6 +163,7 @@ def _stripped(client, media) -> tuple[int, str, str]:
     _write(bak, b"original container with the english track")
     write_origin(bak, video)
     _write(video, b"remuxed container")
+    record_replacement(bak, video)
     row_id = _record(
         client.application,
         "audio_cleaned",
@@ -397,6 +398,7 @@ def test_a_backup_on_another_drive_is_copied_back(tmp_path, monkeypatch):
     backup_cleanup.write_origin(str(bak), str(tmp_path / "v.mkv"))
     video = tmp_path / "v.mkv"
     video.write_bytes(b"remuxed")
+    backup_cleanup.record_replacement(str(bak), str(video))
     real_replace = os.replace
 
     def cross_device(src, dst):
@@ -411,3 +413,85 @@ def test_a_backup_on_another_drive_is_copied_back(tmp_path, monkeypatch):
     assert video.read_bytes() == b"original"
     assert not bak.exists()
     assert not os.path.exists(str(bak) + ".origin.json")
+
+
+def test_remux_undo_refuses_a_same_size_replacement_with_preserved_mtime(client, media, background):
+    row_id, video, bak = _stripped(client, media)
+    st = os.stat(video)
+    _write(video, b"x" * st.st_size)
+    os.utime(video, ns=(st.st_atime_ns, st.st_mtime_ns))
+    resp = client.post(f"/api/v1/activity/{row_id}/undo")
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "changed_since"
+    assert _read(video) == b"x" * st.st_size and os.path.exists(bak)
+
+
+def test_legacy_rename_is_refused_at_preflight(client, media):
+    from services.subtitle_health import store
+
+    orig = os.path.join(media, "a.en.srt")
+    renamed = os.path.join(media, "a.de.srt")
+    _write(renamed, _NEW)
+    with client.application.app_context():
+        fix_id = store.record_fix(
+            finding_id=None,
+            fixer="metadata_correction",
+            action="metadata_correction",
+            target_path=orig,
+            trashed_original_path=renamed,
+            original_hash="",
+            fixed_hash="",
+            reversible=True,
+        )
+    row_id = _record(
+        client.application,
+        "health_fixed",
+        file_path=orig,
+        undo_kind="health_fix",
+        undo_ref=str(fix_id),
+    )
+    endpoint = f"/api/v1/activity/{row_id}/undo"
+    assert client.get(endpoint).get_json()["code"] == "changed_since"
+    assert client.post(endpoint).status_code == 409
+    assert _read(renamed).decode() == _NEW
+
+
+def test_health_video_hashes_only_in_the_worker(client, media, background, monkeypatch):
+    from services.subtitle_health import store
+    from services.subtitle_health.fixers import rollback
+    from utils.file_revision import file_sha256
+
+    _, video, bak = _stripped(client, media)
+    with client.application.app_context():
+        fix_id = store.record_fix(
+            finding_id=None,
+            fixer="remux_track",
+            action="remux_track",
+            target_path=video,
+            trashed_original_path=bak,
+            original_hash=file_sha256(bak),
+            fixed_hash=file_sha256(video),
+            reversible=True,
+        )
+    row_id = _record(
+        client.application,
+        "health_fixed",
+        file_path=video,
+        undo_kind="health_fix",
+        undo_ref=str(fix_id),
+    )
+    reads = []
+
+    def tracked(path):
+        reads.append(path)
+        return file_sha256(path)
+
+    monkeypatch.setattr(rollback, "file_sha256", tracked)
+    endpoint = f"/api/v1/activity/{row_id}/undo"
+    assert client.get(endpoint).get_json()["available"]
+    assert client.post(endpoint).status_code == 202
+    background.pop()()
+    assert set(reads) == {video, bak}
+    assert len(reads) == 2
+    assert _read(video) == b"original container with the english track"
+    assert not os.path.exists(bak + ".origin.json")

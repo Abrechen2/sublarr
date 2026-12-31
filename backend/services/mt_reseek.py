@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import os
 from datetime import UTC, datetime, timedelta
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,12 @@ def _replace_original(item: dict, preview: dict) -> bool:
     if wanted_item_path_refusal(item):
         # Never move sidecars next to a standalone file outside the media folder.
         return False
-    moved = mt_sidecars.retire(mt_sidecars.mt_sidecar_paths(item, preview.get("output_path")))
+    paths = mt_sidecars.mt_sidecar_paths(item, preview.get("output_path"))
+    moved = mt_sidecars.retire(paths)
+    if any(os.path.lexists(path) for path in paths):
+        logger.warning("mt_reseek: cannot safely retire every translation for wanted %s", item_id)
+        mt_sidecars.restore(moved)
+        return False
     before = mt_sidecars.target_sidecars(item)
 
     try:

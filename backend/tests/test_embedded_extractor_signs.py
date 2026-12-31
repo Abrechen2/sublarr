@@ -145,8 +145,6 @@ def test_extract_and_cleanup_invokes_signs_purge_when_extracted(tmp_path):
     video = tmp_path / "Ep.mkv"
     video.write_bytes(b"fake")
     out = tmp_path / "Ep.en.ass"
-    out.write_text("dialogue", encoding="utf-8")
-
     probe = {
         "streams": [
             {
@@ -167,6 +165,9 @@ def test_extract_and_cleanup_invokes_signs_purge_when_extracted(tmp_path):
         patch("config.get_settings", return_value=settings_mock),
         patch("ass_probe.is_sdh_stream", return_value=False),
         patch("ass_utils.get_subtitle_stream_output_path", return_value=str(out)),
+        patch(
+            "ass_utils.extract_subtitle_stream", side_effect=lambda *_: out.write_text("dialogue")
+        ),
         patch("services.embedded_extractor.remove_streams_from_container"),
         patch("services.embedded_extractor.trash_unwanted_sidecars", return_value=0),
         patch.object(
@@ -184,3 +185,49 @@ def test_extract_and_cleanup_invokes_signs_purge_when_extracted(tmp_path):
     purge_mock.assert_called_once_with(
         str(video), log_label="extractor", extracted_paths=[str(out)]
     )
+
+
+def test_last_sub_guard_does_not_count_symlinks_as_independent_copies(tmp_path):
+    from services import embedded_extractor
+
+    video = tmp_path / "Ep.mkv"
+    video.touch()
+    signs = tmp_path / "Ep.en.signs.ass"
+    signs.write_text("signs")
+    (tmp_path / "Ep.en.ass").symlink_to(signs)
+
+    with (
+        patch("config.get_settings", return_value=_settings("signs")),
+        patch("services.embedded_extractor._trash_path", return_value=True) as trash,
+    ):
+        embedded_extractor.purge_signs_after_extract(str(video), extracted_paths=[str(signs)])
+    trash.assert_not_called()
+
+
+def test_purge_never_retires_a_preexisting_track_adopted_during_extraction(tmp_path):
+    from services import embedded_extractor
+
+    video = tmp_path / "Ep.mkv"
+    video.touch()
+    (tmp_path / "Ep.en.srt").write_text("1\n00:00:01,000 --> 00:00:02,000\nHello")
+    (tmp_path / "Ep.eng.ass").write_text("other")
+    probe = {
+        "streams": [
+            {
+                "codec_type": "subtitle",
+                "codec_name": "subrip",
+                "index": 1,
+                "tags": {"language": "eng"},
+            }
+        ]
+    }
+    with (
+        patch("config.get_settings", return_value=_settings("signs")),
+        patch("ass_probe.is_sdh_stream", return_value=False),
+        patch("services.subtitle_signs.classify_sidecar", return_value="signs"),
+        patch("services.embedded_extractor.trash_unwanted_sidecars", return_value=0),
+        patch("services.embedded_extractor._trash_path", return_value=True) as trash,
+    ):
+        result = embedded_extractor.extract_and_cleanup(str(video), probe, keep_langs={"en"})
+    assert result.any_extracted
+    trash.assert_not_called()

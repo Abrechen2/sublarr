@@ -9,6 +9,7 @@ skip (default) | warn (proceed + auditable log) | allow (old behaviour).
 from __future__ import annotations
 
 import os
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -119,15 +120,14 @@ class TestRemoveSubtitleStreamsHardlinkGate:
             patch("remux._which", return_value=True),
             patch("remux._remux_mkvmerge", side_effect=_fake_remux),
             patch("remux._verify"),
-            patch("remux._make_backup", return_value="/bak") as mock_bak,
         ):
             result = remux_mod.remove_subtitle_streams(
                 video_path=str(hardlinked_video),
                 streams=[(2, 0)],
+                trash_dir=str(hardlinked_video.parent),
             )
 
-        assert result == "/bak"
-        mock_bak.assert_called_once()
+        assert Path(result).read_bytes() == b"fake video"
 
     def test_foreign_streams_skips_before_probe(self, hardlinked_video):
         import remux as remux_mod

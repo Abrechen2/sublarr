@@ -221,3 +221,24 @@ def test_requeue_without_a_selection_or_a_confirmed_count_is_refused(app_ctx, li
         _wait_for_requeue()
     assert ok.status_code == 202
     assert not (library / "Show - S01E15.de.srt").exists()
+
+
+def test_requeue_preserves_replacement_between_scan_and_trash(library):
+    _episode(library, "Show - S01E15", sidecar=_srt(3))
+    findings = scan_sparse_sidecars()
+    assert findings
+    path = library / "Show - S01E15.de.srt"
+    st = path.stat()
+    replacement = path.read_bytes().replace(b"1", b"2")
+    path.write_bytes(replacement)
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert requeue_findings(findings) == 0
+    requeue.assert_not_called()
+    assert path.read_bytes() == replacement
+
+
+def test_complete_language_variant_prevents_sparse_requeue(library):
+    _episode(library, "Show - S01E17", sidecar=_srt(3))
+    (library / "Show - S01E17.GER.SDH.SRT").write_bytes(_srt(240))
+    assert scan_sparse_sidecars() == []

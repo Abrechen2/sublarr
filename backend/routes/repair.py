@@ -19,6 +19,7 @@ POST /api/v1/repair/sign-cues/clean          — remove the picked sign cues (th
 """
 
 import logging
+import re
 import threading
 
 from flask import Blueprint, current_app, jsonify, request
@@ -171,13 +172,23 @@ def requeue_wrong_episodes():
         409:
           description: Already running
     """
-    body = request.get_json(silent=True) or {}
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return jsonify({"error": "Expected a JSON object"}), 400
+    digests = body.get("sidecar_sha")
     language = body.get("language") or None
     picked = body.get("sidecars")
     if picked is not None and not (
         isinstance(picked, list) and picked and all(isinstance(p, str) for p in picked)
     ):
         return jsonify({"error": "sidecars must be a non-empty list of sidecar paths"}), 400
+    if digests is not None and (
+        not isinstance(digests, dict)
+        or not picked
+        or set(digests) != set(picked)
+        or not all(isinstance(d, str) and len(d) == 64 for d in digests.values())
+    ):
+        return jsonify({"error": "Expected a SHA-256 digest for every selected path"}), 400
     if not _requeue_lock.acquire(blocking=False):
         return jsonify({"error": "a requeue is already running"}), 409
     app = current_app._get_current_object()
@@ -190,7 +201,12 @@ def requeue_wrong_episodes():
                 findings = scan_wrong_episodes(language=language)
                 if picked is not None:
                     chosen = set(picked)
-                    findings = [f for f in findings if f.sidecar in chosen]
+                    findings = [
+                        f
+                        for f in findings
+                        if f.sidecar in chosen
+                        and (digests is None or f.sidecar_sha == digests[f.sidecar])
+                    ]
                 else:
                     findings = [f for f in findings if not f.format_changed]
                 requeue_findings(findings)
@@ -399,7 +415,7 @@ _agreement_requeue_lock = threading.Lock()
 
 
 def _agreement_item_ok(item) -> bool:
-    """One ``{video, language, path, mtime_ns, size}`` of a language-agreement requeue."""
+    """Validate the finding, accepting older clients without a content digest."""
     return (
         isinstance(item, dict)
         and all(isinstance(item.get(k), str) and item[k] for k in ("video", "language", "path"))
@@ -407,6 +423,13 @@ def _agreement_item_ok(item) -> bool:
         and not isinstance(item.get("mtime_ns"), bool)
         and isinstance(item.get("size"), int)
         and not isinstance(item.get("size"), bool)
+        and (
+            "sha256" not in item
+            or (
+                isinstance(item["sha256"], str)
+                and re.fullmatch(r"[a-f0-9]{64}", item["sha256"]) is not None
+            )
+        )
     )
 
 
@@ -414,7 +437,7 @@ def _agreement_item_ok(item) -> bool:
 def requeue_language_agreement():
     """Trash the picked culprit sidecars (restorable) and search their language again.
 
-    ``items`` is a list of ``{video, language, path, mtime_ns, size}`` taken from a finding
+    ``items`` is a list of ``{video, language, path, mtime_ns, size, sha256}`` taken from a finding
     (at most ``MAX_AGREEMENT_REQUEUE``); an item is skipped unless the culprit is still
     exactly that unchanged file, so what is trashed is what the user saw. Only sidecars the
     evidence still names are accepted, the reference side of a finding never is.
@@ -523,6 +546,7 @@ def requeue_duplicate_dialogue():
         400:
           description: paths is missing or malformed
     """
+    from services import audit_jobs
     from services.duplicate_dialogue_audit import MAX_REQUEUE_PATHS, requeue_paths
 
     body = request.get_json(silent=True) or {}
@@ -531,7 +555,14 @@ def requeue_duplicate_dialogue():
         return jsonify({"error": "paths must be a non-empty list of sidecar paths"}), 400
     if len(set(paths)) > MAX_REQUEUE_PATHS:
         return jsonify({"error": f"at most {MAX_REQUEUE_PATHS} paths per request"}), 400
-    return jsonify({"requeued": requeue_paths(paths)}), 200
+    last = (audit_jobs.duplicate_dialogue.state()["last"] or {}).get("result") or {}
+    displayed = {
+        member["sidecar"]: member["sha256"]
+        for group in last.get("groups", [])
+        for member in group["members"]
+        if member.get("sha256")
+    }
+    return jsonify({"requeued": requeue_paths(paths, expected_sha256=displayed or None)}), 200
 
 
 @bp.route("/sign-cues", methods=["GET"])

@@ -118,10 +118,15 @@ def _may_be_absolute(season: int, episode: int, *names: str) -> bool:
 
 
 def _sidecar_for(video: str, language: str, fmt: str | None) -> str | None:
-    stem = os.path.splitext(video)[0]
+    # A provider download vouches for the main file only. Never assign
+    # its release to an SDH, forced or other alternate track beside it.
+    from services.sidecar_lookup import matching_sidecars
+
+    candidates = matching_sidecars(video, language)
     for ext in dict.fromkeys([(fmt or "").lower(), *_SIDECAR_FORMATS]):
-        if ext and os.path.isfile(f"{stem}.{language}.{ext}"):
-            return f"{stem}.{language}.{ext}"
+        for path, parsed in candidates:
+            if parsed.extension == ext and not parsed.modifiers:
+                return path
     return None
 
 
@@ -532,7 +537,7 @@ def _still_the_scanned_file(finding: WrongEpisodeFinding) -> bool:
     """
     from services.suspect_sidecars import _file_digest
 
-    return finding.sidecar_sha is None or _file_digest(finding.sidecar) == finding.sidecar_sha
+    return bool(finding.sidecar_sha) and _file_digest(finding.sidecar) == finding.sidecar_sha
 
 
 def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
@@ -552,7 +557,12 @@ def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
             continue
         reason = f"release {finding.release!r} {finding.reason}"
         if quarantine_wrong_sidecar(
-            finding.sidecar, finding.video, reason, requeue=False, expected=finding.identity
+            finding.sidecar,
+            finding.video,
+            reason,
+            requeue=False,
+            expected=finding.identity,
+            expected_sha256=finding.sidecar_sha,
         ):
             quarantined.append((finding.video, finding.language))
     # One rescan per series, not one per episode.

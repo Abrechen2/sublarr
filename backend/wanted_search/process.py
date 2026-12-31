@@ -319,50 +319,52 @@ def _same_file(a: str, b: str) -> bool:
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
-def _retire_replaced_srt(ctx: dict, result, new_score: int, keep: str) -> None:
-    """Retire the SRT an upgrade replaced — only once its successor is on disk.
+def _retire_replaced_srt(ctx: dict, result, approved: tuple[str, str], keep: str) -> bool:
+    """Retire only the SRT approved before saving its ASS successor.
 
-    Removing it before ``save_subtitle`` lost the subtitle whenever the save
-    failed (prod 1.14.5: "Subtitle too large" left Danganronpa S01E01/E02
-    with none). The old file goes into its single-slot .bak first (when that
-    slot is free) so the History rollback endpoint can restore it.
+    A new alias can take precedence during a download. Never resolve the
+    language again to decide which SRT to delete. Verify both the backup and
+    the active bytes against the original decision, even with a full bak slot.
     """
-    from translator import find_existing_target_file
+    from services.subtitle_versions import backup_before_change
+    from utils.file_revision import regular_stat, require_content
 
     item_id = ctx["item_id"]
     file_path = ctx["file_path"]
-    # Under whatever name it carries: retiring only the canonical .de.srt
-    # left a .ger.srt behind as a second German subtitle.
-    old_srt = find_existing_target_file(file_path, ctx["item_lang"], "srt")
-    if old_srt and not _same_file(old_srt, keep):
-        from services.subtitle_restore import backup_before_replace
+    old_srt, digest = approved
+    if _same_file(old_srt, keep) or os.path.splitext(keep)[1].lower() != ".ass":
+        return False
+    try:
+        require_content(old_srt, digest)
+        backup = backup_before_change(old_srt)
+        if not backup:
+            return False
+        require_content(backup, digest)
+        if not regular_stat(keep).st_size:
+            return False
+        require_content(old_srt, digest)
+        os.remove(old_srt)
+    except OSError as exc:
+        # Keep the download even if the previous subtitle cannot be retired.
+        logger.warning("Wanted %d: could not retire old SRT %s: %s", item_id, old_srt, exc)
+        return False
+    logger.info("Wanted %d: Removed old SRT: %s", item_id, old_srt)
+    try:
+        from db.quality import clear_user_modified
 
-        try:
-            backup_before_replace(old_srt)
-            os.remove(old_srt)
-        except OSError as exc:
-            # The new subtitle is saved; a leftover old one is a tidy-up
-            # problem, not a failed download.
-            logger.warning("Wanted %d: could not retire old SRT %s: %s", item_id, old_srt, exc)
-            return
-        logger.info("Wanted %d: Removed old SRT: %s", item_id, old_srt)
-        # The file is gone — drop any stale hand-edited marker with it
-        # (only reachable with the user-modified guard disabled).
-        try:
-            from db.quality import clear_user_modified
-
-            clear_user_modified(old_srt)
-        except Exception:  # noqa: BLE001 — marker cleanup must not fail the upgrade
-            logger.debug("Could not clear user-modified marker for %s", old_srt)
+        clear_user_modified(old_srt)
+    except Exception:  # noqa: BLE001 — marker cleanup must not fail the upgrade
+        logger.debug("Could not clear user-modified marker for %s", old_srt)
     record_upgrade(
         file_path=file_path,
         old_format="srt",
         old_score=ctx["current_score"],
         new_format="ass",
-        new_score=new_score,
+        new_score=result.score,
         provider_name=result.provider_name,
         upgrade_reason=f"SRT->ASS via {result.provider_name}",
     )
+    return True
 
 
 def _try_target_ass_direct(ctx: dict) -> dict | None:
@@ -425,15 +427,22 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                 "format": "ass",
             }
 
-        # For upgrade candidates, check if the new sub is actually better
-        if is_upgrade and current_score > 0:
-            from translator import find_existing_target_file, get_output_path_for_lang
+        # Bind the actual path and bytes before any approval checks. A zero
+        # score does not make an existing file safe to discard.
+        existing_srt = None
+        if is_upgrade:
+            from translator import find_existing_target_file
 
-            # Judge and guard the file that is really there — possibly a
-            # raw-code .ger.srt the canonical name would miss.
-            existing_srt = find_existing_target_file(
-                file_path, item_lang, "srt"
-            ) or get_output_path_for_lang(file_path, "srt", item_lang)
+            existing_srt = find_existing_target_file(file_path, item_lang, "srt")
+
+        approved_srt = None
+        if existing_srt:
+            from utils.file_revision import file_sha256
+
+            try:
+                approved_srt = (existing_srt, file_sha256(existing_srt))
+            except OSError:
+                return _upgrade_rejected(item_id, "existing SRT could not be verified")
             if getattr(settings, "upgrade_protect_user_modified", True):
                 from db.quality import is_user_modified
 
@@ -467,7 +476,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
 
         # Resolve upgraded_from_id for upgrade chain audit trail
         _upgraded_from_id: int | None = None
-        if is_upgrade:
+        if approved_srt:
             try:
                 from db.providers import get_latest_download_id
 
@@ -487,8 +496,9 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                 movie_id=movie_key_for_item(item),
                 instance_name=item.get("instance_name"),
             )
-            if is_upgrade:
-                _retire_replaced_srt(ctx, result, new_score, keep=saved_path)
+            upgraded = approved_srt is not None and _retire_replaced_srt(
+                ctx, result, approved_srt, keep=saved_path
+            )
             record_subtitle_download(
                 result.provider_name,
                 result.subtitle_id,
@@ -496,7 +506,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                 result.format.value if result.format.value != "unknown" else "ass",
                 file_path,
                 result.score,
-                upgraded_from_id=_upgraded_from_id,
+                upgraded_from_id=_upgraded_from_id if upgraded else None,
                 score_breakdown=result.score_breakdown,
             )
             logger.info(
@@ -532,7 +542,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                 "status": "found",
                 "output_path": saved_path,
                 "provider": result.provider_name,
-                "upgraded": is_upgrade,
+                "upgraded": upgraded,
             }
         except DuplicateSubtitleError as dup_err:
             logger.info(
@@ -549,7 +559,8 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
                         f"download duplicates {os.path.basename(dup_err.existing_path)}, "
                         "not a target-language ASS",
                     )
-                _retire_replaced_srt(ctx, result, new_score, keep=dup_err.existing_path)
+                if approved_srt:
+                    _retire_replaced_srt(ctx, result, approved_srt, keep=dup_err.existing_path)
             delete_wanted_item(item_id)
             return {
                 "wanted_id": item_id,
@@ -1816,17 +1827,16 @@ def _target_subtitle_on_disk(ctx: dict) -> str | None:
     lang = ctx.get("item_lang")
     if not (file_path and lang) or ctx.get("target_on_disk_is_mt"):
         return None
+    from services.sidecar_lookup import is_partial, matching_sidecars
     from services.suspect_sidecars import _discounted
-    from translator import find_existing_target_file
 
     # A sidecar quarantined as another episode's subtitle serves nobody, and
     # one holding signs/credits only keeps the episode wanted (the scanner
     # discounts it the same way): stopping here would leave it untranslated
     # for good (prod 2026-11-12, a 4-line ".de.srt").
-    for fmt in ("srt", "ass"):
-        found = find_existing_target_file(file_path, lang, fmt)
-        if found and not _discounted(found, file_path):
-            return found
+    for path, parsed in matching_sidecars(file_path, lang):
+        if not is_partial(parsed) and not _discounted(path, file_path):
+            return path
     return None
 
 

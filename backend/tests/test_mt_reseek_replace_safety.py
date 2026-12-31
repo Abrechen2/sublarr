@@ -336,3 +336,28 @@ def test_failed_replacement_keeps_the_translation_record(episode, monkeypatch):
     assert not _replace_original({"id": episode["id"], **_item(episode)}, _preview(episode))
 
     assert get_machine_translation_sidecars(str(episode["mkv"])) == [("en", "srt")]
+
+
+def test_install_aborts_if_retirement_failed(episode, monkeypatch):
+    from services.mt_reseek import _replace_original
+
+    monkeypatch.setattr("services.sidecar_trash.trash_sidecar", lambda *a: (a[0], "locked"))
+    monkeypatch.setattr("wanted_search.process_wanted_item", _fake_search_installs(episode, "srt"))
+    assert not _replace_original({"id": episode["id"], **_item(episode)}, _preview(episode, "srt"))
+    assert episode["mt"].read_bytes() == b"MT-CONTENT"
+
+
+def test_replacement_does_not_overwrite_a_file_recreated_during_retirement(episode, monkeypatch):
+    from services.mt_reseek import _replace_original
+    from services.mt_sidecars import retire
+
+    def retire_and_recreate(paths):
+        moved = retire(paths)
+        episode["mt"].write_bytes(b"manual")
+        return moved
+
+    monkeypatch.setattr("services.mt_sidecars.retire", retire_and_recreate)
+    monkeypatch.setattr("wanted_search.process_wanted_item", _fake_search_installs(episode, "srt"))
+    assert not _replace_original({"id": episode["id"], **_item(episode)}, _preview(episode, "srt"))
+    assert episode["mt"].read_bytes() == b"manual"
+    assert _trashed(episode, "ep.en.srt")[0].read_bytes() == b"MT-CONTENT"

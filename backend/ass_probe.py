@@ -540,10 +540,9 @@ def extract_subtitle_stream(mkv_path, stream_info, output_path):
     ``ffmpeg -y`` which writes incrementally to the destination. A crash,
     timeout, or ENOSPC mid-write left a partial sidecar at the final
     location that downstream code would treat as a complete file. The
-    extraction now writes to a same-directory tempfile and only
-    ``os.replace``s into place once ffmpeg exits zero. The temp file is
-    unlinked on every error path so partial bytes never appear under the
-    real name.
+    extraction now writes to a same-directory tempfile. Only after ffmpeg
+    exits zero does it publish the finished file, exclusively for library
+    sidecars. Other callers extract into their own pre-created temporary files.
 
     Args:
         mkv_path: Path to the MKV file
@@ -641,7 +640,11 @@ def extract_subtitle_stream(mkv_path, stream_info, output_path):
                     f"encoder fallback failed ({fallback_error})"
                 ) from fallback_error
 
-    atomic_write_via(output_path, _write_extraction)
+    # A subtitle can arrive while ffmpeg reads the entire video. Keep the
+    # no-overwrite guarantee through the last filesystem operation.
+    stem = os.path.splitext(os.path.abspath(mkv_path))[0]
+    sidecar = os.path.abspath(output_path).startswith(stem + ".")
+    atomic_write_via(output_path, _write_extraction, replace=not sidecar)
 
     logger.info(
         "Extracted %s stream %d to %s",

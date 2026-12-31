@@ -53,12 +53,15 @@ def _wanted_languages(file_path: str, items_for_file: list[dict], settings) -> s
     return compute_keep_langs({"target_languages": wanted}, settings)
 
 
-def _sidecar_language(sidecar: str, base: str, fmt: str) -> str | None:
-    """Canonical language of a sidecar's first name token, or None if it is not one."""
+def _sidecar_language(sidecar: str, base: str) -> str | None:
+    """Only an active file of this exact video may enter the cleanup plan."""
     from config_language_data import _REVERSE_LANGUAGE_TAGS
+    from subtitle_filename import parse_subtitle_filename
 
-    token = sidecar[len(base) + 1 : -len(fmt) - 1].split(".")[0].lower()
-    return _REVERSE_LANGUAGE_TAGS.get(token)
+    parsed = parse_subtitle_filename(sidecar)
+    if not parsed or parsed.is_backup or parsed.base != os.path.basename(base):
+        return None
+    return _REVERSE_LANGUAGE_TAGS.get(parsed.language)
 
 
 def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str) -> dict:
@@ -99,8 +102,8 @@ def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str
                 if not is_safe_path(sidecar, media_path):
                     errors.append(f"Skipped (path traversal): {sidecar}")
                     continue
-                language = _sidecar_language(sidecar, base, fmt)
-                if language is None or language in keep:
+                language = _sidecar_language(sidecar, base)
+                if language is None or language in keep or os.path.islink(sidecar):
                     kept.append(sidecar)
                     continue
                 if dry_run:

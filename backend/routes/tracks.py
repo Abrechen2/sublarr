@@ -72,15 +72,10 @@ def _existing_track_sidecar(video_path: str, language: str, ext: str) -> str | N
     Checking only the canonical and the requested code missed a third spelling
     (``.deu.srt`` for a ``ger`` track) and extracted the same track again.
     """
-    import glob as _glob
+    from services.sidecar_lookup import is_partial, matching_sidecars
 
-    from config_language_data import normalize_language_code
-
-    base, _ = os.path.splitext(video_path)
-    wanted = normalize_language_code(language) or language.lower()
-    for candidate in sorted(_glob.glob(f"{_glob.escape(base)}.*.{ext}")):
-        tokens = candidate[len(base) + 1 : -len(ext) - 1].split(".")
-        if len(tokens) == 1 and (normalize_language_code(tokens[0]) or tokens[0]) == wanted:
+    for candidate, parsed in matching_sidecars(video_path, language):
+        if parsed.extension == ext.lower() and not is_partial(parsed):
             return candidate
     return None
 
@@ -196,7 +191,11 @@ def extract_track(ep_id, index):
         return jsonify({"error": "Output path resolved outside video directory"}), 403
     stream_info = {"sub_index": track["sub_index"], "format": ext}
     try:
+        if _existing_track_sidecar(video_path, language, ext):
+            raise FileExistsError
         extract_subtitle_stream(video_path, stream_info, output_path)
+    except FileExistsError:
+        return jsonify({"error": "A subtitle already exists for this track."}), 409
     except RuntimeError as exc:
         logger.exception("Extraction failed: %s", exc)
         return jsonify({"error": "Extraction failed"}), 500

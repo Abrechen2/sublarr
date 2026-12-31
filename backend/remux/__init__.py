@@ -748,7 +748,7 @@ def check_hardlink_policy(video_path: str) -> bool:
     return False
 
 
-FileIdentity = tuple[int, int, int, int]
+from utils.file_revision import VideoRevision as FileIdentity
 
 # Only serialize the final check and rename within this worker. Never hold
 # this lock during a probe, remux or cross-device backup.
@@ -757,11 +757,12 @@ _replace_lock = threading.Lock()
 
 def file_identity(path: str) -> FileIdentity:
     """Identify the input before planning a destructive stream change."""
+    from utils.file_revision import video_revision
+
     try:
-        st = os.stat(path)
+        return video_revision(path)
     except OSError as exc:
         raise RemuxError(f"Cannot read {path}: {exc}") from exc
-    return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
 
 
 def _assert_unchanged(path: str, before: FileIdentity) -> None:
@@ -779,6 +780,39 @@ def _source_identity(path: str, expected: FileIdentity | None) -> FileIdentity:
         return file_identity(path)
     _assert_unchanged(path, expected)
     return expected
+
+
+def _replace_with_backup(
+    video_path: str, tmp_path: str, bak_path: str, identity: FileIdentity
+) -> None:
+    """Publish a remux only while the original and its backup are intact."""
+    from remux.backup_cleanup import record_replacement, remove_origin
+
+    try:
+        # Our hardlink advances ctime. Only that change is expected.
+        source = file_identity(video_path)
+        backup = file_identity(bak_path)
+        if source != identity and (source[:-1] != identity[:-1] or backup != source):
+            raise RemuxError(f"{video_path} changed during backup")
+        # A copy can have a different timestamp resolution on another volume.
+        # Check its length and sampled bytes, then pin its own revision.
+        if (backup[2], backup[4]) != (source[2], source[4]):
+            raise RemuxError(f"{bak_path} does not match the original video")
+        _inherit_file_mode(video_path, tmp_path)
+        output = file_identity(tmp_path)
+        with _replace_lock:
+            _assert_unchanged(bak_path, backup)
+            _assert_unchanged(video_path, source)
+            os.replace(tmp_path, video_path)
+            record_replacement(bak_path, video_path, output=output, backup=backup)
+    except Exception:
+        # Only a redundant hardlink is disposable. After an import the
+        # backup may be the only copy of the old file.
+        with contextlib_suppress(OSError):
+            if os.path.samefile(video_path, bak_path):
+                os.unlink(bak_path)
+                remove_origin(bak_path)
+        raise
 
 
 def _remove_streams(
@@ -860,23 +894,7 @@ def _remove_streams(
         _assert_unchanged(video_path, identity)
 
         bak_path = _make_backup(video_path, use_reflink, trash_dir)
-        try:
-            _inherit_file_mode(video_path, tmp_path)
-            # Backups may copy a multi-GB file. An import can replace the
-            # source during that copy even if verification just passed.
-            with _replace_lock:
-                _assert_unchanged(video_path, identity)
-                os.replace(tmp_path, video_path)
-        except Exception:
-            # Drop only a redundant hardlink to the still-present source.
-            # After an import the backup may be the only copy of the old file.
-            from remux.backup_cleanup import remove_origin
-
-            with contextlib_suppress(OSError):
-                if os.path.samefile(video_path, bak_path):
-                    os.unlink(bak_path)
-                    remove_origin(bak_path)
-            raise
+        _replace_with_backup(video_path, tmp_path, bak_path, identity)
         logger.info("Remux: complete — %d stream(s) removed, backup at %s", len(streams), bak_path)
         return bak_path
 
@@ -1193,6 +1211,19 @@ def _parse_sidecar_language(candidate: str, video_base: str) -> str | None:
     return parts[0]
 
 
+def non_target_language(raw: str | None, keep: set[str]) -> str | None:
+    """Only trash known, unambiguous languages outside the profile's variants."""
+    from config_language_data import _REVERSE_LANGUAGE_TAGS, normalize_language_code
+    from services.sidecar_lookup import matches_language
+
+    if not raw or raw.lower() not in _REVERSE_LANGUAGE_TAGS:
+        return None
+    language = normalize_language_code(raw)
+    if language == "und" or any(matches_language(language, target) for target in keep):
+        return None
+    return language
+
+
 def trash_non_target_sidecars(
     video_path: str,
     keep_langs: set[str],
@@ -1216,8 +1247,7 @@ def trash_non_target_sidecars(
     import datetime
     import glob
 
-    # Late import to avoid a cycle with config_language_data -> config
-    from config_language_data import normalize_language_code
+    from services.sidecar_trash import move_into_folder
 
     video_base = os.path.splitext(video_path)[0]
     moved: list[tuple[str, str]] = []
@@ -1231,30 +1261,15 @@ def trash_non_target_sidecars(
         candidates.extend(glob.glob(f"{glob.escape(video_base)}.*{ext}"))
 
     for candidate in candidates:
-        raw_lang = _parse_sidecar_language(candidate, video_base)
-        if raw_lang is None:
-            continue  # not a lang-tagged sidecar
-        normalised = normalize_language_code(raw_lang)
-        # Safety net: never delete ambiguous or unrecognised tags.
-        if not normalised or normalised == "und":
-            continue
-        if normalised in keep_langs:
+        normalised = non_target_language(_parse_sidecar_language(candidate, video_base), keep_langs)
+        if normalised is None:
             continue
         # Build the trash destination using the existing helper layout.
         resolved = _resolve_trash_dir(video_path, trash_dir or ".sublarr")
         date_str = datetime.date.today().isoformat()
         dest_dir = os.path.join(resolved, "trash", date_str)
         try:
-            os.makedirs(dest_dir, exist_ok=True)
-            dest = os.path.join(dest_dir, os.path.basename(candidate))
-            # Rare collision: if a file with the same name is already in trash,
-            # append a unique suffix rather than overwriting.
-            if os.path.exists(dest):
-                import time as _time
-
-                stem, ext = os.path.splitext(dest)
-                dest = f"{stem}.{int(_time.time())}{ext}"
-            shutil.move(candidate, dest)
+            dest = move_into_folder(candidate, dest_dir)
             moved.append((candidate, dest))
             logger.info("Sidecar cleanup: trashed %s (lang=%s)", candidate, normalised)
         except OSError as exc:

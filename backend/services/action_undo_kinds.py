@@ -21,9 +21,6 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
-# An action's own write lands a moment before its row is recorded; a file
-# modified later than that (beyond clock jitter on a share) was changed since.
-_MTIME_SLACK_S = 5
 # Copy rate assumed for a container backup that must be copied across drives.
 _COPY_BYTES_PER_S = 60 * 1024 * 1024
 # Health fixes that take the file away: anything at the path now is newer work.
@@ -98,10 +95,6 @@ def _media_roots() -> list[str]:
     return media_paths()
 
 
-def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=UTC)
-
-
 def _fingerprint_of(row) -> dict | None:
     from services.action_log import UNDO_TARGET_KEY
 
@@ -113,30 +106,27 @@ def _fingerprint_of(row) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
-def check_unchanged(row, path: str) -> None:
-    """Refuse when ``path`` was changed after the action of ``row``.
+def check_unchanged(row, path: str, *, backup: str | None = None) -> None:
+    """Require evidence for both ends of a restore, including the backup.
 
-    Exact with the fingerprint ``record_action`` keeps (size and mtime right
-    after the action). Rows without one fall back to the mtime against the
-    row's time and to a later, not reverted action on the same file.
+    An older record with just size and mtime cannot distinguish an external
+    rewrite. Leave both files alone when the evidence is missing or unreadable.
     """
-    try:
-        st = os.stat(path)
-    except FileNotFoundError:
-        return  # nothing there that a restore could overwrite
-    except OSError as exc:
-        logger.warning("undo: cannot read %s: %s", path, exc)
-        raise UndoRefusedError("restore_failed") from exc
-    fingerprint = _fingerprint_of(row)
-    if fingerprint and _norm(str(fingerprint.get("path", ""))) == _norm(path):
-        if (st.st_size, st.st_mtime_ns) != (fingerprint.get("size"), fingerprint.get("mtime_ns")):
-            raise UndoRefusedError("changed_since")
-        return
-    if st.st_mtime > _aware(row.created_at).timestamp() + _MTIME_SLACK_S:
-        raise UndoRefusedError("changed_since")
-    from db.repositories.activity import ActivityLogRepository
+    from services.action_log import file_fingerprint
 
-    if ActivityLogRepository().later_change_exists(row):
+    saved = _fingerprint_of(row)
+    if not saved or _norm(str(saved.get("path", ""))) != _norm(path):
+        raise UndoRefusedError("changed_since")
+    video = row.undo_kind == "remux_bak" or (
+        row.undo_kind == "health_fix" and "video_revision" in saved
+    )
+    if backup is not None:
+        recorded_backup = saved.pop("backup", None)
+        if not recorded_backup or file_fingerprint(backup, video=video) != recorded_backup:
+            raise UndoRefusedError("changed_since")
+    if row.undo_kind == "sub_bak" and not os.path.lexists(path):
+        return  # the restore must create this name exclusively
+    if file_fingerprint(path, video=video) != saved:
         raise UndoRefusedError("changed_since")
 
 
@@ -160,7 +150,7 @@ def _check_sub_bak(row) -> tuple[str, str]:
         if existing is None or _norm(existing) != _norm(bak):
             # restore_from_bak would swap in a different backup than this row's
             raise UndoRefusedError("invalid_ref")
-    check_unchanged(row, active)
+    check_unchanged(row, active, backup=bak)
     return bak, active
 
 
@@ -193,6 +183,7 @@ _BLOCKER_CODES = {
     "missing": "backup_missing",
     "unsafe": "invalid_ref",
     "occupied": "target_occupied",
+    "changed": "changed_since",
 }
 
 
@@ -258,7 +249,7 @@ def _check_remux(row) -> tuple[str, str]:
         raise UndoRefusedError("invalid_ref")
     if not os.path.isfile(video):
         raise UndoRefusedError("target_missing")
-    check_unchanged(row, video)
+    check_unchanged(row, video, backup=bak)
     return bak, video
 
 
@@ -316,15 +307,29 @@ def _check_health_fix(row) -> dict:
         raise UndoRefusedError("invalid_ref")
     if not os.path.exists(src):
         raise UndoRefusedError("backup_missing")
+    from services.subtitle_health.fixers.rollback import matches_digest
+
+    if fix["fixer"] in _FIX_REWRITES_VIDEO:
+        from remux.backup_cleanup import check_replacement
+
+        if not fix.get("original_hash") or not fix.get("fixed_hash"):
+            raise UndoRefusedError("changed_since")
+        try:
+            # Leave full video digests to the worker holding the media gate.
+            check_replacement(src, dst)
+        except OSError as exc:
+            raise UndoRefusedError("changed_since") from exc
+        return fix
+    if fix["fixer"] == "metadata_correction" and not fix.get("original_hash"):
+        raise UndoRefusedError("changed_since")
+    if fix.get("original_hash") and not matches_digest(src, fix["original_hash"]):
+        raise UndoRefusedError("changed_since")
     if fix["fixer"] in _FIX_REMOVES_TARGET:
         if os.path.lexists(dst):
             raise UndoRefusedError("target_occupied")
-    elif fix.get("fixed_hash") and os.path.isfile(dst):
-        from services.subtitle_health.raw_io import md5_bytes
-
-        with open(dst, "rb") as fh:
-            if md5_bytes(fh.read()) != fix["fixed_hash"]:
-                raise UndoRefusedError("changed_since")
+    elif fix.get("fixed_hash"):
+        if not matches_digest(dst, fix["fixed_hash"]):
+            raise UndoRefusedError("changed_since")
     else:
         check_unchanged(row, dst)
     return fix
@@ -419,7 +424,9 @@ def _check_sidecar_move(row) -> tuple[str, str]:
     if not os.path.lexists(destination):
         raise UndoRefusedError("target_missing")
     check_unchanged(row, destination)
-    if os.path.lexists(original):
+    from services.sidecar_move import has_sidecar_for_path
+
+    if os.path.lexists(original) or has_sidecar_for_path(original, row.language or ""):
         raise UndoRefusedError("target_occupied")
     return destination, original
 
@@ -433,7 +440,9 @@ def plan_sidecar_move(row) -> UndoPlan:
 
         destination, original = _check_sidecar_move(row)
         try:
-            moved = move_without_overwrite(destination, original)
+            moved = move_without_overwrite(
+                destination, original, expected_sha256=_fingerprint_of(row)["sha256"]
+            )
         except OSError as exc:
             logger.warning("undo %d: moving %s back failed: %s", row.id, destination, exc)
             raise UndoRefusedError("restore_failed") from exc

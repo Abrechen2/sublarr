@@ -72,7 +72,7 @@ UNDO_KINDS: frozenset[str] = frozenset(
     {"trash_batch", "sub_bak", "remux_bak", "health_fix", "db", "sidecar_move"}
 )
 
-# Kinds that revert a file in place: the row keeps the file's size and mtime as
+# Kinds that revert a file in place: the row keeps the file revision as
 # it was right after the action, so the undo can tell newer work from it.
 _FINGERPRINTED_KINDS = frozenset({"sub_bak", "remux_bak", "health_fix", "sidecar_move"})
 #: details key of that fingerprint; the leading underscore hides it in the UI.
@@ -242,23 +242,39 @@ def _resolve_subject(fields: dict) -> None:
         fields["subject_title"] = _title_for_ids(fields) or title_from_path(path)
 
 
-def file_fingerprint(path: str) -> dict | None:
-    """Size and mtime of ``path`` (what the undo compares), or None without a file."""
-    import os
+def file_fingerprint(path: str, *, video: bool = False) -> dict | None:
+    """Identify a subtitle by its bytes. Avoid rereading multi-GB videos on preflight."""
+    from utils.file_revision import file_sha256, regular_stat, video_revision
 
     try:
-        st = os.stat(path)
+        if video:
+            return {"path": path, "video_revision": list(video_revision(path))}
+        st = regular_stat(path)
+        fields = {"path": path, "size": st.st_size, "mtime_ns": st.st_mtime_ns}
+        return {**fields, "sha256": file_sha256(path)}
     except OSError:
         return None
-    return {"path": path, "size": st.st_size, "mtime_ns": st.st_mtime_ns}
 
 
-def _with_undo_target(details: dict | None, undo_kind: str | None, path: str | None):
+def _with_undo_target(
+    details: dict | None, undo_kind: str | None, path: str | None, ref: str | None
+):
     if undo_kind not in _FINGERPRINTED_KINDS or not path:
         return details
-    fingerprint = file_fingerprint(path)
+    video = undo_kind == "remux_bak"
+    if undo_kind == "health_fix":
+        from services.cleanup_executors import VIDEO_EXTENSIONS
+
+        video = PurePosixPath(path).suffix.lower() in VIDEO_EXTENSIONS
+    fingerprint = file_fingerprint(path, video=video)
     if fingerprint is None:
         return details
+    if undo_kind == "sidecar_move" and details and details.get("_moved_sha256"):
+        # A new download might already have replaced the destination between
+        # publishing it and recording this action. Only our own bytes may move back.
+        fingerprint["sha256"] = details["_moved_sha256"]
+    if undo_kind in {"sub_bak", "remux_bak"} and ref:
+        fingerprint["backup"] = file_fingerprint(ref, video=video)
     return {**(details or {}), UNDO_TARGET_KEY: fingerprint}
 
 
@@ -337,7 +353,7 @@ def record_action(
             "language": (language or None) and str(language)[:16],
             "summary_key": summary_key or action,
             "params": params,
-            "details": _with_undo_target(details, undo_kind, file_path),
+            "details": _with_undo_target(details, undo_kind, file_path, undo_ref),
             "undo_kind": undo_kind,
             "undo_ref": undo_ref if undo_kind else None,
             "undo_expires_at": undo_expires_at if undo_kind else None,

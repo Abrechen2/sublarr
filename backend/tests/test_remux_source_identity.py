@@ -9,7 +9,7 @@ from unittest.mock import patch
 import pytest
 
 import remux
-from remux.backup_cleanup import restore_backup_file
+from remux.backup_cleanup import record_replacement, restore_backup_file
 
 _STREAMS = {
     "streams": [
@@ -87,9 +87,9 @@ def test_by_index_uses_ffmpeg_for_mp4_and_global_indices(tmp_path):
         patch("remux._remux_ffmpeg") as ffmpeg,
         patch("remux._remux_mkvmerge") as mkvmerge,
         patch("remux._verify"),
-        patch("remux._make_backup", return_value="backup"),
     ):
-        assert remux.remove_subtitle_streams_by_index(str(video), [1]) == "backup"
+        bak = remux.remove_subtitle_streams_by_index(str(video), [1], trash_dir=str(tmp_path))
+    assert Path(bak).read_bytes() == b"old"
     probe.assert_called_once_with(str(video), use_cache=False)
     assert ffmpeg.call_args.args[1] == [3]
     mkvmerge.assert_not_called()
@@ -136,6 +136,7 @@ def test_restore_to_other_volume_keeps_restricted_permissions(tmp_path):
     bak = tmp_path / "episode.bak"
     bak.write_bytes(b"original")
     bak.chmod(0o640)
+    record_replacement(str(bak), str(video))
     replace = os.replace
 
     def cross_device(src, dest):
@@ -197,3 +198,150 @@ def test_track_edits_reject_import_after_probe(client, tmp_path, action):
     logged.assert_not_called()
     run.assert_not_called()
     assert video.read_bytes() == b"new"
+
+
+def test_same_size_edit_during_probe_with_mtime_restored(tmp_path):
+    video = tmp_path / "episode.mkv"
+    video.write_bytes(b"old")
+    original = remux.file_identity(str(video))
+    st = video.stat()
+    video.write_bytes(b"new")
+    os.utime(video, ns=(st.st_atime_ns, st.st_mtime_ns))
+    with pytest.raises(remux.RemuxError, match="changed"):
+        remux._assert_unchanged(str(video), original)
+
+
+def test_remux_backup_cannot_restore_over_a_later_import(tmp_path):
+    video = tmp_path / "episode.mp4"
+    video.write_bytes(b"old")
+    with (
+        patch("remux._detect_backend", return_value="ffmpeg"),
+        patch("remux._remux_ffmpeg"),
+        patch("remux._verify"),
+    ):
+        bak = remux.remove_subtitle_streams(str(video), [(3, 1)], trash_dir=str(tmp_path))
+    _replace_video(video)
+    with pytest.raises(OSError):
+        restore_backup_file(bak, str(video))
+    assert video.read_bytes() == b"new"
+    assert Path(bak).read_bytes() == b"old"
+
+
+def _remux_in_trash(video):
+    with (
+        patch("remux._detect_backend", return_value="ffmpeg"),
+        patch("remux._remux_ffmpeg"),
+        patch("remux._verify"),
+    ):
+        return remux.remove_subtitle_streams(
+            str(video), [(3, 1)], use_reflink=False, trash_dir=str(video.parent)
+        )
+
+
+@pytest.mark.parametrize("change", ["removed", "replaced"])
+def test_copied_backup_lost_before_swap_preserves_original(tmp_path, change):
+    video = tmp_path / "episode.mp4"
+    video.write_bytes(b"old")
+    inherit = remux._inherit_file_mode
+
+    def change_backup(src, tmp):
+        inherit(src, tmp)
+        (backup,) = tmp_path.rglob("*.bak")
+        assert not backup.samefile(video)
+        if change == "removed":
+            backup.unlink()
+        else:
+            _replace_video(backup)
+
+    with (
+        patch("remux._link_backup", return_value=None),
+        patch("remux._inherit_file_mode", side_effect=change_backup),
+        pytest.raises(remux.RemuxError),
+    ):
+        _remux_in_trash(video)
+    assert video.read_bytes() == b"old"
+    if change == "replaced":
+        (backup,) = tmp_path.rglob("*.bak")
+        assert backup.read_bytes() == b"new"
+
+
+def test_failed_manifest_write_cannot_authorize_restore_over_import(tmp_path):
+    from remux.backup_cleanup import read_origin
+    from utils.atomic_write import atomic_write_bytes
+
+    video = tmp_path / "episode.mp4"
+    video.write_bytes(b"old")
+
+    def fail_final_write(path, data, **kwargs):
+        if b'"target_revision"' in data:
+            raise OSError(errno.ENOSPC, "disk full")
+        atomic_write_bytes(path, data, **kwargs)
+
+    with patch("utils.atomic_write.atomic_write_bytes", side_effect=fail_final_write):
+        bak = _remux_in_trash(video)
+    _replace_video(video)
+    with pytest.raises(OSError):
+        restore_backup_file(bak, str(video))
+    assert video.read_bytes() == b"new"
+    assert Path(bak).read_bytes() == b"old"
+    assert read_origin(bak) is None
+
+
+def test_import_immediately_after_swap_is_not_registered_as_the_remux(tmp_path):
+    video = tmp_path / "episode.mp4"
+    video.write_bytes(b"old")
+    replace = os.replace
+
+    def import_after_swap(src, dst):
+        replace(src, dst)
+        if dst == str(video):
+            imported = tmp_path / "import.mp4"
+            imported.write_bytes(b"new")
+            replace(imported, video)
+
+    with patch("os.replace", side_effect=import_after_swap):
+        bak = _remux_in_trash(video)
+    with pytest.raises(OSError):
+        restore_backup_file(bak, str(video))
+    assert video.read_bytes() == b"new"
+    assert Path(bak).read_bytes() == b"old"
+
+
+def test_restore_refuses_missing_manifest_during_cross_device_copy(tmp_path):
+    from remux.backup_cleanup import origin_path_for
+
+    video = tmp_path / "episode.mp4"
+    video.write_bytes(b"old")
+    bak = _remux_in_trash(video)
+    replace = os.replace
+
+    def cross_device(src, dst):
+        if src == bak:
+            Path(origin_path_for(bak)).unlink()
+            imported = tmp_path / "import.mp4"
+            imported.write_bytes(b"new")
+            replace(imported, video)
+            raise OSError(errno.EXDEV, "different device")
+        replace(src, dst)
+
+    with patch("os.replace", side_effect=cross_device), pytest.raises(OSError):
+        restore_backup_file(bak, str(video))
+    assert video.read_bytes() == b"new"
+    assert Path(bak).read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_completed_remux_restores_the_original_pair(tmp_path, copied, monkeypatch):
+    from remux.backup_cleanup import origin_path_for, read_origin
+
+    video = tmp_path / "episode.mp4"
+    video.write_bytes(b"old")
+    if copied:
+        monkeypatch.setattr(remux, "_link_backup", lambda *args: None)
+    bak = _remux_in_trash(video)
+    assert read_origin(bak) == str(video)
+    assert video.read_bytes() != b"old"
+    restore_backup_file(bak, str(video))
+    assert video.read_bytes() == b"old"
+    assert not Path(bak).exists()
+    assert not Path(origin_path_for(bak)).exists()

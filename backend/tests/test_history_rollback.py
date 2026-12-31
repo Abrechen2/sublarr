@@ -209,3 +209,153 @@ class TestHistoryPreviousFields:
         assert by_format["ass"]["previous_score"] == 90
         assert by_format["ass"]["previous_format"] == "srt"
         assert by_format["srt"]["previous_score"] is None
+
+
+def test_format_rollback_refuses_an_occupied_target_and_keeps_both(client, tmp_path):
+    from pathlib import Path
+
+    video = tmp_path / "show.mkv"
+    video.touch()
+    srt, ass = tmp_path / "show.de.srt", tmp_path / "show.de.ass"
+    backup = Path(bak_path_for(str(srt)))
+    backup.parent.mkdir(parents=True)
+    backup.write_text("original")
+    srt.write_text("new download")
+    ass.write_text("upgraded")
+    prev = _record_download(client, str(video))
+    current = _record_download(client, str(video), fmt="ass", upgraded_from_id=prev)
+    resp = client.post(f"/api/v1/history/{current}/rollback")
+    assert resp.status_code == 409
+    assert srt.read_text() == "new download"
+    assert ass.read_text() == "upgraded" and backup.read_text() == "original"
+
+
+def test_replacement_is_aborted_if_the_backup_fails(tmp_path):
+    import pytest
+
+    output = tmp_path / "episode.de.srt"
+    output.write_bytes(b"only copy")
+    with (
+        patch(
+            "config.get_settings",
+            return_value=MagicMock(media_path=str(tmp_path), dedup_on_download=False),
+        ),
+        patch("utils.atomic_write.atomic_copyfile", side_effect=OSError("disk full")),
+        pytest.raises(RuntimeError, match="disk full"),
+    ):
+        _make_manager().save_subtitle(_make_result(), str(output))
+    assert output.read_bytes() == b"only copy"
+
+
+def test_restore_never_overwrites_a_previous_interrupted_swap(tmp_path):
+    from pathlib import Path
+
+    from services.subtitle_restore import create_or_get_bak, restore_from_bak
+
+    active = tmp_path / "show.de.srt"
+    active.write_text("before")
+    backup = create_or_get_bak(str(active))
+    previous = Path(backup + ".swap-tmp")
+    previous.write_text("interrupted")
+    active.write_text("after")
+    restore_from_bak(str(active))
+    assert previous.read_text() == "interrupted"
+    assert active.read_text() == "before" and Path(backup).read_text() == "after"
+
+
+def test_backup_slot_claimed_during_copy_is_never_overwritten(tmp_path):
+    import shutil
+    from pathlib import Path
+
+    import pytest
+
+    from services.subtitle_restore import create_or_get_bak
+
+    active = tmp_path / "show.de.srt"
+    active.write_bytes(b"current")
+    backup = Path(bak_path_for(str(active)))
+    copy = shutil.copyfileobj
+
+    def fill_slot(reader, writer):
+        copy(reader, writer)
+        backup.write_bytes(b"from another process")
+
+    with (
+        patch("utils.atomic_write.shutil.copyfileobj", side_effect=fill_slot),
+        pytest.raises(FileExistsError),
+    ):
+        create_or_get_bak(str(active))
+    assert backup.read_bytes() == b"from another process"
+    assert active.read_bytes() == b"current"
+
+
+def test_format_rollback_refuses_an_alias_at_the_old_format_path(client, tmp_path):
+    from pathlib import Path
+
+    video = tmp_path / "Film.mkv"
+    video.touch()
+    backup = Path(bak_path_for(str(tmp_path / "Film.de.srt")))
+    backup.parent.mkdir(parents=True)
+    backup.write_text("before")
+    other = tmp_path / "Film.GER.SRT"
+    other.write_text("user")
+    ass = tmp_path / "Film.de.ass"
+    ass.write_text("upgraded")
+    prev = _record_download(client, str(video))
+    current = _record_download(client, str(video), fmt="ass", upgraded_from_id=prev)
+    assert client.post(f"/api/v1/history/{current}/rollback").status_code == 409
+    assert not (tmp_path / "Film.de.srt").exists()
+    assert ass.read_text() == "upgraded" and other.read_text() == "user"
+    assert backup.read_text() == "before"
+
+
+def test_changed_backup_during_swap_preserves_active(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    import pytest
+
+    from services.subtitle_restore import RestoreError, create_or_get_bak, restore_from_bak
+    from utils import atomic_write
+
+    active = tmp_path / "show.de.srt"
+    active.write_text("before")
+    backup = Path(create_or_get_bak(str(active)))
+    active.write_text("now")
+    move = atomic_write.move_no_replace
+
+    def change_after_parking(src, dst):
+        move(src, dst)
+        if src == str(active):
+            backup.write_text("edited")
+
+    monkeypatch.setattr(atomic_write, "move_no_replace", change_after_parking)
+    with pytest.raises(RestoreError):
+        restore_from_bak(str(active))
+    assert active.read_text() == "now" and backup.read_text() == "edited"
+
+
+def test_format_rollback_refuses_backup_edited_during_retirement(client, tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from services import subtitle_restore
+
+    video = tmp_path / "Film.mkv"
+    video.touch()
+    backup = Path(bak_path_for(str(tmp_path / "Film.de.srt")))
+    backup.parent.mkdir(parents=True)
+    backup.write_text("before")
+    ass = tmp_path / "Film.de.ass"
+    ass.write_text("upgraded")
+    prev = _record_download(client, str(video))
+    current = _record_download(client, str(video), fmt="ass", upgraded_from_id=prev)
+    preserve = subtitle_restore.backup_before_replace
+
+    def change_while_staging(path):
+        result = preserve(path)
+        backup.write_text("edited")
+        return result
+
+    monkeypatch.setattr(subtitle_restore, "backup_before_replace", change_while_staging)
+    assert client.post(f"/api/v1/history/{current}/rollback").status_code == 409
+    assert ass.read_text() == "upgraded" and backup.read_text() == "edited"
+    assert not (tmp_path / "Film.de.srt").exists()

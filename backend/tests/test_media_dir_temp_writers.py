@@ -201,7 +201,7 @@ def test_remux_track_keeps_the_videos_mode(tmp_path, app_ctx):
         patch(f"{prefix}._mkvmerge_identify", return_value=fake_json),
         patch(f"{prefix}.extract_track_raw", return_value=SRT),
         patch(f"{prefix}._run_mkvmerge_replace", side_effect=fake_mkvmerge),
-        patch(f"{prefix}._make_backup", return_value="/trash/x.mkv"),
+        patch("remux._resolve_trash_dir", return_value=str(tmp_path)),
         patch(f"{prefix}._validate_remux", return_value=None),
     ):
         res = remux_track.apply(str(video), sub_index=0, codec="subrip", lang="ger")

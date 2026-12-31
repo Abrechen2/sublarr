@@ -590,12 +590,19 @@ def _video_for_sidecar(sidecar_path: str) -> str | None:
     stems = {stem}
     if parsed:
         stems.add(os.path.join(os.path.dirname(sidecar_path), parsed.base))
-    hits = [
-        base + ext
-        for base in stems
-        for ext in _VIDEO_EXTS_FOR_SIDECAR
-        if os.path.isfile(base + ext)
-    ]
+    folder = os.path.dirname(sidecar_path)
+    names = {os.path.basename(base) for base in stems}
+    hits = []
+    try:
+        with os.scandir(folder or ".") as entries:
+            for entry in entries:
+                name, ext = os.path.splitext(entry.name)
+                if name in names and ext.lower() in _VIDEO_EXTS_FOR_SIDECAR:
+                    if entry.is_file(follow_symlinks=False):
+                        hits.append(os.path.join(folder, entry.name))
+    except OSError as exc:
+        logger.debug("Cannot check companion videos for %s: %s", sidecar_path, exc)
+        return None
     return hits[0] if len(hits) == 1 else None
 
 
@@ -701,7 +708,7 @@ def save_subtitle(
     if result.format == SubtitleFormat.UNKNOWN and result.content:
         result.format = detect_format_from_content(result.content)
     ext = result.format.value if result.format != SubtitleFormat.UNKNOWN else "srt"
-    if not output_path.endswith(f".{ext}"):
+    if not output_path.lower().endswith(f".{ext}"):
         # Telemetry: callers that ignore the return value will end up referring
         # to a path that does not exist on disk. This warning lets us spot the
         # frequency in production logs and identify any remaining bad callers.
@@ -870,21 +877,19 @@ def save_subtitle(
         logger.error("Failed to create directory for %s: %s", output_path, e)
         raise RuntimeError(f"Cannot create directory for subtitle: {e}") from e
 
-    # Preserve an existing sidecar into the single-slot .bak before it is
-    # replaced (re-download, upgrade) so the History rollback endpoint can
-    # bring it back. No-op when a bak already exists — that slot holds the
-    # oldest preserved version and must never be overwritten.
-    if os.path.isfile(output_path):
-        from services.subtitle_restore import backup_before_replace
+    # Never publish over an unbacked file, including one created while
+    # the download was being written to a temporary file.
+    from services.subtitle_restore import backup_before_replace
+    from utils.atomic_write import atomic_write_bytes
+    from utils.file_revision import file_sha256
 
-        backup_before_replace(output_path)
-
-    # Write file with error handling. Atomic (tmp + os.replace) so a crash mid-
-    # write can't replace a previously-good sidecar with a truncated one.
     try:
-        from utils.atomic_write import atomic_write_bytes
-
-        atomic_write_bytes(output_path, result.content)
+        current = file_sha256(output_path) if os.path.lexists(output_path) else None
+        if current is not None:
+            backup_before_replace(output_path)
+        atomic_write_bytes(
+            output_path, result.content, replace=current is not None, expected_sha256=current
+        )
     except OSError as e:
         logger.error("Failed to write subtitle to %s: %s", output_path, e)
         raise RuntimeError(f"Cannot write subtitle file: {e}") from e

@@ -45,6 +45,7 @@ const finding = (n: number, over: Record<string, unknown> = {}) => {
     duration_s: 1420,
     culprit_mtime_ns: 1700000000000000000,
     culprit_size: 4096,
+    culprit_sha256: 'a'.repeat(64),
     ...over,
   };
 };
@@ -151,6 +152,7 @@ describe('LanguageAgreementPanel', () => {
           path: '/tv/Show/Show - S01E02.de.ass',
           mtime_ns: 1700000000000000000,
           size: 4096,
+          sha256: 'a'.repeat(64),
         },
       ]),
     );

@@ -32,7 +32,7 @@ A group without provenance is ranked by the video's own embedded track where it 
 one: the member whose lines fall where the embedded track speaks is the likely owner.
 That is a hint for the user, never a reason to trash on its own.
 
-Cost: each sidecar is read once and its fingerprint cached by (path, mtime, size); the
+Cost: each sidecar is read once and its fingerprint cached by file revision. The
 cache is also kept in a file under the config directory, so a restart does not read
 the library again. The scan runs as a background job (``services.audit_jobs``).
 """
@@ -102,12 +102,15 @@ class Fingerprint:
     lines: int
     #: MinHash values of the line set, for the near-duplicate buckets.
     sketch: tuple[int, ...]
+    #: SHA-256 of the entire file. The dialogue digest ignores headers and styling.
+    sha256: str
 
 
-_cache: dict[tuple[str, int, int], Fingerprint | None] = {}
+_FileKey = tuple[str, int, int, int, int]
+_cache: dict[_FileKey, Fingerprint | None] = {}
 #: Line hashes of files read by this process; a cache entry loaded from the file has
 #: none and is read again only when it becomes a near-duplicate candidate.
-_line_sets: dict[tuple[str, int, int], frozenset[int]] = {}
+_line_sets: dict[_FileKey, frozenset[int]] = {}
 _cache_lock = threading.Lock()
 _cache_loaded = False
 _unsaved = 0
@@ -147,11 +150,13 @@ def load_cache() -> int:
     try:
         with open(path, encoding="utf-8") as fh:
             saved = json.load(fh)
+        if saved.get("version") != 2:
+            return 0  # Old entries have no content digest for the requeue check.
         entries = {}
         for raw_key, value in saved.get("files", {}).items():
-            name, mtime, size = raw_key.rsplit("|", 2)
-            entries[(name, int(mtime), int(size))] = (
-                Fingerprint(value[0], int(value[1]), tuple(value[2])) if value else None
+            name, mtime, size, ctime, inode = raw_key.rsplit("|", 4)
+            entries[(name, int(mtime), int(size), int(ctime), int(inode))] = (
+                Fingerprint(value[0], int(value[1]), tuple(value[2]), value[3]) if value else None
             )
     except (OSError, ValueError, TypeError, IndexError) as exc:
         logger.warning("duplicate-dialogue audit: fingerprint cache unreadable: %s", exc)
@@ -170,15 +175,17 @@ def save_cache() -> bool:
         return False
     with _cache_lock:
         files = {
-            f"{name}|{mtime}|{size}": ([fp.digest, fp.lines, list(fp.sketch)] if fp else None)
-            for (name, mtime, size), fp in _cache.items()
+            "|".join(map(str, key)): (
+                [fp.digest, fp.lines, list(fp.sketch), fp.sha256] if fp else None
+            )
+            for key, fp in _cache.items()
         }
         _unsaved = 0
     try:
         from utils.atomic_write import atomic_write_bytes
 
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        atomic_write_bytes(path, json.dumps({"version": 1, "files": files}).encode("utf-8"))
+        atomic_write_bytes(path, json.dumps({"version": 2, "files": files}).encode("utf-8"))
     except OSError as exc:
         logger.warning("duplicate-dialogue audit: cannot save the fingerprint cache: %s", exc)
         return False
@@ -204,6 +211,7 @@ class DuplicateMember:
     #: What the cheap witnesses (other-language sidecar, runtime, header, embedded track)
     #: said about this member, as ``{kind, verdict, detail}``; empty when none could tell.
     evidence: tuple[dict, ...] = ()
+    sha256: str = ""
 
 
 @dataclass(frozen=True)
@@ -326,24 +334,25 @@ def _sketch(lines: frozenset[int]) -> tuple[int, ...]:
     return tuple(min((a * h + b) % _PRIME for h in lines) & 0xFFFFFFFF for a, b in _COEFFICIENTS)
 
 
-def _fingerprint_of(lines: frozenset[int] | None) -> Fingerprint | None:
+def _fingerprint_of(lines: frozenset[int] | None, content: bytes) -> Fingerprint | None:
     if not lines or len(lines) < MIN_LINES:
         return None
     packed = b"".join(h.to_bytes(8, "big") for h in sorted(lines))
     digest = hashlib.sha1(packed, usedforsecurity=False).hexdigest()
-    return Fingerprint(digest, len(lines), _sketch(lines))
+    return Fingerprint(digest, len(lines), _sketch(lines), hashlib.sha256(content).hexdigest())
 
 
 def fingerprint(content: bytes) -> tuple[str, int] | None:
     """``(digest, spoken lines)`` of the normalised dialogue, None when too short or unreadable."""
-    fp = _fingerprint_of(_line_hashes(content))
+    fp = _fingerprint_of(_line_hashes(content), content)
     return (fp.digest, fp.lines) if fp else None
 
 
 def _fingerprint_file(path: str) -> tuple[Fingerprint | None, frozenset[int] | None]:
     with open(path, "rb") as fh:
-        lines = _line_hashes(fh.read())
-    return _fingerprint_of(lines), lines
+        content = fh.read()
+    lines = _line_hashes(content)
+    return _fingerprint_of(lines, content), lines
 
 
 def _jaccard(a: frozenset[int], b: frozenset[int]) -> float:
@@ -390,7 +399,7 @@ def _cached_fingerprint(path: str, budget: list[int]):
         stat = os.stat(path)
     except OSError:
         return None, False, None
-    key = (path, stat.st_mtime_ns, stat.st_size)
+    key = (path, stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns, stat.st_ino)
     with _cache_lock:
         if key in _cache:
             return _cache[key], False, key
@@ -775,6 +784,7 @@ def _build_groups(
                     episode=_episode_label(entry.video),
                     modified_at=entry.modified_at,
                     size_bytes=entry.size_bytes,
+                    sha256=entry.fingerprint.sha256,
                     provenance=_provenance(entry.video, names),
                     release=release or filename,
                     flagged=False,
@@ -923,6 +933,7 @@ def _requeue(
             [m.sidecar for m in chosen],
             log_action="requeued",
             summary_key="duplicate_dialogue_requeued",
+            expected_sha256={m.sidecar: m.sha256 for m in chosen},
             should_stop=should_stop,
         )
     )
@@ -933,7 +944,13 @@ def _requeue(
     return len(pairs)
 
 
-def requeue_paths(paths: list[str], *, min_witnesses: int | None = None, should_stop=None) -> int:
+def requeue_paths(
+    paths: list[str],
+    *,
+    min_witnesses: int | None = None,
+    should_stop=None,
+    expected_sha256: dict[str, str] | None = None,
+) -> int:
     """Trash the picked sidecars (restorable) and search their languages again.
 
     Only sidecars the audit still reports in a group count, so the request cannot name
@@ -944,6 +961,8 @@ def requeue_paths(paths: list[str], *, min_witnesses: int | None = None, should_
     say which of them is the real one; the same holds for a decided group when every
     member is picked. Groups of duplicate videos are refused here, not only in the UI.
     """
+    from services.suspect_sidecars import _file_digest
+
     picked = set(paths)
     if not picked:
         return 0
@@ -972,6 +991,14 @@ def requeue_paths(paths: list[str], *, min_witnesses: int | None = None, should_
         if group.ambiguous or group.duplicate_video:
             continue  # a repeated section or a doubled video proves no wrong subtitle
         take = [m for m in group.members if m.sidecar in picked]
+        # A cached copy can go stale on coarse filesystems, even with ctime.
+        # Check both the chosen files and the copies that justify removing them.
+        if not take or any(
+            _file_digest(m.sidecar) != m.sha256
+            or (expected_sha256 is not None and expected_sha256.get(m.sidecar) != m.sha256)
+            for m in group.members
+        ):
+            continue
         if len(take) == len(group.members):
             # Every copy picked: no owner is left, so one stays whatever the ranking says.
             keep = min(take, key=lambda m: (m.flagged, m.modified_at, m.sidecar))
@@ -1036,7 +1063,10 @@ def auto_requeue(
 
     moved = 0
     if picked and not stopped():
-        moved = requeue_paths(picked, min_witnesses=min_witnesses, should_stop=stopped)
+        expected = {m.sidecar: m.sha256 for group in scan.groups for m in group.members}
+        moved = requeue_paths(
+            picked, min_witnesses=min_witnesses, should_stop=stopped, expected_sha256=expected
+        )
     return {
         "candidates": len(paths),
         "requeued": moved,

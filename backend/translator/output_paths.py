@@ -33,13 +33,10 @@ def find_existing_target_file(mkv_path, target_language, fmt):
     as absent — so an upgrade neither scored nor retired them and left a second
     subtitle of the same language behind.
     """
-    from config import _get_language_tags
+    from services.sidecar_lookup import matching_sidecars
 
-    base = os.path.splitext(mkv_path)[0]
-    aliases = sorted(t for t in _get_language_tags(target_language) if t != target_language)
-    for tag in [target_language, *aliases]:
-        path = f"{base}.{tag}.{fmt}"
-        if os.path.exists(path):
+    for path, parsed in matching_sidecars(mkv_path, target_language):
+        if not parsed.modifiers and parsed.extension == fmt.lower():
             return path
     return None
 
@@ -58,72 +55,34 @@ def detect_existing_target(mkv_path, probe_data=None):
 def detect_existing_target_for_lang(
     mkv_path, target_language, probe_data=None, subtitle_type: str = "full"
 ):
-    """Detect existing subtitles for a specific target language and subtitle type.
+    """Return the best available subtitle family (ASS/SSA or SRT/VTT).
 
-    When subtitle_type is "forced", only checks for .forced. pattern files
-    (e.g., movie.de.forced.ass). When subtitle_type is "full" (default),
-    checks non-forced files only (original behavior).
-
-    Returns:
-        str or None: "ass" if target ASS found, "srt" if only target SRT found,
-        None if no target language subtitle exists.
+    The wanted scanner treats styled subtitles as ASS and simple text as SRT.
+    Empty or header-only files never count, unreadable ones still do so a
+    permissions problem does not cause an endless re-download.
     """
-    from config import _get_language_tags
-
-    base = os.path.splitext(mkv_path)[0]
-    lang_tags = _get_language_tags(target_language)
-
+    from services.sidecar_lookup import is_partial, matching_sidecars
     from subtitle_content import has_subtitle_lines
 
-    def _usable(path: str) -> bool:
-        return os.path.exists(path) and has_subtitle_lines(path, unreadable=True)
-
-    if subtitle_type == "forced":
-        # Only check for .forced. pattern files
-        for tag in lang_tags:
-            if _usable(f"{base}.{tag}.forced.ass"):
-                return "ass"
-        for tag in lang_tags:
-            if _usable(f"{base}.{tag}.forced.srt"):
-                return "srt"
-        # An embedded forced or "Signs & Songs" track of the language already
-        # covers it (anime releases often carry one).
-        if probe_data:
-            return has_target_language_stream(probe_data, target_language, kind="forced")
-        return None
-
-    # Default "full" behavior: check non-forced files
-    # Check external files — ASS first (higher priority). An empty or
-    # header-only sidecar is no subtitle: counting it kept the episode out
-    # of the wanted list for good (#61 A21). An unreadable one still counts,
-    # so a permissions problem does not turn into an endless re-download.
-    for tag in lang_tags:
-        if _usable(f"{base}.{tag}.ass"):
-            return "ass"
-
+    forced = subtitle_type == "forced"
     has_srt = False
-    for tag in lang_tags:
-        if _usable(f"{base}.{tag}.srt"):
-            has_srt = True
-            break
+    for path, parsed in matching_sidecars(mkv_path, target_language):
+        if is_partial(parsed) != forced or not has_subtitle_lines(path, unreadable=True):
+            continue
+        if parsed.extension in ("ass", "ssa"):
+            return "ass"
+        has_srt = True
 
-    # Also check for .forced. patterns so they are not invisible to scanner
-    for tag in lang_tags:
-        if os.path.exists(f"{base}.{tag}.forced.ass"):
-            # Forced ASS exists but we're looking for full -- don't count it
-            pass
-        if os.path.exists(f"{base}.{tag}.forced.srt"):
-            # Forced SRT exists but we're looking for full -- don't count it
-            pass
-
-    # Check embedded subtitle streams for the specific target language
-    if probe_data:
-        embedded = has_target_language_stream(probe_data, target_language)
+    if probe_data and not (forced and has_srt):
+        embedded = (
+            has_target_language_stream(probe_data, target_language, kind="forced")
+            if forced
+            else has_target_language_stream(probe_data, target_language)
+        )
         if embedded == "ass":
             return "ass"
         if embedded == "srt":
             has_srt = True
-
     return "srt" if has_srt else None
 
 

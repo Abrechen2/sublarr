@@ -1,8 +1,12 @@
 """Ownership of downloaded translation sources across all wanted workflows."""
 
+import logging
 import os
 
 from config_language_data import _get_language_tags
+from utils.file_revision import file_sha256, regular_stat
+
+logger = logging.getLogger(__name__)
 
 
 def disposable_source(path: str, language: str, settings, *, preexisting: set[str], item=None):
@@ -76,20 +80,33 @@ def _as_list(value) -> list[str]:
 
 
 def _identity(path):
-    stat = os.stat(path, follow_symlinks=False)
-    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+    info = regular_stat(path)
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, file_sha256(path)
 
 
 def remove_temporary_source(path: str, identity) -> None:
-    if identity and not os.path.islink(path) and _identity(path) == identity:
-        os.remove(path)
+    try:
+        if identity and _identity(path) == identity:
+            os.remove(path)
+    except FileNotFoundError:
+        return  # already consumed or moved elsewhere
+    except OSError as exc:
+        logger.warning("Cannot safely remove temporary translation source %s: %s", path, exc)
 
 
 def existing_sources(path: str) -> set[str]:
     """The provider may correct the extension when saving."""
+    from services.sidecar_lookup import matching_sidecars
+    from subtitle_filename import parse_subtitle_filename
+
     base = os.path.splitext(path)[0]
-    return {
+    existing = {
         base + suffix
         for suffix in (".ass", ".srt", ".vtt", ".ssa", ".sub")
         if os.path.lexists(base + suffix)
     }
+    parsed = parse_subtitle_filename(path)
+    if parsed:
+        video = os.path.join(os.path.dirname(path), parsed.base + ".mkv")
+        existing.update(p for p, _ in matching_sidecars(video, parsed.language))
+    return existing

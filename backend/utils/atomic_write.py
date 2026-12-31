@@ -24,6 +24,8 @@ import threading
 import time
 from collections.abc import Callable
 
+from utils.file_revision import file_sha256, regular_stat, require_content
+
 __all__ = [
     "atomic_copyfile",
     "atomic_write_bytes",
@@ -149,7 +151,9 @@ def sweep_orphaned_temps(directory: str) -> int:
     return removed
 
 
-def atomic_write_bytes(path: str, data: bytes, *, replace: bool = True) -> None:
+def atomic_write_bytes(
+    path: str, data: bytes, *, replace: bool = True, expected_sha256: str | None = None
+) -> None:
     """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``)."""
     fd, tmp_path = _same_dir_tempfile(path)
     try:
@@ -159,6 +163,8 @@ def atomic_write_bytes(path: str, data: bytes, *, replace: bool = True) -> None:
             os.fsync(fh.fileno())
         _make_world_readable(tmp_path)
         if replace:
+            if expected_sha256 is not None:
+                require_content(path, expected_sha256)
             os.replace(tmp_path, path)
         else:
             move_no_replace(tmp_path, path)
@@ -168,7 +174,16 @@ def atomic_write_bytes(path: str, data: bytes, *, replace: bool = True) -> None:
         raise
 
 
-def atomic_copyfile(src: str, dst: str, *, preserve_mode: bool = False) -> None:
+def atomic_copyfile(
+    src: str,
+    dst: str,
+    *,
+    preserve_mode: bool = False,
+    replace: bool = True,
+    expected_sha256: str | None = None,
+    before_replace: Callable[[], None] | None = None,
+    source_sha256: str | None = None,
+) -> None:
     """Copy ``src``'s contents onto ``dst`` atomically, ignoring ``dst``'s metadata.
 
     ``shutil.copy2`` onto an *existing* dst owned by another uid (the PUID
@@ -188,18 +203,29 @@ def atomic_copyfile(src: str, dst: str, *, preserve_mode: bool = False) -> None:
             shutil.copyfileobj(inp, out)
             out.flush()
             os.fsync(out.fileno())
+        if source_sha256 is not None:
+            # A corrupt or changing backup must never become the active file.
+            require_content(tmp_path, source_sha256)
+            require_content(src, source_sha256)
         if preserve_mode:
             shutil.copymode(src, tmp_path)
         else:
             _make_world_readable(tmp_path)
-        os.replace(tmp_path, dst)
+        if replace:
+            if expected_sha256 is not None:
+                require_content(dst, expected_sha256)
+            if before_replace is not None:
+                before_replace()
+            os.replace(tmp_path, dst)
+        else:
+            move_no_replace(tmp_path, dst)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
         raise
 
 
-def atomic_write_via(path: str, writer: Callable[[str], None]) -> None:
+def atomic_write_via(path: str, writer: Callable[[str], None], *, replace: bool = True) -> None:
     """Atomically produce ``path`` by letting ``writer`` write a temp path.
 
     ``writer`` receives the temp path to write to; on success the temp file is
@@ -211,7 +237,10 @@ def atomic_write_via(path: str, writer: Callable[[str], None]) -> None:
     try:
         writer(tmp_path)
         _make_world_readable(tmp_path)
-        os.replace(tmp_path, path)
+        if replace:
+            os.replace(tmp_path, path)
+        else:
+            move_no_replace(tmp_path, path)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
@@ -243,8 +272,8 @@ def move_no_replace(src: str, dst: str) -> None:
     A symlink at ``src`` is refused: copying through it would read whatever
     it points at (the trash lives on a share users can write to).
     """
-    if os.path.islink(src):
-        raise OSError(errno.ELOOP, "refusing to move a symlink", src)
+    before = regular_stat(src)
+    ours = before
     try:
         os.link(src, dst, follow_symlinks=False)
     except FileExistsError:
@@ -253,22 +282,53 @@ def move_no_replace(src: str, dst: str) -> None:
         if exc.errno not in _NO_LINK_ERRNOS:
             raise
         with open(os.open(src, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as reader:
+            if not os.path.samestat(before, os.fstat(reader.fileno())):
+                raise OSError(errno.EBUSY, "Source changed before moving", src) from exc
             writer = open(dst, "xb")  # noqa: SIM115 — closed inside the cleanup scope
             ours = os.fstat(writer.fileno())
             try:
                 with writer:  # closing flushes, and can fail (disk full) as well
                     shutil.copyfileobj(reader, writer)
+                    writer.flush()
+                    os.fsync(writer.fileno())
             except BaseException:
                 _remove_if_ours(dst, ours)
                 raise
+        # A writer can replace either name during the copy. Never remove the
+        # only good copy or apply its metadata to somebody else's file.
+        _check_move_pair(src, dst, before, ours)
+        copied = file_sha256(src)
+        require_content(dst, copied)
         with contextlib.suppress(OSError):
-            shutil.copystat(src, dst)  # an old PUID's file may refuse it
+            shutil.copystat(src, dst, follow_symlinks=False)
+        # copystat itself can hide the time of a concurrent in-place edit.
+        # Check both copies, then catch a rewrite during the other read.
+        published = regular_stat(dst)
+        require_content(src, copied)
+        require_content(dst, copied)
+        if (
+            regular_stat(src).st_ctime_ns != before.st_ctime_ns
+            or regular_stat(dst).st_ctime_ns != published.st_ctime_ns
+        ):
+            raise OSError(errno.EBUSY, "File changed during copy", src)
+    _check_move_pair(src, dst, before, ours)
     os.remove(src)
+
+
+def _check_move_pair(src: str, dst: str, before: os.stat_result, ours: os.stat_result) -> None:
+    current = regular_stat(src)
+    if (
+        not os.path.samestat(before, current)
+        or before.st_size != current.st_size
+        or before.st_mtime_ns != current.st_mtime_ns
+        or not os.path.samestat(ours, regular_stat(dst))
+    ):
+        raise OSError(errno.EBUSY, "File changed during move", src)
 
 
 def _remove_if_ours(path: str, ours: os.stat_result) -> None:
     """Remove the half-copied ``path`` unless another file has replaced it since."""
     with contextlib.suppress(OSError):
-        now = os.stat(path)
+        now = os.lstat(path)
         if (now.st_dev, now.st_ino) == (ours.st_dev, ours.st_ino):
             os.remove(path)

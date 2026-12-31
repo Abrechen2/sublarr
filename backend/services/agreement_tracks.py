@@ -157,7 +157,8 @@ def sidecar_tracks(video: str) -> list[Track]:
             continue
         try:
             with open(sidecar["path"], "rb") as fh:
-                found = _spoken(fh.read())
+                content = fh.read()
+            found = _spoken(content)
         except OSError:
             continue
         if found is None or len(found[0]) < MIN_LINES:
@@ -177,6 +178,7 @@ def sidecar_tracks(video: str) -> list[Track]:
             path=sidecar["path"],
             is_ass=is_ass,
             digest=digest,
+            sha256=hashlib.sha256(content).hexdigest(),
         )
     return [best[lang] for lang in sorted(best)]
 

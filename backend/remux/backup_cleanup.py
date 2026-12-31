@@ -12,6 +12,8 @@ import os
 import re
 import time
 
+from utils.file_revision import VideoRevision, regular_stat, video_revision
+
 logger = logging.getLogger(__name__)
 
 #: ``<video>.<epoch>.bak``, or ``<video>.<epoch>.<uuid8>.bak`` when a second
@@ -41,17 +43,74 @@ def write_origin(bak_path: str, video_path: str) -> None:
     )
 
 
-def read_origin(bak_path: str) -> str | None:
-    """The recorded original path of ``bak_path``, or None without a usable record."""
+def record_replacement(
+    bak_path: str,
+    video_path: str,
+    *,
+    output: VideoRevision | None = None,
+    backup: VideoRevision | None = None,
+) -> None:
+    """Finish the origin record only for the pair published by this remux."""
+    from utils.atomic_write import atomic_write_bytes
+
     try:
-        with open(origin_path_for(bak_path), encoding="utf-8") as fh:
-            original = json.load(fh).get("original")
+        target = video_revision(video_path)
+        saved = video_revision(bak_path)
+        # Renaming the output and dropping a hardlink can advance ctime.
+        if (output is not None and target[:-1] != output[:-1]) or (
+            backup is not None and saved[:-1] != backup[:-1]
+        ):
+            raise OSError("Video or backup changed during remux")
+        record = {"original": video_path, "target_revision": target, "backup_revision": saved}
+        atomic_write_bytes(origin_path_for(bak_path), json.dumps(record).encode())
+    except OSError as exc:
+        # The swap has already happened. Keep the backup for manual recovery.
+        logger.warning("Cannot record the remuxed file for %s: %s", bak_path, exc)
+
+
+def _replacement(bak_path: str) -> dict:
+    """A path alone cannot distinguish the remux from a later import."""
+    path = origin_path_for(bak_path)
+    regular_stat(path)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            record = json.load(fh)
+    except ValueError as exc:
+        raise OSError("Unreadable backup record") from exc
+    if (
+        not isinstance(record, dict)
+        or not isinstance(record.get("original"), str)
+        or not record["original"]
+        or not isinstance(record.get("target_revision"), list)
+        or not isinstance(record.get("backup_revision"), list)
+    ):
+        raise OSError("Incomplete backup record")
+    return record
+
+
+def _check_replacement(bak_path: str, video_path: str, record: dict) -> None:
+    if (
+        os.path.normpath(record["original"]) != os.path.normpath(video_path)
+        or list(video_revision(bak_path)) != record["backup_revision"]
+        or list(video_revision(video_path)) != record["target_revision"]
+    ):
+        raise OSError("Video or backup changed after remux")
+
+
+def check_replacement(bak_path: str, video_path: str) -> None:
+    """Check both recorded video revisions without reading either file in full."""
+    _check_replacement(bak_path, video_path, _replacement(bak_path))
+
+
+def read_origin(bak_path: str) -> str | None:
+    """Offer automatic restore only for a completed remux."""
+    try:
+        return _replacement(bak_path)["original"]
     except FileNotFoundError:
         return None
-    except (OSError, ValueError, AttributeError) as exc:
+    except OSError as exc:
         logger.warning("Unreadable origin record for %s: %s", bak_path, exc)
         return None
-    return original if isinstance(original, str) and original else None
 
 
 def remove_origin(bak_path: str) -> None:
@@ -73,6 +132,8 @@ def restore_backup_file(bak_path: str, video_path: str) -> None:
     """
     import errno
 
+    record = _replacement(bak_path)
+    _check_replacement(bak_path, video_path, record)
     try:
         os.replace(bak_path, video_path)
     except OSError as exc:
@@ -80,8 +141,20 @@ def restore_backup_file(bak_path: str, video_path: str) -> None:
             raise
         from utils.atomic_write import atomic_copyfile
 
-        atomic_copyfile(bak_path, video_path, preserve_mode=True)
+        def recheck() -> None:
+            if _replacement(bak_path) != record:
+                raise OSError("Backup record changed during restore")
+            _check_replacement(bak_path, video_path, record)
+
+        atomic_copyfile(
+            bak_path,
+            video_path,
+            preserve_mode=True,
+            before_replace=recheck,
+        )
         try:
+            if list(video_revision(bak_path)) != record["backup_revision"]:
+                raise OSError("Backup changed during restore")
             os.remove(bak_path)
         except OSError as rm_exc:
             # The video is back; a leftover copy is only space until retention.

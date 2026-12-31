@@ -136,12 +136,14 @@ def _language(stream: dict) -> tuple[str, str]:
 
 def _sidecar_for(video: str, language: str, fmt: str) -> str | None:
     """The sidecar of that language/format on disk (any alias), or an ass covering an srt."""
-    from translator.output_paths import find_existing_target_file
+    from services.sidecar_lookup import is_partial, matching_sidecars
 
-    found = find_existing_target_file(video, language, fmt)
-    if found is None and fmt == "srt":
-        found = find_existing_target_file(video, language, "ass")
-    return found
+    candidates = matching_sidecars(video, language)
+    for ext in ("srt", "ass", "ssa") if fmt == "srt" else (fmt,):
+        for path, parsed in candidates:
+            if parsed.extension == ext and not is_partial(parsed):
+                return path
+    return None
 
 
 def _has_lines(path: str) -> bool:

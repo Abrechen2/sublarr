@@ -238,3 +238,118 @@ def test_a_file_replaced_after_the_scan_is_neither_trashed_nor_blocked(library):
 
     assert sidecar.exists() and "Replacement" in sidecar.read_text()
     assert db.session.query(BlacklistEntry).count() == 0
+
+
+def test_undo_refuses_new_content_with_the_same_size_and_mtime(client, moved):
+    from pathlib import Path
+
+    row_id, destination, original = moved
+    path = Path(destination)
+    before = path.stat()
+    changed = path.read_bytes().replace(b"Hallo", b"Hello")
+    assert changed != path.read_bytes()
+    path.write_bytes(changed)
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))
+
+    resp = client.post(f"/api/v1/activity/{row_id}/undo")
+
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "changed_since"
+    assert path.read_bytes() == changed and not os.path.lexists(original)
+
+
+def test_undo_respects_another_format_saved_at_the_origin(client, moved):
+    from pathlib import Path
+
+    row_id, destination, original = moved
+    other = Path(original).with_suffix(".sdh.SRT")
+    other.write_bytes(b"another download")
+    resp = client.post(f"/api/v1/activity/{row_id}/undo")
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "target_occupied"
+    assert other.read_bytes() == b"another download"
+    assert os.path.exists(destination) and not os.path.lexists(original)
+
+
+def test_old_move_without_content_proof_does_not_move_an_unknown_file(client, moved):
+    row_id, destination, original = moved
+    with client.application.app_context():
+        row = db.session.get(ActivityLog, row_id)
+        details = json.loads(row.details_json)
+        details["_undo_target"].pop("sha256", None)
+        row.details_json = json.dumps(details)
+        db.session.commit()
+
+    resp = client.post(f"/api/v1/activity/{row_id}/undo")
+    assert resp.status_code == 409
+    assert resp.get_json()["code"] == "changed_since"
+    assert os.path.exists(destination) and not os.path.lexists(original)
+
+
+@pytest.mark.parametrize("suffix", ["de.SRT", "de.sdh.srt", "GER.HI.SSA", "DEU.FORCED.VTT"])
+def test_any_active_sidecar_in_the_language_prevents_a_second_copy(library, suffix):
+    folder, _ = library
+    _episode(folder, "Show - S01E05", release=RELEASE)
+    _episode(folder, "Show - S01E06", sidecar=False)
+    occupied = folder / f"Show - S01E06.{suffix}"
+    occupied.write_bytes(b"existing")
+
+    assert requeue_findings(_finding()) == 1
+
+    assert occupied.read_bytes() == b"existing"
+    assert not (folder / "Show - S01E06.de.ass").exists()
+    assert not (folder / "Show - S01E05.de.ass").exists()
+    assert db.session.query(ActivityLog).filter_by(action="sidecar_moved").count() == 0
+
+
+def test_audit_and_repair_follow_the_actual_spelling_of_the_main_file(library):
+    folder, _ = library
+    _episode(folder, "Show - S01E05", release=RELEASE)
+    (folder / "Show - S01E05.de.ass").rename(folder / "Show - S01E05.GER.ASS")
+    _episode(folder, "Show - S01E06", sidecar=False)
+
+    assert requeue_findings(_finding()) == 1
+    assert not (folder / "Show - S01E05.GER.ASS").exists()
+    assert (folder / "Show - S01E06.de.ASS").read_text() == ASS
+
+
+def test_file_saved_during_blacklisting_prevents_the_move(library):
+    folder, _ = library
+    _episode(folder, "Show - S01E05", release=RELEASE)
+    _episode(folder, "Show - S01E06", sidecar=False)
+    findings = _finding()
+    arriving = folder / "Show - S01E06.ger.SDH.SRT"
+    flag = suspect_sidecars._blacklist_for
+
+    def save_then_flag(*args, **kwargs):
+        arriving.write_bytes(b"manual")
+        flag(*args, **kwargs)
+
+    with patch.object(suspect_sidecars, "_blacklist_for", save_then_flag):
+        assert requeue_findings(findings) == 1
+    assert arriving.read_bytes() == b"manual"
+    assert not (folder / "Show - S01E06.de.ass").exists()
+
+
+def test_undo_is_bound_to_the_scanned_bytes_even_if_the_file_changes_before_logging(client, moved):
+    from pathlib import Path
+
+    from services.action_log import record_action
+
+    _, destination, original = moved
+    path = Path(destination)
+    path.write_text(ASS.replace("Hallo", "Other"))
+    with client.application.app_context():
+        import hashlib
+
+        row_id = record_action(
+            "sidecar_moved",
+            file_path=destination,
+            language="de",
+            details={"_moved_sha256": hashlib.sha256(ASS.encode()).hexdigest()},
+            undo_kind="sidecar_move",
+            undo_ref=original,
+        )
+    resp = client.post(f"/api/v1/activity/{row_id}/undo")
+    assert resp.status_code == 409
+    assert path.exists() and not os.path.lexists(original)

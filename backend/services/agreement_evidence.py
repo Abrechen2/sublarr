@@ -101,6 +101,8 @@ class Track:
     twin_of: str = ""
     #: Fingerprint of the spoken lines (sidecars), to find that other episode.
     digest: str = ""
+    #: Exact sidecar bytes read for the verdict, including non-dialogue changes.
+    sha256: str = ""
 
     @property
     def lines(self) -> int:

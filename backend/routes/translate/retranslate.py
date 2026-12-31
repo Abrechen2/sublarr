@@ -264,7 +264,7 @@ def retranslate_batch():
                         from services.mt_provisional import record_mt_output
 
                         out_fmt = stats.get("format") or (
-                            "ass" if output_path.endswith(".ass") else "srt"
+                            "ass" if output_path.lower().endswith(".ass") else "srt"
                         )
                         record_mt_output(file_path, output_path, target.code, out_fmt)
                         succeeded += 1

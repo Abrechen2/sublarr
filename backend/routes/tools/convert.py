@@ -199,7 +199,7 @@ def convert_format():
         base_output = os.path.splitext(source_path)[0]
 
     output_path = f"{base_output}.converted.{PYSUBS2_EXT[target_format]}"
-    if os.path.exists(output_path):
+    if os.path.lexists(output_path):
         # A second run would overwrite a conversion the user may have edited
         # since. Refuse instead; the user decides what happens to it.
         if cleanup_source:
@@ -216,10 +216,17 @@ def convert_format():
     # B2 (audit 2026-05-08): load_subtitle_file() defaults to UTF-8 and explodes on
     # CP1252/Latin-1 SRTs ("utf-8 codec can't decode byte 0xa3...").
     from subtitle_encoding import load_subtitle_file
+    from utils.atomic_write import atomic_write_via
 
     try:
         subs = load_subtitle_file(source_path)
-        subs.save(output_path, format_=target_format)
+        atomic_write_via(
+            output_path, lambda tmp: subs.save(tmp, format_=target_format), replace=False
+        )
+    except FileExistsError:
+        return jsonify(
+            {"error": "The converted file already exists", "output_path": output_path}
+        ), 409
     except Exception as e:
         return internal_error_response("Conversion failed", e)
     finally:

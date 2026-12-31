@@ -105,3 +105,13 @@ def test_finalize_noop_when_result_is_none(app_ctx, tmp_path):
 
     assert _mt_row_count() == 0
     assert get_wanted_item(item_id) is not None
+
+
+def test_finalize_recognizes_uppercase_ass_without_format_hint(app_ctx, tmp_path):
+    item_id, item = _make_item(tmp_path)
+    result = {"success": True, "output_path": str(tmp_path / "ep.de.ASS")}
+
+    retranslation._finalize_retranslation(item_id, item, "de", result)
+
+    row = db.session.query(SubtitleDownload).filter_by(source="machine_translation").one()
+    assert row.format == "ass"

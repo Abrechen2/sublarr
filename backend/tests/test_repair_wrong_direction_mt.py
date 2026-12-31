@@ -255,3 +255,21 @@ def test_main_refuses_targets_the_detector_cannot_recognise(monkeypatch, capsys)
 
     assert repair_mod.main([]) == 2
     assert "only English and German" in capsys.readouterr().out
+
+
+def test_edited_same_size_and_mtime_is_not_trashed(library):
+    import os
+
+    from scripts.repair_wrong_direction_mt import find_candidates, repair
+
+    root, video = library
+    sidecar = root / "ep.en.srt"
+    sidecar.write_text(GERMAN, encoding="utf-8")
+    _record(video, "en", "srt")
+    candidates = find_candidates()
+    before = sidecar.stat()
+    sidecar.write_bytes(b"X" * before.st_size)
+    os.utime(sidecar, ns=(before.st_atime_ns, before.st_mtime_ns))
+    report = repair(candidates, apply=True)
+    assert not report.trashed and len(report.skipped) == 1
+    assert sidecar.exists()

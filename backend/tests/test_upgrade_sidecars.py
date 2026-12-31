@@ -256,3 +256,46 @@ def test_a_sidecar_whose_age_cannot_be_read_stays(library):
     ):
         assert quarantine_for_upgrade(str(video)) == 0
     assert german.exists()
+
+
+def test_upgrade_skips_edited_subtitle_with_download_timestamp(library):
+    import hashlib
+    import os
+
+    from db.models.cleanup import SubtitleHash
+
+    video = _video(library)
+    sidecar = _downloaded(video, "de")
+    before = sidecar.stat()
+    db.session.add(
+        SubtitleHash(
+            file_path=str(sidecar),
+            content_hash="x",
+            file_size=before.st_size,
+            format="srt",
+            last_scanned=datetime.now(UTC),
+            download_output_sha=hashlib.sha256(sidecar.read_bytes()).hexdigest(),
+        )
+    )
+    db.session.commit()
+    sidecar.write_text(SRT.replace("Hallo", "Other"))
+    os.utime(sidecar, ns=(before.st_atime_ns, before.st_mtime_ns))
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert sidecar.exists()
+    requeue.assert_not_called()
+
+
+def test_upgrade_skips_a_restored_subtitle_even_with_matching_download(library):
+    video = _video(library)
+    sidecar = _downloaded(video, "de")
+    db.session.add(
+        SidecarOrigin(
+            video_path=str(video), language="de", origin="restored", recorded_at=datetime.now(UTC)
+        )
+    )
+    db.session.commit()
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert quarantine_for_upgrade(str(video)) == 0
+    assert sidecar.exists()
+    requeue.assert_not_called()

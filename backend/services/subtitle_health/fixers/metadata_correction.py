@@ -71,14 +71,29 @@ def apply_sidecar_rename(path: str, *, new_lang: str, finding_id=None) -> dict:
         return {"changed": False, "reason": "target name already exists"}
     if os.path.commonpath([os.path.realpath(new_path), os.path.realpath(d)]) != os.path.realpath(d):
         return {"changed": False, "reason": "unsafe target path"}
-    os.rename(path, new_path)
+    from services.sidecar_lookup import matching_sidecars
+    from services.subtitle_health.fixers.common import read_revision
+    from services.subtitle_health.raw_io import md5_bytes
+    from utils.atomic_write import move_no_replace
+
+    video = os.path.join(d, parsed.base + ".mkv")
+    for sibling, other in matching_sidecars(video, new_lang, occupancy=True):
+        if sibling != path and other.modifiers == parsed.modifiers:
+            return {"changed": False, "reason": "target language already exists"}
+    revision = read_revision(path)
+    if revision is None:
+        return {"changed": False, "reason": "unsafe or unsupported subtitle"}
+    try:
+        move_no_replace(path, new_path)
+    except FileExistsError:
+        return {"changed": False, "reason": "target name already exists"}
     fix_id = store.record_fix(
         finding_id=finding_id,
         fixer="metadata_correction",
         action="metadata_correction",
         target_path=path,
         trashed_original_path=new_path,
-        original_hash="",
+        original_hash=md5_bytes(revision.data),
         fixed_hash="",
         reversible=True,
     )

@@ -197,3 +197,28 @@ def test_scan_counts_an_encoding_candidate_as_a_download(client):
 
     assert body["recoverable_from_backup"] == 1
     assert body["needs_download_by_provider"] == {"subdl": 1}
+
+
+def test_wrong_episode_requeue_only_accepts_the_bytes_the_user_selected(client):
+    import threading
+    from types import SimpleNamespace
+
+    done = threading.Event()
+    a = SimpleNamespace(sidecar="/a.de.srt", sidecar_sha="a" * 64)
+    b = SimpleNamespace(sidecar="/b.de.srt", sidecar_sha="b" * 64)
+    with (
+        patch("services.wrong_episode_audit.scan_wrong_episodes", return_value=[a, b]),
+        patch(
+            "services.wrong_episode_audit.requeue_findings", side_effect=lambda rows: done.set()
+        ) as run,
+    ):
+        rv = client.post(
+            "/api/v1/repair/wrong-episodes/requeue",
+            json={
+                "sidecars": [a.sidecar, b.sidecar],
+                "sidecar_sha": {a.sidecar: "c" * 64, b.sidecar: b.sidecar_sha},
+            },
+        )
+        assert rv.status_code == 202
+        assert done.wait(5)
+        run.assert_called_once_with([b])

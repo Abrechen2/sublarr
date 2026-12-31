@@ -4,13 +4,8 @@ Extracted from wanted_search/process.py — contains helpers for
 evaluating whether a new subtitle result should replace an existing one.
 """
 
-import logging
-import os
-
 from db.library import record_upgrade
 from upgrade_scorer import should_upgrade
-
-logger = logging.getLogger(__name__)
 
 
 def evaluate_upgrade(
@@ -65,20 +60,7 @@ def record_format_upgrade(
     new_score: int,
     provider_name: str,
 ) -> None:
-    """Record a format upgrade (e.g. SRT -> ASS) in the upgrade audit table.
-
-    Removes the old format file if it exists on disk.
-    """
-    from translator import get_output_path_for_lang
-
-    old_path = get_output_path_for_lang(file_path, old_format, "")
-    if old_path and os.path.exists(old_path):
-        try:
-            os.remove(old_path)
-            logger.info("Removed old %s file during upgrade: %s", old_format.upper(), old_path)
-        except OSError as e:
-            logger.warning("Could not remove old %s file %s: %s", old_format.upper(), old_path, e)
-
+    """Log the upgrade. This call has no verified sidecar to retire."""
     record_upgrade(
         file_path=file_path,
         old_format=old_format,

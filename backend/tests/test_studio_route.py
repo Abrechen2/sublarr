@@ -320,3 +320,49 @@ def test_studio_shares_whisper_capacity_but_timing_still_works(client, scene, mo
         sample.assert_not_called()
         assert client.post("/api/v1/studio/timing", json=body).status_code == 200
     assert client.post("/api/v1/studio/transcribe", json=body).status_code == 200
+
+
+def test_studio_replace_refuses_a_same_length_edit_with_restored_mtime(client, scene, tmp_path):
+    import os
+
+    path, settings, _ = scene
+    settings.config_dir = str(tmp_path / "private")
+    base = dict(path=str(path), start_ms=0, lang="de", format="srt", role="dialog")
+    target = path.with_name("test.studio.de.srt")
+    target.write_bytes(b"first")
+    stat = target.stat()
+    url = "/api/v1/studio/export"
+    version = client.post(url, json=dict(base, operation="inspect")).json["version"]
+    target.write_bytes(b"other")
+    os.utime(target, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    body = dict(
+        base,
+        operation="save",
+        version=version,
+        replace=True,
+        content="1\n00:00:00,000 --> 00:00:01,000\nGuten Tag\n",
+    )
+    assert client.post(url, json=body).status_code == 409
+    assert target.read_bytes() == b"other"
+
+
+def test_studio_refuses_to_change_export_for_replaced_video(client, scene, tmp_path):
+    import os
+
+    path, settings, _ = scene
+    settings.config_dir = str(tmp_path / "private")
+    path.write_bytes(b"first")
+    st = path.stat()
+    url = "/api/v1/studio/export"
+    base = dict(path=str(path), start_ms=0, lang="de", format="srt", role="dialog")
+    version = client.post(url, json=dict(base, operation="inspect")).json["version"]
+    path.write_bytes(b"other")
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    body = dict(
+        base,
+        operation="save",
+        version=version,
+        content="1\n00:00:00,000 --> 00:00:01,000\nGuten Tag\n",
+    )
+    assert client.post(url, json=body).status_code == 409
+    assert not path.with_name("test.studio.de.srt").exists()

@@ -13,8 +13,7 @@ const mockScan = vi.fn();
 const mockRequeue = vi.fn();
 vi.mock('@/api/system/repair', () => ({
   scanWrongEpisodes: (language?: string) => mockScan(language),
-  requeueWrongEpisodes: (language?: string, sidecars?: string[]) =>
-    mockRequeue(language, sidecars),
+  requeueWrongEpisodes: (...args: unknown[]) => mockRequeue(...args),
 }));
 
 const finding = {
@@ -69,6 +68,18 @@ describe('WrongEpisodePanel', () => {
     await screen.findByText('repair.wrong_episode.requeued');
     expect(mockRequeue).toHaveBeenCalledWith('de', [finding.sidecar]);
     expect(button.closest('button')?.disabled).toBe(true);
+  });
+
+  it('sends the digest of the selected file even for an old download', async () => {
+    const sha = 'a'.repeat(64);
+    mockScan.mockResolvedValue({ count: 1, findings: [{ ...finding, sidecar_sha: sha }] });
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+    fireEvent.click(await screen.findByText('repair.wrong_episode.requeue:1'));
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
+    await waitFor(() =>
+      expect(mockRequeue).toHaveBeenCalledWith('de', [finding.sidecar], { [finding.sidecar]: sha })
+    );
   });
 
   it('cannot requeue before a scan found anything', async () => {

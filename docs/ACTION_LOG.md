@@ -145,11 +145,12 @@ id in `params.action_id`.
 No `undo_kind` (NULL) means nothing to undo. An unknown kind is dropped with
 a warning, the row is still written.
 
-- **Fingerprint.** For `sub_bak`, `remux_bak`, `health_fix` and `sidecar_move`,
-  `record_action` stores the size and mtime of `file_path` as it is right
-  after the action (`details._undo_target`; keys starting with `_` are hidden
-  in the UI). Pass the file the undo will write to as `file_path` (the
-  sidecar, the video) and call `record_action` after the write.
+- **File identity.** For `sub_bak`, `remux_bak`, `health_fix` and `sidecar_move`,
+  call `record_action` after writing the file. Pass its path as `file_path`.
+  The UI hides the resulting `details._undo_target`. For subtitles this includes
+  a fresh SHA-256 digest, size and modification time. Video checks use device,
+  inode, size, timestamps and samples of the beginning, middle and end.
+  The two backup kinds also record the identity of `undo_ref`.
 - **`db` reverts** write only the columns listed in `DB_REVERTIBLE`
   (`services/action_undo_kinds.py`; today `wanted_items.status`). Add a
   column there when a writer needs it. With `new`, the revert refuses when
@@ -164,12 +165,12 @@ code; `services/action_undo_kinds.py` holds the per-kind checks.
   `not_undoable`, `already_undone`, `undo_in_progress`, `invalid_ref`,
   `changed_since`, `target_occupied`, `busy` (409), `expired`,
   `backup_missing`, `target_missing` (410), `restore_failed` (500).
-- **Changed since.** Before it writes, the undo compares the target with the
-  fingerprint; it refuses instead of overwriting newer work. Rows without a
-  fingerprint fall back to the mtime against the row's time and to a later,
-  not reverted action on the same file. `health_fix` compares the fix's
-  `fixed_hash` when it has one; trash restores and fixes that took the file
-  away refuse when a file is at the original path again.
+- **Changed since.** Undo checks both the current file and the backup when
+  restoring a replacement. Size and mtime alone are insufficient, including
+  on older entries. Older remux backups without recorded revisions require
+  manual recovery. Health fixes check the stored content hashes when present.
+  Trash restores and fixes that removed a file require the original path to
+  be free. A move back also checks for another subtitle in the same language.
 - **All or nothing.** A trash batch is restored whole or not at all.
 - **Video restores** (`remux_bak`, a `remux_track` health fix) run in the
   background under the media IO gate: 202 `{status: "running", handle}`,

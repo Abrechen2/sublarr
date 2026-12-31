@@ -15,6 +15,7 @@ because the verdict blocks downloads and translations unattended.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -204,29 +205,49 @@ _MAX_SIDECAR_BYTES = 8 * 1024 * 1024
 #: the cache must hold all of them or each pass parses them again (rc.2:
 #: 172 s instead of 59 s). An entry is a few hundred bytes.
 _COUNT_CACHE_MAX = 65_536
-_count_cache: dict[tuple[str, int, int], tuple[int, int] | None] = {}
+_count_cache: dict[tuple[str, int, int, int, int], tuple[int, int, str] | None] = {}
 _count_lock = threading.Lock()
 
 
 def _sidecar_counts(path: str) -> tuple[int, int] | None:
-    """(dialogue lines, visible events) of a sidecar, cached per path, mtime and size."""
+    """Dialogue lines and visible events of a sidecar."""
+    measured = sidecar_measurement(path)
+    return measured[:2] if measured else None
+
+
+def sidecar_measurement(path: str) -> tuple[int, int, str] | None:
+    """Counts and SHA-256 from the same read. Verify the digest before acting."""
+    from utils.file_revision import file_sha256
+
     try:
         st = os.stat(path)
     except OSError:
         return None
-    key = (path, st.st_mtime_ns, st.st_size)
+    key = (path, st.st_mtime_ns, st.st_size, st.st_ctime_ns, st.st_ino)
     with _count_lock:
-        if key in _count_cache:
-            return _count_cache[key]
+        cached = _count_cache.get(key)
+    if cached:
+        # A stale sparse verdict can trigger replacement. Recheck that small
+        # subset outside the lock, keeping the full-library scan inexpensive.
+        try:
+            if cached[0] >= RATED_DIALOGUE_EVENTS or file_sha256(path) == cached[2]:
+                return cached
+        except OSError:
+            return None
     counts = None
     if 0 < st.st_size <= _MAX_SIDECAR_BYTES:
         try:
             with open(path, "rb") as fh:
-                parsed = _parse(fh.read())
+                content = fh.read()
+            parsed = _parse(content)
             if parsed is not None:
                 subs, is_ass = parsed
                 assessment = assess(subs, None, is_ass=is_ass)
-                counts = (assessment.dialogue_events, assessment.total_events)
+                counts = (
+                    assessment.dialogue_events,
+                    assessment.total_events,
+                    hashlib.sha256(content).hexdigest(),
+                )
         except Exception as exc:  # noqa: BLE001 — no verdict, never a failed scan
             logger.debug("Sparse sidecar check skipped for %s: %s", path, exc)
     with _count_lock:
@@ -252,10 +273,10 @@ def sparse_sidecar_reason(sidecar_path: str | None, video_path: str | None) -> s
     if not sidecar_path or not video_path:
         return None
     try:
-        counts = _sidecar_counts(sidecar_path)
+        counts = sidecar_measurement(sidecar_path)
         if counts is None:
             return None
-        lines, visible = counts
+        lines, visible, _digest = counts
         if lines >= RATED_DIALOGUE_EVENTS:
             return None  # never sparse; skip the duration lookup
         import subtitle_plausibility

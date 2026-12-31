@@ -6,7 +6,7 @@ exact same swap semantics instead of growing a second, subtly different
 implementation.
 
 The contract is the one the undo route has always had: when the active
-sidecar still exists, a 3-rename atomic swap flips active and bak so a
+sidecar still exists, a three-step no-clobber swap flips active and bak so a
 second invocation flips them back (no data loss either way). When the
 active is gone, the bak is simply renamed into place.
 """
@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 
 from subtitle_filename import bak_path_for, find_existing_bak
+from utils.file_revision import file_sha256, require_content
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +59,8 @@ def restore_from_bak(abs_path: str) -> dict:
     Raises:
         RestoreError: No backup exists (404) or a rename failed (409).
     """
+    from utils.atomic_write import move_no_replace
+
     # Resolve where the bak actually lives. find_existing_bak checks the
     # canonical hidden location first, then the legacy sibling location
     # so pre-migration backups still restore correctly.
@@ -68,55 +72,62 @@ def restore_from_bak(abs_path: str) -> dict:
     # when we're restoring a legacy sibling-located backup.
     canonical_bak_path = bak_path_for(abs_path)
 
-    if not os.path.exists(abs_path):
+    try:
+        backup_digest = file_sha256(bak_path)
+    except OSError as exc:
+        raise RestoreError("Cannot verify the backup") from exc
+
+    if not os.path.lexists(abs_path):
         # Active sub gone — simple rename, nothing to swap.
         try:
-            os.replace(bak_path, abs_path)
+            move_no_replace(bak_path, abs_path)
         except OSError as e:
             raise RestoreError(f"Could not restore backup: {e}") from e
         mark_restored_safely(abs_path)
         return {"status": "restored", "path": abs_path, "swapped": False}
 
-    # Atomic swap via temp path. If step 2 or 3 fails we roll back step 1.
+    # Every name is claimed exclusively, including rollback after a failed swap.
     # Step 3 always lands the new bak in the canonical hidden location,
     # even when the source bak was a legacy sibling — every restore
     # opportunistically migrates the layout.
-    os.makedirs(os.path.dirname(canonical_bak_path), exist_ok=True)
-    tmp_path = f"{bak_path}.swap-tmp"
+    tmp_path = f"{bak_path}.{uuid.uuid4().hex}.swap-tmp"
     try:
-        os.replace(abs_path, tmp_path)  # step 1: active -> tmp
+        active_digest = file_sha256(abs_path)
+        os.makedirs(os.path.dirname(canonical_bak_path), exist_ok=True)
+        move_no_replace(abs_path, tmp_path)  # step 1: active -> tmp
     except OSError as e:
         raise RestoreError(f"Could not stage active file: {e}") from e
     try:
-        os.replace(bak_path, abs_path)  # step 2: bak -> active
+        require_content(tmp_path, active_digest)
+        require_content(bak_path, backup_digest)
+        move_no_replace(bak_path, abs_path)  # step 2: bak -> active
     except OSError as e:
         try:
-            os.replace(tmp_path, abs_path)  # rollback step 1
+            move_no_replace(tmp_path, abs_path)  # rollback step 1
         except OSError:
             logger.error(
-                "restore: rollback failed; left tmp at %s, active gone", tmp_path, exc_info=True
+                "restore: rollback failed, staged file preserved at %s", tmp_path, exc_info=True
             )
         raise RestoreError(f"Could not restore backup: {e}") from e
     mark_restored_safely(abs_path)
     try:
-        os.replace(tmp_path, canonical_bak_path)  # step 3: tmp -> canonical bak
+        move_no_replace(tmp_path, canonical_bak_path)  # step 3: tmp -> canonical bak
     except OSError as e:
         # Active is restored but new bak failed to land. Active state is
         # correct; surface the partial outcome so the caller can decide.
-        logger.warning("restore: swap completed but new bak rename failed: %s", e)
+        logger.warning("restore: previous file preserved at %s after swap: %s", tmp_path, e)
         return {"status": "restored", "path": abs_path, "swapped": False, "warning": str(e)}
 
     return {"status": "restored", "path": abs_path, "swapped": True}
 
 
 def _keep_version(active_path: str, original_bak: str) -> None:
-    """The single slot is taken: keep the current state as a version instead
-    (``services.subtitle_versions``), unless it still equals the original.
-    Never raises — the slot already protects the original."""
-    from services.subtitle_versions import _same_content, snapshot_quietly
+    """A full or unreadable version store must stop a destructive replacement."""
+    from services.subtitle_versions import snapshot_version
 
-    if os.path.isfile(active_path) and not _same_content(original_bak, active_path):
-        snapshot_quietly(active_path)
+    digest = file_sha256(active_path)
+    if file_sha256(original_bak) != digest:
+        require_content(snapshot_version(active_path), digest)
 
 
 def create_or_get_bak(active_path: str) -> str:
@@ -143,7 +154,8 @@ def create_or_get_bak(active_path: str) -> str:
     os.makedirs(os.path.dirname(bak_path), exist_ok=True)
     from utils.atomic_write import atomic_copyfile
 
-    atomic_copyfile(active_path, bak_path)
+    digest = file_sha256(active_path)
+    atomic_copyfile(active_path, bak_path, replace=False, source_sha256=digest)
     logger.info("Backed up %s -> %s", active_path, bak_path)
     return bak_path
 
@@ -151,20 +163,14 @@ def create_or_get_bak(active_path: str) -> str:
 def backup_before_replace(active_path: str) -> str | None:
     """Preserve ``active_path`` into the single-slot bak before it is replaced.
 
-    Same semantics as :func:`create_or_get_bak`, wrapped for the download/
-    upgrade path: returns the bak path only when a backup was *created*
-    (``None`` when one already existed or the active is gone), and never
-    raises — a failed backup must not abort the replacement that triggered it.
-    When the slot is taken, the current state is kept as a version.
+    Return the newly created backup, or None for a missing file or an
+    existing slot. A failure to preserve the current version raises OSError
+    so that downloads and upgrades cannot discard the only copy.
     """
-    try:
-        if not os.path.isfile(active_path):
-            return None
-        existing = find_existing_bak(active_path)
-        if existing is not None:
-            _keep_version(active_path, existing)
-            return None
-        return create_or_get_bak(active_path)
-    except OSError as e:
-        logger.warning("Could not back up %s before replacement: %s", active_path, e)
+    if not os.path.lexists(active_path):
         return None
+    existing = find_existing_bak(active_path)
+    if existing is not None:
+        _keep_version(active_path, existing)
+        return None
+    return create_or_get_bak(active_path)

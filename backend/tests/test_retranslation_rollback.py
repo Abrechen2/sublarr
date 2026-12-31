@@ -199,3 +199,77 @@ def test_symlink_trash_root_is_refused_before_any_move(client, episode):
     assert response.status_code == 409
     assert not list(other.iterdir())
     _intact(video)
+
+
+def test_retranslation_stages_mixed_case_main_files_but_keeps_special_tracks(episode):
+    from services.retranslation_targets import RetranslationTargets
+
+    _, video = episode
+    upper = video.with_suffix(".DEU.SRT")
+    upper.write_text("existing")
+    forced = video.with_suffix(".de.FORCED.SRT")
+    forced.write_text("alternate")
+    targets = RetranslationTargets(str(video), "de")
+    targets.stage()
+    assert not upper.exists()
+    assert forced.read_text() == "alternate"
+    assert not targets.changed()
+    video.with_suffix(".DEU.SSA").write_text("new")
+    assert targets.changed()
+    targets.finish(None)
+    assert upper.read_text() == "existing"
+
+
+@pytest.mark.parametrize("suffix", ["de.sdh.srt", "GER.HI.ASS", "de.VTT", "de.SSA", "de-AT.SRT"])
+def test_explicit_retranslation_keeps_existing_alternates(client, episode, suffix):
+    from translator.target_guard import active_guard
+
+    item_id, video = episode
+    alternate = video.with_suffix("." + suffix)
+    alternate.write_bytes(b"alternate")
+    output = video.with_suffix(".de.srt")
+
+    def translate(_job):
+        guard = active_guard.get()
+        assert guard is not None
+        assert guard.verify(str(output), b"translation") is None
+        output.write_bytes(b"translation")
+        return {"success": True, "output_path": str(output)}
+
+    with patch("routes.translate.retranslate._run_job", side_effect=translate) as run:
+        response = client.post(f"/api/v1/retranslate/{item_id}")
+    assert response.status_code == 202
+    run.assert_called_once()
+    assert output.read_bytes() == b"translation"
+    assert alternate.read_bytes() == b"alternate"
+
+
+@pytest.mark.parametrize("change", ["edit", "arrival", "symlink", "rename"])
+def test_retranslation_rechecks_alternates_while_waiting_and_before_writing(episode, change):
+    import os
+
+    from services.retranslation_targets import RetranslationTargets
+
+    _, video = episode
+    alternate = video.with_suffix(".DEU.SDH.SRT")
+    alternate.write_bytes(b"original")
+    targets = RetranslationTargets(str(video), "de")
+    targets.stage()
+    assert not targets.changed()
+    with targets.guard() as guard:
+        assert not guard.conflict()
+        if change == "edit":
+            st = alternate.stat()
+            alternate.write_bytes(b"modified")
+            os.utime(alternate, ns=(st.st_atime_ns, st.st_mtime_ns))
+        elif change == "arrival":
+            video.with_suffix(".DEU.VTT").write_bytes(b"another")
+        else:
+            moved = alternate.rename(alternate.with_suffix(".old"))
+            if change == "symlink":
+                alternate.symlink_to(moved)
+        assert targets.changed()
+        with pytest.raises(RuntimeError):
+            guard.verify(str(video.with_suffix(".de.srt")), b"replacement")
+    targets.finish(None)
+    _intact(video)

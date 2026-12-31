@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import os
 import stat
 import uuid
@@ -32,15 +34,24 @@ def validate_cue_count(before: bytes, after: bytes) -> None:
         raise FixValidationError(f"cue count changed {b} -> {a}")
 
 
-def atomic_write_bytes(path: str, data: bytes) -> None:
+def atomic_write_bytes(
+    path: str, data: bytes, *, replace: bool = True, previous: Revision | None = None
+) -> bool:
     """Delegate to the shared helper: readable mode, sweepable ``.sublarr-`` temp.
 
-    This used its own bare ``mkstemp(suffix=".tmp")``, which a killed process
-    left next to the episode as an anonymous ``tmpXXXXXXXX.tmp``.
+    Return False if the checked subtitle changed while the temp file was
+    written. Other I/O errors bubble up to the caller.
     """
     from utils.atomic_write import atomic_write_bytes as _shared_atomic_write_bytes
 
-    _shared_atomic_write_bytes(path, data)
+    expected = hashlib.sha256(previous.data).hexdigest() if previous is not None else None
+    try:
+        _shared_atomic_write_bytes(path, data, replace=replace, expected_sha256=expected)
+    except OSError as exc:
+        if previous is not None and exc.errno in {errno.EBUSY, errno.EINVAL, errno.ENOENT}:
+            return False
+        raise
+    return True
 
 
 @dataclass(frozen=True)
@@ -115,7 +126,7 @@ def backup_sidecar(path: str) -> str | None:
         batch.mkdir(parents=True, exist_ok=True)
         if has_link(target) or os.path.lexists(target):
             return None
-        atomic_write_bytes(target, source.data)
+        atomic_write_bytes(target, source.data, replace=False)
         copy = read_revision(target)
         if copy is None or copy.data != source.data:
             return None

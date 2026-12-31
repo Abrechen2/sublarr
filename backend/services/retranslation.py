@@ -33,7 +33,7 @@ def _finalize_retranslation(
     if not output_path:
         return
 
-    fmt = stats.get("format") or ("ass" if output_path.endswith(".ass") else "srt")
+    fmt = stats.get("format") or ("ass" if output_path.lower().endswith(".ass") else "srt")
 
     from services.mt_provisional import finalize_translation
 

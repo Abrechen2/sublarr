@@ -233,17 +233,43 @@ def rollback_history_entry(download_id):
         if bak_path is None:
             return jsonify({"error": "No backup of the previous subtitle exists"}), 404
 
-        if os.path.isfile(active_path):
-            # Keep the retired file recoverable: park it in its own bak slot.
-            backup_before_replace(active_path)
-            try:
-                os.remove(active_path)
-            except OSError as e:
-                return internal_error_response("Could not remove current subtitle", e, 409)
+        from config import map_path
+        from services.sidecar_lookup import matching_sidecars
+        from utils.atomic_write import move_no_replace
+        from utils.file_revision import file_sha256, require_content
+
         try:
-            os.replace(bak_path, prev_active)
+            others = matching_sidecars(
+                map_path(prev["file_path"]), prev.get("language"), occupancy=True
+            )
+            if os.path.lexists(prev_active) or any(
+                os.path.normpath(path) != os.path.normpath(active_path)
+                and parsed.extension == (prev.get("format") or "srt").lower()
+                for path, parsed in others
+            ):
+                return jsonify({"error": "The original subtitle path is occupied"}), 409
+            previous_digest = file_sha256(bak_path)
+            current = file_sha256(active_path) if os.path.lexists(active_path) else None
+            if current is not None:
+                backup_before_replace(active_path)
+                require_content(active_path, current)
+            # Restore first. A collision or failed copy must leave the upgrade live.
+            require_content(bak_path, previous_digest)
+            move_no_replace(bak_path, prev_active)
         except OSError as e:
             return internal_error_response("Could not restore backup", e, 409)
+        if current is not None:
+            try:
+                require_content(prev_active, previous_digest)
+                require_content(active_path, current)
+                os.remove(active_path)
+            except OSError as e:
+                try:
+                    require_content(prev_active, previous_digest)
+                    move_no_replace(prev_active, bak_path)
+                except OSError:
+                    logger.exception("Rollback left both subtitle formats in place")
+                return internal_error_response("Could not retire current subtitle", e, 409)
         from services.subtitle_restore import mark_restored_safely
 
         mark_restored_safely(prev_active)

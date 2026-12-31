@@ -458,3 +458,16 @@ def test_a_resync_after_the_download_keeps_the_finding(library):
     _touch_sidecar(video, 3600)  # written by the resync, which Sublarr recorded
 
     assert len(scan_wrong_episodes()) == 1
+
+
+def test_conversion_is_no_longer_valid_if_a_raw_srt_appears_before_requeue(library):
+    from pathlib import Path
+
+    video = Path(_download(library, "Show - S02E12", "Show - S01E12", fmt="srt"))
+    sidecar = video.with_suffix(".de.ass")
+    video.with_suffix(".de.srt").rename(sidecar)
+    (hit,) = scan_wrong_episodes()
+    video.with_suffix(".GER.SRT").write_text("different file")
+
+    assert requeue_findings([hit]) == 0
+    assert sidecar.read_text() == ASS

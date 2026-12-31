@@ -377,3 +377,25 @@ class TestRetranslateUsesItemLanguage:
         assert (tmp_path / "ep.de.srt").exists()
         assert tf.call_args.kwargs["target_language"] == "ru"
         assert rec.call_args.args[2] == "ru"
+
+
+def test_batch_records_actual_ass_format_when_stats_omit_it(client, tmp_path, monkeypatch):
+    from db.models.providers import SubtitleDownload
+    from extensions import db
+
+    _run_sync(monkeypatch)
+    video = tmp_path / "ep.mkv"
+    video.write_text("video")
+    target = video.with_suffix(".de.ASS")
+    target.write_text("old")
+    with client.application.app_context():
+        save_config_entry("translation_enabled", "true")
+    with (
+        patch("db.jobs.get_outdated_jobs", return_value=[{"file_path": str(video)}]),
+        patch("translator.translate_file", side_effect=_translation(target)),
+    ):
+        response = client.post("/api/v1/retranslate/batch")
+    assert response.status_code == 202
+    with client.application.app_context():
+        row = db.session.query(SubtitleDownload).filter_by(source="machine_translation").one()
+        assert row.format == "ass"

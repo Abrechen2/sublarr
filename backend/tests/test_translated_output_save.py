@@ -111,3 +111,46 @@ def test_the_flows_no_longer_sanitize_after_writing(flow):
     source += writer
     assert "sanitize_subtitle_file(" not in source
     assert "atomic_save_subs(" not in source
+
+
+@pytest.mark.parametrize("initial", ["absent", "existing", "rejected"])
+def test_translation_keeps_edits_during_temp_write(app_ctx, tmp_path, initial):
+    import os
+    from contextlib import nullcontext
+    from pathlib import Path
+
+    from services.subtitle_versions import latest_backup
+    from translator._helpers import save_translated_output
+    from translator.target_guard import protect_target
+
+    video = tmp_path / "Show.mkv"
+    video.touch()
+    target = video.with_suffix(".de.srt")
+    st = None
+    if initial != "absent":
+        target.write_bytes(b"original")
+        st = target.stat()
+
+    def edit_after_flush(temp):
+        if Path(temp).parent == tmp_path:
+            target.write_bytes(b"modified")
+            if st is not None:
+                os.utime(target, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+    guard = (
+        protect_target(str(video), "de", allow_rejected=True)
+        if initial == "rejected"
+        else nullcontext()
+    )
+    with (
+        patch("services.suspect_sidecars._discounted", return_value=True),
+        guard,
+        patch("utils.atomic_write._make_world_readable", side_effect=edit_after_flush),
+        patch("translator._helpers._fire_after_translate") as fire,
+        pytest.raises(OSError),
+    ):
+        save_translated_output(_subs("Hallo"), str(target), "srt")
+    assert target.read_bytes() == b"modified"
+    if st is not None:
+        assert Path(latest_backup(str(target))).read_bytes() == b"original"
+    fire.assert_not_called()

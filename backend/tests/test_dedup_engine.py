@@ -560,7 +560,7 @@ class TestDeleteDuplicates:
             patch("config.get_settings", return_value=mock_settings),
             patch("dedup_engine.is_safe_path", return_value=True),
             patch("db.repositories.cleanup.CleanupRepository", return_value=mock_repo),
-            patch("services.sidecar_trash.shutil.move", side_effect=PermissionError("locked")),
+            patch("services.sidecar_trash.move_no_replace", side_effect=PermissionError("locked")),
         ):
             result = delete_duplicates([str(dup)], str(keep))
 

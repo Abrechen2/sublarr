@@ -262,13 +262,10 @@ class TestUndoProcess:
         with open(bak_path, "w") as f:
             f.write("Original\n")
 
-        # Patch os.replace to fail on the bak->active call (step 2). The
-        # implementation calls os.replace 3x; let the 1st succeed (active->tmp),
-        # fail the 2nd (bak->active), and let the rollback (3rd call:
-        # tmp->active) succeed.
-        import os as _os
+        # Inject the error on the second exclusive move. Rollback must
+        # put the staged file back without overwriting an intervening save.
+        from utils.atomic_write import move_no_replace as real_replace
 
-        real_replace = _os.replace
         call_state = {"n": 0}
 
         def fake_replace(src, dst):
@@ -277,7 +274,7 @@ class TestUndoProcess:
                 raise OSError("simulated bak->active failure")
             return real_replace(src, dst)
 
-        monkeypatch.setattr("routes.subtitle_processor.os.replace", fake_replace)
+        monkeypatch.setattr("utils.atomic_write.move_no_replace", fake_replace)
 
         resp = client.post("/api/v1/tools/process/undo", json={"path": srt})
 

@@ -856,8 +856,21 @@ def test_acting_still_takes_a_foreign_copy_next_to_an_unflagged_owner():
     assert audit.acting_paths([group], 1) == ["/m/E02.de.srt"]
 
 
-def test_a_manual_requeue_keeps_one_copy_of_a_decided_group_too():
-    group = _synthetic_group(_member("E01"), _member("E02"))
+def _on_disk(library, *members):
+    from dataclasses import replace
+
+    from utils.file_revision import file_sha256
+
+    result = []
+    for member in members:
+        path = library / os.path.basename(member.sidecar)
+        path.write_bytes(b"identical subtitle")
+        result.append(replace(member, sidecar=str(path), sha256=file_sha256(str(path))))
+    return _synthetic_group(*result)
+
+
+def test_a_manual_requeue_keeps_one_copy_of_a_decided_group_too(library):
+    group = _on_disk(library, _member("E01"), _member("E02"))
     picked = [m.sidecar for m in group.members]
     with (
         patch.object(audit, "_scan", return_value=audit.DuplicateScan(groups=[group])),
@@ -1028,8 +1041,8 @@ def test_auto_rechecks_the_embedded_witness_and_quorum(library, still_foreign):
 
 
 def test_auto_stop_between_files_requeues_only_the_moved_file(library):
-    group = _synthetic_group(
-        _member("E01", foreign=0, flagged=False), _member("E02"), _member("E03")
+    group = _on_disk(
+        library, _member("E01", foreign=0, flagged=False), _member("E02"), _member("E03")
     )
     scan = audit.DuplicateScan(groups=[group])
     with (
@@ -1056,3 +1069,37 @@ def test_auto_skips_an_incomplete_recheck():
     ):
         audit.auto_requeue(audit.DuplicateScan(groups=[group]), 1)
     trash.assert_not_called()
+
+
+@pytest.mark.parametrize("changed", [1, 2])
+def test_requeue_rechecks_both_sides_of_a_cached_duplicate(library, changed):
+    """No stale cache hit may trash a subtitle, even when it is the witness that changed."""
+    for episode in (1, 2):
+        _episode(library, f"Show - S01E0{episode}", {"de.ass": _ass(13)})
+    assert len(audit.scan_duplicate_dialogue().groups) == 1
+    path = library / f"Show - S01E0{changed}.de.ass"
+    stat = path.stat()
+    path.write_bytes(path.read_bytes().replace(b"Sentence", b"Argument"))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    selected = library / "Show - S01E01.de.ass"
+    with patch("services.suspect_sidecars.requeue_videos") as requeue:
+        assert audit.requeue_paths([str(selected)]) == 0
+    assert selected.is_file()
+    requeue.assert_not_called()
+
+
+def test_requeue_skips_only_a_header_change_since_the_displayed_scan(app_ctx, library):
+    client = app_ctx.test_client()
+    for episode in (1, 2):
+        _episode(library, f"Show - S01E0{episode}", {"de.ass": _ass(19)})
+    url = "/api/v1/repair/duplicate-dialogue"
+    with patch("services.background_tasks.submit_background", side_effect=lambda fn: fn()):
+        assert client.post(f"{url}/run", json={}).status_code == 202
+    path = library / "Show - S01E02.de.ass"
+    st = path.stat()
+    path.write_bytes(_ass(19, header="Revision"))
+    os.utime(path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    with patch("services.suspect_sidecars.requeue_videos"):
+        response = client.post(f"{url}/requeue", json={"paths": [str(path)]})
+    assert response.get_json() == {"requeued": 0}
+    assert path.is_file()

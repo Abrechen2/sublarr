@@ -19,7 +19,7 @@ for that language back to ``wanted``. A pending original found for the item is
 kept, so it stays approvable. Episodes without a wanted item are picked up by
 the next wanted scan, which sees the language missing again.
 
-Before a file is moved, its size, modification time and provenance are checked
+Before a file is moved, its size, modification time, content and provenance are checked
 again: a provider may have replaced it with a genuine original since the scan.
 
 The app is started without schedulers or startup housekeeping, so a run next to
@@ -37,6 +37,7 @@ Usage (from the backend directory, or ``/app`` in the container)::
 from __future__ import annotations
 
 import argparse
+import hashlib
 import logging
 import os
 import sys
@@ -59,6 +60,7 @@ class Candidate:
     confidence: float
     size: int
     mtime_ns: int
+    sha256: str
 
 
 @dataclass
@@ -95,7 +97,8 @@ def find_candidates() -> list[Candidate]:
         try:
             stat = os.stat(path)
             with open(path, "rb") as fh:
-                detected, confidence = detect_content_language(fh.read())
+                raw = fh.read()
+            detected, confidence = detect_content_language(raw)
         except OSError as exc:
             logger.warning("cannot read %s: %s", path, exc)
             continue
@@ -110,6 +113,7 @@ def find_candidates() -> list[Candidate]:
                     confidence,
                     stat.st_size,
                     stat.st_mtime_ns,
+                    hashlib.sha256(raw).hexdigest(),
                 )
             )
     return candidates
@@ -118,12 +122,17 @@ def find_candidates() -> list[Candidate]:
 def _changed_since_discovery(candidate: Candidate) -> str | None:
     """Why the candidate must not be touched any more, or None if it is unchanged."""
     from db.providers import get_machine_translation_sidecars
+    from utils.file_revision import file_sha256
 
     try:
         stat = os.stat(candidate.path)
+        digest = file_sha256(candidate.path)
     except OSError:
         return "file is gone"
-    if (stat.st_size, stat.st_mtime_ns) != (candidate.size, candidate.mtime_ns):
+    if digest != candidate.sha256 or (stat.st_size, stat.st_mtime_ns) != (
+        candidate.size,
+        candidate.mtime_ns,
+    ):
         return "file changed since the scan"
     if (candidate.language, candidate.fmt) not in get_machine_translation_sidecars(candidate.video):
         return "no longer recorded as a machine translation"

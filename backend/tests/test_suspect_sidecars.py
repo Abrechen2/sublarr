@@ -721,3 +721,88 @@ def test_sync_incomplete_probe_retries_without_quarantine():
         with pytest.raises(SyncShiftRejectedError):
             TestAutoSyncRunner()._runner()._auto_sync("/m/ep.en.srt", "/m/ep.mkv")
         quarantine.assert_not_called()
+
+
+def test_a_restored_sidecar_satisfies_wanted_and_survives_sibling_cleanup(episode, no_arr):
+    from services.subtitle_restore import mark_restored_safely
+    from services.wanted_scanner_core import WantedScanner
+
+    video, sidecar = episode
+    _record(video)
+    assert quarantine_wrong_sidecar(sidecar, video, "shift")
+    assert get_wanted_items_by_path(video)
+    mark_restored_safely(sidecar)
+    assert existing_ignoring_suspects(video, "de", "ass") == "ass"
+    WantedScanner.__new__(WantedScanner)._cleanup(set())
+    assert not get_wanted_items_by_path(video)
+    sibling = os.path.splitext(sidecar)[0] + ".srt"
+    with open(sibling, "w") as fh:
+        fh.write(SRT)
+    retire_suspect_siblings(sibling, "de")
+    assert os.path.isfile(sidecar)
+
+
+def test_quarantine_does_not_trash_on_an_old_timestamp_only(episode, no_arr):
+    from db.models.core import BlacklistEntry
+    from extensions import db
+
+    video, sidecar = episode
+    _record(video)
+    assert quarantine_wrong_sidecar(sidecar, video, "shift")
+    db.session.query(BlacklistEntry).one().file_path = sidecar
+    db.session.commit()
+    suspect_sidecars.invalidate_cache()
+    assert is_suspect_sidecar(sidecar)
+    with patch.object(suspect_sidecars, "_trash", return_value=[]) as trash:
+        assert suspect_sidecars.trash_quarantined_on_disk() == 0
+    trash.assert_not_called()
+
+
+def test_retired_suspect_has_a_restorable_trash_entry(episode, no_arr, tmp_path, monkeypatch):
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(tmp_path))
+    video, sidecar = episode
+    _record(video)
+    assert quarantine_wrong_sidecar(sidecar, video, "shift")
+    sibling = os.path.splitext(sidecar)[0] + ".srt"
+    with open(sibling, "w") as fh:
+        fh.write(SRT)
+    retire_suspect_siblings(sibling, "de")
+    assert not os.path.exists(sidecar)
+    (trashed,) = (tmp_path / ".sublarr_trash").glob("*/*.de.ass")
+    assert trashed.read_text() == ASS
+    assert (trashed.parent / "manifest.json").is_file()
+
+
+def test_quarantine_rechecks_content_after_download_lookup(episode, no_arr):
+    from pathlib import Path
+
+    video, sidecar = episode
+    _record(video)
+    path = Path(sidecar)
+    original = suspect_sidecars._download_vouching_for
+
+    def replace_before_flag(*args):
+        row = original(*args)
+        path.write_text(ASS.replace("Hallo", "Other"))
+        return row
+
+    with patch.object(suspect_sidecars, "_download_vouching_for", side_effect=replace_before_flag):
+        assert not quarantine_wrong_sidecar(sidecar, video, "shift")
+    assert not is_blacklisted("animetosho", "at-123")
+    assert path.is_file()
+
+
+def test_auto_repair_keeps_restored_flagged_files_even_on_sparse_verdict(
+    episode, no_arr, auto_repair_on
+):
+    from services.subtitle_restore import mark_restored_safely
+
+    video, sidecar = episode
+    _record(video)
+    assert quarantine_wrong_sidecar(sidecar, video, "shift")
+    mark_restored_safely(sidecar)
+    with patch("subtitle_dialogue.sparse_sidecar_reason", return_value="few lines"):
+        assert existing_ignoring_suspects(video, "de", "ass") == "ass"
+        assert suspect_sidecars.sparse_full_sidecar(video, "de") is None

@@ -135,6 +135,12 @@ def build_sidecar_path(video_path: str, language: str, modifier: str | None, ext
     return ".".join(parts)
 
 
+def _upload_language(language: str) -> str:
+    from config_language_data import normalize_language_code
+
+    return language.lower() if "-" in language else normalize_language_code(language) or language
+
+
 def save_manual_subtitle(
     video_path: str,
     content: bytes,
@@ -146,7 +152,7 @@ def save_manual_subtitle(
 ) -> str:
     """Write a validated manual subtitle as a sidecar and record it. Returns the path."""
     import security_utils
-    from services.sidecar_scan import scan_subtitle_sidecars
+    from services.sidecar_lookup import matching_sidecars
     from utils.atomic_write import atomic_write_bytes
 
     # Defense-in-depth: language/modifier are spliced directly into the sidecar
@@ -161,9 +167,7 @@ def save_manual_subtitle(
 
     # "ger" and "de" are the same language. Writing the raw code put a second
     # German sidecar on disk and slipped past the conflict check below.
-    from config_language_data import normalize_language_code
-
-    language = language if "-" in language else normalize_language_code(language) or language
+    language = _upload_language(language)
 
     out_path = build_sidecar_path(video_path, language, modifier, ext)
 
@@ -176,30 +180,51 @@ def save_manual_subtitle(
     if media_root is None:
         raise UploadError(400, "Resolved subtitle path is outside the media directory.")
 
-    existing = None
-    for side in scan_subtitle_sidecars(video_path):
-        if side.get("language") == language and side.get("modifier") == modifier:
-            existing = side["path"]
-            break
-    if existing and not overwrite:
+    from services.trash_actions import TrashBatch
+
+    # An explicit regional tag is a distinct upload slot. Treat legacy aliases
+    # of unqualified languages as the same slot in both directions.
+    try:
+        siblings = matching_sidecars(video_path, occupancy=True)
+    except OSError as exc:
+        raise UploadError(409, "Could not check for existing subtitles.") from exc
+    matches = []
+    stem = os.path.splitext(os.path.basename(video_path))[0]
+    for path, parsed in siblings:
+        if parsed.primary_modifier != modifier or _upload_language(parsed.language) != language:
+            continue
+        if parsed.base != stem or len(parsed.modifiers) > 1:
+            raise UploadError(409, "A similarly named subtitle already exists.")
+        matches.append(path)
+    if matches and not overwrite:
         raise UploadError(409, f"A {language} subtitle already exists — set overwrite to replace.")
-    if existing and overwrite:
-        try:
-            from services.sidecar_trash import get_batch_dir, trash_sidecar
+    if len(matches) > 1 and out_path not in matches:
+        raise UploadError(409, "Multiple subtitles match this language. Select one to replace.")
 
-            batch_dir = get_batch_dir(media_root, "manual-upload")
-            os.makedirs(batch_dir, exist_ok=True)
-            _, trash_error = trash_sidecar(existing, media_root, batch_dir)
-            if trash_error is not None:
-                logger.warning(
-                    "manual upload: could not trash prior sidecar %s: %s", existing, trash_error
-                )
-        except Exception as e:
-            # The atomic overwrite below still replaces the file; do not abort,
-            # but do NOT swallow silently — log so a failing trash is visible.
-            logger.warning("manual upload: could not trash prior sidecar %s: %s", existing, e)
+    batch = TrashBatch(media_root)
+    if matches:
+        existing = out_path if out_path in matches else matches[0]
+        error = batch.move(existing)
+        batch.close()
+        if error:
+            logger.warning("Manual upload: could not trash %s: %s", existing, error)
+            raise UploadError(409, "Could not back up the existing subtitle. Nothing was replaced.")
 
-    atomic_write_bytes(out_path, content)
+    try:
+        # Even with overwrite consent, only the file moved above may be replaced.
+        atomic_write_bytes(out_path, content, replace=False)
+    except OSError as exc:
+        if batch.entries:
+            from services.sidecar_trash import restore_batch
+
+            restored = restore_batch(media_root, batch.batch_id)
+            if not restored or restored["failed"]:
+                logger.warning("Manual upload: prior subtitle retained in batch %s", batch.batch_id)
+        if isinstance(exc, FileExistsError):
+            raise UploadError(
+                409, "The subtitle path is occupied. Nothing was overwritten."
+            ) from exc
+        raise UploadError(500, "Could not save the subtitle.") from exc
 
     # Register the content hash exactly like download_manager does after a
     # provider download, so a manual overwrite doesn't leave a stale hash

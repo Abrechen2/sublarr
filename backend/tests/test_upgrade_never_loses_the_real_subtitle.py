@@ -18,6 +18,8 @@ Prod 1.14.5, four days of logs (2026-09-21..25):
   translation is always the last resort.
 """
 
+import os
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -76,24 +78,34 @@ def _ctx(video, *, content=_ASS, fmt=SubtitleFormat.ASS, save=None, upgrade=True
 
 @pytest.fixture
 def fx():
+    from services.subtitle_versions import backup_before_change
     from wanted_search import process as proc
 
     with (
         patch.object(proc, "should_upgrade", return_value=(True, "ass beats srt")) as judge,
         patch.object(proc, "record_upgrade") as upgrade,
-        patch.object(proc, "record_subtitle_download"),
+        patch.object(proc, "record_subtitle_download") as download,
         patch.object(proc, "delete_wanted_item"),
         patch.object(proc, "update_wanted_status"),
         patch.object(proc, "verify_dubtitle_on_keep", return_value=True),
         patch.object(proc, "_try_auto_sync"),
         patch("nfo_export.maybe_write_nfo"),
-        patch("services.subtitle_restore.backup_before_replace"),
+        patch(
+            "services.subtitle_versions.backup_before_change", wraps=backup_before_change
+        ) as backup,
         patch("db.quality.is_user_modified", return_value=False) as guard,
         patch("db.quality.clear_user_modified"),
-        patch("db.providers.get_latest_download_id", return_value=None),
+        patch("db.providers.get_latest_download_id", return_value=42),
         patch("services.wanted_search_runner.record_search_outcome") as outcome,
     ):
-        yield SimpleNamespace(judge=judge, upgrade=upgrade, guard=guard, outcome=outcome)
+        yield SimpleNamespace(
+            judge=judge,
+            upgrade=upgrade,
+            guard=guard,
+            outcome=outcome,
+            backup=backup,
+            download=download,
+        )
 
 
 class TestFormatIsCheckedAfterDownload:
@@ -335,3 +347,166 @@ def test_a_result_declared_ass_that_holds_srt_is_no_upgrade(tmp_path, fx):
 
     assert proc._try_target_ass_direct(ctx) is None
     assert (tmp_path / "Show - S01E06.de.srt").read_bytes().endswith(b"Echt\n")
+
+
+@pytest.mark.parametrize("duplicate", [False, True])
+@pytest.mark.parametrize("score", [0, 150])
+@pytest.mark.parametrize("change", ["new_alias", "same_path", "previously_absent"])
+def test_only_the_srt_checked_before_save_can_be_retired(tmp_path, fx, change, score, duplicate):
+    from error_handler import DuplicateSubtitleError
+    from subtitle_filename import find_existing_bak
+    from wanted_search import process as proc
+
+    video = tmp_path / "Show.mkv"
+    old = tmp_path / "Show.GER.SRT"
+    if change != "previously_absent":
+        _touch(old)
+    incoming = old if change == "same_path" else tmp_path / "Show.de.srt"
+    edited = _SRT.replace(b"Hallo", b"Adieu")
+
+    def save(result, output_path, **_kwargs):
+        timestamp = old.stat() if old.exists() else None
+        incoming.write_bytes(edited)
+        if timestamp:
+            os.utime(incoming, ns=(timestamp.st_atime_ns, timestamp.st_mtime_ns))
+        Path(output_path).write_bytes(result.content)
+        if duplicate:
+            raise DuplicateSubtitleError("hash", output_path, output_path)
+        return output_path
+
+    ctx = _ctx(video, save=save)
+    ctx["current_score"] = score
+    out = proc._try_target_ass_direct(ctx)
+    assert out["status"] == ("duplicate_skipped" if duplicate else "found")
+    assert incoming.read_bytes() == edited
+    assert find_existing_bak(str(incoming)) is None
+    if change == "new_alias":
+        assert not old.exists()
+        assert Path(find_existing_bak(str(old))).read_bytes() == _SRT
+        fx.upgrade.assert_called_once()
+    else:
+        fx.backup.assert_not_called()
+        fx.upgrade.assert_not_called()
+        if not duplicate:
+            assert out["upgraded"] is False
+            assert fx.download.call_args.kwargs["upgraded_from_id"] is None
+
+
+def test_change_during_upgrade_evaluation_is_kept(tmp_path, fx):
+    from wanted_search import process as proc
+
+    old = tmp_path / "Show.de.srt"
+    _touch(old)
+
+    def evaluate(*_args, **_kwargs):
+        old.write_bytes(b"edited")
+        return True, "format upgrade"
+
+    fx.judge.side_effect = evaluate
+    proc._try_target_ass_direct(_ctx(tmp_path / "Show.mkv"))
+    assert old.read_bytes() == b"edited"
+    fx.backup.assert_not_called()
+    fx.upgrade.assert_not_called()
+
+
+def test_zero_score_does_not_skip_the_user_modified_guard(tmp_path, fx):
+    from wanted_search import process as proc
+
+    old = tmp_path / "Show.ger.srt"
+    _touch(old)
+    fx.guard.return_value = True
+    ctx = _ctx(tmp_path / "Show.mkv")
+    ctx["current_score"] = 0
+    assert proc._try_target_ass_direct(ctx)["status"] == "skipped"
+    assert old.read_bytes() == _SRT
+    ctx["manager"].save_subtitle.assert_not_called()
+
+
+@pytest.mark.parametrize("failure", ["error", "missing", "corrupt", "edited"])
+def test_retirement_requires_a_backup_of_the_approved_bytes(tmp_path, fx, failure):
+    from wanted_search import process as proc
+
+    old = tmp_path / "Show.de.srt"
+    _touch(old)
+
+    def backup(_path):
+        if failure == "error":
+            raise OSError("disk full")
+        if failure == "missing":
+            return None
+        if failure == "edited":
+            old.write_bytes(b"edited")
+        return _touch(tmp_path / "Show.de.bak.srt", b"corrupt" if failure == "corrupt" else _SRT)
+
+    fx.backup.side_effect = backup
+    out = proc._try_target_ass_direct(_ctx(tmp_path / "Show.mkv"))
+    assert old.read_bytes() == (b"edited" if failure == "edited" else _SRT)
+    assert out["status"] == "found"
+    assert not out["upgraded"]
+    assert fx.download.call_args.kwargs["upgraded_from_id"] is None
+    fx.upgrade.assert_not_called()
+
+
+def test_recording_an_upgrade_never_removes_an_unverified_subtitle(tmp_path):
+    from wanted_search import score_selector
+
+    old = tmp_path / "Show.de.srt"
+    _touch(old)
+    with (
+        patch("translator.get_output_path_for_lang", return_value=str(old)),
+        patch.object(score_selector, "record_upgrade") as record,
+    ):
+        score_selector.record_format_upgrade(str(tmp_path / "Show.mkv"), "srt", 10, "ass", 90, "p")
+    record.assert_called_once()
+    assert old.read_bytes() == _SRT
+
+
+def test_upgrade_preserves_the_current_version_in_addition_to_the_oldest_backup(tmp_path, fx):
+    from services.subtitle_versions import list_versions
+    from subtitle_filename import bak_path_for
+    from wanted_search import process as proc
+
+    old = _touch(tmp_path / "Show.GER.SRT")
+    original = Path(bak_path_for(old))
+    original.parent.mkdir(parents=True)
+    original.write_bytes(b"first version")
+    out = proc._try_target_ass_direct(_ctx(tmp_path / "Show.mkv"))
+    assert out["upgraded"] is True
+    assert fx.download.call_args.kwargs["upgraded_from_id"] == 42
+    assert not Path(old).exists()
+    assert original.read_bytes() == b"first version"
+    (version,) = list_versions(old)
+    assert Path(version).read_bytes() == _SRT
+
+
+@pytest.mark.parametrize("successor", ["missing", "empty", "wrong_format"])
+def test_upgrade_requires_a_saved_ass_before_retiring_the_srt(tmp_path, fx, successor):
+    from wanted_search import process as proc
+
+    old = tmp_path / "Show.ger.srt"
+    _touch(old)
+
+    def save(result, output_path, **_kwargs):
+        if successor == "empty":
+            Path(output_path).touch()
+        elif successor == "wrong_format":
+            return _touch(tmp_path / "Show.de.srt")
+        return output_path
+
+    out = proc._try_target_ass_direct(_ctx(tmp_path / "Show.mkv", save=save))
+    assert old.read_bytes() == _SRT
+    assert out["upgraded"] is False
+    fx.upgrade.assert_not_called()
+
+
+def test_upgrade_refuses_an_unreadable_srt_before_save(tmp_path, fx):
+    from wanted_search import process as proc
+
+    old = tmp_path / "Show.ger.srt"
+    _touch(old)
+    ctx = _ctx(tmp_path / "Show.mkv")
+    with patch("utils.file_revision.file_sha256", side_effect=PermissionError()):
+        out = proc._try_target_ass_direct(ctx)
+    assert out["status"] == "skipped"
+    assert old.read_bytes() == _SRT
+    ctx["manager"].save_subtitle.assert_not_called()

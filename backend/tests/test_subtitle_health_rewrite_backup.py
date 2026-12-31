@@ -79,7 +79,9 @@ def test_write_failure_leaves_the_active_revision_and_a_verified_copy(rewrite):
 def test_refuse_a_damaged_backup(rewrite):
     path, original, _, apply, record = rewrite
     with patch.object(
-        common, "atomic_write_bytes", side_effect=lambda dst, _data: Path(dst).write_bytes(b"short")
+        common,
+        "atomic_write_bytes",
+        side_effect=lambda dst, _data, **_kw: Path(dst).write_bytes(b"short"),
     ):
         assert not apply()["changed"]
     assert path.read_bytes() == original
@@ -154,3 +156,20 @@ def test_rollback_does_not_restore_a_symlink_as_the_original(rewrite):
         assert not rollback.apply(1)["restored"]
     assert path.read_bytes() == fixed
     assert moved.read_bytes() == original
+
+
+def test_intervening_edit_during_temp_write_wins(rewrite):
+    from utils import atomic_write
+
+    path, _original, _fixer, apply, record = rewrite
+    make_readable = atomic_write._make_world_readable
+
+    def edit_after_flush(temporary):
+        make_readable(temporary)
+        if Path(temporary).parent == path.parent:
+            path.write_bytes(b"edited externally")
+
+    with patch.object(atomic_write, "_make_world_readable", side_effect=edit_after_flush):
+        assert not apply()["changed"]
+    assert path.read_bytes() == b"edited externally"
+    record.assert_not_called()

@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import os
-import shutil
 
+from services.sidecar_trash import move_into_folder
+from services.subtitle_health.fixers.common import has_link, read_revision
 from services.subtitle_health.raw_io import md5_bytes
 
 
@@ -22,22 +23,20 @@ def apply(path: str, *, finding_id=None) -> dict:
     if not is_safe_path(path, getattr(get_settings(), "media_path", "/media")):
         return {"changed": False, "reason": "unsafe path"}
 
-    with open(path, "rb") as fh:
-        original = fh.read()
+    revision = read_revision(path)
+    if revision is None:
+        return {"changed": False, "reason": "unsafe or unsupported subtitle"}
     qdir = _quarantine_dir(path)
-    dest = os.path.join(qdir, os.path.basename(path))
-    if os.path.exists(dest):
-        import uuid
-
-        dest = os.path.join(qdir, f"{uuid.uuid4().hex[:8]}_{os.path.basename(path)}")
-    shutil.move(path, dest)
+    if has_link(qdir):
+        return {"changed": False, "reason": "unsafe quarantine directory"}
+    dest = move_into_folder(path, qdir)
     fix_id = store.record_fix(
         finding_id=finding_id,
         fixer="quarantine_sidecar",
         action="quarantine_sidecar",
         target_path=path,
         trashed_original_path=dest,
-        original_hash=md5_bytes(original),
+        original_hash=md5_bytes(revision.data),
         fixed_hash="",
         reversible=True,
     )

@@ -62,7 +62,8 @@ export async function getRepairStatus(): Promise<RepairStatus> {
 /** A saved subtitle whose winning release names another episode than its video. */
 export interface WrongEpisodeFinding {
   format_changed?: boolean
-  converted?: boolean;
+  converted?: boolean
+  sidecar_sha?: string | null
   video: string
   sidecar: string
   language: string
@@ -82,10 +83,15 @@ export async function scanWrongEpisodes(
 }
 
 /** Send the findings back; ``sidecars`` picks among the findings the audit still reports. */
-export async function requeueWrongEpisodes(language?: string, sidecars?: string[]): Promise<void> {
+export async function requeueWrongEpisodes(
+  language?: string,
+  sidecars?: string[],
+  sidecarSha?: Record<string, string>,
+): Promise<void> {
   await api.post('/repair/wrong-episodes/requeue', {
     ...(language ? { language } : {}),
     ...(sidecars ? { sidecars } : {}),
+    ...(sidecarSha ? { sidecar_sha: sidecarSha } : {}),
   })
 }
 
@@ -217,6 +223,7 @@ export interface AgreementFinding {
   /** The culprit file as the scan saw it (null when it could not be read). */
   culprit_mtime_ns: string | null
   culprit_size: number | null
+  culprit_sha256?: string | null
 }
 
 /** The last finished result of the language-agreement audit, plus the running pass. */
@@ -257,6 +264,7 @@ export interface AgreementRequeueItem {
   path?: string
   mtime_ns?: string | number | null
   size?: number | null
+  sha256?: string
 }
 
 export async function requeueLanguageAgreement(

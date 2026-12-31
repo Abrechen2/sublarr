@@ -51,7 +51,8 @@ def apply_to_sidecar(path: str, codec: str, *, finding_id=None) -> dict:
         return {"changed": False, "reason": "backup failed; not overwriting"}
     if read_revision(path) != revision:
         return {"changed": False, "reason": "subtitle changed during backup"}
-    atomic_write_bytes(path, fixed)
+    if not atomic_write_bytes(path, fixed, previous=revision):
+        return {"changed": False, "reason": "subtitle changed during the write"}
     fix_id = store.record_fix(
         finding_id=finding_id,
         fixer="repair_escapes",

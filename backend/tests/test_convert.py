@@ -114,3 +114,23 @@ def test_convert_video_path_outside_media_path_403(client, tmp_path, monkeypatch
         assert "media_path" in r.get_json()["error"]
     finally:
         reload_settings()
+
+
+def test_conversion_does_not_replace_a_concurrent_save(client, media_srt, monkeypatch):
+    import subtitle_encoding
+
+    output = media_srt.parent / "ep.de.converted.ass"
+    load = subtitle_encoding.load_subtitle_file
+
+    def load_then_edit(source):
+        result = load(source)
+        output.write_text("manual edit")
+        return result
+
+    monkeypatch.setattr(subtitle_encoding, "load_subtitle_file", load_then_edit)
+    response = client.post(
+        "/api/v1/tools/convert",
+        json={"file_path": str(media_srt), "target_format": "ass"},
+    )
+    assert response.status_code == 409
+    assert output.read_text() == "manual edit"

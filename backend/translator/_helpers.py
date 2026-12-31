@@ -101,8 +101,14 @@ def save_translated_output(subs, output_path: str, fmt: str) -> None:
             result. The target is left exactly as it was.
     """
     from subtitle_sanitizer import sanitize_ass_content, sanitize_srt_vtt_content
+    from translator.target_guard import active_guard
     from utils.atomic_write import atomic_write_bytes
+    from utils.file_revision import file_sha256, require_content
 
+    guard = active_guard.get()
+    expected = None
+    if guard is None and os.path.lexists(output_path):
+        expected = file_sha256(output_path)
     buffer = io.StringIO()
     subs.to_file(buffer, format_=fmt)
     data = buffer.getvalue().encode("utf-8")
@@ -126,13 +132,18 @@ def save_translated_output(subs, output_path: str, fmt: str) -> None:
             f"translation result for {output_path} not saved — {dialogue_loss}"
         )
 
-    from translator.target_guard import active_guard
+    if guard is not None:
+        expected = guard.verify(output_path, data)
+    elif expected is not None:
+        from services.subtitle_versions import backup_before_change
 
-    if guard := active_guard.get():
-        replace = guard.verify(output_path, data)
-        atomic_write_bytes(output_path, data, replace=replace)
-    else:
-        atomic_write_bytes(output_path, data)
+        saved = backup_before_change(output_path)
+        if not saved:
+            raise OSError("Unable to preserve previous subtitle")
+        require_content(saved, expected)
+    # Compare again after flushing the temporary file. A new target can
+    # only be created exclusively, even outside a long-running job.
+    atomic_write_bytes(output_path, data, replace=expected is not None, expected_sha256=expected)
     _fire_after_translate(output_path)
 
 
@@ -390,22 +401,18 @@ def check_disk_space(path):
 
 def find_external_source_sub(mkv_path):
     """Find an external source language subtitle file next to the MKV."""
-    settings = get_settings()
-    base = os.path.splitext(mkv_path)[0]
+    from services.sidecar_lookup import matching_sidecars
 
-    # Check both ASS and SRT patterns for the source language
-    all_patterns = settings.get_source_patterns("srt") + settings.get_source_patterns("ass")
-    for pattern in all_patterns:
-        path = base + pattern
-        if os.path.exists(path):
-            # DEBUG: runs per episode per scan (prod: thousands of lines a day).
-            logger.debug("Found external source subtitle: %s", path)
-            return path
+    settings = get_settings()
+    candidates = matching_sidecars(mkv_path)
+    for fmt in ("srt", "ass"):
+        patterns = {suffix.lower() for suffix in settings.get_source_patterns(fmt)}
+        for path, parsed in candidates:
+            if not parsed.modifiers and f".{parsed.language}.{parsed.extension}" in patterns:
+                logger.debug("Found external source subtitle: %s", path)
+                return path
     return None
 
-
-# Filename modifiers of sidecars that hold only part of the dialogue.
-_PARTIAL_MODIFIERS = frozenset({"forced", "signs", "sign", "foreign"})
 
 # Bounded fallback source languages when the install has no candidate list.
 # Common subtitle source languages, ordered by how often they carry a
@@ -471,9 +478,8 @@ def find_source_subs(mkv_path, target_language=None, preferred_languages=None):
 
     Returns ``[(path, source_language), ...]``.
     """
-    import glob as _glob
-
-    from config_language_data import _REVERSE_LANGUAGE_TAGS, normalize_language_code
+    from config_language_data import normalize_language_code
+    from services.sidecar_lookup import is_partial, matching_sidecars
 
     settings = get_settings()
     target = normalize_language_code(target_language or settings.target_language)
@@ -486,7 +492,6 @@ def find_source_subs(mkv_path, target_language=None, preferred_languages=None):
         prefs = [lang for i, lang in enumerate(prefs) if i == 0 or lang in candidates]
     else:
         prefs = candidates
-    base = os.path.splitext(mkv_path)[0]
     # A machine translation is never a source: translating it again stacks a
     # second model's errors on the first, and prod's German MTs were being fed
     # back in as "German originals" for English targets (2026-09-16).
@@ -495,20 +500,13 @@ def find_source_subs(mkv_path, target_language=None, preferred_languages=None):
     machine_translated = machine_translation_paths(mkv_path)
 
     found: dict[str, list[str]] = {}  # lang -> paths, ASS first
+    candidates = matching_sidecars(mkv_path)
     for fmt in ("ass", "srt"):
-        # Escape the base so filename brackets (e.g. "[imdb-tt…]") aren't parsed
-        # as glob character classes; the ".*.<fmt>" tail stays a real glob.
-        for path in sorted(_glob.glob(f"{_glob.escape(base)}.*.{fmt}")):
-            remainder = path[len(base) + 1 : -(len(fmt) + 1)]
-            tag = remainder.split(".")[0].lower()
-            if tag not in _REVERSE_LANGUAGE_TAGS:
-                continue  # not a recognised language token
-            lang = _REVERSE_LANGUAGE_TAGS[tag]
-            if lang == target:
+        for path, parsed in candidates:
+            if parsed.extension != fmt or is_partial(parsed):
                 continue
-            if _PARTIAL_MODIFIERS.intersection(remainder.lower().split(".")[1:]):
-                # ".en.forced.srt" / ".en.signs.ass" covers a few scenes; a
-                # translation of it would be saved as the full target subtitle.
+            lang = normalize_language_code(parsed.language)
+            if lang == target:
                 continue
             if os.path.normcase(os.path.normpath(path)) in machine_translated:
                 logger.debug("Skipping machine translation as a source: %s", path)

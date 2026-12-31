@@ -3,7 +3,7 @@
  *
  * Downloads from before the episode gate are never revisited by a search, so
  * this lists those whose winning release names another episode and can send
- * them back: blocked for that video only, moved to the subtitle trash,
+ * them back: blocked for that video only, moved to the named episode or the trash,
  * searched again. Listing is free; nothing is downloaded until the search runs.
  */
 import { useEffect, useState } from 'react';
@@ -29,14 +29,21 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     enabled: false,
   });
 
-  const picked = (scan?.findings ?? [])
+  const selected = (scan?.findings ?? [])
     .filter(f =>
       f.format_changed ? !!f.converted && unticked.has(f.sidecar) : !unticked.has(f.sidecar)
-    )
-    .map(f => f.sidecar);
+    );
+  const picked = selected.map(f => f.sidecar);
 
   const requeue = useMutation({
-    mutationFn: () => requeueWrongEpisodes(language || undefined, picked),
+    mutationFn: () => {
+      // Older servers omit the digest. A new scan binds each selection to its bytes.
+      if (selected.every(f => f.sidecar_sha === undefined)) {
+        return requeueWrongEpisodes(language || undefined, picked);
+      }
+      const hashes = Object.fromEntries(selected.map(f => [f.sidecar, f.sidecar_sha ?? '']));
+      return requeueWrongEpisodes(language || undefined, picked, hashes);
+    },
   });
   const resetRequeue = requeue.reset;
 
@@ -88,8 +95,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
         <button
           onClick={() => setConfirming(true)}
           disabled={scanning || scanFailed || picked.length === 0 || requeue.isPending || requeue.isSuccess}
-          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
-          style={{ backgroundColor: 'var(--accent)' }}
+          className="flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-medium text-white bg-accent disabled:opacity-50"
         >
           <RotateCcw size={13} />
           {t('repair.wrong_episode.requeue', { count: picked.length })}

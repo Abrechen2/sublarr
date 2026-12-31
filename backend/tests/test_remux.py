@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import tempfile
 import time
+from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
 import pytest
@@ -261,14 +262,14 @@ def test_remove_subtitle_stream_mkv_success(tmp_path):
     with (
         patch("remux._remux_mkvmerge") as mock_remux,
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
         patch("remux._detect_backend", return_value="mkvmerge"),
         patch("remux._which", return_value=True),
-        patch("os.replace"),
     ):
-        bak = remove_subtitle_stream(video, stream_index=2, subtitle_track_index=0)
+        bak = remove_subtitle_stream(
+            video, trash_dir=str(tmp_path), stream_index=2, subtitle_track_index=0
+        )
 
-    assert bak == video + ".bak"
+    assert Path(bak).read_bytes() == b"x" * 2000
     mock_remux.assert_called_once()
     # stream_index=2 must be passed as a list to _remux_mkvmerge
     assert mock_remux.call_args[0][1] == [2]
@@ -282,13 +283,13 @@ def test_remove_subtitle_stream_ffmpeg_success(tmp_path):
     with (
         patch("remux._remux_ffmpeg") as mock_remux,
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
         patch("remux._detect_backend", return_value="ffmpeg"),
-        patch("os.replace"),
     ):
-        bak = remove_subtitle_stream(video, stream_index=3, subtitle_track_index=1)
+        bak = remove_subtitle_stream(
+            video, trash_dir=str(tmp_path), stream_index=3, subtitle_track_index=1
+        )
 
-    assert bak == video + ".bak"
+    assert Path(bak).read_bytes() == b"x" * 2000
     mock_remux.assert_called_once()
     assert mock_remux.call_args[0][1] == [3]
 
@@ -302,14 +303,12 @@ def test_remove_subtitle_streams_multi_mkv(tmp_path):
     with (
         patch("remux._remux_mkvmerge") as mock_remux,
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
         patch("remux._detect_backend", return_value="mkvmerge"),
         patch("remux._which", return_value=True),
-        patch("os.replace"),
     ):
-        bak = remove_subtitle_streams(video, streams=[(2, 0), (4, 1)])
+        bak = remove_subtitle_streams(video, trash_dir=str(tmp_path), streams=[(2, 0), (4, 1)])
 
-    assert bak == video + ".bak"
+    assert Path(bak).read_bytes() == b"x" * 2000
     mock_remux.assert_called_once()
     # Both global indices must be passed as a list
     assert mock_remux.call_args[0][1] == [2, 4]
@@ -414,12 +413,12 @@ def test_remove_subtitle_stream_fallback_to_ffmpeg_when_mkvmerge_missing(tmp_pat
         patch("remux._which", return_value=False),
         patch("remux._remux_ffmpeg") as mock_ffmpeg,
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
-        patch("os.replace"),
     ):
-        bak = remove_subtitle_stream(video, stream_index=2, subtitle_track_index=0)
+        bak = remove_subtitle_stream(
+            video, trash_dir=str(tmp_path), stream_index=2, subtitle_track_index=0
+        )
 
-    assert bak == video + ".bak"
+    assert Path(bak).read_bytes() == b"x" * 2000
     mock_ffmpeg.assert_called_once()
     assert mock_ffmpeg.call_args[0][1] == [2]
 
@@ -645,11 +644,10 @@ def test_remove_subtitle_streams_preserves_file_mode(tmp_path):
     with (
         patch("remux._remux_mkvmerge", side_effect=_fake_remux_writing()),
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
         patch("remux._detect_backend", return_value="mkvmerge"),
         patch("remux._which", return_value=True),
     ):
-        remove_subtitle_streams(video, streams=[(2, 0)])
+        remove_subtitle_streams(video, trash_dir=str(tmp_path), streams=[(2, 0)])
 
     mode = _stat.S_IMODE(os.stat(video).st_mode)
     assert mode == 0o644, f"expected 0644, got {oct(mode)}"
@@ -683,9 +681,8 @@ def test_remove_subtitle_streams_by_index_preserves_file_mode(tmp_path):
         patch("remux.check_hardlink_policy", return_value=True),
         patch("remux._remux_mkvmerge", side_effect=_fake_remux_writing()),
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
     ):
-        remove_subtitle_streams_by_index(video, drop_indices=[1])
+        remove_subtitle_streams_by_index(video, trash_dir=str(tmp_path), drop_indices=[1])
 
     mode = _stat.S_IMODE(os.stat(video).st_mode)
     assert mode == 0o644, f"expected 0644, got {oct(mode)}"
@@ -824,11 +821,10 @@ def test_remove_subtitle_streams_sweeps_before_remuxing(tmp_path):
     with (
         patch("remux._remux_mkvmerge", side_effect=_fake_remux_writing()),
         patch("remux._verify"),
-        patch("remux._make_backup", return_value=video + ".bak"),
         patch("remux._detect_backend", return_value="mkvmerge"),
         patch("remux._which", return_value=True),
     ):
-        remove_subtitle_streams(video, streams=[(2, 0)])
+        remove_subtitle_streams(video, trash_dir=str(tmp_path), streams=[(2, 0)])
 
     assert not stale.exists(), "orphan survived a remux in its own directory"
 

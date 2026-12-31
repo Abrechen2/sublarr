@@ -140,3 +140,9 @@ def test_full_translation_replaces_the_previous_one(app_ctx, video):
     target = _write(video, ".de.srt", srt(300))
     save_translated_output(_translated(290), target, "srt")
     assert b"Line 290" in open(target, "rb").read()
+
+
+def test_dialogue_loss_guard_includes_uppercase_accessible_variants(video):
+    _write(video, ".ENG.SDH.SRT", srt(300))
+    saved = os.path.splitext(video)[0] + ".en.ass"
+    assert suspect_sidecars.dialogue_loss_against_existing(saved, "en", ass(3))
