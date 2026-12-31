@@ -8,7 +8,7 @@ export type ActionGroup =
 
 export type ActionTrigger = 'schedule' | 'manual' | 'webhook' | 'automation'
 
-export type UndoKind = 'trash_batch' | 'sub_bak' | 'remux_bak' | 'health_fix' | 'db'
+export type UndoKind = 'trash_batch' | 'sub_bak' | 'remux_bak' | 'health_fix' | 'db' | 'sidecar_move'
 
 export interface ActionUndo {
   kind: UndoKind
