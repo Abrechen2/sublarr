@@ -55,6 +55,26 @@ describe('WrongEpisodePanel', () => {
     expect(mockScan).toHaveBeenCalledWith('de');
   });
 
+  it('lists an unverified file unticked and takes it only after a deliberate tick', async () => {
+    mockScan.mockResolvedValue({ count: 1, findings: [{ ...finding, unverified: true }] });
+    mockRequeue.mockResolvedValue(undefined);
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+
+    const box = (await screen.findByRole('checkbox')) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(screen.getByText('repair.wrong_episode.unverified')).toBeTruthy();
+    expect(screen.queryByText('repair.wrong_episode.requeue:1')).toBeNull();
+
+    fireEvent.click(box);
+
+    expect(box.checked).toBe(true);
+    fireEvent.click(await screen.findByText('repair.wrong_episode.requeue:1'));
+    fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
+    await screen.findByText('repair.wrong_episode.requeued');
+    expect(mockRequeue).toHaveBeenCalledWith('de', [finding.sidecar]);
+  });
+
   it('requeues for the selected language once, then stays disabled', async () => {
     mockScan.mockResolvedValue({ count: 1, findings: [finding] });
     mockRequeue.mockResolvedValue(undefined);

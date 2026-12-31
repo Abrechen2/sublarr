@@ -62,6 +62,8 @@ export async function getRepairStatus(): Promise<RepairStatus> {
 /** A saved subtitle whose winning release names another episode than its video. */
 export interface WrongEpisodeFinding {
   format_changed?: boolean
+  /** The file is newer than its download and no hash proves it is the downloaded one. */
+  unverified?: boolean
   converted?: boolean
   sidecar_sha?: string | null
   video: string
