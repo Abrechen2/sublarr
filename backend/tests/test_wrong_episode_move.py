@@ -201,6 +201,17 @@ def test_undo_moves_the_file_back(client, moved):
     assert os.path.exists(original) and not os.path.exists(destination)
 
 
+def test_a_file_put_back_by_undo_is_not_trashed_again(client, moved):
+    row_id, destination, original = moved
+    assert client.post(f"/api/v1/activity/{row_id}/undo").status_code == 200
+
+    with client.application.app_context():
+        suspect_sidecars.invalidate_cache()
+        assert suspect_sidecars.trash_quarantined_on_disk() == 0
+
+    assert os.path.exists(original), "the undo is the user's decision to keep it there"
+
+
 def test_undo_refuses_when_the_moved_file_changed(client, moved):
     row_id, destination, original = moved
     with open(destination, "a", encoding="utf-8") as fh:

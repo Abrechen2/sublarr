@@ -429,6 +429,7 @@ def plan_sidecar_move(row) -> UndoPlan:
 
     def run() -> None:
         from services.sidecar_move import move_without_overwrite
+        from services.subtitle_restore import mark_restored_safely
 
         destination, original = _check_sidecar_move(row)
         try:
@@ -438,6 +439,9 @@ def plan_sidecar_move(row) -> UndoPlan:
             raise UndoRefusedError("restore_failed") from exc
         if not moved:
             raise UndoRefusedError("target_occupied")
+        # Put back by hand, like a trash restore: the flag the move left on the
+        # file must not send it to the trash again.
+        mark_restored_safely(original)
 
     return UndoPlan(run=run)
 

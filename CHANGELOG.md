@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Undoing a wrong-episode move keeps the subtitle where it was put back.** The undo now marks
+  the file restored, like a trash restore, so the next wanted scan no longer sends the subtitle the
+  user moved back to the trash as quarantined.
 - **The wrong-episode audit no longer judges a replaced subtitle by a download that never wrote
   it.** A subtitle swapped in by another tool, by hand or through another application is skipped
   instead of being trashed and its release blocked.
