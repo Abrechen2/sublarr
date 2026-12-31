@@ -26,6 +26,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -351,6 +352,41 @@ def _rewritten_after(row) -> bool:
     )
 
 
+#: How long after ``downloaded_at`` the download pipeline may still write the file.
+_WRITE_TOLERANCE = timedelta(minutes=10)
+
+
+def _replaced_since_download(row, sidecar: str) -> bool:
+    """Whether the sidecar on disk is no longer the file this download wrote.
+
+    A file replaced by another tool, by hand or through another application
+    carries no Sublarr record, so the release the download won with describes a
+    file that is gone. A resync after the download keeps the release valid and
+    moves the trusted time to its own record.
+    """
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+    from services.foreign_tracks.sidecars import _aware, _latest_origin
+    from services.suspect_sidecars import _file_digest
+
+    try:
+        written = datetime.fromtimestamp(os.stat(sidecar).st_mtime, UTC)
+    except OSError:
+        return False
+    trusted_at = _aware(row.downloaded_at)
+    origin = _latest_origin(row.file_path, row.language)
+    resynced = origin is not None and origin.origin == "resync"
+    if resynced and _aware(origin.recorded_at) >= trusted_at:
+        trusted_at = _aware(origin.recorded_at)
+    recorded = (
+        db.session.query(SubtitleHash.download_output_sha).filter_by(file_path=sidecar).scalar()
+    )
+    if recorded and not resynced:
+        # The bytes the pipeline finished with: no clock needed.
+        return _file_digest(sidecar) != recorded
+    return written > trusted_at + _WRITE_TOLERANCE
+
+
 def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisodeFinding | None:
     from providers.base import SubtitleFormat, SubtitleResult, VideoQuery
     from providers.episode_gate import episode_gate_reason
@@ -363,7 +399,12 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     if not (filename or release):
         return None
     sidecar = _sidecar_for(row.file_path, row.language, row.format)
-    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row):
+    if (
+        sidecar is None
+        or is_suspect_sidecar(sidecar)
+        or _rewritten_after(row)
+        or _replaced_since_download(row, sidecar)
+    ):
         return None
 
     season, episodes = numbering

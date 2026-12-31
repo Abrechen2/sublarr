@@ -385,3 +385,76 @@ def test_srt_conversion_requeue_requires_original_identity(library):
     assert sidecar.is_file()
     assert requeue_findings([hit]) == 1
     assert not sidecar.exists()
+
+
+def _touch_sidecar(video: str, when_offset_s: float, fmt: str = "ass") -> str:
+    import time
+
+    sidecar = video.replace(".mkv", f".de.{fmt}")
+    stamp = time.time() + when_offset_s
+    os.utime(sidecar, (stamp, stamp))
+    return sidecar
+
+
+def test_a_sidecar_replaced_after_the_download_is_not_flagged(library):
+    # azuretek (GitHub #272): a file swapped in by another tool is judged by a release
+    # that never produced it; seven episodes "won with" one S01E16 release.
+    video = _download(library, "Show - S01E05", "Show - S01E16 [WEB-DL 1080p]")
+    assert len(scan_wrong_episodes()) == 1  # control: the unreplaced file is flagged
+
+    _touch_sidecar(video, 3600)
+
+    assert scan_wrong_episodes() == []
+
+
+def test_a_sidecar_written_by_the_download_pipeline_is_still_flagged(library):
+    video = _download(library, "Show - S01E05", "Show - S01E16 [WEB-DL 1080p]")
+    _touch_sidecar(video, 120)  # postprocessing ran after the row was written
+
+    assert len(scan_wrong_episodes()) == 1
+
+
+def test_the_recorded_output_digest_decides_over_the_clock(library):
+    from datetime import UTC, datetime
+
+    from db.models.cleanup import SubtitleHash
+    from services.suspect_sidecars import _file_digest
+
+    video = _download(library, "Show - S01E05", "Show - S01E16 [WEB-DL 1080p]")
+    sidecar = _touch_sidecar(video, 3600)
+    db.session.add(
+        SubtitleHash(
+            file_path=sidecar,
+            content_hash="x",
+            file_size=1,
+            format="ass",
+            language="de",
+            last_scanned=datetime.now(UTC),
+            download_output_sha=_file_digest(sidecar),
+        )
+    )
+    db.session.commit()
+    # Same bytes as the download left, only the mtime moved: still the download's file.
+    assert len(scan_wrong_episodes()) == 1
+
+    with open(sidecar, "a", encoding="utf-8") as fh:
+        fh.write("Dialogue: 0,0:00:03.00,0:00:04.00,Default,,0,0,0,,Anderes\n")
+    _touch_sidecar(video, 0)  # within the tolerance, but different bytes
+
+    assert scan_wrong_episodes() == []
+
+
+def test_a_resync_after_the_download_keeps_the_finding(library):
+    from datetime import UTC, datetime, timedelta
+
+    from db.models.providers import SidecarOrigin
+
+    video = _download(library, "Show - S01E05", "Show - S01E16 [WEB-DL 1080p]")
+    resynced_at = datetime.now(UTC) + timedelta(hours=1)
+    db.session.add(
+        SidecarOrigin(video_path=video, language="de", origin="resync", recorded_at=resynced_at)
+    )
+    db.session.commit()
+    _touch_sidecar(video, 3600)  # written by the resync, which Sublarr recorded
+
+    assert len(scan_wrong_episodes()) == 1
