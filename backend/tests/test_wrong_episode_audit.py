@@ -243,6 +243,33 @@ def test_sonarrs_absolute_confirms_an_explicit_contradiction(sonarr_library):
     assert [f.video for f in scan_wrong_episodes()] == [video]
 
 
+def test_season_sizes_rule_out_an_absolute_reading_of_s01(sonarr_library):
+    # Season 1 has 26 episodes and Sonarr no absolute numbers, so S02E05 is
+    # the 31st overall and "S01E16" can only be season 1's sixteenth.
+    folder, sonarr = sonarr_library
+    sonarr.get_episodes.return_value = [
+        {"seasonNumber": season, "episodeNumber": number, "title": ""}
+        for season, size in ((1, 26), (2, 26))
+        for number in range(1, size + 1)
+    ]
+    video = _download(
+        folder, "Camp Lakebottom - S02E05", "Camp.Lakebottom.S01E16.Zombie.Dearest.720p.WEB"
+    )
+    assert [f.video for f in scan_wrong_episodes()] == [video]
+
+
+def test_season_sizes_keep_the_matching_absolute_number(sonarr_library):
+    # Season 1 has 12 episodes: S02E05 is the 17th overall, which "S01E17" may number.
+    folder, sonarr = sonarr_library
+    sonarr.get_episodes.return_value = [
+        {"seasonNumber": season, "episodeNumber": number, "title": ""}
+        for season, size in ((1, 12), (2, 12))
+        for number in range(1, size + 1)
+    ]
+    _download(folder, "Show - S02E05", "Show - S01E17 [1080p]")
+    assert scan_wrong_episodes() == []
+
+
 def test_a_title_sonarr_scopes_to_another_season_is_a_finding(sonarr_library):
     # Prod replay: "Dr Stone - Science Future - 10" (Sonarr scene season 4)
     # saved for S03E10. The bare number alone proves nothing; the title does.

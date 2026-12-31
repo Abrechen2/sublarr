@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The wrong-episode audit reports an S01 name that cannot be the absolute number.** When Sonarr
+  knows the sizes of the earlier seasons, `S01E<n>` saved for a later season is left alone only
+  when n is the episode's absolute number, so `S01E16` saved for S02E05 of a show with a
+  26-episode season 1 is reported instead of skipped.
+
 ## [2.1.1] - 2026-12-31
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
