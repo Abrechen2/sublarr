@@ -358,6 +358,61 @@ def test_a_sidecar_extracted_from_the_video_after_the_download_is_not_flagged(li
     assert scan_wrong_episodes() == []
 
 
+def _written(video, delay):
+    """Set the sidecar's mtime ``delay`` after its download was recorded."""
+    from datetime import UTC
+
+    row = db.session.query(SubtitleDownload).filter_by(file_path=video).one()
+    downloaded_at = row.downloaded_at
+    if downloaded_at.tzinfo is None:
+        downloaded_at = downloaded_at.replace(tzinfo=UTC)
+    stamp = (downloaded_at + delay).timestamp()
+    os.utime(video.replace(".mkv", ".de.ass"), (stamp, stamp))
+    return downloaded_at
+
+
+def test_a_sidecar_replaced_without_a_record_is_not_judged_by_the_download(library):
+    # Several episodes all "won with" the same release of another episode, but every file
+    # on disk had been replaced by another tool later: the release never wrote them.
+    from datetime import timedelta
+
+    video = _download(library, "Clevatess - S02E12", "Clevatess - S01E12 [CR WEB-DL 1080p]")
+    _written(video, timedelta(days=3))
+
+    assert scan_wrong_episodes() == []
+
+
+def test_a_sidecar_written_within_the_save_grace_is_still_judged(library):
+    from datetime import timedelta
+
+    video = _download(library, "Clevatess - S02E12", "Clevatess - S01E12 [CR WEB-DL 1080p]")
+    _written(video, timedelta(seconds=30))
+
+    assert [f.video for f in scan_wrong_episodes()] == [video]
+
+
+def test_a_sidecar_synced_after_the_download_is_still_judged(library):
+    # A sync carries the download's standing on (origin "resync"), so the file it
+    # rewrote is still the download's subtitle.
+    from datetime import timedelta
+
+    from db.models.providers import SidecarOrigin
+
+    video = _download(library, "Clevatess - S02E12", "Clevatess - S01E12 [CR WEB-DL 1080p]")
+    downloaded_at = _written(video, timedelta(hours=1))
+    db.session.add(
+        SidecarOrigin(
+            video_path=video,
+            language="de",
+            origin="resync",
+            recorded_at=downloaded_at + timedelta(hours=1),
+        )
+    )
+    db.session.commit()
+
+    assert [f.video for f in scan_wrong_episodes()] == [video]
+
+
 def test_changed_format_preserved_and_explained(library):
     from pathlib import Path
 

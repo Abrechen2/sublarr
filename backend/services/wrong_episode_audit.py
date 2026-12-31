@@ -15,6 +15,12 @@ bare number under "Part 2" whose cour split the season size can't tell is
 not. A hash match identified
 the file and is trusted.
 
+A download's release only describes the file that download wrote. A sidecar
+extracted or restored later leaves an origin record; one replaced by a writer
+that keeps no history (another tool, a hand copy, a pick made through another
+client) leaves only its mtime, so a sidecar written well after the download is
+not judged by that download's release (#272).
+
 Requeueing hands each finding to the same quarantine a rejected sync uses:
 the subtitle is blocked for that video only, the file goes to the
 subtitle trash, and the episode is searched again.
@@ -26,6 +32,7 @@ import json
 import logging
 import os
 from dataclasses import dataclass
+from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -336,19 +343,29 @@ def _has_scoped_title(*names: str) -> bool:
     )
 
 
-def _rewritten_after(row) -> bool:
-    """Whether the file on disk came from elsewhere (extracted, restored) after the download.
+def _rewritten_after(row, sidecar: str) -> bool:
+    """Whether the file on disk came from elsewhere after the download.
 
-    The release the download won with then describes a file that is no longer there.
+    An extraction or a restore after the download leaves an origin record. A
+    writer that keeps no history leaves only the mtime: a sidecar written later
+    than the download, or than the sync that carried it on, by more than the
+    post-processing grace is another file. The same rule decides whether a
+    sidecar is genuine (``foreign_tracks.sidecars._is_real``). Either way the
+    release the download won with describes a file that is no longer there.
     """
-    from services.foreign_tracks.sidecars import _aware, _latest_origin
+    from services.foreign_tracks.sidecars import _REWRITE_GRACE, _aware, _latest_origin
 
+    vouched_at = _aware(row.downloaded_at)
     origin = _latest_origin(row.file_path, row.language)
-    return (
-        origin is not None
-        and origin.origin != "resync"
-        and _aware(origin.recorded_at) >= _aware(row.downloaded_at)
-    )
+    if origin is not None and _aware(origin.recorded_at) >= vouched_at:
+        if origin.origin != "resync":
+            return True
+        vouched_at = _aware(origin.recorded_at)
+    try:
+        written_at = datetime.fromtimestamp(os.path.getmtime(sidecar), tz=UTC)
+    except OSError:
+        return True
+    return written_at > vouched_at + _REWRITE_GRACE
 
 
 def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisodeFinding | None:
@@ -363,7 +380,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     if not (filename or release):
         return None
     sidecar = _sidecar_for(row.file_path, row.language, row.format)
-    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row):
+    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row, sidecar):
         return None
 
     season, episodes = numbering

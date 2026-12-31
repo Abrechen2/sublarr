@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The wrong-episode audit no longer reports a subtitle that was replaced from outside Sublarr.**
+  A sidecar written well after its download is not judged by that download's release, so
+  requeueing cannot trash a correct subtitle or block a release for a file it never wrote (#272).
+
 ## [2.1.0] - 2026-12-30
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,
