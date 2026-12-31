@@ -1253,6 +1253,14 @@
     }
   },
   "whatsnew": {
+    "v211": {
+      "move_title": "Move a subtitle to the right episode",
+      "move_desc": "When the release names another episode in the same season, “Search again” can move the file there. Existing subtitles in that language stay in place.",
+      "plot_title": "Compare dialogue with the episode synopsis",
+      "plot_desc": "Even with just one subtitle, the audit can show which episode the dialogue fits better. Both scores appear alongside the finding.",
+      "undo_title": "Undo changes safely",
+      "undo_desc": "History detects edits even when the file size and timestamp stay the same. The next scan keeps subtitles you moved back."
+    },
     "v210": {
       "sync_title": "More careful sync",
       "sync_desc": "Studio previews corrections. If only part of the timing is off, the file is left unchanged.",

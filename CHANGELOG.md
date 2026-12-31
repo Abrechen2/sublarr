@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-31
+
+Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
+and keep newer files safe when undoing a change.
+
 ### Added
 
 - **The wrong-episode audit moves a subtitle into the empty episode its release names.** When the
@@ -20,12 +25,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Review fixes for the wrong-episode repair and the synopsis check.** Moving a subtitle no longer
-  overwrites a file that appeared at the target in the meantime, even without hardlinks; it never moves
-  into an episode of a different series; and undoing a move is not trashed again by the next full scan.
-  "Search again" leaves a subtitle alone if it was replaced after the scan, and an old resync no longer
-  hides a newer replacement. The synopsis check judges two editions of one episode each on its own file.
-
+- **Existing subtitles keep their place.** Repair recognizes language aliases, regional tags,
+  modifiers such as SDH and mixed-case extensions. A move requires one matching video of the
+  same series and an empty destination. Restored subtitles survive subsequent scans.
+- **Undo checks the actual subtitle and its backup.** Changing the bytes while keeping the size
+  and modification time now stops undo. Older activity entries without enough evidence can no
+  longer replace an existing file. Older remux backups without a recorded file revision require
+  manual recovery.
+- **Safer replacements and trash restores.** A failed backup stops the replacement. A file
+  saved in the meantime is protected even on shares without hard links. The repair panel checks
+  the selected content again before moving or quarantining it.
+- **More accurate repair results.** An old resync no longer hides a newer replacement. The
+  synopsis check judges two editions of one episode separately.
 - **Undoing a wrong-episode move shows its own confirmation.** The history showed raw text keys
   instead of a question and button for a moved subtitle, and the repair panel still said every file
   goes to the trash; both now describe the move (EN and DE).

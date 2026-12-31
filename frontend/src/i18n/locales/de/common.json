@@ -1253,6 +1253,14 @@
     }
   },
   "whatsnew": {
+    "v211": {
+      "move_title": "Untertitel zur richtigen Folge verschieben",
+      "move_desc": "Nennt der Release eine andere Folge derselben Staffel, kann „Erneut suchen“ die Datei dorthin verschieben. Vorhandene Untertitel in dieser Sprache bleiben erhalten.",
+      "plot_title": "Dialoge mit der Folgenbeschreibung vergleichen",
+      "plot_desc": "Auch bei nur einer Untertiteldatei zeigt die Prüfung, zu welcher Folge der Text besser passt. Beide Vergleichswerte stehen direkt beim Treffer.",
+      "undo_title": "Änderungen sicher rückgängig machen",
+      "undo_desc": "Der Verlauf erkennt geänderte Untertitel auch bei gleicher Dateigröße und Uhrzeit. Zurückverschobene Dateien bleiben beim nächsten Scan erhalten."
+    },
     "v210": {
       "sync_title": "Vorsichtigere Synchronisierung",
       "sync_desc": "Studio zeigt Korrekturen vorab. Passt nur ein Teil der Zeiten nicht, bleibt die Datei unverändert.",
