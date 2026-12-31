@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A season pack without the wanted episode is no longer logged as an error.** It is a skip and no
+  longer counts against the provider.
+
 ## [2.1.0] - 2026-12-30
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,
@@ -36,8 +41,6 @@ and a Bazarr import that takes over profiles and blocked subtitles.
 
 ### Fixed
 
-- **A season pack without the wanted episode is no longer logged as an error.** It is a skip and no
-  longer counts against the provider.
 - **A full-backup restore keeps your settings as they were saved.** It no longer writes every
   setting, including those from environment variables, into the database on top of the restored one.
   Without a database in the backup, only settings that differ are imported. An unknown backup name
