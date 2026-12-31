@@ -960,30 +960,26 @@ class TestRunBatchProbe:
 
         target_ass = tmp_path / "video.de.ass"
 
-        items = [{"id": 1, "file_path": "/f.mkv", "title": "Ep", "target_language": "de"}]
+        video = tmp_path / "video.mkv"
+        video.touch()
+        items = [{"id": 1, "file_path": str(video), "title": "Ep", "target_language": "de"}]
         probe_data = {
             "streams": [
                 {
                     "codec_type": "subtitle",
                     "codec_name": "ass",
                     "index": 2,
-                    "tags": {"language": "eng"},
+                    "tags": {"language": "deu"},
                 }
             ]
         }
-
-        def fake_output_path(fp, fmt, lang):
-            if fmt == "ass":
-                return str(target_ass)
-            return str(tmp_path / "video.de.srt")
 
         with (
             patch(P_GET_MEDIA, return_value=probe_data),
             patch(P_HAS_TARGET_AUDIO, return_value=False),
             patch(P_GET_SETTINGS) as mock_s,
             patch(P_EXTRACT_STREAM) as mock_ext,
-            patch(P_GET_SUB_OUT_PATH, return_value=str(tmp_path / "out.ass")),
-            patch(P_OUTPUT_FOR_LANG, side_effect=fake_output_path),
+            patch(P_GET_SUB_OUT_PATH, return_value=str(target_ass)),
             patch(P_UPDATE_EXISTING_SUB) as mock_update,
             patch(P_REMOVE_STREAMS_BP),
             patch(P_SOCKETIO_BP),
@@ -993,7 +989,9 @@ class TestRunBatchProbe:
                 scan_metadata_max_workers=1, remux_use_reflink=True, remux_trash_dir=".sublarr"
             )
             # Simulate extraction creating the target-lang file
-            mock_ext.side_effect = lambda fp, si, out: target_ass.write_text("[Script Info]")
+            mock_ext.side_effect = lambda fp, si, out: target_ass.write_text(
+                "[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hallo\n"
+            )
             _run_batch_probe(items, app)
 
         mock_update.assert_called_once_with(1, "ass")
@@ -1004,32 +1002,28 @@ class TestRunBatchProbe:
         app, _ = app_client
         from routes.wanted.batch_probe import _run_batch_probe
 
-        target_srt = tmp_path / "video.de.srt"
+        target_srt = tmp_path / "video.de.SRT"
 
-        items = [{"id": 1, "file_path": "/f.mkv", "title": "Ep", "target_language": "de"}]
+        video = tmp_path / "video.mkv"
+        video.touch()
+        items = [{"id": 1, "file_path": str(video), "title": "Ep", "target_language": "de"}]
         probe_data = {
             "streams": [
                 {
                     "codec_type": "subtitle",
                     "codec_name": "subrip",
                     "index": 2,
-                    "tags": {"language": "eng"},
+                    "tags": {"language": "deu"},
                 }
             ]
         }
-
-        def fake_output_path(fp, fmt, lang):
-            if fmt == "srt":
-                return str(target_srt)
-            return str(tmp_path / "video.de.ass")
 
         with (
             patch(P_GET_MEDIA, return_value=probe_data),
             patch(P_HAS_TARGET_AUDIO, return_value=False),
             patch(P_GET_SETTINGS) as mock_s,
             patch(P_EXTRACT_STREAM) as mock_ext,
-            patch(P_GET_SUB_OUT_PATH, return_value=str(tmp_path / "out.srt")),
-            patch(P_OUTPUT_FOR_LANG, side_effect=fake_output_path),
+            patch(P_GET_SUB_OUT_PATH, return_value=str(target_srt)),
             patch(P_UPDATE_EXISTING_SUB) as mock_update,
             patch(P_REMOVE_STREAMS_BP),
             patch(P_SOCKETIO_BP),
@@ -1038,7 +1032,9 @@ class TestRunBatchProbe:
             mock_s.return_value = MagicMock(
                 scan_metadata_max_workers=1, remux_use_reflink=True, remux_trash_dir=".sublarr"
             )
-            mock_ext.side_effect = lambda fp, si, out: target_srt.write_text("1\n00:00:01\nHi\n")
+            mock_ext.side_effect = lambda fp, si, out: target_srt.write_text(
+                "1\n00:00:01,000 --> 00:00:02,000\nHallo\n"
+            )
             _run_batch_probe(items, app)
 
         mock_update.assert_called_once_with(1, "srt")
@@ -1122,10 +1118,14 @@ class TestRunBatchProbe:
         app, _ = app_client
         from routes.wanted.batch_probe import _run_batch_probe
 
-        existing_file = tmp_path / "out.ass"
-        existing_file.write_text("[Script Info]")
+        existing_file = tmp_path / "video.ENG.ASS"
+        existing_file.write_text(
+            "[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n"
+        )
 
-        items = [{"id": 1, "file_path": "/f.mkv", "title": "Ep", "target_language": "de"}]
+        video = tmp_path / "video.mkv"
+        video.touch()
+        items = [{"id": 1, "file_path": str(video), "title": "Ep", "target_language": "de"}]
         probe_data = {
             "streams": [
                 {
@@ -1137,16 +1137,11 @@ class TestRunBatchProbe:
             ]
         }
 
-        def fake_output_path(fp, fmt, lang):
-            return str(tmp_path / "video.de.ass")
-
         with (
             patch(P_GET_MEDIA, return_value=probe_data),
             patch(P_HAS_TARGET_AUDIO, return_value=False),
             patch(P_GET_SETTINGS) as mock_s,
             patch(P_EXTRACT_STREAM) as mock_ext,
-            patch(P_GET_SUB_OUT_PATH, return_value=str(existing_file)),
-            patch(P_OUTPUT_FOR_LANG, side_effect=fake_output_path),
             patch(P_UPDATE_EXISTING_SUB),
             patch(P_REMOVE_STREAMS_BP) as mock_remux,
             patch(P_SOCKETIO_BP),
@@ -1191,44 +1186,68 @@ class TestRunBatchProbe:
 
         target_ass = tmp_path / "video.de.ass"
 
-        items = [{"id": 1, "file_path": "/f.mkv", "title": "Ep", "target_language": "de"}]
+        video = tmp_path / "video.mkv"
+        video.touch()
+        items = [{"id": 1, "file_path": str(video), "title": "Ep", "target_language": "de"}]
         probe_data = {
             "streams": [
                 {
                     "codec_type": "subtitle",
                     "codec_name": "ass",
                     "index": 2,
-                    "tags": {"language": "eng"},
+                    "tags": {"language": "deu"},
                 }
             ]
         }
 
-        def fake_output_path(fp, fmt, lang):
-            if fmt == "ass":
-                return str(target_ass)
-            return str(tmp_path / "video.de.srt")
-
+        # Only a foreign track is eligible for removal under this profile.
+        probe_data["streams"].append(
+            {
+                "codec_type": "subtitle",
+                "codec_name": "subrip",
+                "index": 3,
+                "tags": {"language": "fra"},
+            }
+        )
         with (
             patch(P_GET_MEDIA, return_value=probe_data),
             patch(P_HAS_TARGET_AUDIO, return_value=False),
-            patch(P_GET_SETTINGS) as mock_s,
+            patch(f"{_M_BP}.get_settings") as mock_s,
+            patch("remux.get_media_streams", return_value=probe_data),
             patch(P_EXTRACT_STREAM) as mock_ext,
-            patch(P_GET_SUB_OUT_PATH, return_value=str(tmp_path / "out.ass")),
-            patch(P_OUTPUT_FOR_LANG, side_effect=fake_output_path),
+            patch(P_GET_SUB_OUT_PATH, return_value=str(target_ass)),
             patch(P_UPDATE_EXISTING_SUB),
-            patch(P_REMOVE_STREAMS_BP, side_effect=RemuxError("mux fail")),
+            patch(P_REMOVE_STREAMS_BP, side_effect=RemuxError("mux fail")) as remux,
             patch(P_SOCKETIO_BP),
             patch(P_EMIT_EVENT_BP),
         ):
             mock_s.return_value = MagicMock(
-                scan_metadata_max_workers=1, remux_use_reflink=True, remux_trash_dir=".sublarr"
+                embedded_extract_remove_from_container=True,
+                scan_metadata_max_workers=1,
+                remux_use_reflink=True,
+                remux_trash_dir=".sublarr",
             )
-            mock_ext.side_effect = lambda fp, si, out: target_ass.write_text("[Script Info]")
+            mock_ext.side_effect = lambda fp, si, out: target_ass.write_text(
+                "[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hallo\n"
+            )
             # Should not raise
             _run_batch_probe(items, app)
 
+        remux.assert_called_once()
         with _batch_probe_lock:
             assert _batch_probe_state["found"] == 1
+
+    def test_header_only_target_does_not_count_as_found(self, tmp_path):
+        from routes.wanted.batch_probe import _update_item_db_state
+
+        (tmp_path / "video.de.ass").write_text("[Script Info]")
+        with (
+            patch(P_UPDATE_EXISTING_SUB) as update,
+            patch(f"{_M_BP}._bump_probe_state_counter") as bump,
+        ):
+            _update_item_db_state(1, str(tmp_path / "video.mkv"), "de")
+        update.assert_not_called()
+        bump.assert_called_once_with("extracted")
 
     def test_source_lang_extracted_counts_as_extracted(self, app_client, tmp_path):
         """When subs are extracted but NOT target-lang, counts as 'extracted' (needs translation)."""

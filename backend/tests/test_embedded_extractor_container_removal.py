@@ -165,15 +165,19 @@ class TestExtractAndCleanupContainerRemoval:
 
         video = tmp_path / "Ep.mkv"
         video.write_bytes(b"fake")
-        existing = tmp_path / "Ep.jpn.0.ass"
-        existing.write_text("dialogue", encoding="utf-8")
+        # A previous extraction used the raw ISO tag. The real output
+        # resolver now proposes Ep.ja.ass for this same stream.
+        existing = tmp_path / "Ep.jpn.ass"
+        existing.write_text(
+            "[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,こんにちは\n",
+            encoding="utf-8",
+        )
 
         probe = _probe(_sub_stream(2, "jpn"))
         with (
             patch("remux.get_media_streams", return_value=probe),
             patch("config.get_settings", return_value=_settings_mock()),
             patch("ass_probe.is_sdh_stream", return_value=False),
-            patch("ass_utils.get_subtitle_stream_output_path", side_effect=_out_path_for(tmp_path)),
             patch("ass_utils.extract_subtitle_stream") as mock_extract,
             patch("services.embedded_extractor.remove_streams_from_container") as mock_remove,
             patch("services.embedded_extractor.trash_unwanted_sidecars", return_value=0),
@@ -190,6 +194,8 @@ class TestExtractAndCleanupContainerRemoval:
 
         mock_extract.assert_not_called()
         assert result.any_extracted is True
+        assert result.extracted[0]["output_path"] == str(existing)
+        assert not video.with_suffix(".ja.ass").exists()
         removed = mock_remove.call_args.args[1]
         assert removed == []
 
