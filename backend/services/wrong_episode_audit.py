@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -98,21 +99,41 @@ def _named_episode(season: int, episodes: list[int], *names: str) -> int | None:
     return claimed[0]
 
 
-def _may_be_absolute(season: int, episode: int, *names: str) -> bool:
+def _absolute_from_sizes(season: int, episode: int, sizes: dict | None) -> int | None:
+    """The episode's absolute number from the sizes of the seasons before it, if all are known."""
+    earlier = [(sizes or {}).get(s) for s in range(1, season)]
+    if not earlier or not all(earlier):
+        return None
+    return sum(earlier) + episode
+
+
+def _may_be_absolute(
+    season: int, episode: int, *names: str, season_sizes: dict | None = None
+) -> bool:
     """Whether an S01 number in the names could be this episode's absolute number.
 
     The search knows Sonarr's absolute number and accepts S01E<absolute>; the
     audit does not, so for a later season it leaves S01E<n> alone whenever n is
     past the episode's own number. S01E12 for S02E12 is season 1's twelfth;
     S01E17 for S02E05 may well be the seventeenth episode overall.
+
+    When the sizes of the earlier seasons are known, the absolute number is
+    their sum plus the episode, and only that number can be absolute: with a
+    26-episode season 1, S02E05 is the 31st overall, so S01E16 is season 1's
+    sixteenth.
     """
     from providers.episode_gate import parse_claims
 
     if season <= 1:
         return False
+    absolute = _absolute_from_sizes(season, episode, season_sizes)
     for name in names:
         for claimed_season, episodes in parse_claims(name).season_episodes:
-            if claimed_season == 1 and max(episodes) > episode:
+            if claimed_season != 1:
+                continue
+            if absolute is None and max(episodes) > episode:
+                return True
+            if absolute is not None and absolute in episodes:
                 return True
     return False
 
@@ -238,6 +259,7 @@ class _SonarrEpisodes:
             "title": title,
             "scene_season": scene,
             "season_size": sum(1 for s, _e in episodes if s == season) or None,
+            "season_sizes": dict(Counter(s for s, _e in episodes)),
             "aliases": self._aliases[series_id],
             "series_title": self._titles[series_id],
         }
@@ -487,7 +509,9 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     # a subtitle that was already watched against its video.
     if not reason.startswith("names "):
         return None
-    if absolute is None and _may_be_absolute(season, episode, filename, release):
+    if absolute is None and _may_be_absolute(
+        season, episode, filename, release, season_sizes=meta.get("season_sizes")
+    ):
         return None
     if (
         absolute is None
