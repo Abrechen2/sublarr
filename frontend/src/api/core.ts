@@ -3,6 +3,7 @@ import axios from 'axios'
 import i18n from '@/i18n'
 import { toast } from '@/components/shared/Toast'
 import { basePath, withBase } from '@/basePath'
+import { markRestorePaused } from '@/lib/restorePause'
 
 export const api = axios.create({
   // basePath is '' at the root; under a reverse-proxy prefix it makes the
@@ -34,6 +35,7 @@ api.interceptors.response.use(
     const method = (error.config?.method || 'get').toLowerCase()
     const code = error.response?.data?.code
     if (code === 'restore_paused' || code === 'restore_busy') {
+      if (code === 'restore_paused') markRestorePaused()
       // Background polling must neither flood the UI nor mask a 503 with mock data.
       if (method !== 'get' && method !== 'head') toast(i18n.t(code), 'info')
       return Promise.reject(error)
