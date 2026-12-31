@@ -126,6 +126,126 @@ def test_another_episode_of_the_same_season_is_flagged(library):
     assert [f.video for f in scan_wrong_episodes()] == [video]
 
 
+def _action_rows():
+    from db.models.activity import ActivityLog
+
+    return db.session.query(ActivityLog).order_by(ActivityLog.id).all()
+
+
+def test_requeue_moves_the_file_to_the_empty_episode_its_release_names(library):
+    # A season pack numbered one off: E05's sidecar is E06's subtitle, E06 has none.
+    from db.wanted import get_wanted_items_by_path
+    from services.suspect_sidecars import blocks_result_for
+
+    video = _download(library, "Show - S02E05", "Show - S02E06 [1080p]")
+    (library / "Show - S02E06.mkv").touch()
+    findings = scan_wrong_episodes()
+
+    assert requeue_findings(findings) == 1
+
+    moved = library / "Show - S02E06.de.ass"
+    assert not os.path.exists(video.replace(".mkv", ".de.ass"))
+    assert moved.read_text() == ASS, "the file is at the episode it belongs to"
+    assert blocks_result_for("opensubtitles", "os-Show - S02E05", video)
+    assert [i["status"] for i in get_wanted_items_by_path(video)] == ["wanted"]
+    (row,) = [r for r in _action_rows() if r.summary_key == "wrong_episode_moved"]
+    assert (row.action, row.undo_kind, row.file_path) == ("repaired", "sidecar_move", str(moved))
+    assert not [r for r in _action_rows() if r.action == "trashed"], "nothing went to the trash"
+    assert scan_wrong_episodes() == []
+
+
+def test_the_move_is_undone_back_to_the_episode_it_came_from(library):
+    from flask import current_app
+
+    from services.action_undo import undo
+
+    video = _download(library, "Show - S02E05", "Show - S02E06 [1080p]")
+    (library / "Show - S02E06.mkv").touch()
+    requeue_findings(scan_wrong_episodes())
+    (row,) = [r for r in _action_rows() if r.summary_key == "wrong_episode_moved"]
+
+    status, _ = undo(row.id, current_app._get_current_object())
+
+    assert status == 200
+    assert open(video.replace(".mkv", ".de.ass")).read() == ASS
+    assert not (library / "Show - S02E06.de.ass").exists()
+    assert suspect_sidecars.trash_quarantined_on_disk() == 0, "put back by hand: it stays"
+
+
+def test_the_undo_never_overwrites_a_subtitle_saved_since(library):
+    from flask import current_app
+
+    from services.action_undo import undo
+    from services.action_undo_kinds import UndoRefusedError
+
+    video = _download(library, "Show - S02E05", "Show - S02E06 [1080p]")
+    (library / "Show - S02E06.mkv").touch()
+    requeue_findings(scan_wrong_episodes())
+    (row,) = [r for r in _action_rows() if r.summary_key == "wrong_episode_moved"]
+    newer = video.replace(".mkv", ".de.ass")
+    with open(newer, "w") as fh:
+        fh.write("newer")
+
+    with pytest.raises(UndoRefusedError) as refused:
+        undo(row.id, current_app._get_current_object())
+
+    assert refused.value.code == "target_occupied"
+    assert open(newer).read() == "newer"
+    assert (library / "Show - S02E06.de.ass").read_text() == ASS
+
+
+@pytest.mark.parametrize(
+    ("release", "other_video", "other_sidecar"),
+    [
+        # The named episode has a subtitle in the language already, in any format.
+        ("Show - S02E06 [1080p]", "Show - S02E06.mkv", "Show - S02E06.de.srt"),
+        # Another season: the season's own number may be the right one.
+        ("Show - S01E05 [1080p]", "Show - S01E05.mkv", None),
+        # A range names no single episode.
+        ("Show - S02E06-E07 [1080p]", "Show - S02E06.mkv", None),
+        # The named episode is not in the folder.
+        ("Show - S02E06 [1080p]", None, None),
+    ],
+)
+def test_requeue_trashes_when_the_named_episode_is_not_a_certain_empty_slot(
+    library, release, other_video, other_sidecar
+):
+    video = _download(library, "Show - S02E05", release)
+    if other_video:
+        (library / other_video).touch()
+    if other_sidecar:
+        (library / other_sidecar).write_text("1\n00:00:01,000 --> 00:00:02,000\nkept\n")
+    findings = scan_wrong_episodes()
+    assert [f.video for f in findings] == [video]
+
+    assert requeue_findings(findings) == 1
+
+    assert not os.path.exists(video.replace(".mkv", ".de.ass")), "moved to the trash"
+    assert not [p for p in os.listdir(library) if p.endswith(".de.ass")]
+    if other_sidecar:
+        assert (library / other_sidecar).read_text().endswith("kept\n")
+    keys = [r.summary_key for r in _action_rows()]
+    assert "suspect_quarantined" in keys and "wrong_episode_moved" not in keys
+
+
+def test_a_file_saved_at_the_target_meanwhile_is_never_overwritten(library):
+    from services.wrong_episode_audit import move_target
+
+    _download(library, "Show - S02E05", "Show - S02E06 [1080p]")
+    (library / "Show - S02E06.mkv").touch()
+    (finding,) = scan_wrong_episodes()
+    target = move_target(finding)
+    assert target == str(library / "Show - S02E06.de.ass")
+    with open(target, "w") as fh:
+        fh.write("saved meanwhile")
+
+    with patch("services.wrong_episode_audit.move_target", return_value=target):
+        assert requeue_findings([finding]) == 1
+
+    assert open(target).read() == "saved meanwhile"
+    assert not os.path.exists(finding.sidecar), "moved to the trash instead"
+
+
 def test_requeue_rescans_each_series_once(app_ctx, tmp_path):
     from unittest.mock import MagicMock
 

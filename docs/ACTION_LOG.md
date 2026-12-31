@@ -139,11 +139,12 @@ id in `params.action_id`.
 | `remux_bak` | Absolute path of the container backup | Remux restore |
 | `health_fix` | `subtitle_health_fixes.id` | Health-fix rollback |
 | `db` | JSON `{"table": …, "id": …, "column": …, "old": …, "new": …}` for a DB-only change (`new` optional) | DB revert |
+| `sidecar_move` | JSON `{"from": …, "to": …}`: a sidecar moved to another video's name (wrong-episode requeue) | Moving it back, never over a file at `from` |
 
 No `undo_kind` (NULL) means nothing to undo. An unknown kind is dropped with
 a warning, the row is still written.
 
-- **Fingerprint.** For `sub_bak`, `remux_bak` and `health_fix`,
+- **Fingerprint.** For `sub_bak`, `remux_bak`, `health_fix` and `sidecar_move`,
   `record_action` stores the size and mtime of `file_path` as it is right
   after the action (`details._undo_target`; keys starting with `_` are hidden
   in the UI). Pass the file the undo will write to as `file_path` (the

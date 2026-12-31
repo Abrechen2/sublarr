@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Wrong-episode subtitles move to their episode.** When "Search again" finds a subtitle whose
+  release names one other episode of the same season, and that episode has no subtitle in the
+  language, the file is moved there instead of to the trash. The move can be undone in the history
+  (#270).
+
 ## [2.1.0] - 2026-12-30
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,

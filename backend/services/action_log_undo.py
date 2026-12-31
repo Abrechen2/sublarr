@@ -77,6 +77,17 @@ def trash_batch_undo(batch_id: str | None) -> dict:
     return {"undo_kind": "trash_batch", "undo_ref": batch_id, "undo_expires_at": expires}
 
 
+def sidecar_move_undo(original: str, moved_to: str) -> dict:
+    """A sidecar moved to another video's name; undone by moving it back. No deadline."""
+    import json
+
+    return {
+        "undo_kind": "sidecar_move",
+        "undo_ref": json.dumps({"from": original, "to": moved_to}),
+        "undo_expires_at": None,
+    }
+
+
 def health_fix_undo(fix_id: int | None) -> dict:
     """A ``subtitle_health_fixes`` row; its rollback has no deadline of its own."""
     if fix_id is None:

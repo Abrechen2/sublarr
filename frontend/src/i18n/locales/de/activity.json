@@ -252,6 +252,7 @@
         "upgrade_quarantined": "Video ersetzt: {{count}} alte Untertitel beiseitegelegt",
         "suspect_quarantined": "Verdächtiger Untertitel in den Papierkorb verschoben",
         "suspect_quarantined_n": "{{count}} verdächtige Untertitel in den Papierkorb verschoben",
+        "wrong_episode_moved": "Untertitel einer anderen Folge zu dieser Folge verschoben",
         "sign_cues_removed": "{{count}} Schild-Zeilen entfernt",
         "health_sweep": "Qualitätsprüfung: {{scanned}} Folgen geprüft",
         "foreign_tracks_stripped_n_one": "{{count}} fremdsprachige Spur entfernt",
@@ -302,6 +303,11 @@
             "title": "Änderung zurücknehmen?",
             "body": "Der vorherige Stand wird in der Datenbank wiederhergestellt.",
             "go": "Zurücknehmen"
+          },
+          "sidecar_move": {
+            "title": "Datei zurückverschieben?",
+            "body": "Die Datei {{file}} wird zu der Folge zurückverschoben, von der sie kam.",
+            "go": "Zurückverschieben"
           }
         },
         "running": "wird rückgängig gemacht …",

@@ -5,7 +5,7 @@ there, does the reference point where it may, has the file been changed since
 the action? It refuses with an ``UndoRefusedError`` or returns an ``UndoPlan``
 whose ``run`` reverts through the restore code the rest of Sublarr uses
 (trash restore, ``restore_from_bak``, the remux backup restore, the health-fix
-rollback). ``run`` checks again first: a background run starts later than the
+rollback, moving a moved sidecar back). ``run`` checks again first: a background run starts later than the
 request that planned it.
 """
 
@@ -351,6 +351,56 @@ def plan_health_fix(row) -> UndoPlan:
     return UndoPlan(run=rollback)
 
 
+# ── sidecar_move ─────────────────────────────────────────────────────────────
+
+
+def _check_sidecar_move(row) -> tuple[str, str]:
+    try:
+        ref = json.loads(row.undo_ref or "")
+    except (TypeError, ValueError):
+        raise UndoRefusedError("invalid_ref") from None
+    original = ref.get("from") if isinstance(ref, dict) else None
+    moved = ref.get("to") if isinstance(ref, dict) else None
+    roots = _media_roots()
+    if not (isinstance(original, str) and isinstance(moved, str)):
+        raise UndoRefusedError("invalid_ref")
+    if not _inside(original, roots) or not _inside(moved, roots):
+        raise UndoRefusedError("invalid_ref")
+    if row.file_path and _norm(row.file_path) != _norm(moved):
+        raise UndoRefusedError("invalid_ref")
+    if not os.path.isfile(moved):
+        raise UndoRefusedError("target_missing")
+    if os.path.lexists(original):
+        raise UndoRefusedError("target_occupied")
+    check_unchanged(row, moved)
+    return original, moved
+
+
+def plan_sidecar_move(row) -> UndoPlan:
+    _check_sidecar_move(row)
+
+    def run() -> None:
+        import contextlib
+
+        from services.foreign_tracks.sidecars import mark_restored
+        from utils.atomic_write import move_no_replace
+
+        original, moved = _check_sidecar_move(row)
+        try:
+            move_no_replace(moved, original)
+        except FileExistsError as exc:
+            raise UndoRefusedError("target_occupied") from exc
+        except OSError as exc:
+            logger.warning("undo %d: moving %s back failed: %s", row.id, moved, exc)
+            raise UndoRefusedError("restore_failed") from exc
+        with contextlib.suppress(OSError):
+            move_no_replace(moved + ".quality.json", original + ".quality.json")
+        # Put back by hand: the quarantine flag on it must not trash it again.
+        mark_restored(original)
+
+    return UndoPlan(run=run)
+
+
 # ── db ───────────────────────────────────────────────────────────────────────
 
 
@@ -408,4 +458,5 @@ PLANNERS: dict[str, Callable[[object], UndoPlan]] = {
     "remux_bak": plan_remux_bak,
     "health_fix": plan_health_fix,
     "db": plan_db,
+    "sidecar_move": plan_sidecar_move,
 }

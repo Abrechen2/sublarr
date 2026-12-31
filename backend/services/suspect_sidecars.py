@@ -714,11 +714,58 @@ def _blacklist_for(
     db.session.commit()
 
 
+def _move_to_episode(sidecar: str, target: str) -> bool:
+    """Move a flagged sidecar to the episode it belongs to; True when it is there.
+
+    Never overwrites: a file at ``target`` keeps it where it is. Like
+    :func:`_trash`, the file is checked after the move, so a replacement saved
+    at ``sidecar`` in between goes straight back. The moved file records a
+    restored origin: no download of ``target``'s video vouches for it.
+    """
+    from services.action_log import record_action
+    from services.action_log_undo import sidecar_move_undo, subtitle_language
+    from services.foreign_tracks.sidecars import mark_restored
+    from utils.atomic_write import move_no_replace
+
+    try:
+        move_no_replace(sidecar, target)
+    except FileExistsError:
+        logger.info("suspect sidecar: %s exists now, %s goes to the trash", target, sidecar)
+        return False
+    except OSError as exc:
+        logger.warning("suspect sidecar: could not move %s to %s: %s", sidecar, target, exc)
+        return False
+    if not _holds_flagged_bytes(sidecar, target) and _put_back(target, sidecar):
+        logger.info("suspect sidecar: %s was replaced meanwhile, putting it back", sidecar)
+        return False
+    with contextlib.suppress(OSError):
+        move_no_replace(sidecar + ".quality.json", target + ".quality.json")
+    mark_restored(target)
+    record_action(
+        "repaired",
+        file_path=target,
+        language=subtitle_language(target),
+        summary_key="wrong_episode_moved",
+        details={"from": sidecar, "to": target},
+        **sidecar_move_undo(sidecar, target),
+    )
+    _notify([sidecar, target])
+    return True
+
+
 def quarantine_wrong_sidecar(
-    subtitle_path: str, video_path: str, reason: str, *, requeue: bool = True, expected=None
+    subtitle_path: str,
+    video_path: str,
+    reason: str,
+    *,
+    requeue: bool = True,
+    expected=None,
+    move_to: str | None = None,
 ) -> bool:
     """Blacklist, flag and requeue a downloaded sidecar that belongs elsewhere.
 
+    With ``move_to`` (the sidecar path of the episode it belongs to) the file
+    is moved there instead of to the trash, unless something is there by then.
     Returns True when the sidecar was quarantined. Never raises — the caller
     is a sync failure path that must still book its own outcome.
     """
@@ -741,7 +788,8 @@ def quarantine_wrong_sidecar(
             reason,
         )
         invalidate_cache()
-        trashed = bool(_trash([subtitle_path]))
+        moved = bool(move_to) and _move_to_episode(subtitle_path, move_to)
+        trashed = not moved and bool(_trash([subtitle_path]))
         logger.warning(
             "suspect sidecar: %s (%s/%s) does not fit %s — blacklisted, %s, wanted "
             "search requeued: %s",
@@ -749,7 +797,11 @@ def quarantine_wrong_sidecar(
             download.provider_name,
             download.subtitle_id,
             video,
-            "moved to the trash" if trashed else "kept (the trash refused it)",
+            f"moved to {move_to}"
+            if moved
+            else "moved to the trash"
+            if trashed
+            else "kept (the trash refused it)",
             reason,
         )
         if requeue:

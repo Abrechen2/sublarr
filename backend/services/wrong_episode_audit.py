@@ -17,7 +17,11 @@ the file and is trusted.
 
 Requeueing hands each finding to the same quarantine a rejected sync uses:
 the subtitle is blocked for that video only, the file goes to the
-subtitle trash, and the episode is searched again.
+subtitle trash, and the episode is searched again. When the release names
+one other episode of the same season whose video, in the same folder, has
+no subtitle in that language, the file is moved to that episode instead
+(undoable from the history): it is that episode's subtitle, and the trash
+would leave both episodes searching.
 """
 
 from __future__ import annotations
@@ -454,15 +458,78 @@ def scan_wrong_episodes(language: str | None = None, *, paths=None) -> list[Wron
     return findings
 
 
+def _named_episode(finding: WrongEpisodeFinding) -> tuple[int, int] | None:
+    """(season, episode) of the one other episode of the video's season its release names."""
+    from providers.episode_gate import parse_claims
+
+    numbering = _video_numbering(finding.video)
+    if numbering is None or len(numbering[1]) != 1:
+        return None
+    season, (episode,) = numbering
+    claims = parse_claims(finding.release)
+    named = {(s, frozenset(episodes)) for s, episodes in claims.season_episodes}
+    if claims.story_parts or len(named) != 1:
+        return None
+    ((named_season, named_episodes),) = named
+    if named_season != season or len(named_episodes) != 1 or episode in named_episodes:
+        return None
+    return season, next(iter(named_episodes))
+
+
+def move_target(finding: WrongEpisodeFinding) -> str | None:
+    """Where the finding's file belongs, when that episode has no subtitle in its language.
+
+    Only a release naming exactly one other episode of the video's own season,
+    with exactly one video of that episode next to it: anything less certain
+    (another season, a range, a folder without that episode) goes to the trash
+    as before. The path keeps the file's own language and format suffix.
+    """
+    from services.foreign_tracks.sidecars import _VIDEO_EXTS
+
+    named = _named_episode(finding)
+    if named is None:
+        return None
+    season, episode = named
+    folder = os.path.dirname(finding.video)
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return None
+    videos = [
+        os.path.join(folder, name)
+        for name in names
+        if os.path.splitext(name)[1].lower() in _VIDEO_EXTS
+        and _video_numbering(name) == (season, [episode])
+        and os.path.isfile(os.path.join(folder, name))
+    ]
+    if len(videos) != 1 or _sidecar_for(videos[0], finding.language, None) is not None:
+        return None
+    suffix = finding.sidecar[len(os.path.splitext(finding.video)[0]) :]
+    return os.path.splitext(videos[0])[0] + suffix
+
+
 def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
-    """Quarantine each finding; returns how many were quarantined."""
+    """Quarantine each finding; returns how many were quarantined.
+
+    A finding with a :func:`move_target` is moved there instead of to the trash.
+    """
     from services.suspect_sidecars import quarantine_wrong_sidecar, requeue_videos
 
     quarantined = []
     for finding in findings:
         reason = f"release {finding.release!r} {finding.reason}"
+        try:
+            target = move_target(finding)
+        except Exception as exc:  # noqa: BLE001 - without a target the file goes to the trash
+            logger.debug("wrong-episode audit: no move target for %s: %s", finding.sidecar, exc)
+            target = None
         if quarantine_wrong_sidecar(
-            finding.sidecar, finding.video, reason, requeue=False, expected=finding.identity
+            finding.sidecar,
+            finding.video,
+            reason,
+            requeue=False,
+            expected=finding.identity,
+            move_to=target,
         ):
             quarantined.append((finding.video, finding.language))
     # One rescan per series, not one per episode.
