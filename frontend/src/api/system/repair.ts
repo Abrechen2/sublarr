@@ -218,7 +218,7 @@ export interface AgreementFinding {
   /** The other episode's video that holds the same dialogue (twin evidence only). */
   twin_of: string
   /** The episode the sidecar reads like per its synopsis, with both scores (synopsis evidence only). */
-  synopsis: { episode: number; own: number; other: number } | null
+  synopsis: { season: number; episode: number; own: number; other: number } | null
   duration_s: number | null
   /** The culprit file as the scan saw it (null when it could not be read). */
   culprit_mtime_ns: string | null

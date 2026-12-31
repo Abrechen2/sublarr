@@ -78,8 +78,26 @@ def test_an_episode_with_a_thin_synopsis_is_never_judged():
     assert read_sidecar(1, LINES[2], unique_words(thin)) is None
 
 
-def test_two_sidecars_that_read_as_the_same_episode_mean_the_scorer_failed():
-    assert judge_season({"a": (1, LINES[3]), "b": (2, LINES[3])}, OVERVIEWS) == {}
+def test_two_different_sidecars_that_read_as_the_same_episode_mean_the_scorer_failed():
+    edition = [*LINES[3], "A line only this edition has."]
+    assert judge_season({"a": (1, LINES[3]), "b": (2, edition)}, OVERVIEWS) == {}
+
+
+def test_identical_copies_are_one_piece_of_evidence_not_a_failed_scorer():
+    found = judge_season({"a": (1, LINES[3]), "b": (2, LINES[3])}, OVERVIEWS)
+    assert set(found) == {"a", "b"} and {r.episode for r in found.values()} == {3}
+
+
+def test_a_file_of_the_season_before_reads_as_its_episode():
+    # Season 2's overviews plus season 1's: a season 1 episode 3 file in season 2.
+    overviews = {(2, 1): OVERVIEWS[1], (2, 2): OVERVIEWS[2], (1, 3): OVERVIEWS[3]}
+    overviews[(2, 3)] = (
+        "A flooded tunnel traps the engineer beneath the old bridge while rescuers "
+        "dig through rubble and the mayor argues about the budget."
+    )
+    sidecars = {"x": ((2, 3), LINES[3]), "y": ((2, 1), LINES[1])}
+    found = judge_season(sidecars, overviews)
+    assert set(found) == {"x"} and found["x"].episode == (1, 3)
 
 
 def test_one_misnumbered_sidecar_is_a_finding():
@@ -104,15 +122,15 @@ class _Overviews:
         return self.overviews
 
 
-def _write(folder, number, lines):
-    video = folder / f"Show - S01E0{number}.mkv"
+def _write(folder, number, lines, season=1):
+    video = folder / f"Show - S0{season}E0{number}.mkv"
     video.touch()
     cues = "".join(
         f"Dialogue: 0,0:{(i * 4) // 60:02d}:{(i * 4) % 60:02d}.00,"
         f"0:{(i * 4 + 2) // 60:02d}:{(i * 4 + 2) % 60:02d}.00,Default,,0,0,0,,{text}\n"
         for i, text in enumerate(lines * 14)
     )
-    (folder / f"Show - S01E0{number}.en.ass").write_text(
+    (folder / f"Show - S0{season}E0{number}.en.ass").write_text(
         "[Script Info]\nScriptType: v4.00+\n\n[V4+ Styles]\n"
         "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
@@ -173,3 +191,27 @@ def test_a_failing_overview_source_costs_the_other_evidence_nothing(tmp_path):
     video = _write(tmp_path, 2, LINES[3])
     judged = _evidence_for(video, None, witness=SynopsisWitness(Broken()))
     assert judged.verdicts == [] and judged.sidecars
+
+
+def test_the_audit_reports_a_season_one_file_saved_beside_season_two(tmp_path):
+    class Seasons:
+        def season_overviews(self, video, season):
+            if season == 1:
+                return {3: OVERVIEWS[3]}
+            return {
+                1: OVERVIEWS[1],
+                2: OVERVIEWS[2],
+                3: "A flooded tunnel traps the engineer beneath the old bridge while "
+                "rescuers dig through rubble and the mayor argues about the budget.",
+            }
+
+    videos = [_write(tmp_path, 1, LINES[1], 2), _write(tmp_path, 2, LINES[2], 2)]
+    wrong = _write(tmp_path, 3, LINES[3], 2)  # season 1 episode 3 saved for S02E03
+
+    judged = _evidence_for(wrong, None, witness=SynopsisWitness(Seasons()))
+
+    assert len(judged.verdicts) == 1
+    assert judged.verdicts[0].detail["season"] == 1 and judged.verdicts[0].detail["episode"] == 3
+    assert all(
+        not _evidence_for(v, None, witness=SynopsisWitness(Seasons())).verdicts for v in videos
+    )

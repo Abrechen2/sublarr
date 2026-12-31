@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The synopsis check finds a subtitle saved for the wrong season.** A season 1 file beside season 2
+  is now compared with the season before as well, and identical copies of one file count as one
+  piece of evidence instead of tripping the "scorer failed" guard. The finding names the season
+  and episode (`S01E16`).
+
 ## [2.1.1] - 2026-12-31
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,

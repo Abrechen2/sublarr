@@ -1690,7 +1690,7 @@
       "sync_hint": "The content fits, only the times are shifted: \"Auto-Sync\" in the episode's subtitle menu fixes this without a new search.",
       "against_embedded": "Compared with the embedded track ({{language}})",
       "against_sidecar": "Compared with {{file}}",
-      "against_synopsis": "Compared with the season's synopses: reads like episode {{episode}} (score {{other}}, against {{own}} for its own)",
+      "against_synopsis": "Compared with the season's synopses: reads like {{episode}} (score {{other}}, against {{own}} for its own)",
       "twin_of": "the same dialogue lies next to {{file}}",
       "evidence": {
         "embedded_disagrees": "matches no embedded track",

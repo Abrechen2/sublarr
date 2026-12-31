@@ -12,7 +12,10 @@ the sidecar says, each weighted by how rare it is among the sidecar's lines and
 damped by how often it repeats, times the share of the episode's words found, so
 one incidental word cannot decide. A sidecar is reported only when another
 episode beats its own by ``MIN_RATIO``. Two or more sidecars that all read as
-the same other episode mean the scorer failed, not that several files are wrong.
+the same other episode mean the scorer failed, not that several files are wrong;
+byte-identical copies are one piece of evidence, not several. The season before
+the sidecar's own is scored too, since a file saved for the wrong season (a
+season 1 file beside season 2) otherwise has no episode to read as.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ import math
 import os
 import re
 from collections import Counter
+from collections.abc import Hashable
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -83,13 +87,13 @@ def score_episodes(lines: list[str], episode_words: dict[int, frozenset[str]]) -
 class SynopsisReading:
     """Where one sidecar reads like another episode."""
 
-    episode: int
+    episode: Hashable
     own_score: float
     other_score: float
 
 
 def read_sidecar(
-    episode: int, lines: list[str], episode_words: dict[int, frozenset[str]]
+    episode: Hashable, lines: list[str], episode_words: dict[Hashable, frozenset[str]]
 ) -> SynopsisReading | None:
     """The other episode this sidecar reads like, or None when it fits its own (or nothing)."""
     if len(episode_words.get(episode, ())) < MIN_UNIQUE_WORDS:
@@ -113,12 +117,13 @@ def read_sidecar(
 
 
 def judge_season(
-    sidecars: dict[str, tuple[int, list[str]]], overviews: dict[int, str]
+    sidecars: dict[str, tuple[Hashable, list[str]]], overviews: dict[Hashable, str]
 ) -> dict[str, SynopsisReading]:
     """The sidecars of one season and language that read like another episode.
 
     ``sidecars`` maps a sidecar path to ``(its episode, its dialogue lines)``: two
-    editions of one episode are two sidecars, each judged on its own bytes.
+    editions of one episode are two sidecars, each judged on its own bytes. An
+    episode is any hashable key; the witness uses ``(season, episode)``.
     """
     vocabulary = unique_words(overviews)
     readings = {}
@@ -126,8 +131,9 @@ def judge_season(
         reading = read_sidecar(episode, lines, vocabulary)
         if reading is not None:
             readings[path] = reading
-    if len(readings) >= 2 and len({r.episode for r in readings.values()}) == 1:
-        return {}  # all read as one episode: the scorer failed
+    contents = {tuple(sidecars[path][1]) for path in readings}
+    if len(contents) >= 2 and len({r.episode for r in readings.values()}) == 1:
+        return {}  # different files all read as one episode: the scorer failed
     return readings
 
 
@@ -208,10 +214,14 @@ class SynopsisWitness:
         from services.cleanup_executors import VIDEO_EXTENSIONS
         from services.wrong_episode_audit import _video_numbering
 
-        overviews = self._overviews.season_overviews(video, season)
-        if len([t for t in overviews.values() if t]) < 2:
+        overviews: dict[tuple[int, int], str] = {}
+        for wanted in (season - 1, season):
+            if wanted >= 1:
+                for number, text in self._overviews.season_overviews(video, wanted).items():
+                    overviews[(wanted, number)] = text
+        if len([k for k, t in overviews.items() if t and k[0] == season]) < 2:
             return {}
-        lines: dict[str, tuple[int, list[str]]] = {}
+        lines: dict[str, tuple[tuple[int, int], list[str]]] = {}
         folder = os.path.dirname(video)
         for name in sorted(os.listdir(folder)):
             path = os.path.join(folder, name)
@@ -222,7 +232,7 @@ class SynopsisWitness:
                 continue
             for track in tracks.sidecar_tracks(path):
                 if track.language == language:
-                    lines[track.path] = (numbering[1][0], _dialogue(track.path))
+                    lines[track.path] = ((season, numbering[1][0]), _dialogue(track.path))
         return judge_season({p: el for p, el in lines.items() if el[1]}, overviews)
 
     def verdicts(self, video: str, sidecars: list[Track]) -> list[Verdict]:
@@ -247,7 +257,8 @@ class SynopsisWitness:
                     (EVIDENCE_SYNOPSIS,),
                     Alignment(0.0, 0.0, 0.0, 0.0),
                     detail={
-                        "episode": reading.episode,
+                        "season": reading.episode[0],
+                        "episode": reading.episode[1],
                         "own": reading.own_score,
                         "other": reading.other_score,
                     },
