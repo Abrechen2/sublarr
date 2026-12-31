@@ -192,7 +192,11 @@ class SynopsisWitness:
     def _season(self, video: str, season: int, language: str) -> dict[int, SynopsisReading]:
         key = (os.path.dirname(video), season, language)
         if key not in self._seasons:
-            self._seasons[key] = self._judge(video, season, language)
+            try:
+                self._seasons[key] = self._judge(video, season, language)
+            except Exception as exc:  # noqa: BLE001 — an optional witness never costs the other evidence
+                logger.warning("synopsis witness: skipped season %s of %s: %s", season, key[0], exc)
+                self._seasons[key] = {}
         return self._seasons[key]
 
     def _judge(self, video: str, season: int, language: str) -> dict[int, SynopsisReading]:
