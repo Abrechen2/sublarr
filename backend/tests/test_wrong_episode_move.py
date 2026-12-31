@@ -223,3 +223,18 @@ def test_undo_refuses_when_the_original_place_is_taken(client, moved):
     assert resp.status_code == 409
     assert resp.get_json()["code"] == "target_occupied"
     assert os.path.exists(destination)
+
+
+def test_a_file_replaced_after_the_scan_is_neither_trashed_nor_blocked(library):
+    from db.models.core import BlacklistEntry
+
+    folder, _ = library
+    _episode(folder, "Show - S01E05", release=RELEASE)  # no video for E06: the trash path
+    findings = _finding()
+    sidecar = folder / "Show - S01E05.de.ass"
+    sidecar.write_text(ASS.replace("Hallo", "Replacement"))
+
+    assert requeue_findings(findings) == 0
+
+    assert sidecar.exists() and "Replacement" in sidecar.read_text()
+    assert db.session.query(BlacklistEntry).count() == 0

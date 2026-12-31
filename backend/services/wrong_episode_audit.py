@@ -48,6 +48,8 @@ class WrongEpisodeFinding:
     format_changed: bool = False
     #: The one other episode of the video's own season that the release names, if any.
     named_episode: int | None = None
+    #: SHA-256 of the sidecar when the audit read it: a repair acts only on that very file.
+    sidecar_sha: str | None = None
 
     @property
     def identity(self):
@@ -395,8 +397,13 @@ def _replaced_since_download(row, sidecar: str) -> bool:
         return False
     trusted_at = _aware(row.downloaded_at)
     origin = _latest_origin(row.file_path, row.language)
-    resynced = origin is not None and origin.origin == "resync"
-    if resynced and _aware(origin.recorded_at) >= trusted_at:
+    # A resync from before this download says nothing about the file this download wrote.
+    resynced = (
+        origin is not None
+        and origin.origin == "resync"
+        and _aware(origin.recorded_at) >= trusted_at
+    )
+    if resynced:
         trusted_at = _aware(origin.recorded_at)
     recorded = (
         db.session.query(SubtitleHash.download_output_sha).filter_by(file_path=sidecar).scalar()
@@ -410,7 +417,7 @@ def _replaced_since_download(row, sidecar: str) -> bool:
 def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisodeFinding | None:
     from providers.base import SubtitleFormat, SubtitleResult, VideoQuery
     from providers.episode_gate import episode_gate_reason
-    from services.suspect_sidecars import is_suspect_sidecar
+    from services.suspect_sidecars import _file_digest, is_suspect_sidecar
 
     numbering = _video_numbering(row.file_path)
     if numbering is None:
@@ -493,6 +500,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
         release=release or filename,
         reason=reason,
         named_episode=_named_episode(season, episodes, filename, release),
+        sidecar_sha=_file_digest(sidecar),
     )
 
 
@@ -516,6 +524,17 @@ def scan_wrong_episodes(language: str | None = None, *, paths=None) -> list[Wron
     return findings
 
 
+def _still_the_scanned_file(finding: WrongEpisodeFinding) -> bool:
+    """Whether the sidecar still holds the bytes the audit judged.
+
+    A file replaced between the scan and the repair is not the one the release
+    was held against: block, move and trash must all leave it alone.
+    """
+    from services.suspect_sidecars import _file_digest
+
+    return finding.sidecar_sha is None or _file_digest(finding.sidecar) == finding.sidecar_sha
+
+
 def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
     """Move each finding into the episode it names, else quarantine it; returns the count handled."""
     from services.sidecar_move import move_wrong_sidecar
@@ -523,6 +542,11 @@ def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
 
     quarantined = []
     for finding in findings:
+        if not _still_the_scanned_file(finding):
+            logger.info(
+                "wrong-episode audit: %s changed since the scan, left alone", finding.sidecar
+            )
+            continue
         if move_wrong_sidecar(finding):
             quarantined.append((finding.video, finding.language))
             continue

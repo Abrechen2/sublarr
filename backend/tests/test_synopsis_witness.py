@@ -79,13 +79,18 @@ def test_an_episode_with_a_thin_synopsis_is_never_judged():
 
 
 def test_two_sidecars_that_read_as_the_same_episode_mean_the_scorer_failed():
-    assert judge_season({1: LINES[3], 2: LINES[3]}, OVERVIEWS) == {}
+    assert judge_season({"a": (1, LINES[3]), "b": (2, LINES[3])}, OVERVIEWS) == {}
 
 
 def test_one_misnumbered_sidecar_is_a_finding():
-    found = judge_season({1: LINES[1], 2: LINES[3], 3: LINES[3]}, OVERVIEWS)
+    found = judge_season({"e1": (1, LINES[1]), "e2": (2, LINES[3]), "e3": (3, LINES[3])}, OVERVIEWS)
     # Episodes 2 and 3 hold E3's dialogue: E2 reads like E3, E3 is itself.
-    assert set(found) == {2} and found[2].episode == 3
+    assert set(found) == {"e2"} and found["e2"].episode == 3
+
+
+def test_two_editions_of_one_episode_are_judged_each_on_its_own_file():
+    found = judge_season({"cut": (2, LINES[2]), "other": (2, LINES[3])}, OVERVIEWS)
+    assert set(found) == {"other"}
 
 
 # ── through the audit ────────────────────────────────────────

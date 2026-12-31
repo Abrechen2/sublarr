@@ -158,7 +158,7 @@ _requeue_lock = threading.Lock()
 
 @bp.route("/wrong-episodes/requeue", methods=["POST"])
 def requeue_wrong_episodes():
-    """Block each finding for its video, move the file to the trash, search again.
+    """Block each finding for its video, move the file to the episode it names or to the trash, search again.
 
     The findings are computed here, not taken from the request; ``sidecars`` (optional) only
     selects among them.

@@ -113,15 +113,19 @@ def read_sidecar(
 
 
 def judge_season(
-    sidecar_lines: dict[int, list[str]], overviews: dict[int, str]
-) -> dict[int, SynopsisReading]:
-    """The sidecars of one season and language that read like another episode."""
+    sidecars: dict[str, tuple[int, list[str]]], overviews: dict[int, str]
+) -> dict[str, SynopsisReading]:
+    """The sidecars of one season and language that read like another episode.
+
+    ``sidecars`` maps a sidecar path to ``(its episode, its dialogue lines)``: two
+    editions of one episode are two sidecars, each judged on its own bytes.
+    """
     vocabulary = unique_words(overviews)
     readings = {}
-    for episode, lines in sidecar_lines.items():
+    for path, (episode, lines) in sidecars.items():
         reading = read_sidecar(episode, lines, vocabulary)
         if reading is not None:
-            readings[episode] = reading
+            readings[path] = reading
     if len(readings) >= 2 and len({r.episode for r in readings.values()}) == 1:
         return {}  # all read as one episode: the scorer failed
     return readings
@@ -187,9 +191,9 @@ class SynopsisWitness:
 
     def __init__(self, overviews: OverviewSource | None = None) -> None:
         self._overviews = overviews if overviews is not None else SonarrOverviews()
-        self._seasons: dict[tuple[str, int, str], dict[int, SynopsisReading]] = {}
+        self._seasons: dict[tuple[str, int, str], dict[str, SynopsisReading]] = {}
 
-    def _season(self, video: str, season: int, language: str) -> dict[int, SynopsisReading]:
+    def _season(self, video: str, season: int, language: str) -> dict[str, SynopsisReading]:
         key = (os.path.dirname(video), season, language)
         if key not in self._seasons:
             try:
@@ -199,7 +203,7 @@ class SynopsisWitness:
                 self._seasons[key] = {}
         return self._seasons[key]
 
-    def _judge(self, video: str, season: int, language: str) -> dict[int, SynopsisReading]:
+    def _judge(self, video: str, season: int, language: str) -> dict[str, SynopsisReading]:
         from services import agreement_tracks as tracks
         from services.cleanup_executors import VIDEO_EXTENSIONS
         from services.wrong_episode_audit import _video_numbering
@@ -207,7 +211,7 @@ class SynopsisWitness:
         overviews = self._overviews.season_overviews(video, season)
         if len([t for t in overviews.values() if t]) < 2:
             return {}
-        lines: dict[int, list[str]] = {}
+        lines: dict[str, tuple[int, list[str]]] = {}
         folder = os.path.dirname(video)
         for name in sorted(os.listdir(folder)):
             path = os.path.join(folder, name)
@@ -218,8 +222,8 @@ class SynopsisWitness:
                 continue
             for track in tracks.sidecar_tracks(path):
                 if track.language == language:
-                    lines[numbering[1][0]] = _dialogue(track.path)
-        return judge_season({e: ls for e, ls in lines.items() if ls}, overviews)
+                    lines[track.path] = (numbering[1][0], _dialogue(track.path))
+        return judge_season({p: el for p, el in lines.items() if el[1]}, overviews)
 
     def verdicts(self, video: str, sidecars: list[Track]) -> list[Verdict]:
         """A verdict for each sidecar of ``video`` that reads like another episode."""
@@ -228,10 +232,10 @@ class SynopsisWitness:
         numbering = _video_numbering(video)
         if numbering is None or len(numbering[1]) != 1:
             return []
-        season, (episode,) = numbering[0], numbering[1]
+        season = numbering[0]
         found = []
         for sidecar in sidecars:
-            reading = self._season(video, season, sidecar.language).get(episode)
+            reading = self._season(video, season, sidecar.language).get(sidecar.path)
             if reading is None:
                 continue
             reference = Track(language=sidecar.language, starts=())

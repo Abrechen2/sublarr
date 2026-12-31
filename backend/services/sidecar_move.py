@@ -11,12 +11,25 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 
 logger = logging.getLogger(__name__)
 
 
+_EPISODE_TOKEN = re.compile(r"s\d+e\d+", re.IGNORECASE)
+
+
+def _series_of(name: str) -> str:
+    """What stands before the episode number of a file name, as comparable letters and digits."""
+    head = _EPISODE_TOKEN.split(os.path.basename(name), maxsplit=1)[0]
+    return re.sub(r"[\W_]+", "", head).lower()
+
+
 def episode_video_in_folder(video: str, season: int, episode: int) -> str | None:
-    """The one video beside ``video`` that holds exactly S``season``E``episode``, else None."""
+    """The one video of the same series beside ``video`` that holds exactly S``season``E``episode``.
+
+    A folder can mix series; the episode number of another series proves nothing.
+    """
     from services.cleanup_executors import VIDEO_EXTENSIONS
     from services.wrong_episode_audit import _video_numbering
 
@@ -30,7 +43,7 @@ def episode_video_in_folder(video: str, season: int, episode: int) -> str | None
         path = os.path.join(folder, name)
         if os.path.splitext(name)[1].lower() not in VIDEO_EXTENSIONS or not os.path.isfile(path):
             continue
-        if _video_numbering(path) == (season, [episode]):
+        if _series_of(path) == _series_of(video) and _video_numbering(path) == (season, [episode]):
             matches.append(path)
     return matches[0] if len(matches) == 1 else None
 
@@ -62,20 +75,16 @@ def destination_for(finding) -> str | None:
 def move_without_overwrite(source: str, destination: str) -> bool:
     """Move ``source`` to ``destination``; False, with both untouched, when ``destination`` exists.
 
-    A hard link fails atomically when the name is taken, so a sidecar saved
-    there between the check and the move is never replaced. Where the share
-    cannot link, the plain rename after an existence check is the best there is.
+    ``move_no_replace`` never replaces a file at the destination, also not one that
+    appeared a moment ago, and where the share cannot hard-link it creates the
+    destination exclusively instead of renaming over it.
     """
+    from utils.atomic_write import move_no_replace
+
     try:
-        os.link(source, destination)
+        move_no_replace(source, destination)
     except FileExistsError:
         return False
-    except OSError:
-        if os.path.lexists(destination):
-            return False
-        os.rename(source, destination)
-        return True
-    os.unlink(source)
     return True
 
 

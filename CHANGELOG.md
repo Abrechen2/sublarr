@@ -20,6 +20,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Review fixes for the wrong-episode repair and the synopsis check.** Moving a subtitle no longer
+  overwrites a file that appeared at the target in the meantime, even without hardlinks; it never moves
+  into an episode of a different series; and undoing a move is not trashed again by the next full scan.
+  "Search again" leaves a subtitle alone if it was replaced after the scan, and an old resync no longer
+  hides a newer replacement. The synopsis check judges two editions of one episode each on its own file.
+
 - **Undoing a wrong-episode move shows its own confirmation.** The history showed raw text keys
   instead of a question and button for a moved subtitle, and the repair panel still said every file
   goes to the trash; both now describe the move (EN and DE).
