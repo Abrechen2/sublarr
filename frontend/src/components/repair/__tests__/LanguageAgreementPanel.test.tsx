@@ -109,6 +109,28 @@ describe('LanguageAgreementPanel', () => {
     expect(screen.getByText('repair.language_agreement.sync_hint')).toBeTruthy();
   });
 
+  it('names the episode whose synopsis a lone sidecar reads like', async () => {
+    mockGet.mockResolvedValue(
+      result([
+        finding(5, {
+          evidence: ['synopsis_names_other_episode'],
+          language_a: 'en', language_b: 'en', culprit: '/tv/Show/Show - S01E05.en.srt',
+          sidecar_a: '/tv/Show/Show - S01E05.en.srt', sidecar_b: '', source_b: 'sidecar',
+          stream_b: null, synopsis: { episode: 6, own: 0.4, other: 3.25 },
+        }),
+      ]),
+    );
+    renderPanel('en');
+    expect(await screen.findByText('Show - S01E05.en.srt')).toBeTruthy();
+    expect(screen.getByText('repair.language_agreement.evidence.synopsis_names_other_episode')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'repair.language_agreement.against_synopsis:{"episode":6,"other":"3.25","own":"0.40"}',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/against_sidecar/)).toBeNull();
+  });
+
   it('selects nothing by itself and asks before anything moves', async () => {
     mockGet.mockResolvedValue(result([finding(1), finding(2)]));
     mockRequeue.mockResolvedValue({ requeued: 1 });
