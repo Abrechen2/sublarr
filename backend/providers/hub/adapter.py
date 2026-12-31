@@ -25,6 +25,7 @@ from typing import Any, ClassVar
 from providers.base import (
     ProviderAuthError,
     ProviderError,
+    ProviderNotApplicableError,
     ProviderRateLimitError,
     ProviderTimeoutError,
     SubtitleFormat,
@@ -540,5 +541,6 @@ def _pick_member(files, result: SubtitleResult, provider_name: str) -> tuple[str
     named = [(_plain_basename(name), data) for name, data in files]
     picked = _pick_best_subtitle(named, query, exact_episode=len(named) == 1)
     if picked is None:
-        raise ProviderError(f"{provider_name} archive has no file for this episode")
+        # An expected miss: no ERROR line and no strike against the provider.
+        raise ProviderNotApplicableError(f"{provider_name} archive has no file for this episode")
     return picked

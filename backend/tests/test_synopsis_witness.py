@@ -158,3 +158,13 @@ def test_requeue_trashes_the_sidecar_the_synopsis_names(tmp_path):
         assert requeue_findings([(videos[1], "en")]) == 1
     assert trash.call_args.args[0] == [sidecar]
     requeue.assert_called_once_with([(videos[1], "en")])
+
+
+def test_a_failing_overview_source_costs_the_other_evidence_nothing(tmp_path):
+    class Broken:
+        def season_overviews(self, video, season):
+            raise AttributeError("no get_series")
+
+    video = _write(tmp_path, 2, LINES[3])
+    judged = _evidence_for(video, None, witness=SynopsisWitness(Broken()))
+    assert judged.verdicts == [] and judged.sidecars

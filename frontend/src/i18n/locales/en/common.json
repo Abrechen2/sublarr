@@ -1,6 +1,7 @@
 {
   "restore_paused": "The database is being restored. Please try again when the restore finishes.",
   "restore_busy": "The restore could not start. Wait for active writes or another restore to finish, then try again.",
+  "restorePausedBanner": "The database is being restored. This page reloads its data by itself when the restore is done.",
   "mcp": {
     "used": "Last used",
     "never": "Never",

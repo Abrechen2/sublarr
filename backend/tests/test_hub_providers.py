@@ -19,6 +19,7 @@ import pytest
 from providers.base import (
     ProviderAuthError,
     ProviderError,
+    ProviderNotApplicableError,
     ProviderRateLimitError,
     ProviderTimeoutError,
     SubtitleFormat,
@@ -344,7 +345,7 @@ def test_a_pack_without_the_episode_is_not_a_download(bundle):
     provider = _provider(bundle)
     result = provider.search(_episode_query(episode=9))[0]
     result.provider_data["payload"] = {"mode": "pack"}
-    with pytest.raises(ProviderError, match="no file for this episode"):
+    with pytest.raises(ProviderNotApplicableError, match="no file for this episode"):
         provider.download(result)
 
 
