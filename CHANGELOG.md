@@ -12,8 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The wrong-episode audit moves a subtitle into the empty episode its release names.** When the
   release names exactly one other episode of the same season, that episode's video is in the same
   folder and has no subtitle in the language, "Search again" moves the file there instead of
-  trashing it, and searches the episode it left. The move is in the history and can be undone
- .
+  trashing it, and searches the episode it left. The move is in the history and can be undone.
 - **The language-agreement audit reads the episode synopsis as a witness.** A lone subtitle whose
   dialogue matches the Sonarr overview of another episode of the season is reported as
   `synopsis_names_other_episode`, so a subtitle with no second track to compare can still be
