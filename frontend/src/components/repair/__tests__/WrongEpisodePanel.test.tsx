@@ -75,6 +75,20 @@ describe('WrongEpisodePanel', () => {
     expect(mockRequeue).toHaveBeenCalledWith('de', [finding.sidecar]);
   });
 
+  it('never selects a converted file the user has not opted into', async () => {
+    mockScan.mockResolvedValue({
+      count: 1,
+      findings: [{ ...finding, format_changed: true, converted: false }],
+    });
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+
+    const box = (await screen.findByRole('checkbox')) as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(box.disabled).toBe(true);
+    expect(screen.queryByText('repair.wrong_episode.requeue:1')).toBeNull();
+  });
+
   it('requeues for the selected language once, then stays disabled', async () => {
     mockScan.mockResolvedValue({ count: 1, findings: [finding] });
     mockRequeue.mockResolvedValue(undefined);
@@ -136,7 +150,9 @@ describe('WrongEpisodePanel', () => {
 
     fireEvent.click(button!);
     fireEvent.click(screen.getByText('repair.wrong_episode.confirm_button'));
-    await waitFor(() => expect(mockRequeue).toHaveBeenLastCalledWith('en', ['/tv/Clevatess - S02E12.en.srt']));
+    await waitFor(() =>
+      expect(mockRequeue).toHaveBeenLastCalledWith('en', ['/tv/Clevatess - S02E12.en.srt'])
+    );
   });
 
   it('a new scan of the same language can be requeued again', async () => {
@@ -185,7 +201,9 @@ describe('WrongEpisodePanel', () => {
   });
 
   it('blocks results from the previous check when a new check fails', async () => {
-    mockScan.mockResolvedValueOnce({ count: 1, findings: [finding] }).mockRejectedValue(new Error('offline'));
+    mockScan
+      .mockResolvedValueOnce({ count: 1, findings: [finding] })
+      .mockRejectedValue(new Error('offline'));
     renderPanel();
     fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
     await screen.findByText('repair.wrong_episode.requeue:1');

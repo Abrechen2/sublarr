@@ -33,10 +33,12 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     enabled: false,
   });
 
-  // A converted or unverified file is opt-in: it is ticked only by a deliberate choice.
-  const optIn = (f: WrongEpisodeFinding) => (f.format_changed ? !!f.converted : !!f.unverified)
+  // A converted file that was not opted in cannot be picked at all; a converted or unverified
+  // one is ticked only by a deliberate choice.
+  const blocked = (f: WrongEpisodeFinding) => !!f.format_changed && !f.converted
+  const optIn = (f: WrongEpisodeFinding) => !!f.format_changed || !!f.unverified
   const ticked = (f: WrongEpisodeFinding) =>
-    optIn(f) ? unticked.has(f.sidecar) : !unticked.has(f.sidecar)
+    !blocked(f) && (optIn(f) ? unticked.has(f.sidecar) : !unticked.has(f.sidecar))
   const selected = (scan?.findings ?? []).filter(ticked);
   const picked = selected.map(f => f.sidecar);
 
@@ -129,7 +131,7 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                       <input
                         type="checkbox"
                         className="mt-0.5"
-                        disabled={f.format_changed && !f.converted}
+                        disabled={blocked(f)}
                         checked={ticked(f)}
                         onChange={() => toggle(f.sidecar)}
                         aria-label={f.sidecar.split('/').pop()}

@@ -161,7 +161,7 @@ def test_wrong_episodes_requeue_takes_only_the_picked_sidecars(client):
         rv = client.post("/api/v1/repair/wrong-episodes/requeue", json={"sidecars": ["/b.de.srt"]})
         assert rv.status_code == 202
         assert done.wait(5)
-    assert taken == [{"allow_unverified": True}, "/b.de.srt"]  # a pick may act on unverified
+    assert taken == [{"allow_unverified": False}, "/b.de.srt"]  # no digest, no unverified file
 
 
 def test_wrong_episodes_requeue_rejects_a_malformed_selection(client):

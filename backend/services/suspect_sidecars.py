@@ -144,9 +144,11 @@ def record_processed_download(path: str, original: bytes) -> None:
     after = _file_digest(path)
     if not after:
         return
-    values = {"download_output_sha": after}
-    if before != after:
-        values["download_input_sha"] = before
+    # One pair describes one download: an unchanged one clears an older download's input.
+    values = {
+        "download_output_sha": after,
+        "download_input_sha": before if before != after else None,
+    }
     # Keep save bookkeeping isolated from the calling writer's session.
     with db.engine.begin() as conn:
         conn.execute(update(SubtitleHash).where(SubtitleHash.file_path == path).values(**values))
