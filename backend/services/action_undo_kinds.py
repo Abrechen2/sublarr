@@ -402,10 +402,51 @@ def plan_db(row) -> UndoPlan:
     return UndoPlan(run=run)
 
 
+# ── sidecar_move ────────────────────────────────────────────
+
+
+def _check_sidecar_move(row) -> tuple[str, str]:
+    """``(moved file, original place)`` when the move can be reverted whole."""
+    destination = row.file_path or ""
+    original = row.undo_ref or ""
+    roots = _media_roots()
+    if (
+        not destination
+        or not original
+        or not (_inside(destination, roots) and _inside(original, roots))
+    ):
+        raise UndoRefusedError("invalid_ref")
+    if not os.path.lexists(destination):
+        raise UndoRefusedError("target_missing")
+    check_unchanged(row, destination)
+    if os.path.lexists(original):
+        raise UndoRefusedError("target_occupied")
+    return destination, original
+
+
+def plan_sidecar_move(row) -> UndoPlan:
+    _check_sidecar_move(row)
+
+    def run() -> None:
+        from services.sidecar_move import move_without_overwrite
+
+        destination, original = _check_sidecar_move(row)
+        try:
+            moved = move_without_overwrite(destination, original)
+        except OSError as exc:
+            logger.warning("undo %d: moving %s back failed: %s", row.id, destination, exc)
+            raise UndoRefusedError("restore_failed") from exc
+        if not moved:
+            raise UndoRefusedError("target_occupied")
+
+    return UndoPlan(run=run)
+
+
 PLANNERS: dict[str, Callable[[object], UndoPlan]] = {
     "sub_bak": plan_sub_bak,
     "trash_batch": plan_trash_batch,
     "remux_bak": plan_remux_bak,
     "health_fix": plan_health_fix,
     "db": plan_db,
+    "sidecar_move": plan_sidecar_move,
 }

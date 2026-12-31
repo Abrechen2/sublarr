@@ -82,6 +82,7 @@ EVIDENCE_PAST_END = "cues_past_video_end"
 EVIDENCE_ENDS_EARLY = "ends_early"
 EVIDENCE_FAR_FEWER = "far_fewer_lines"
 EVIDENCE_TWIN = "same_dialogue_as_other_episode"
+EVIDENCE_SYNOPSIS = "synopsis_names_other_episode"
 
 
 @dataclass(frozen=True)
@@ -130,6 +131,8 @@ class Verdict:
     alignment: Alignment
     #: How late the culprit is against the reference (misaligned only).
     offset_s: float | None = None
+    #: Evidence that carries numbers of its own (the synopsis witness: episode and scores).
+    detail: dict | None = None
 
 
 def _one_way(a, b, shift: float) -> float:

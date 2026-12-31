@@ -41,6 +41,7 @@ const finding = (n: number, over: Record<string, unknown> = {}) => {
     lines_b: 402,
     text_check: null,
     twin_of: '',
+    synopsis: null,
     duration_s: 1420,
     culprit_mtime_ns: 1700000000000000000,
     culprit_size: 4096,

@@ -1691,7 +1691,8 @@
         "cues_past_video_end": "lines start after the video has ended",
         "ends_early": "ends long before the video does",
         "far_fewer_lines": "only a fraction of the dialogue lines",
-        "same_dialogue_as_other_episode": "the same dialogue as another episode"
+        "same_dialogue_as_other_episode": "the same dialogue as another episode",
+        "synopsis_names_other_episode": "the dialogue fits the synopsis of another episode"
       },
       "requeued_one": "{{count}} file moved — the episode is searched again.",
       "requeued_other": "{{count}} files moved — the episodes are searched again.",

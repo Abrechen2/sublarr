@@ -1,0 +1,248 @@
+"""The episode synopsis as a content witness for a sidecar (GitHub #271).
+
+The timing evidence of the language-agreement audit needs a second track of the
+same video. A video whose only subtitle is one downloaded sidecar has none, so a
+sidecar that holds a different episode of the season (uploaders disagree on the
+numbering after a two-part pilot or a recap) passes unseen. Sonarr's overview of
+each episode says what happens in it: the words only one episode's synopsis
+uses name that episode, and a sidecar that says them is that episode's.
+
+Scoring (per sidecar, per episode of the season): the episode's own words that
+the sidecar says, each weighted by how rare it is among the sidecar's lines and
+damped by how often it repeats, times the share of the episode's words found, so
+one incidental word cannot decide. A sidecar is reported only when another
+episode beats its own by ``MIN_RATIO``. Two or more sidecars that all read as
+the same other episode mean the scorer failed, not that several files are wrong.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+import os
+import re
+from collections import Counter
+from dataclasses import dataclass
+from typing import Protocol
+
+from services.agreement_evidence import EVIDENCE_SYNOPSIS, KIND_CONTENT, Alignment, Track, Verdict
+
+logger = logging.getLogger(__name__)
+
+#: Another episode must score at least this many times the sidecar's own episode.
+MIN_RATIO = 2.0
+#: An episode needs this many words of its own (in no other overview of the season)
+#: to be scored; a synopsis of one short sentence cannot vouch for or against a file.
+MIN_UNIQUE_WORDS = 8
+#: The sidecar must say at least this many of the other episode's words, and this share.
+MIN_MATCHED_WORDS = 4
+MIN_COVERAGE = 0.15
+_WORD = re.compile(r"[^\W\d_]{3,}")
+
+
+def words(text: str) -> list[str]:
+    return _WORD.findall((text or "").lower())
+
+
+def unique_words(overviews: dict[int, str]) -> dict[int, frozenset[str]]:
+    """Per episode the words of its overview that no other overview of the season uses."""
+    sets = {episode: set(words(text)) for episode, text in overviews.items()}
+    return {
+        episode: frozenset(own - set().union(*(o for e, o in sets.items() if e != episode)))
+        for episode, own in sets.items()
+    }
+
+
+def _line_counts(lines: list[str]) -> tuple[Counter, Counter]:
+    """``(occurrences, number of lines containing it)`` per word of the sidecar."""
+    total, in_lines = Counter(), Counter()
+    for line in lines:
+        found = words(line)
+        total.update(found)
+        in_lines.update(set(found))
+    return total, in_lines
+
+
+def score_episodes(lines: list[str], episode_words: dict[int, frozenset[str]]) -> dict[int, float]:
+    """How strongly the sidecar's ``lines`` speak the words of each episode."""
+    total, in_lines = _line_counts(lines)
+    scores = {}
+    for episode, vocabulary in episode_words.items():
+        matched = [w for w in vocabulary if w in total]
+        if len(matched) < MIN_MATCHED_WORDS or len(matched) / len(vocabulary) < MIN_COVERAGE:
+            scores[episode] = 0.0
+            continue
+        weight = sum(
+            math.log(1 + len(lines) / in_lines[w]) * (1 + math.log(total[w])) for w in matched
+        )
+        scores[episode] = weight * len(matched) / len(vocabulary)
+    return scores
+
+
+@dataclass(frozen=True)
+class SynopsisReading:
+    """Where one sidecar reads like another episode."""
+
+    episode: int
+    own_score: float
+    other_score: float
+
+
+def read_sidecar(
+    episode: int, lines: list[str], episode_words: dict[int, frozenset[str]]
+) -> SynopsisReading | None:
+    """The other episode this sidecar reads like, or None when it fits its own (or nothing)."""
+    if len(episode_words.get(episode, ())) < MIN_UNIQUE_WORDS:
+        return None
+    scores = score_episodes(lines, episode_words)
+    own = scores.get(episode, 0.0)
+    rivals = {
+        e: s
+        for e, s in scores.items()
+        if e != episode and s > 0 and len(episode_words[e]) >= MIN_UNIQUE_WORDS
+    }
+    if not rivals:
+        return None
+    best = max(rivals, key=rivals.__getitem__)
+    ranked = sorted(rivals.values(), reverse=True)
+    if len(ranked) > 1 and ranked[0] < ranked[1] * MIN_RATIO:
+        return None  # no single episode stands out
+    if rivals[best] < own * MIN_RATIO:
+        return None
+    return SynopsisReading(best, round(own, 2), round(rivals[best], 2))
+
+
+def judge_season(
+    sidecar_lines: dict[int, list[str]], overviews: dict[int, str]
+) -> dict[int, SynopsisReading]:
+    """The sidecars of one season and language that read like another episode."""
+    vocabulary = unique_words(overviews)
+    readings = {}
+    for episode, lines in sidecar_lines.items():
+        reading = read_sidecar(episode, lines, vocabulary)
+        if reading is not None:
+            readings[episode] = reading
+    if len(readings) >= 2 and len({r.episode for r in readings.values()}) == 1:
+        return {}  # all read as one episode: the scorer failed
+    return readings
+
+
+class OverviewSource(Protocol):
+    def season_overviews(self, video: str, season: int) -> dict[int, str]: ...
+
+
+class SonarrOverviews:
+    """Sonarr's episode overviews, one request per series."""
+
+    def __init__(self) -> None:
+        self._series: list | None = None
+        self._episodes: dict[int, list] = {}
+        self._client = None
+        self._asked = False
+
+    def _sonarr(self):
+        if not self._asked:
+            self._asked = True
+            try:
+                from sonarr_client import get_sonarr_client
+
+                self._client = get_sonarr_client()
+            except Exception as exc:  # noqa: BLE001 — the audit works without Sonarr
+                logger.debug("synopsis witness: no Sonarr: %s", exc)
+        return self._client
+
+    def season_overviews(self, video: str, season: int) -> dict[int, str]:
+        from services.suspect_sidecars import _arr_owner
+
+        sonarr = self._sonarr()
+        if sonarr is None:
+            return {}
+        if self._series is None:
+            self._series = sonarr.get_series() or []
+        owner = _arr_owner(video, self._series, [])
+        if owner is None:
+            return {}
+        if owner[1] not in self._episodes:
+            self._episodes[owner[1]] = sonarr.get_episodes(owner[1]) or []
+        return {
+            e["episodeNumber"]: e.get("overview") or ""
+            for e in self._episodes[owner[1]]
+            if e.get("seasonNumber") == season and isinstance(e.get("episodeNumber"), int)
+        }
+
+
+def _dialogue(path: str) -> list[str]:
+    from subtitle_dialogue import dialogue_events
+
+    try:
+        with open(path, "rb") as fh:
+            events = dialogue_events(fh.read()) or []
+    except OSError:
+        return []
+    return [text for _start, _end, text in events]
+
+
+class SynopsisWitness:
+    """Judges a video's sidecars against the synopses of its season, one season at a time."""
+
+    def __init__(self, overviews: OverviewSource | None = None) -> None:
+        self._overviews = overviews if overviews is not None else SonarrOverviews()
+        self._seasons: dict[tuple[str, int, str], dict[int, SynopsisReading]] = {}
+
+    def _season(self, video: str, season: int, language: str) -> dict[int, SynopsisReading]:
+        key = (os.path.dirname(video), season, language)
+        if key not in self._seasons:
+            self._seasons[key] = self._judge(video, season, language)
+        return self._seasons[key]
+
+    def _judge(self, video: str, season: int, language: str) -> dict[int, SynopsisReading]:
+        from services import agreement_tracks as tracks
+        from services.cleanup_executors import VIDEO_EXTENSIONS
+        from services.wrong_episode_audit import _video_numbering
+
+        overviews = self._overviews.season_overviews(video, season)
+        if len([t for t in overviews.values() if t]) < 2:
+            return {}
+        lines: dict[int, list[str]] = {}
+        folder = os.path.dirname(video)
+        for name in sorted(os.listdir(folder)):
+            path = os.path.join(folder, name)
+            if os.path.splitext(name)[1].lower() not in VIDEO_EXTENSIONS:
+                continue
+            numbering = _video_numbering(path)
+            if numbering is None or numbering[0] != season or len(numbering[1]) != 1:
+                continue
+            for track in tracks.sidecar_tracks(path):
+                if track.language == language:
+                    lines[numbering[1][0]] = _dialogue(track.path)
+        return judge_season({e: ls for e, ls in lines.items() if ls}, overviews)
+
+    def verdicts(self, video: str, sidecars: list[Track]) -> list[Verdict]:
+        """A verdict for each sidecar of ``video`` that reads like another episode."""
+        from services.wrong_episode_audit import _video_numbering
+
+        numbering = _video_numbering(video)
+        if numbering is None or len(numbering[1]) != 1:
+            return []
+        season, (episode,) = numbering[0], numbering[1]
+        found = []
+        for sidecar in sidecars:
+            reading = self._season(video, season, sidecar.language).get(episode)
+            if reading is None:
+                continue
+            reference = Track(language=sidecar.language, starts=())
+            found.append(
+                Verdict(
+                    sidecar,
+                    reference,
+                    KIND_CONTENT,
+                    (EVIDENCE_SYNOPSIS,),
+                    Alignment(0.0, 0.0, 0.0, 0.0),
+                    detail={
+                        "episode": reading.episode,
+                        "own": reading.own_score,
+                        "other": reading.other_score,
+                    },
+                )
+            )
+        return found

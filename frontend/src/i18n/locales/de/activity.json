@@ -218,6 +218,7 @@
         "timing_adjusted": "Timing angepasst",
         "converted": "Untertitel umgewandelt",
         "default_track_set": "Standardspur gesetzt",
+        "sidecar_moved": "Untertitel in die passende Folge verschoben: {{from}} → {{to}}",
         "trash_restored": "Aus dem Papierkorb wiederhergestellt",
         "remux_restored": "Video aus Sicherung wiederhergestellt",
         "nfo_exported": "NFO exportiert",

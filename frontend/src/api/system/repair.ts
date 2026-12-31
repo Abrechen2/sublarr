@@ -185,6 +185,7 @@ export type AgreementEvidence =
   | 'ends_early'
   | 'far_fewer_lines'
   | 'same_dialogue_as_other_episode'
+  | 'synopsis_names_other_episode'
 
 /** One sidecar the video's own evidence names. Side A is the culprit, side B what it was held against. */
 export interface AgreementFinding {
@@ -210,6 +211,8 @@ export interface AgreementFinding {
   text_check: { status: string; similarity: number | null } | null
   /** The other episode's video that holds the same dialogue (twin evidence only). */
   twin_of: string
+  /** The episode the sidecar reads like per its synopsis, with both scores (synopsis evidence only). */
+  synopsis: { episode: number; own: number; other: number } | null
   duration_s: number | null
   /** The culprit file as the scan saw it (null when it could not be read). */
   culprit_mtime_ns: string | null

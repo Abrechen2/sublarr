@@ -46,6 +46,8 @@ class WrongEpisodeFinding:
     release: str
     reason: str
     format_changed: bool = False
+    #: The one other episode of the video's own season that the release names, if any.
+    named_episode: int | None = None
 
     @property
     def identity(self):
@@ -74,6 +76,24 @@ def _video_numbering(video: str) -> tuple[int, list[int]] | None:
         return None
     season, episodes = claims.season_episodes[0]
     return season, sorted(episodes)
+
+
+def _named_episode(season: int, episodes: list[int], *names: str) -> int | None:
+    """The single other episode of ``season`` that every name with an episode agrees on."""
+    from providers.episode_gate import parse_claims
+
+    named = {
+        (claimed_season, tuple(sorted(claimed)))
+        for name in names
+        if name
+        for claimed_season, claimed in parse_claims(name).season_episodes
+    }
+    if len(named) != 1:
+        return None
+    ((claimed_season, claimed),) = named
+    if claimed_season != season or len(claimed) != 1 or claimed[0] in episodes:
+        return None
+    return claimed[0]
 
 
 def _may_be_absolute(season: int, episode: int, *names: str) -> bool:
@@ -472,6 +492,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
         subtitle_id=str(row.subtitle_id),
         release=release or filename,
         reason=reason,
+        named_episode=_named_episode(season, episodes, filename, release),
     )
 
 
@@ -496,11 +517,15 @@ def scan_wrong_episodes(language: str | None = None, *, paths=None) -> list[Wron
 
 
 def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
-    """Quarantine each finding; returns how many were quarantined."""
+    """Move each finding into the episode it names, else quarantine it; returns the count handled."""
+    from services.sidecar_move import move_wrong_sidecar
     from services.suspect_sidecars import quarantine_wrong_sidecar, requeue_videos
 
     quarantined = []
     for finding in findings:
+        if move_wrong_sidecar(finding):
+            quarantined.append((finding.video, finding.language))
+            continue
         reason = f"release {finding.release!r} {finding.reason}"
         if quarantine_wrong_sidecar(
             finding.sidecar, finding.video, reason, requeue=False, expected=finding.identity

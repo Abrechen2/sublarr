@@ -44,7 +44,7 @@ history view. Source of truth: `ACTION_GROUPS` in
 | delete | `trashed`, `deleted` (permanent), `trash_purged`, `backups_pruned` |
 | scan | `scanned`, `searched`, `health_scanned` |
 | sync | `synced` |
-| repair | `repaired`, `health_fixed`, `requeued`, `edited`, `timing_adjusted`, `converted`, `default_track_set` |
+| repair | `repaired`, `health_fixed`, `requeued`, `edited`, `timing_adjusted`, `converted`, `default_track_set`, `sidecar_moved` |
 | other | `trash_restored`, `remux_restored`, `nfo_exported`, `undone`, `other` |
 
 A new action: add it to one group, add `history.summary.<action>` (DE and EN)
@@ -115,6 +115,7 @@ happens. Rules that keep the log small:
 | Trash: delete, bulk delete, restore, purge, auto-purge | `routes/subtitles/*`, `services/wanted_sidecar_cleanup.py` | `trash_batch` |
 | Audit requeues, webhook upgrade quarantine | `services/sidecar_trash.trash_batch(log_action=…)` | `trash_batch` |
 | Suspect-sidecar quarantine | `services/suspect_sidecars._trash` | `trash_batch` |
+| Wrong-episode move into the empty episode | `services/sidecar_move.move_wrong_sidecar` | `sidecar_move` |
 | Cleanup runs | `db/repositories/cleanup.log_cleanup` | none (mixed mechanisms) |
 | Backup purges | `remux/backup_cleanup.py`, `services/subtitle_backups.py` | none |
 | Health fixes / sweep | `services/subtitle_health/store.record_fix`, `sweep.py` | `health_fix` if reversible |
@@ -138,12 +139,13 @@ id in `params.action_id`.
 | `sub_bak` | Absolute path of the subtitle backup (`.sublarr/backups/…`) | `restore_from_bak` |
 | `remux_bak` | Absolute path of the container backup | Remux restore |
 | `health_fix` | `subtitle_health_fixes.id` | Health-fix rollback |
+| `sidecar_move` | Original path of a sidecar the wrong-episode audit moved into the episode its release names (`file_path` is where it is now) | Moves it back; refuses with `changed_since`, `target_missing` or `target_occupied` |
 | `db` | JSON `{"table": …, "id": …, "column": …, "old": …, "new": …}` for a DB-only change (`new` optional) | DB revert |
 
 No `undo_kind` (NULL) means nothing to undo. An unknown kind is dropped with
 a warning, the row is still written.
 
-- **Fingerprint.** For `sub_bak`, `remux_bak` and `health_fix`,
+- **Fingerprint.** For `sub_bak`, `remux_bak`, `health_fix` and `sidecar_move`,
   `record_action` stores the size and mtime of `file_path` as it is right
   after the action (`details._undo_target`; keys starting with `_` are hidden
   in the UI). Pass the file the undo will write to as `file_path` (the

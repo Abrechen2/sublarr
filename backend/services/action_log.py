@@ -57,6 +57,7 @@ ACTION_GROUPS: dict[str, tuple[str, ...]] = {
         "timing_adjusted",
         "converted",
         "default_track_set",
+        "sidecar_moved",
     ),
     "other": ("trash_restored", "remux_restored", "nfo_exported", "undone", "other"),
 }
@@ -67,11 +68,13 @@ TRIGGERS: frozenset[str] = frozenset({"schedule", "manual", "webhook", "automati
 
 # How an action can be reverted; the undo endpoint (package D) dispatches on
 # this. See docs/ACTION_LOG.md for what undo_ref holds per kind.
-UNDO_KINDS: frozenset[str] = frozenset({"trash_batch", "sub_bak", "remux_bak", "health_fix", "db"})
+UNDO_KINDS: frozenset[str] = frozenset(
+    {"trash_batch", "sub_bak", "remux_bak", "health_fix", "db", "sidecar_move"}
+)
 
 # Kinds that revert a file in place: the row keeps the file's size and mtime as
 # it was right after the action, so the undo can tell newer work from it.
-_FINGERPRINTED_KINDS = frozenset({"sub_bak", "remux_bak", "health_fix"})
+_FINGERPRINTED_KINDS = frozenset({"sub_bak", "remux_bak", "health_fix", "sidecar_move"})
 #: details key of that fingerprint; the leading underscore hides it in the UI.
 UNDO_TARGET_KEY = "_undo_target"
 
