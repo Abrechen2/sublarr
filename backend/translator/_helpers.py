@@ -175,13 +175,25 @@ def run_subtitle_repair(output_path: str) -> None:
     try:
         if not getattr(get_settings(), "enable_subtitle_repair", True):
             return
-        from subtitle_repair import repair_bytes
+        from hashlib import sha256
 
-        ext = Path(output_path).suffix.lstrip(".") or "srt"
-        data = Path(output_path).read_bytes()
+        from services.subtitle_versions import backup_before_change
+        from services.sync_write import read_source
+        from subtitle_repair import repair_bytes
+        from utils.atomic_write import atomic_write_bytes
+        from utils.file_revision import require_content
+
+        ext = Path(output_path).suffix.lstrip(".").lower() or "srt"
+        data = read_source(Path(output_path))
         repaired = repair_bytes(data, fmt=ext)
         if repaired != data:
-            Path(output_path).write_bytes(repaired)
+            expected = sha256(data).hexdigest()
+            require_content(output_path, expected)
+            backup = backup_before_change(output_path)
+            if not backup:
+                raise OSError("Unable to preserve translation before repair")
+            require_content(backup, expected)
+            atomic_write_bytes(output_path, repaired, expected_sha256=expected)
     except Exception as exc:
         logger.warning("subtitle_repair on translate output skipped for %s: %s", output_path, exc)
 

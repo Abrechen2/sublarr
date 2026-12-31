@@ -143,3 +143,41 @@ def test_batch_probe_records_the_sdh_variant_as_found(tmp_path):
         _update_item_db_state(1, str(video), "de")
         update.assert_called_once_with(1, "srt")
         bump.assert_called_once_with("found")
+
+
+@pytest.mark.parametrize("suffix", ["de.sdh.srt", "GER.HI.SRT", "de-DE.CC.SrT", "DE.VTT"])
+@pytest.mark.parametrize("consumer", ["arr", "standalone", "cleanup", "search"])
+def test_full_alternate_is_not_a_gap_with_ass_upgrades_enabled(
+    app_ctx, tmp_path, monkeypatch, suffix, consumer
+):
+    from config import get_settings
+    from db.wanted import get_wanted_items_by_path, upsert_wanted_item
+    from services.wanted_item_scanner import _check_language_for_item
+    from services.wanted_scanner_core import WantedScanner
+    from standalone.scanner import StandaloneScanner
+    from wanted_search.process import _check_existing_sidecar
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "upgrade_enabled", True)
+    video = tmp_path / "Test.mkv"
+    video.touch()
+    video.with_suffix("." + suffix).write_text(SRT)
+    path = str(video)
+    assert detect_existing_target_for_lang(path, "de") == "srt"
+    if consumer == "arr":
+        assert _check_language_for_item(path, "de", None, settings) is None
+    elif consumer == "standalone":
+        assert StandaloneScanner()._language_satisfied(path, "de", "srt")
+    else:
+        upsert_wanted_item(
+            item_type="movie",
+            file_path=path,
+            title="Test",
+            target_language="de",
+            missing_languages=["de"],
+        )
+        item = get_wanted_items_by_path(path)[0]
+        if consumer == "cleanup":
+            assert WantedScanner.__new__(WantedScanner)._cleanup(set()) == 1
+        else:
+            assert _check_existing_sidecar(item, item["id"], "de", settings) is not None

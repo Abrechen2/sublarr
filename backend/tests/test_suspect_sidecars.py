@@ -806,3 +806,23 @@ def test_auto_repair_keeps_restored_flagged_files_even_on_sparse_verdict(
     with patch("subtitle_dialogue.sparse_sidecar_reason", return_value="few lines"):
         assert existing_ignoring_suspects(video, "de", "ass") == "ass"
         assert suspect_sidecars.sparse_full_sidecar(video, "de") is None
+
+
+def test_restored_srt_is_not_immediately_requeued_as_an_upgrade(
+    app_ctx, tmp_path, no_arr, kept_on_disk, monkeypatch
+):
+    from config import get_settings
+    from services.subtitle_restore import mark_restored_safely
+    from services.wanted_item_scanner import _check_language_for_item
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "upgrade_enabled", True)
+    video = tmp_path / "E05.mkv"
+    video.touch()
+    sidecar = video.with_suffix(".de.SRT")
+    sidecar.write_text(SRT)
+    _record(str(video), fmt="srt")
+    assert quarantine_wrong_sidecar(str(sidecar), str(video), "other episode")
+    mark_restored_safely(str(sidecar))
+    assert existing_ignoring_suspects(str(video), "de", "srt") == "srt"
+    assert _check_language_for_item(str(video), "de", None, settings) is None

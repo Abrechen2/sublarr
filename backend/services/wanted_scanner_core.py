@@ -22,7 +22,7 @@ from config import get_settings
 from db.activity import log_activity
 from db.models.activity import EVENT_SCAN
 from services.scheduler.cancellation import abort_requested
-from services.suspect_sidecars import existing_ignoring_suspects
+from services.suspect_sidecars import existing_ignoring_suspects, protected_text_sidecar
 from services.wanted_item_scanner import scan_radarr_movie, scan_sonarr_series
 from services.wanted_scanner_scheduler import (  # noqa: F401 — re-exported for back-compat
     _WantedSchedulerMixin,
@@ -538,7 +538,13 @@ class WantedScanner(_WantedSchedulerMixin, _WantedScanSourcesMixin):
                 from translator import detect_existing_target
 
                 existing = detect_existing_target(path)
-            served = existing == "ass" or (existing == "srt" and not settings.upgrade_enabled)
+            served = existing == "ass" or (
+                existing == "srt"
+                and (
+                    not settings.upgrade_enabled
+                    or protected_text_sidecar(path, target_lang or settings.target_language)
+                )
+            )
             if served and not _own_translation_kept_open(item, path, target_lang, existing):
                 to_remove_ids.append(item["id"])
                 continue

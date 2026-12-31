@@ -307,6 +307,25 @@ def sparse_full_sidecar(video_path: str, language: str) -> str | None:
     return sparse
 
 
+def protected_text_sidecar(video_path: str, language: str) -> bool:
+    """An alternate or a restored text track can satisfy a language without an upgrade.
+
+    Only a full, unmodified SRT is eligible for SRT-to-ASS replacement.
+    An embedded SRT on its own still follows the embedded extraction policy.
+    """
+    from subtitle_content import has_subtitle_lines
+
+    alternate = False
+    for path, parsed in matching_sidecars(video_path, language):
+        if parsed.extension not in ("srt", "vtt") or is_partial(parsed):
+            continue
+        if not parsed.modifiers and parsed.extension == "srt":
+            return _flagged_bytes(path)[1]
+        if not _discounted(path, video_path) and has_subtitle_lines(path, unreadable=True):
+            alternate = True
+    return alternate
+
+
 def existing_ignoring_suspects(video_path: str, language: str, existing: str | None):
     """``existing`` (as from ``detect_existing_target_for_lang``) minus unusable sidecars.
 

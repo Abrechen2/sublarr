@@ -769,8 +769,12 @@ class StandaloneScanner(_StandaloneProcessMixin):
         seeking its original. A sidecar ASS drops nothing, for the same reason.
         """
         from config import get_settings
+        from services.suspect_sidecars import protected_text_sidecar
 
-        srt_satisfied = existing in ("srt", "embedded_srt") and not get_settings().upgrade_enabled
+        srt_satisfied = existing in ("srt", "embedded_srt") and (
+            not get_settings().upgrade_enabled
+            or (existing == "srt" and protected_text_sidecar(file_path, target_lang))
+        )
         if existing == "embedded_ass" or (existing == "embedded_srt" and srt_satisfied):
             self._drop_stale_wanted(file_path, target_lang)
             return True

@@ -36,7 +36,11 @@ from db.wanted import (
 )
 from services.arr_exclusions import episode_excluded, movie_exclusion, series_exclusion, tag_labels
 from services.scheduler.cancellation import abort_requested, current_event
-from services.suspect_sidecars import existing_ignoring_suspects, note_sparse_sidecar
+from services.suspect_sidecars import (
+    existing_ignoring_suspects,
+    note_sparse_sidecar,
+    protected_text_sidecar,
+)
 from translator import (
     detect_existing_target_for_lang,
     find_existing_target_file,
@@ -191,7 +195,11 @@ def _check_language_for_item(
     )
     if existing == "ass" and not machine_translated:
         return None
-    if existing == "srt" and not settings.upgrade_enabled and not machine_translated:
+    if (
+        existing == "srt"
+        and not machine_translated
+        and (not settings.upgrade_enabled or protected_text_sidecar(mapped_path, target_lang))
+    ):
         return None
 
     embedded_sub = None

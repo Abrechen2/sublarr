@@ -200,7 +200,15 @@ def _check_existing_sidecar(item: dict, item_id: int, item_lang: str, settings) 
     except Exception as _dex:
         logger.debug("existing-sidecar probe failed (non-fatal): %s", _dex)
         _existing = None
-    if _existing == "ass" or (_existing == "srt" and not settings.upgrade_enabled):
+    from services.suspect_sidecars import protected_text_sidecar
+
+    if _existing == "ass" or (
+        _existing == "srt"
+        and (
+            not settings.upgrade_enabled
+            or (subtitle_type == "full" and protected_text_sidecar(item["file_path"], item_lang))
+        )
+    ):
         logger.info(
             "Wanted %d: target lang %s already satisfied by .%s sidecar, skipping provider search",
             item_id,

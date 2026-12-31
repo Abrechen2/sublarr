@@ -176,3 +176,37 @@ def test_video_sync_fires_after_sync(tmp_path, app_ctx, monkeypatch):
         assert kwargs.get("op_ids") == ["strip_html"]
     else:
         assert args[0] == "after_sync"
+
+
+def test_file_based_translation_repair_preserves_concurrent_edit(tmp_path, app_ctx, monkeypatch):
+    from config import get_settings
+    from translator._helpers import run_subtitle_repair
+
+    monkeypatch.setattr(get_settings(), "enable_subtitle_repair", True)
+    path = tmp_path / "episode.de.SRT"
+    path.write_bytes(b"first")
+
+    def repair(_raw, **kwargs):
+        path.write_bytes(b"later")
+        return b"fixed"
+
+    with patch("subtitle_repair.repair_bytes", side_effect=repair):
+        run_subtitle_repair(str(path))
+    assert path.read_bytes() == b"later"
+
+
+def test_file_based_translation_repair_preserves_original(tmp_path, app_ctx, monkeypatch):
+    from pathlib import Path
+
+    from config import get_settings
+    from subtitle_filename import bak_path_for
+    from translator._helpers import run_subtitle_repair
+
+    monkeypatch.setattr(get_settings(), "enable_subtitle_repair", True)
+    path = tmp_path / "episode.de.SRT"
+    path.write_bytes(b"first")
+    with patch("subtitle_repair.repair_bytes", return_value=b"fixed") as repair:
+        run_subtitle_repair(str(path))
+    repair.assert_called_once_with(b"first", fmt="srt")
+    assert path.read_bytes() == b"fixed"
+    assert Path(bak_path_for(str(path))).read_bytes() == b"first"
