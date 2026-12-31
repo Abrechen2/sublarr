@@ -1657,7 +1657,7 @@
     },
     "language_agreement": {
       "title": "Subtitles that do not fit their video",
-      "intro": "Two subtitle files that do not time-match do not say which one is wrong — releases often differ by a second. So a file is listed here only when the video itself names it: it matches no embedded track, its lines start after the video has ended, it holds only a fraction of the dialogue, or the same dialogue also lies next to another episode. Cases without such evidence are only counted. The check runs in the background and reads a limited number of embedded tracks per pass; what you see is the last result. Nothing is pre-selected. Search again moves the picked files to the subtitle trash (you can restore them from there) and starts a new search.",
+      "intro": "Two subtitle files that do not time-match do not say which one is wrong: releases often differ by a second. So a file is listed here only when the video itself names it: it matches no embedded track, its lines start after the video has ended, it holds only a fraction of the dialogue, the same dialogue also lies next to another episode, or its dialogue fits another episode's synopsis far better than its own. Cases without such evidence are only counted. The check runs in the background and reads a limited number of embedded tracks per pass; what you see is the last result. Nothing is pre-selected. Search again moves the picked files to the subtitle trash (you can restore them from there) and starts a new search.",
       "scan": "Check",
       "stop": "Stop",
       "requeue": "Search again ({{count}})",
@@ -1681,6 +1681,7 @@
       "sync_hint": "The content fits, only the times are shifted: \"Auto-Sync\" in the episode's subtitle menu fixes this without a new search.",
       "against_embedded": "Compared with the embedded track ({{language}})",
       "against_sidecar": "Compared with {{file}}",
+      "against_synopsis": "Compared with the season's synopses: reads like {{episode}} (score {{other}}, against {{own}} for {{own_episode}})",
       "twin_of": "the same dialogue lies next to {{file}}",
       "evidence": {
         "embedded_disagrees": "matches no embedded track",
@@ -1691,7 +1692,8 @@
         "cues_past_video_end": "lines start after the video has ended",
         "ends_early": "ends long before the video does",
         "far_fewer_lines": "only a fraction of the dialogue lines",
-        "same_dialogue_as_other_episode": "the same dialogue as another episode"
+        "same_dialogue_as_other_episode": "the same dialogue as another episode",
+        "synopsis_names_other_episode": "fits another episode's synopsis"
       },
       "requeued_one": "{{count}} file moved — the episode is searched again.",
       "requeued_other": "{{count}} files moved — the episodes are searched again.",

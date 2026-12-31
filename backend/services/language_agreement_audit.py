@@ -16,7 +16,10 @@ one. A finding now needs a witness from the video (``services.agreement_evidence
   embedded English track belonged to the episode);
 * the video's length — of two sidecars that disagree, the one whose lines start
   after the video ended, or that holds a fraction of the dialogue;
-* the same dialogue next to another episode of the series.
+* the same dialogue next to another episode of the series;
+* for a sidecar in the language of Sonarr's synopses, the synopsis of another episode
+  of the season that its dialogue reads like far better than its own
+  (``services.synopsis_witness``): the one witness a lone sidecar can have.
 
 Every finding carries ``culprit`` (the sidecar the evidence names), ``kind`` and
 ``evidence``. A disagreement without a witness is only counted (``unclear``). The
@@ -59,6 +62,8 @@ JOB_EMBEDDED_EXTRACTS = 1000
 
 SOURCE_SIDECAR = "sidecar"
 SOURCE_EMBEDDED = "embedded"
+#: Side B is the synopsis of another episode (``synopsis`` says which).
+SOURCE_SYNOPSIS = "synopsis"
 
 
 def clear_embedded_cache() -> None:
@@ -108,6 +113,9 @@ class AgreementFinding:
     # A string: a nanosecond timestamp exceeds 2**53, which JavaScript cannot hold as a number.
     culprit_mtime_ns: str | None = None
     culprit_size: int | None = None
+    #: Synopsis evidence only: ``episode`` and ``own`` (the culprit's episode and its
+    #: score), ``other_episode``, ``other_video`` and ``other`` (the episode it reads like).
+    synopsis: dict | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -315,6 +323,78 @@ def _findings_of(video: str, judged: _Judged) -> list[AgreementFinding]:
     return [_finding(video, verdict, judged.duration_s) for verdict in judged.verdicts]
 
 
+def _synopsis_finding(verdict, track) -> AgreementFinding:
+    """A finding from the synopsis witness: side B is the other episode's synopsis."""
+    from services.agreement_evidence import KIND_CONTENT
+    from services.synopsis_witness import EVIDENCE_SYNOPSIS
+
+    try:
+        stat = os.stat(verdict.sidecar)
+        token = (str(stat.st_mtime_ns), stat.st_size)
+    except OSError:
+        token = (None, None)
+    return AgreementFinding(
+        video=verdict.video,
+        language_a=track.language,
+        language_b=track.language,
+        sidecar_a=verdict.sidecar,
+        sidecar_b="",
+        share=0.0,
+        baseline=0.0,
+        lift=0.0,
+        offset_s=None,
+        lines_a=track.lines,
+        lines_b=0,
+        source_b=SOURCE_SYNOPSIS,
+        kind=KIND_CONTENT,
+        culprit=verdict.sidecar,
+        evidence=(EVIDENCE_SYNOPSIS,),
+        culprit_mtime_ns=token[0],
+        culprit_size=token[1],
+        synopsis={
+            "episode": verdict.episode,
+            "own": verdict.own,
+            "other_episode": verdict.other_episode,
+            "other_video": verdict.other_video,
+            "other": verdict.other,
+        },
+    )
+
+
+def _synopsis_track(sidecars) -> object | None:
+    from services.synopsis_witness import SYNOPSIS_LANGUAGE
+
+    return next((s for s in sidecars if s.language == SYNOPSIS_LANGUAGE), None)
+
+
+def _synopsis_findings(
+    listing: dict[str, list[str]], sidecars_of: dict[str, list], named: set[tuple[str, str]]
+) -> tuple[list[AgreementFinding], int]:
+    """What the synopsis witness names among the sidecars no other evidence named."""
+    from services.synopsis_witness import witness_series
+
+    findings, unclear = [], 0
+    for key in sorted(listing):
+        track_of = {}
+        for video in listing[key]:
+            track = _synopsis_track(sidecars_of.get(video) or [])
+            if track is not None and (video, track.language) not in named:
+                track_of[video] = track
+        if len(track_of) < 2:
+            continue
+        try:
+            verdicts, left = witness_series(
+                key, sorted(track_of), lambda v: track_of[v].path if v in track_of else None
+            )
+        # One series must not stop the audit.
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("language-agreement audit: no synopsis witness for %s: %s", key, exc)
+            continue
+        unclear += left
+        findings.extend(_synopsis_finding(v, track_of[v.video]) for v in verdicts)
+    return findings, unclear
+
+
 def _other_episode(video: str, candidates: list[str], series_of: dict[str, str]) -> str:
     """The first of ``candidates`` that is another episode of the video's series."""
     from services.duplicate_dialogue_audit import _numbering
@@ -360,6 +440,7 @@ def audit_language_agreement(
     max_extracts: int = MAX_EMBEDDED_EXTRACTS,
     *,
     text_check: bool = False,
+    synopsis_check: bool = True,
     translate=None,
     progress=None,
     should_stop=None,
@@ -370,6 +451,8 @@ def audit_language_agreement(
     videos whose sidecars disagree, then in library order; the rest is ``pending``.
     ``text_check`` adds the optional translation tiebreaker (see
     ``agreement_text_check``); ``translate`` replaces the configured backend (tests).
+    ``synopsis_check`` adds the synopsis witness for the sidecars nothing else named
+    (``synopsis_witness``): two Sonarr requests per series.
     ``progress(done, total)`` and ``should_stop()`` are the background job's hooks
     (``services.audit_jobs``): every sidecar of the library is read, which takes
     minutes on a NAS.
@@ -386,6 +469,7 @@ def audit_language_agreement(
     holders: dict[tuple[str, str], list[str]] = {}
     later: list[str] = []
     clean: set[str] = set()  # judged and in agreement: the only valid reference twins
+    sidecars_of: dict[str, list] = {}
 
     def judge(video: str, sidecars=None) -> None:
         judged = _evidence_for(video, budget, sidecars=sidecars)
@@ -406,6 +490,7 @@ def audit_language_agreement(
             break
         try:
             sidecars = tracks.sidecar_tracks(video)
+            sidecars_of[video] = sidecars
             for sidecar in sidecars:
                 holders.setdefault((sidecar.language, sidecar.digest), []).append(video)
             if not sidecars:
@@ -443,6 +528,15 @@ def audit_language_agreement(
         for finding in _findings_of(video, judged):
             if not language or language in (finding.language_a, finding.language_b):
                 scan.findings.append(finding)
+    if synopsis_check and not scan.cancelled:
+        named = {
+            (video, verdict.culprit.language)
+            for video, judged in results.items()
+            for verdict in judged.verdicts
+        }
+        found, left = _synopsis_findings(listing, sidecars_of, named)
+        scan.unclear += left
+        scan.findings.extend(f for f in found if not language or language == f.language_a)
     if text_check:
         from services.agreement_text_check import annotate
 
@@ -509,6 +603,46 @@ def _twins_of_last_pass(videos: list[str], budget: list[int]) -> dict[str, dict[
     return out
 
 
+def _synopsis_of_last_pass(videos: list[str]) -> dict[tuple[str, str], str]:
+    """``{(video, language): culprit}`` the last pass named by synopsis, where it still stands.
+
+    The witness compares the episodes of a season with each other, so it cannot judge
+    a picked video alone: the series of each picked synopsis finding is read again
+    (its sidecars and Sonarr's overviews), once per series. That is one Sonarr series
+    lookup and two episode requests per series picked, never a library scan.
+    """
+    from services import audit_jobs
+    from services.library_videos import library_videos
+    from services.synopsis_witness import witness_series
+
+    last = (audit_jobs.language_agreement.state()["last"] or {}).get("result") or {}
+    picked = {
+        finding["video"]: finding.get("culprit")
+        for finding in last.get("findings") or []
+        if finding.get("video") in videos and finding.get("source_b") == SOURCE_SYNOPSIS
+    }
+    out: dict[tuple[str, str], str] = {}
+    seen: set[str] = set()
+    for video in sorted(picked):
+        # The folder, not the file: a listing narrowed to a file holds that file alone.
+        for key, members in library_videos(path=os.path.dirname(video)).items():
+            if video not in members or key in seen:
+                continue
+            seen.add(key)
+            track_of = {}
+            for member in members:
+                track = _synopsis_track(tracks.sidecar_tracks(member))
+                if track is not None:
+                    track_of[member] = track
+            verdicts, _unclear = witness_series(
+                key, sorted(track_of), lambda v: track_of[v].path if v in track_of else None
+            )
+            for verdict in verdicts:
+                if verdict.video in picked and verdict.sidecar == picked[verdict.video]:
+                    out[(verdict.video, track_of[verdict.video].language)] = verdict.sidecar
+    return out
+
+
 def _is_the_scanned_file(path: str, exact: dict) -> bool:
     """Whether ``path`` is the file the finding named, unchanged since the scan."""
     if exact.get("path") != path:
@@ -561,6 +695,16 @@ def requeue_findings(
             ):
                 continue
             paths[pair] = verdict.culprit.path
+    try:
+        by_synopsis = _synopsis_of_last_pass(videos)
+    # The timing verdicts stand without it.
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("language-agreement audit: synopsis re-check failed: %s", exc)
+        by_synopsis = {}
+    for pair, path in by_synopsis.items():
+        if exact and pair in exact and not _is_the_scanned_file(path, exact[pair]):
+            continue
+        paths.setdefault(pair, path)
     wanted = sorted({pair for pair in chosen if pair in paths})
     moved = set(
         trash_batch(

@@ -19,9 +19,16 @@ export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) 
   const name = fileName(finding.culprit)
   const misaligned = finding.kind === 'misaligned'
   const reference =
-    finding.source_b === 'embedded'
-      ? t('repair.language_agreement.against_embedded', { language: finding.language_b })
-      : t('repair.language_agreement.against_sidecar', { file: fileName(finding.sidecar_b) })
+    finding.source_b === 'synopsis' && finding.synopsis
+      ? t('repair.language_agreement.against_synopsis', {
+          episode: finding.synopsis.other_episode,
+          other: finding.synopsis.other.toFixed(2),
+          own: finding.synopsis.own.toFixed(2),
+          own_episode: finding.synopsis.episode,
+        })
+      : finding.source_b === 'embedded'
+        ? t('repair.language_agreement.against_embedded', { language: finding.language_b })
+        : t('repair.language_agreement.against_sidecar', { file: fileName(finding.sidecar_b) })
   return (
     <li className="rounded-md border border-border p-2 space-y-1.5">
       <div className="flex items-start gap-2 break-all">

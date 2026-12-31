@@ -185,6 +185,7 @@ export type AgreementEvidence =
   | 'ends_early'
   | 'far_fewer_lines'
   | 'same_dialogue_as_other_episode'
+  | 'synopsis_names_other_episode'
 
 /** One sidecar the video's own evidence names. Side A is the culprit, side B what it was held against. */
 export interface AgreementFinding {
@@ -196,9 +197,9 @@ export interface AgreementFinding {
   language_a: string
   language_b: string
   sidecar_a: string
-  /** Empty when side B is an embedded track (`source_b` = embedded, `stream_b` its index). */
+  /** Empty when side B is an embedded track (`source_b` = embedded, `stream_b` its index) or a synopsis. */
   sidecar_b: string
-  source_b: 'sidecar' | 'embedded'
+  source_b: 'sidecar' | 'embedded' | 'synopsis'
   stream_b: number | null
   share: number
   baseline: number
@@ -214,6 +215,14 @@ export interface AgreementFinding {
   /** The culprit file as the scan saw it (null when it could not be read). */
   culprit_mtime_ns: string | null
   culprit_size: number | null
+  /** Synopsis evidence only: the culprit's episode and score, and the episode it reads like. */
+  synopsis?: {
+    episode: string
+    own: number
+    other_episode: string
+    other_video: string
+    other: number
+  } | null
 }
 
 /** The last finished result of the language-agreement audit, plus the running pass. */
@@ -228,7 +237,12 @@ export interface LanguageAgreementScan {
   cancelled?: boolean
   scanned: boolean
   finished_at: string | null
-  params: { language?: string | null; text_check?: boolean; max_extracts?: number | null }
+  params: {
+    language?: string | null
+    text_check?: boolean
+    synopsis_check?: boolean
+    max_extracts?: number | null
+  }
   job: AuditJob
 }
 

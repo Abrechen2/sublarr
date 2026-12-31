@@ -232,6 +232,7 @@ def _run_language_agreement(params: dict, progress, should_stop) -> dict:
         language=params.get("language"),
         max_extracts=JOB_EMBEDDED_EXTRACTS if max_extracts is None else max_extracts,
         text_check=bool(params.get("text_check")),
+        synopsis_check=bool(params.get("synopsis_check", True)),
         progress=progress,
         should_stop=should_stop,
     )

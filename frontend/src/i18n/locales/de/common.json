@@ -1657,7 +1657,7 @@
     },
     "language_agreement": {
       "title": "Untertitel, die nicht zum Video passen",
-      "intro": "Zwei Untertitel-Dateien, die zeitlich nicht zusammenpassen, sagen noch nicht, welche falsch ist – verschiedene Releases weichen oft um eine Sekunde ab. Hier steht eine Datei deshalb nur, wenn das Video selbst sie benennt: Sie passt zu keiner eingebetteten Spur, ihre Zeilen beginnen nach dem Ende des Videos, sie enthält nur einen Bruchteil des Dialogs oder derselbe Dialog liegt auch bei einer anderen Folge. Fälle ohne solchen Beleg werden nur gezählt. Die Prüfung läuft im Hintergrund und liest pro Durchlauf eine begrenzte Zahl eingebetteter Spuren; angezeigt wird das letzte Ergebnis. Nichts ist vorausgewählt. Erneut suchen verschiebt die gewählten Dateien in den Untertitel-Papierkorb (dort lassen sie sich wiederherstellen) und startet eine neue Suche.",
+      "intro": "Zwei Untertitel-Dateien, die zeitlich nicht zusammenpassen, sagen noch nicht, welche falsch ist – verschiedene Releases weichen oft um eine Sekunde ab. Hier steht eine Datei deshalb nur, wenn das Video selbst sie benennt: Sie passt zu keiner eingebetteten Spur, ihre Zeilen beginnen nach dem Ende des Videos, sie enthält nur einen Bruchteil des Dialogs, derselbe Dialog liegt auch bei einer anderen Folge oder ihr Dialog passt viel besser zur Inhaltsangabe einer anderen Folge als zur eigenen. Fälle ohne solchen Beleg werden nur gezählt. Die Prüfung läuft im Hintergrund und liest pro Durchlauf eine begrenzte Zahl eingebetteter Spuren; angezeigt wird das letzte Ergebnis. Nichts ist vorausgewählt. Erneut suchen verschiebt die gewählten Dateien in den Untertitel-Papierkorb (dort lassen sie sich wiederherstellen) und startet eine neue Suche.",
       "scan": "Prüfen",
       "stop": "Stoppen",
       "requeue": "Erneut suchen ({{count}})",
@@ -1681,6 +1681,7 @@
       "sync_hint": "Der Inhalt passt, nur die Zeiten sind verschoben: „Auto-Sync“ im Untertitel-Menü der Folge behebt das ohne neue Suche.",
       "against_embedded": "Verglichen mit der eingebetteten Spur ({{language}})",
       "against_sidecar": "Verglichen mit {{file}}",
+      "against_synopsis": "Verglichen mit den Inhaltsangaben der Staffel: passt zu {{episode}} (Wert {{other}}, gegenüber {{own}} für {{own_episode}})",
       "twin_of": "derselbe Dialog liegt bei {{file}}",
       "evidence": {
         "embedded_disagrees": "passt zu keiner eingebetteten Spur",
@@ -1691,7 +1692,8 @@
         "cues_past_video_end": "Zeilen beginnen nach dem Ende des Videos",
         "ends_early": "endet lange vor dem Video",
         "far_fewer_lines": "nur ein Bruchteil der Dialogzeilen",
-        "same_dialogue_as_other_episode": "derselbe Dialog wie bei einer anderen Folge"
+        "same_dialogue_as_other_episode": "derselbe Dialog wie bei einer anderen Folge",
+        "synopsis_names_other_episode": "passt zur Inhaltsangabe einer anderen Folge"
       },
       "requeued_one": "{{count}} Datei verschoben – die Folge wird neu gesucht.",
       "requeued_other": "{{count}} Dateien verschoben – die Folgen werden neu gesucht.",

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The language-agreement check reads what a lone subtitle says.** An English sidecar with no
+  embedded track or second language to compare against is listed when its dialogue fits the
+  Sonarr synopsis of another episode of the season far better than its own (#271).
+
 ## [2.1.0] - 2026-12-30
 
 Timing checks and a sync preview in Studio, speech recognition as a fallback for missing subtitles,

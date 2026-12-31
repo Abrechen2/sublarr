@@ -381,6 +381,8 @@ def run_language_agreement():
         "language": body.get("language") or None,
         # Off by default: a translation-based text tiebreaker for shifted findings.
         "text_check": bool(body.get("text_check")),
+        # On by default: the synopsis witness for sidecars nothing else can judge.
+        "synopsis_check": bool(body.get("synopsis_check", True)),
         "max_extracts": max_extracts,
     }
     return _start_audit(audit_jobs.language_agreement, params)
