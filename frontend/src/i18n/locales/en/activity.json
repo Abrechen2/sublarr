@@ -303,6 +303,11 @@
             "title": "Revert the change?",
             "body": "The previous state is restored in the database.",
             "go": "Revert"
+          },
+          "sidecar_move": {
+            "title": "Move the subtitle back?",
+            "body": "The subtitle {{file}} is moved back to the episode it was taken from.",
+            "go": "Move back"
           }
         },
         "running": "undoing …",

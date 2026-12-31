@@ -303,6 +303,11 @@
             "title": "Änderung zurücknehmen?",
             "body": "Der vorherige Stand wird in der Datenbank wiederhergestellt.",
             "go": "Zurücknehmen"
+          },
+          "sidecar_move": {
+            "title": "Untertitel zurückverschieben?",
+            "body": "Der Untertitel {{file}} wird zu der Folge zurückverschoben, aus der er genommen wurde.",
+            "go": "Zurückverschieben"
           }
         },
         "running": "wird rückgängig gemacht …",

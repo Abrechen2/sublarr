@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Undoing a wrong-episode move shows its own confirmation.** The history showed raw text keys
+  instead of a question and button for a moved subtitle, and the repair panel still said every file
+  goes to the trash; both now describe the move (EN and DE).
 - **The wrong-episode audit no longer judges a replaced subtitle by a download that never wrote
   it.** A subtitle swapped in by another tool, by hand or through another application is skipped
   instead of being trashed and its release blocked.
