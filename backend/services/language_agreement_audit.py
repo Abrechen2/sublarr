@@ -40,6 +40,7 @@ from itertools import combinations
 from services import agreement_tracks as tracks
 from services.agreement_evidence import AGREE, AGREE_LIFT, Verdict, align, judge_video, relation
 from services.agreement_tracks import MIN_LINES, embedded_head  # noqa: F401 — used by callers
+from services.synopsis_witness import SynopsisWitness
 
 logger = logging.getLogger(__name__)
 
@@ -108,6 +109,8 @@ class AgreementFinding:
     # A string: a nanosecond timestamp exceeds 2**53, which JavaScript cannot hold as a number.
     culprit_mtime_ns: str | None = None
     culprit_size: int | None = None
+    #: Synopsis evidence only: the episode the sidecar reads like and both scores.
+    synopsis: dict | None = None
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -256,10 +259,15 @@ class _Judged:
 
 
 def _evidence_for(
-    video: str, budget: list[int] | None, twins: dict[str, str] | None = None, sidecars=None
+    video: str,
+    budget: list[int] | None,
+    twins: dict[str, str] | None = None,
+    sidecars=None,
+    witness=None,
 ) -> _Judged:
     """The verdicts for one video. ``twins`` maps a sidecar to the other episode holding
-    the same dialogue; ``budget`` None leaves the embedded tracks out."""
+    the same dialogue; ``budget`` None leaves the embedded tracks out; ``witness`` is the
+    synopsis witness (``services.synopsis_witness``), which needs no second track."""
     if sidecars is None:
         sidecars = tracks.sidecar_tracks(video)
     if not sidecars:
@@ -276,6 +284,9 @@ def _evidence_for(
         return _Judged(pending=True, sidecars=sidecars)
     duration = _duration(video)
     verdicts, unclear = judge_video(sidecars, embedded, duration)
+    if witness is not None:
+        named = {v.culprit.path for v in verdicts}
+        verdicts += [v for v in witness.verdicts(video, sidecars) if v.culprit.path not in named]
     return _Judged(verdicts, unclear, False, sidecars, duration)
 
 
@@ -308,6 +319,7 @@ def _finding(video: str, verdict: Verdict, duration_s: float | None) -> Agreemen
         duration_s=round(duration_s, 1) if duration_s else None,
         culprit_mtime_ns=token[0],
         culprit_size=token[1],
+        synopsis=verdict.detail,
     )
 
 
@@ -335,6 +347,7 @@ def _judge_with_twins(
     series_of: dict[str, str],
     budget: list[int],
     clean: set[str],
+    witness=None,
 ) -> None:
     """Judge the unattributed videos again, knowing which sidecar is another episode's copy.
 
@@ -350,7 +363,7 @@ def _judge_with_twins(
             if twin:
                 twins[sidecar.path] = twin
         if twins:
-            again = _evidence_for(video, budget, twins, judged.sidecars)
+            again = _evidence_for(video, budget, twins, judged.sidecars, witness)
             if not again.pending:
                 open_videos[video] = again
 
@@ -381,6 +394,7 @@ def audit_language_agreement(
     series_of = {video: key for key, videos in listing.items() for video in videos}
     videos = sorted(series_of)
     scan = AgreementScan()
+    witness = SynopsisWitness()
     budget = [max_extracts]
     results: dict[str, _Judged] = {}
     holders: dict[tuple[str, str], list[str]] = {}
@@ -388,7 +402,7 @@ def audit_language_agreement(
     clean: set[str] = set()  # judged and in agreement: the only valid reference twins
 
     def judge(video: str, sidecars=None) -> None:
-        judged = _evidence_for(video, budget, sidecars=sidecars)
+        judged = _evidence_for(video, budget, sidecars=sidecars, witness=witness)
         if judged.pending:
             scan.pending += 1
             return
@@ -435,7 +449,7 @@ def audit_language_agreement(
     tracks.save_cache()
 
     open_videos = {v: j for v, j in results.items() if j.unclear}
-    _judge_with_twins(open_videos, holders, series_of, budget, clean)
+    _judge_with_twins(open_videos, holders, series_of, budget, clean, witness)
     results.update(open_videos)
     for video in sorted(results):
         judged = results[video]
@@ -545,10 +559,11 @@ def requeue_findings(
     videos = _library_videos_among({video for video, _language in chosen})
     budget = [len(videos) * _REQUEUE_EXTRACTS_PER_VIDEO]
     twins = _twins_of_last_pass(videos, budget)
+    witness = SynopsisWitness()
     paths: dict[tuple[str, str], str] = {}
     for video in videos:
         try:
-            judged = _evidence_for(video, budget, twins.get(video))
+            judged = _evidence_for(video, budget, twins.get(video), witness=witness)
         except Exception as exc:  # noqa: BLE001 — one odd file must not stop the others
             logger.warning("language-agreement audit: skipped %s: %s", video, exc)
             continue
