@@ -21,6 +21,7 @@ import json
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from hashlib import sha256
 
 from sqlalchemy import text as sql
 
@@ -329,7 +330,9 @@ def repair_one(
         # The replay proved the bytes read first; edited since, they are not proven.
         return RepairOutcome(candidate.file_path, "error", "file changed while repairing")
     try:
-        atomic_write_bytes(candidate.file_path, repaired)
+        atomic_write_bytes(
+            candidate.file_path, repaired, expected_sha256=sha256(on_disk).hexdigest()
+        )
     except OSError as exc:
         # One unwritable folder must not end the pass for every other file.
         logger.warning("repair: cannot write %s: %s", candidate.file_path, exc)

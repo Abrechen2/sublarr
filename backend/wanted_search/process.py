@@ -335,6 +335,7 @@ def _retire_replaced_srt(ctx: dict, result, approved: tuple[str, str], keep: str
     the active bytes against the original decision, even with a full bak slot.
     """
     from services.subtitle_versions import backup_before_change
+    from utils.atomic_write import remove_exact
     from utils.file_revision import regular_stat, require_content
 
     item_id = ctx["item_id"]
@@ -350,8 +351,7 @@ def _retire_replaced_srt(ctx: dict, result, approved: tuple[str, str], keep: str
         require_content(backup, digest)
         if not regular_stat(keep).st_size:
             return False
-        require_content(old_srt, digest)
-        os.remove(old_srt)
+        remove_exact(old_srt, digest)
     except OSError as exc:
         # Keep the download even if the previous subtitle cannot be retired.
         logger.warning("Wanted %d: could not retire old SRT %s: %s", item_id, old_srt, exc)

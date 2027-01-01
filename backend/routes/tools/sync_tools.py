@@ -6,7 +6,7 @@ from flask import jsonify, request
 
 from error_utils import internal_error_response
 from routes.tools import bp
-from routes.tools._helpers import _create_backup, _validate_file_path
+from routes.tools._helpers import _create_backup, _save_over_backup, _validate_file_path
 from services.action_log_undo import record_sidecar_change
 from subtitle_encoding import load_subtitle_file
 
@@ -230,7 +230,7 @@ def advanced_sync():
                 for event in in_range:
                     event.start += offset_ms
                     event.end += offset_ms
-                subs.save(abs_path)
+                _save_over_backup(subs, abs_path, bak_path)
                 logger.info(
                     "Chapter-range offset %dms [%d-%d ms] applied to %s (%d events)",
                     offset_ms,
@@ -264,7 +264,7 @@ def advanced_sync():
 
             bak_path = _create_backup(abs_path)
             subs.shift(ms=offset_ms)
-            subs.save(abs_path)
+            _save_over_backup(subs, abs_path, bak_path)
             record_sidecar_change(
                 "timing_adjusted",
                 abs_path,
@@ -304,7 +304,7 @@ def advanced_sync():
 
             bak_path = _create_backup(abs_path)
             apply_speed(subs)
-            subs.save(abs_path)
+            _save_over_backup(subs, abs_path, bak_path)
             record_sidecar_change(
                 "timing_adjusted",
                 abs_path,
@@ -346,7 +346,7 @@ def advanced_sync():
 
             bak_path = _create_backup(abs_path)
             subs.transform_framerate(in_fps, out_fps)
-            subs.save(abs_path)
+            _save_over_backup(subs, abs_path, bak_path)
             record_sidecar_change(
                 "timing_adjusted",
                 abs_path,

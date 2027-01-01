@@ -188,11 +188,11 @@ def test_studio_export_on_share_without_hard_links(client, scene, tmp_path, monk
     media = tmp_path / "episode.mkv"
     media.write_bytes(b"video")
 
-    studio_export._write(target, b"first", lambda: None, True)
+    studio_export._write(target, b"first", lambda: None, None)
     assert target.read_bytes() == b"first"
 
     with pytest.raises(FileExistsError):
-        studio_export._write(target, b"second", lambda: None, True)
+        studio_export._write(target, b"second", lambda: None, None)
     assert target.read_bytes() == b"first"
     assert not list(tmp_path.glob(".studio-*"))
 

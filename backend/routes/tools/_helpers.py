@@ -61,3 +61,14 @@ def _create_backup(file_path: str) -> str:
     if bak_path is None:
         raise OSError(f"Cannot back up missing file: {file_path}")
     return bak_path
+
+
+def _save_over_backup(subs, file_path: str, bak_path: str) -> None:
+    """Write a tool's result whole, and only over what ``bak_path`` holds.
+
+    An edit saved since the backup would be gone without one. Raises ``OSError``.
+    """
+    from utils.atomic_write import atomic_save_subs
+    from utils.file_revision import file_sha256
+
+    atomic_save_subs(subs, file_path, expected_sha256=file_sha256(bak_path))

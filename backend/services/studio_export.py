@@ -1,8 +1,8 @@
 """Write only Studio sidecars beside a resolved video. Never accept a destination path."""
 
+import errno
 import hashlib
 import json
-import os
 import re
 import secrets
 import tempfile
@@ -12,7 +12,7 @@ from threading import Lock
 import pysubs2
 
 from subtitle_tags import valid_tag
-from utils.atomic_write import move_no_replace
+from utils.atomic_write import atomic_write_bytes, move_no_replace, remove_exact
 from utils.file_revision import file_sha256, video_revision
 
 _guard = Lock()
@@ -59,7 +59,7 @@ def _fingerprint(media, target):
     return [_revision(media), _revision(target, sidecar=True)]
 
 
-def _write(target, content, check, new):
+def _write(target, content, check, before):
     with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".studio-", delete=False) as out:
         tmp = Path(out.name)
     try:
@@ -68,10 +68,14 @@ def _write(target, content, check, new):
             raise OSError("Write verification failed")
         tmp.chmod(0o644)
         check()
-        if new:
+        if before is None:
             move_no_replace(str(tmp), str(target))
         else:
-            os.replace(tmp, target)
+            atomic_write_bytes(str(target), content, expected_sha256=before)
+    except OSError as exc:
+        if exc.errno == errno.EBUSY:
+            raise ChangedError from exc
+        raise
     finally:
         tmp.unlink(missing_ok=True)
 
@@ -114,12 +118,12 @@ def export(media, config, body):
                 raise ChangedError
             if info["before"] is None:
                 unchanged(version)
-                target.unlink()
+                remove_exact(str(target), info["after"])
             else:
                 backup = (root / (token + ".bak")).read_bytes()
                 if _digest(backup) != info["before"]:
                     raise ChangedError
-                _write(target, backup, lambda: unchanged(version), False)
+                _write(target, backup, lambda: unchanged(version), current_digest)
             receipt.unlink()
             return {"name": target.name, "restored": True}
         if operation != "save":
@@ -158,7 +162,7 @@ def export(media, config, body):
                 dict(target=str(target), media=version[0], before=before, after=_digest(data))
             )
         )
-        _write(target, data, lambda: unchanged(version), not exists)
+        _write(target, data, lambda: unchanged(version), before)
         return {"name": target.name, "receipt": token}
 
 

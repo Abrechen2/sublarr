@@ -116,8 +116,16 @@ def apply_mods(
         backed_up = find_existing_bak(path) is None
         backup_path = backup_before_change(path)
         from utils.atomic_write import atomic_save_subs
+        from utils.file_revision import file_sha256
 
-        atomic_save_subs(subs, path, format_=fmt, encoding="utf-8")
+        # Only what the backup holds may be replaced, not an edit saved since.
+        atomic_save_subs(
+            subs,
+            path,
+            expected_sha256=file_sha256(backup_path) if backup_path else None,
+            format_=fmt,
+            encoding="utf-8",
+        )
         _record_processing(path, all_changes, trigger)
 
     return ProcessingResult(

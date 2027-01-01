@@ -12,6 +12,7 @@ Threats addressed:
 
 import logging
 import re
+from hashlib import sha256
 
 from ass_lexer import ASSNeedsReviewError, remove_closed_geometry
 
@@ -325,7 +326,7 @@ def sanitize_subtitle_file(path: str) -> bool:
     try:
         from utils.atomic_write import atomic_write_bytes
 
-        atomic_write_bytes(path, cleaned)
+        atomic_write_bytes(path, cleaned, expected_sha256=sha256(original).hexdigest())
     except OSError as exc:
         logger.warning("Could not write sanitized %s: %s", path, exc)
         return False

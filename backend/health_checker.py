@@ -172,6 +172,8 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
     # states become versions. This used to copy2 onto a sibling .bak on every
     # run, overwriting the original with the previous run's result.
     from services.subtitle_versions import backup_before_change
+    from utils.atomic_write import atomic_save_subs
+    from utils.file_revision import file_sha256
 
     backup_path = backup_before_change(file_path)
 
@@ -191,7 +193,9 @@ def apply_fixes(file_path: str, fix_names: list) -> dict:
             counts[name] = count
 
     # Save modified subtitle
-    subs.save(file_path)
+    atomic_save_subs(
+        subs, file_path, expected_sha256=file_sha256(backup_path) if backup_path else None
+    )
 
     # Re-run health check for updated score
     result = run_health_checks(file_path)

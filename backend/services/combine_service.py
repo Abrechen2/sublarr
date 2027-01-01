@@ -14,6 +14,7 @@ requested language is missing.
 
 from __future__ import annotations
 
+import errno
 import logging
 import os
 
@@ -200,6 +201,7 @@ def combine_for_video(
     """
     import security_utils
     from utils.atomic_write import atomic_write_bytes
+    from utils.file_revision import file_sha256
 
     present, missing = resolve_combine_sources(video_path, languages)
     if missing and translate_missing:
@@ -231,7 +233,19 @@ def combine_for_video(
                 507, "The existing combined subtitle could not be backed up; nothing was changed"
             ) from exc
 
-    atomic_write_bytes(out_path, content)
+    try:
+        atomic_write_bytes(
+            out_path,
+            content,
+            replace=backup is not None,
+            expected_sha256=file_sha256(backup) if backup else None,
+        )
+    except OSError as exc:
+        if exc.errno not in (errno.EEXIST, errno.EBUSY):
+            raise
+        raise CombineError(
+            409, "The combined subtitle was changed meanwhile; nothing was overwritten"
+        ) from exc
     _record_combined(out_path, languages[0], fmt, content, video_path)
     if backup:
         _record_replaced(out_path, languages, backup)

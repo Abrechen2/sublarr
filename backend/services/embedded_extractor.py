@@ -29,6 +29,7 @@ import logging
 import os
 import re
 from dataclasses import dataclass
+from hashlib import sha256
 
 from flask import current_app
 
@@ -973,7 +974,7 @@ def _repair_sidecar_file(output_path: str) -> bool:
     repaired = repair_bytes(data, fmt=path.suffix.lstrip(".") or "srt")
     if repaired == data:
         return False
-    atomic_write_bytes(output_path, repaired)
+    atomic_write_bytes(output_path, repaired, expected_sha256=sha256(data).hexdigest())
     return True
 
 

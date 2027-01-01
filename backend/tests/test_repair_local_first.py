@@ -148,11 +148,11 @@ def test_a_file_that_cannot_be_written_fails_alone(app_ctx, mixed):
 
     first = {"seen": False}
 
-    def write(path, data):
+    def write(path, data, **kwargs):
         if not first["seen"]:
             first["seen"] = True
             raise PermissionError(13, "Permission denied", path)
-        atomic_write_bytes(path, data)
+        atomic_write_bytes(path, data, **kwargs)
 
     with (
         patch("utils.atomic_write.atomic_write_bytes", side_effect=write),

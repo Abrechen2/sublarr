@@ -6,7 +6,7 @@ from flask import jsonify, request
 
 from error_utils import internal_error_response
 from routes.tools import bp
-from routes.tools._helpers import _create_backup, _validate_file_path
+from routes.tools._helpers import _create_backup, _save_over_backup, _validate_file_path
 from services.action_log_undo import record_sidecar_change
 from subtitle_encoding import load_subtitle_file
 
@@ -59,7 +59,7 @@ def overlap_fix():
             if subs[i].end > subs[i + 1].start:
                 subs[i].end = subs[i + 1].start - 1
                 fixed += 1
-        subs.save(abs_path)
+        _save_over_backup(subs, abs_path, bak)
     except Exception as exc:
         logger.error("overlap-fix failed for %s: %s", abs_path, exc)
         return internal_error_response("overlap-fix failed")
@@ -121,7 +121,7 @@ def timing_normalize():
                 extended += 1
             elif dur > max_ms:
                 too_long += 1
-        subs.save(abs_path)
+        _save_over_backup(subs, abs_path, bak)
     except Exception as exc:
         logger.error("timing-normalize failed for %s: %s", abs_path, exc)
         return internal_error_response("timing-normalize failed")
@@ -188,7 +188,7 @@ def merge_lines():
                 merged += 1
             new_subs.append(cue)
             i += 1
-        new_subs.save(abs_path)
+        _save_over_backup(new_subs, abs_path, bak)
     except Exception as exc:
         logger.error("merge-lines failed for %s: %s", abs_path, exc)
         return internal_error_response("merge-lines failed")
@@ -260,7 +260,7 @@ def split_lines():
                 )
             split_count += 1
 
-        new_subs.save(abs_path)
+        _save_over_backup(new_subs, abs_path, bak)
     except Exception as exc:
         logger.error("split-lines failed for %s: %s", abs_path, exc)
         return internal_error_response("split-lines failed")

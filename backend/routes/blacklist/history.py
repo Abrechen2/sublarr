@@ -235,7 +235,7 @@ def rollback_history_entry(download_id):
 
         from config import map_path
         from services.sidecar_lookup import matching_sidecars
-        from utils.atomic_write import move_no_replace
+        from utils.atomic_write import move_no_replace, remove_exact
         from utils.file_revision import file_sha256, require_content
 
         try:
@@ -261,8 +261,7 @@ def rollback_history_entry(download_id):
         if current is not None:
             try:
                 require_content(prev_active, previous_digest)
-                require_content(active_path, current)
-                os.remove(active_path)
+                remove_exact(active_path, current)
             except OSError as e:
                 try:
                     require_content(prev_active, previous_digest)

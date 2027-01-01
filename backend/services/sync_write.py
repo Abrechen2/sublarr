@@ -1,6 +1,7 @@
 """One guarded publication step for manual and background synchronization."""
 
 from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 from threading import Lock
 
@@ -67,8 +68,6 @@ class StalePreviewError(RuntimeError):
 
 def preview_key(original: bytes, output: bytes) -> str:
     """Bind the complete input and candidate without retaining either server-side."""
-    from hashlib import sha256
-
     digest = sha256(len(original).to_bytes(8, "big"))
     digest.update(original)
     digest.update(output)
@@ -111,5 +110,5 @@ def publish(
             guard()
         if read_source(source) != original:
             raise RuntimeError("Subtitle changed during backup")
-        atomic_write_bytes(subtitle_path, output)
+        atomic_write_bytes(subtitle_path, output, expected_sha256=sha256(original).hexdigest())
         return backup
