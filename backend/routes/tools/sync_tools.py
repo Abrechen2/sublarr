@@ -5,6 +5,7 @@ import logging
 from flask import jsonify, request
 
 from error_utils import internal_error_response
+from line_loss import describe, refusal, retime_events
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
 from services.action_log_undo import record_sidecar_change
@@ -13,100 +14,35 @@ from subtitle_encoding import load_subtitle_file
 logger = logging.getLogger(__name__)
 
 
-def _sync_preview(subs, apply_fn, operation, **params):
-    """Generate a preview of sync operation on 5 representative events.
+def _sync_preview(subs, change, operation, *, events=None, **params):
+    """Preview of a sync operation on up to 5 representative events (default: all lines).
 
-    Returns before/after timestamps for first, 25%, 50%, 75%, last events.
+    Returns before/after timestamps for first, 25%, 50%, 75%, last events, and
+    the lines the operation would lose.
     """
-    non_comment = [e for e in subs.events if not e.is_comment]
-    if not non_comment:
-        return jsonify({"status": "preview", "operation": operation, "events": []})
+    if events is None:
+        events = [e for e in subs.events if not e.is_comment]
+    n = len(events)
+    indices = sorted({0, n // 4, n // 2, 3 * n // 4, n - 1}) if n else []
+    before = [(events[i].start, events[i].end) for i in indices]
 
-    # Select 5 representative indices
-    n = len(non_comment)
-    indices = sorted(
-        set(
-            [
-                0,
-                max(0, n // 4),
-                max(0, n // 2),
-                max(0, 3 * n // 4),
-                n - 1,
-            ]
-        )
-    )
-
-    # Capture before timestamps
-    before = []
-    for i in indices:
-        e = non_comment[i]
-        before.append({"index": i, "start": e.start, "end": e.end, "text": e.plaintext[:60]})
-
-    # Apply operation
-    apply_fn(subs)
-
-    # Capture after timestamps
-    non_comment_after = [e for e in subs.events if not e.is_comment]
-    preview_events = []
-    for idx, b in enumerate(before):
-        i = b["index"]
-        if i < len(non_comment_after):
-            a = non_comment_after[i]
-            preview_events.append(
-                {
-                    "index": i,
-                    "text": b["text"],
-                    "before": {"start": b["start"], "end": b["end"]},
-                    "after": {"start": a.start, "end": a.end},
-                }
-            )
+    lost = retime_events(subs, change)
 
     return jsonify(
         {
             "status": "preview",
             "operation": operation,
-            "events": preview_events,
+            "events": [
+                {
+                    "index": i,
+                    "text": events[i].plaintext[:60],
+                    "before": {"start": start, "end": end},
+                    "after": {"start": events[i].start, "end": events[i].end},
+                }
+                for i, (start, end) in zip(indices, before, strict=True)
+            ],
+            **describe(lost),
             **params,
-        }
-    )
-
-
-def _chapter_range_preview(in_range_events, offset_ms: int, cr_start: int, cr_end: int):
-    """Build a preview response showing before/after timing for chapter-range events."""
-    if not in_range_events:
-        return jsonify(
-            {
-                "status": "preview",
-                "operation": "offset",
-                "offset_ms": offset_ms,
-                "chapter_range": {"start_ms": cr_start, "end_ms": cr_end},
-                "events": [],
-            }
-        )
-
-    # Sample up to 5 representative events
-    n = len(in_range_events)
-    indices = sorted({0, n // 4, n // 2, 3 * n // 4, n - 1})
-    sampled = [in_range_events[i] for i in indices]
-
-    events = []
-    for ev in sampled:
-        events.append(
-            {
-                "index": in_range_events.index(ev),
-                "text": (ev.plaintext or "")[:60],
-                "before": {"start": ev.start, "end": ev.end},
-                "after": {"start": ev.start + offset_ms, "end": ev.end + offset_ms},
-            }
-        )
-
-    return jsonify(
-        {
-            "status": "preview",
-            "operation": "offset",
-            "offset_ms": offset_ms,
-            "chapter_range": {"start_ms": cr_start, "end_ms": cr_end},
-            "events": events,
         }
     )
 
@@ -178,6 +114,8 @@ def advanced_sync():
           description: File outside media_path
         404:
           description: File not found
+        422:
+          description: Lines would end before the start of the video and be lost (lost_count, lost_lines); nothing was changed
         500:
           description: Processing error
     """
@@ -223,13 +161,25 @@ def advanced_sync():
                     e for e in subs.events if not e.is_comment and cr_start <= e.start < cr_end
                 ]
 
-                if preview:
-                    return _chapter_range_preview(in_range, offset_ms, cr_start, cr_end)
+                def shift_range():
+                    for event in in_range:
+                        event.start += offset_ms
+                        event.end += offset_ms
 
+                if preview:
+                    return _sync_preview(
+                        subs,
+                        shift_range,
+                        operation,
+                        events=in_range,
+                        offset_ms=offset_ms,
+                        chapter_range={"start_ms": cr_start, "end_ms": cr_end},
+                    )
+
+                lost = retime_events(subs, shift_range)
+                if lost:
+                    return jsonify(refusal(lost)), 422
                 bak_path = _create_backup(abs_path)
-                for event in in_range:
-                    event.start += offset_ms
-                    event.end += offset_ms
                 subs.save(abs_path)
                 logger.info(
                     "Chapter-range offset %dms [%d-%d ms] applied to %s (%d events)",
@@ -257,13 +207,16 @@ def advanced_sync():
                     }
                 )
 
-            if preview:
-                return _sync_preview(
-                    subs, lambda s: s.shift(ms=offset_ms), operation, offset_ms=offset_ms
-                )
+            def shift_all():
+                subs.shift(ms=offset_ms)
 
+            if preview:
+                return _sync_preview(subs, shift_all, operation, offset_ms=offset_ms)
+
+            lost = retime_events(subs, shift_all)
+            if lost:
+                return jsonify(refusal(lost)), 422
             bak_path = _create_backup(abs_path)
-            subs.shift(ms=offset_ms)
             subs.save(abs_path)
             record_sidecar_change(
                 "timing_adjusted",
@@ -294,16 +247,18 @@ def advanced_sync():
             if not (0.5 <= speed_factor <= 2.0):
                 return jsonify({"error": "speed_factor must be between 0.5 and 2.0"}), 400
 
-            def apply_speed(s):
-                for event in s.events:
+            def apply_speed():
+                for event in subs.events:
                     event.start = round(event.start / speed_factor)
                     event.end = round(event.end / speed_factor)
 
             if preview:
                 return _sync_preview(subs, apply_speed, operation, speed_factor=speed_factor)
 
+            lost = retime_events(subs, apply_speed)
+            if lost:
+                return jsonify(refusal(lost)), 422
             bak_path = _create_backup(abs_path)
-            apply_speed(subs)
             subs.save(abs_path)
             record_sidecar_change(
                 "timing_adjusted",
@@ -335,17 +290,22 @@ def advanced_sync():
             if in_fps <= 0 or out_fps <= 0:
                 return jsonify({"error": "in_fps and out_fps must be positive"}), 400
 
+            def convert_framerate():
+                subs.transform_framerate(in_fps, out_fps)
+
             if preview:
                 return _sync_preview(
                     subs,
-                    lambda s: s.transform_framerate(in_fps, out_fps),
+                    convert_framerate,
                     operation,
                     in_fps=in_fps,
                     out_fps=out_fps,
                 )
 
+            lost = retime_events(subs, convert_framerate)
+            if lost:
+                return jsonify(refusal(lost)), 422
             bak_path = _create_backup(abs_path)
-            subs.transform_framerate(in_fps, out_fps)
             subs.save(abs_path)
             record_sidecar_change(
                 "timing_adjusted",

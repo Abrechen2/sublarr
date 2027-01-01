@@ -437,10 +437,17 @@ export interface ChapterList {
 
 export interface SyncPreviewEvent {
   index: number
-  before_start: string
-  before_end: string
-  after_start: string
-  after_end: string
+  text: string
+  /** Milliseconds. */
+  before: { start: number; end: number }
+  after: { start: number; end: number }
+}
+
+/** A line a timing change would push out of the video (old times, ms). */
+export interface LostLine {
+  index: number
+  start: number
+  end: number
   text: string
 }
 
@@ -451,9 +458,12 @@ export interface SyncResult {
 }
 
 export interface SyncPreviewResult {
-  preview: SyncPreviewEvent[]
+  status: 'preview'
   operation: string
-  total_events: number
+  events: SyncPreviewEvent[]
+  lost_count: number
+  /** The first lines only; `lost_count` covers all. */
+  lost_lines: LostLine[]
 }
 
 export interface AutoSyncResult {

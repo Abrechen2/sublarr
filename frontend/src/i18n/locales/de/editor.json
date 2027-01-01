@@ -187,7 +187,9 @@
     "no_events": "Keine Vorschau-Ereignisse verfügbar.",
     "preview_label": "Vorschau: {{operation}}",
     "sample_events": "{{count}} Beispiel-Ereignisse",
-    "text_col": "Text"
+    "text_col": "Text",
+    "lost_one": "{{count}} Zeile ginge verloren, das Anwenden wird abgelehnt:",
+    "lost_other": "{{count}} Zeilen gingen verloren, das Anwenden wird abgelehnt:"
   },
   "comparison": {
     "loading": "Vergleich wird geladen...",
@@ -259,7 +261,9 @@
     "chapter_preview_failed": "Kapitel-Vorschau fehlgeschlagen",
     "chapter_sync_applied": "Kapitel-Sync erfolgreich angewendet",
     "chapter_sync_failed": "Kapitel-Sync fehlgeschlagen",
-    "title": "Timing synchronisieren"
+    "title": "Timing synchronisieren",
+    "lines_lost_one": "{{count}} Zeile läge danach komplett vor dem Videostart und ginge verloren. Es wurde nichts geändert.",
+    "lines_lost_other": "{{count}} Zeilen lägen danach komplett vor dem Videostart und gingen verloren. Es wurde nichts geändert."
   },
   "cue_list": {
     "collapsed": "Cue-Liste eingeklappt — über die Toolbar wieder einblenden",

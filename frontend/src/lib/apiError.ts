@@ -16,6 +16,12 @@ export function httpStatus(error: unknown): number | undefined {
   return (error as { cause?: { response?: { status?: number } } })?.cause?.response?.status
 }
 
+/** How many subtitle lines a refused timing change would have lost (code `LINES_LOST`). */
+export function lostLineCount(error: unknown): number {
+  const count = (error as { response?: { data?: { lost_count?: unknown } } })?.response?.data?.lost_count
+  return typeof count === 'number' ? count : 0
+}
+
 export function apiErrorMessage(error: unknown, fallback: string): string {
   const body = (error as { response?: { data?: unknown } })?.response?.data
 
