@@ -1147,3 +1147,144 @@ def test_an_owner_is_not_named_when_two_candidates_fit(library):
     _episode(library, "Show - S02E03", {"de.ass": _ass(21)})
     (group,) = audit.scan_duplicate_dialogue().groups
     assert group.undecided is True
+
+
+def _season_rows(size):
+    return [{"seasonNumber": 1, "episodeNumber": n} for n in range(1, size + 1)]
+
+
+def test_season_sizes_identify_all_copies_and_one_owner(library):
+    shared = _ass(81, header="Show S01E16")
+    owner = _episode(library, "Show S01E16", {"de.ass": shared})
+    copies = [
+        _episode(library, f"Show S02E{number:02}", {"de.ass": shared})
+        for number in [*range(1, 19), 20, 21, 25, 26]
+    ]
+    for video in [owner, *copies]:
+        _download(video, "de", "Show S01E16")
+    with (
+        patch("sonarr_client.get_sonarr_client") as client,
+        patch("services.language_agreement_audit._embedded_by_language", return_value={}),
+        patch("subtitle_plausibility.video_duration_s", return_value=None),
+    ):
+        sonarr = client.return_value
+        sonarr.list_series.return_value = []
+        sonarr.get_episodes.return_value = _season_rows(26)
+        (group,) = audit.scan_duplicate_dialogue(rank_embedded=True).groups
+        assert {m.video for m in group.members if m.flagged} == set(copies)
+        assert [m.video for m in group.members if m.likely_owner] == [owner]
+        assert all(m.provenance == "mismatch" for m in group.members if m.flagged)
+        assert len(audit.acting_paths([group], 2)) == len(copies)
+        assert audit.acting_paths([group], 3) == []
+        sonarr.get_episodes.assert_called_once_with(1)
+        # Recheck the quorum with fresh data. With 11 earlier episodes, E05 might fit.
+        sonarr.get_episodes.return_value = _season_rows(11)
+        path = library / "Show S02E05.de.ass"
+        assert audit.requeue_paths([str(path)], min_witnesses=2) == 0
+        assert path.read_bytes() == shared
+        assert sonarr.get_episodes.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("episode", "rows"),
+    [
+        ("S02E05", _season_rows(11)),
+        ("S02E05-E06", _season_rows(10)),
+        ("S03E05", _season_rows(26)),  # season 2 missing
+        ("S02E05", _season_rows(26)[1:]),  # incomplete numbering
+        (
+            "S02E05",
+            _season_rows(26)
+            + [{"seasonNumber": 2, "episodeNumber": 5, "absoluteEpisodeNumber": 16}],
+        ),
+        ("S02E05", None),
+    ],
+)
+def test_a_possible_absolute_number_is_not_a_foreign_vote(library, episode, rows):
+    _episode(library, "Show S01E16", {"de.ass": _ass(82)})
+    video = _episode(library, f"Show {episode}", {"de.ass": _ass(82)})
+    _download(video, "de", "Show S01E16")
+    with patch("sonarr_client.get_sonarr_client") as client:
+        sonarr = client.return_value
+        sonarr.list_series.return_value = []
+        if rows is None:
+            sonarr.get_episodes.side_effect = TimeoutError
+        else:
+            sonarr.get_episodes.return_value = rows
+        (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.undecided
+    assert next(m for m in group.members if m.video == video).provenance == "unknown"
+    assert not any(m.likely_owner for m in group.members)
+
+
+def test_same_series_id_uses_each_instances_numbering(library):
+    from unittest.mock import Mock
+
+    listing = {}
+    clients = {}
+    for name, size in (("Main", 26), ("Other", 11)):
+        owner = _episode(library, f"{name} S01E16", {"de.ass": _ass(83)})
+        video = _episode(library, f"{name} S02E05", {"de.ass": _ass(83)})
+        _download(video, "de", "Show S01E16")
+        listing[f"{'' if name == 'Main' else name}|sonarr|7"] = [owner, video]
+        clients[name] = Mock()
+        clients[name].get_episodes.return_value = _season_rows(size)
+    with (
+        patch("services.instance_scope.default_instance_name", return_value="Main"),
+        patch("config.get_sonarr_instances", return_value=[{"name": n} for n in reversed(clients)]),
+        patch("sonarr_client.get_sonarr_client", side_effect=clients.__getitem__),
+    ):
+        groups = audit._scan(listing, None, 100).groups
+    assert {m.video: m.provenance for g in groups for m in g.members if m.episode == "S02E05"} == {
+        str(library / "Main S02E05.mkv"): "mismatch",
+        str(library / "Other S02E05.mkv"): "unknown",
+    }
+
+
+@pytest.mark.parametrize("recorded", [True, False])
+def test_an_old_download_does_not_vote_against_a_replacement(library, recorded):
+    from db.models.cleanup import SubtitleHash
+
+    _episode(library, "Show S01E01", {"de.ass": _ass(84)})
+    video = _episode(library, "Show S01E02", {"de.ass": _ass(84)})
+    _download(video, "de", "Show S01E01")
+    path = library / "Show S01E02.de.ass"
+    if recorded:
+        db.session.add(
+            SubtitleHash(
+                file_path=str(path),
+                content_hash="x",
+                file_size=1,
+                format="ass",
+                last_scanned=datetime.now(UTC),
+                download_output_sha="a" * 64,
+            )
+        )
+        db.session.commit()
+    else:
+        later = path.stat().st_mtime + 3600
+        os.utime(path, (later, later))
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.undecided
+    assert next(m for m in group.members if m.video == video).provenance == "unknown"
+
+
+def test_a_bare_number_does_not_hide_a_cross_format_owner(library):
+    _episode(library, "Show S01E13", {"de.srt": _srt(85)})
+    for n in (2, 3, 5, 7, 9, 10, 11, 12, 13):
+        video = _episode(library, f"Show S02E{n:02}", {"de.ass": _ass(85)})
+        _download(video, "de", "Show - 13 [720p]")
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert not group.undecided and len(group.members) == 9
+    assert all(m.flagged and "S01E13" in m.evidence[0]["detail"] for m in group.members)
+    assert audit.acting_paths([group], 1) == []
+
+
+@pytest.mark.parametrize("series", ["|standalone|7", "|folder|show", "Removed|sonarr|7"])
+def test_missing_instance_never_borrows_the_default_series(series):
+    with (
+        patch("config.get_sonarr_instances", return_value=[{"name": "Main"}]),
+        patch("sonarr_client.get_sonarr_client") as client,
+    ):
+        assert audit.SeriesNumbering(series).may_be_absolute(2, [5], {16})
+        client.assert_not_called()

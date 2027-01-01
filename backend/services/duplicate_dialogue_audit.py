@@ -45,9 +45,14 @@ import logging
 import os
 import re
 import threading
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING
 
+from services.duplicate_dialogue_numbering import SeriesNumbering
 from services.library_videos import library_videos
+
+if TYPE_CHECKING:
+    from db.models.providers import SubtitleDownload
 
 logger = logging.getLogger(__name__)
 
@@ -206,7 +211,7 @@ class DuplicateMember:
     #: How well the lines fall where the video's own embedded track speaks (the
     #: language-agreement lift); None when the video has no usable embedded track.
     embedded_lift: float | None = None
-    #: The embedded track says this member belongs to its video and another does not.
+    #: The witnesses or a single matching release among mismatches identify this video.
     likely_owner: bool = False
     #: What the cheap witnesses (other-language sidecar, runtime, header, embedded track)
     #: said about this member, as ``{kind, verdict, detail}``; empty when none could tell.
@@ -451,13 +456,12 @@ class _Entry:
 
 def _provenance_rows(
     videos: set[str], languages: set[str]
-) -> dict[tuple[str, str], tuple[str, str, str]]:
-    """``{(video, language): (source, release, filename)}`` from the newest download of each."""
+) -> dict[tuple[str, str], SubtitleDownload]:
+    """The newest download for each video and language, including non-provider rows."""
     from db.models.providers import SubtitleDownload
     from extensions import db
-    from services.wrong_episode_audit import _winner
 
-    out: dict[tuple[str, str], tuple[str, str, str]] = {}
+    out: dict[tuple[str, str], SubtitleDownload] = {}
     ordered = sorted(videos)
     for start in range(0, len(ordered), _LOAD_CHUNK):
         chunk = ordered[start : start + _LOAD_CHUNK]
@@ -468,30 +472,48 @@ def _provenance_rows(
         )
         for row in rows:
             key = (row.file_path, row.language)
-            if key in out:
-                continue
-            filename, release = _winner(row.decision_log_json)
-            source = row.source or "provider"
-            out[key] = (source, release, filename)
+            out.setdefault(key, row)
     return out
 
 
-def _provenance(video: str, names: tuple[str, ...]) -> str:
+def _history_names(row: SubtitleDownload | None, sidecar: str) -> tuple[str, ...]:
+    """Only let a provider release vote for the sidecar it actually wrote."""
+    from services.wrong_episode_audit import (
+        _replaced_since_download,
+        _rewritten_after,
+        _sidecar_for,
+        _winner,
+    )
+
+    if row is None or (row.source or "provider") != "provider":
+        return ()
+    filename, release = _winner(row.decision_log_json)
+    if (
+        not (filename or release)
+        or _sidecar_for(row.file_path, row.language, row.format) != sidecar
+    ):
+        return ()
+    if _rewritten_after(row) or _replaced_since_download(row, sidecar):
+        return ()
+    return release, filename
+
+
+def _provenance(video: str, names: tuple[str, ...], numbering: SeriesNumbering) -> str:
     """Whether the release names say this video's episode: match, mismatch or unknown."""
     from providers.episode_gate import parse_claims
-    from services.wrong_episode_audit import _may_be_absolute
 
-    numbering = _numbering(video)
+    video_numbers = _numbering(video)
     names = tuple(n for n in names if n)
-    if numbering is None or not names:
+    if video_numbers is None or not names:
         return "unknown"
-    season, episodes = numbering
+    season, episodes = video_numbers
     claims = [parse_claims(name) for name in names]
     claimed = [(s, eps) for c in claims for s, eps in c.season_episodes]
     if claimed:
         if any(s == season and set(eps) & set(episodes) for s, eps in claimed):
             return "match"
-        if _may_be_absolute(season, episodes[0], *names):
+        s01 = {n for s, eps in claimed if s == 1 for n in eps}
+        if numbering.may_be_absolute(season, episodes, s01):
             return "unknown"
         return "mismatch"
     if any(set(c.bare) & set(episodes) for c in claims):
@@ -686,7 +708,7 @@ def _same_video(entries: list[_Entry]) -> bool:
     return len(lengths) <= 1
 
 
-def _witnesses(member: DuplicateMember, language: str):
+def _witnesses(member: DuplicateMember, language: str, numbering: SeriesNumbering):
     """The cheap witnesses' answers for one member (see ``duplicate_dialogue_evidence``)."""
     from services import duplicate_dialogue_evidence as ev
     from services import language_agreement_audit as agree
@@ -702,7 +724,9 @@ def _witnesses(member: DuplicateMember, language: str):
     for item in (
         ev.sibling_evidence(starts, siblings),
         ev.runtime_evidence(starts, video_duration_s(member.video)),
-        ev.header_evidence(member.sidecar, lambda names: _provenance(member.video, names)),
+        ev.header_evidence(
+            member.sidecar, lambda names: _provenance(member.video, names, numbering)
+        ),
     ):
         if item is not None:
             found.append(item)
@@ -716,7 +740,10 @@ def _witnesses(member: DuplicateMember, language: str):
 
 
 def _rank_by_witnesses(
-    members: list[DuplicateMember], language: str, decided_before: bool = False
+    members: list[DuplicateMember],
+    language: str,
+    numbering: SeriesNumbering,
+    decided_before: bool = False,
 ) -> tuple[list[DuplicateMember], bool]:
     """Let every witness vote; the group is decided when they separate owner from strangers.
 
@@ -728,7 +755,7 @@ def _rank_by_witnesses(
     """
     from services import duplicate_dialogue_evidence as ev
 
-    votes = {m.sidecar: _witnesses(m, language) for m in members}
+    votes = {m.sidecar: _witnesses(m, language, numbering) for m in members}
     if decided_before:  # the download history already decided: only record the witnesses
         return [
             DuplicateMember(
@@ -791,11 +818,12 @@ def _build_groups(
     videos = {e.video for c in candidates for e in c[2]}
     downloads = _provenance_rows(videos, languages)
     groups = []
+    by_series: dict[str, SeriesNumbering] = {}
     for language, fmt, entries, similarity, series in candidates:
+        numbering = by_series.setdefault(series, SeriesNumbering(series))
         members = []
         for entry in entries:
-            source, release, filename = downloads.get((entry.video, language), ("", "", ""))
-            names = (release, filename) if (source or "provider") == "provider" else ()
+            names = _history_names(downloads.get((entry.video, language)), entry.sidecar)
             members.append(
                 DuplicateMember(
                     video=entry.video,
@@ -804,8 +832,8 @@ def _build_groups(
                     modified_at=entry.modified_at,
                     size_bytes=entry.size_bytes,
                     sha256=entry.fingerprint.sha256,
-                    provenance=_provenance(entry.video, names),
-                    release=release or filename,
+                    provenance=_provenance(entry.video, names, numbering),
+                    release=next(filter(None, names), ""),
                     flagged=False,
                 )
             )
@@ -839,7 +867,20 @@ def _build_groups(
                     )
                     for m in ranked
                 ]
-            ranked, undecided = _rank_by_witnesses(ranked, language, decided_before=not undecided)
+            ranked, undecided = _rank_by_witnesses(
+                ranked, language, numbering, decided_before=not undecided
+            )
+        # A single matching release is a useful owner hint only when every other
+        # member contradicts its video. Never turn this hint into an extra vote.
+        if not undecided and sum(m.flagged for m in ranked) == len(ranked) - 1:
+            ranked = [
+                replace(m, likely_owner=True)
+                if not m.flagged
+                and m.provenance == "match"
+                and not any(e["verdict"] == "foreign" for e in m.evidence)
+                else m
+                for m in ranked
+            ]
         exact = len({e.fingerprint.digest for e in entries}) == 1
         groups.append(
             DuplicateGroup(

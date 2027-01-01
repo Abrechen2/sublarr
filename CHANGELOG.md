@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   knows the sizes of the earlier seasons, `S01E<n>` saved for a later season is left alone only
   when n is the episode's absolute number, so `S01E16` saved for S02E05 of a show with a
   26-episode season 1 is reported instead of skipped.
+- **The duplicate-dialogue audit checks absolute numbering in release names and subtitle headers.**
+  When Sonarr rules out an absolute number, the audit flags the copies and highlights the one
+  matching episode if every other copy is misplaced. A replaced or unverified file no longer
+  gets a vote from its old download.
 - **The synopsis check finds a subtitle saved for the wrong season.** A season 1 file beside season 2
   is now compared with the season before as well, and identical copies of one file count as one
   piece of evidence instead of tripping the "scorer failed" guard. The finding names the season
