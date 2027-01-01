@@ -14,6 +14,7 @@ import logging
 import os
 import re
 import threading
+import time
 from datetime import UTC
 
 from utils.file_revision import file_sha256
@@ -239,6 +240,37 @@ def settle_pending_moves() -> int:
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning("sidecar move: pending moves not settled: %s", exc)
     return settled
+
+
+# Longer than the grace period for a process on another host: a recreated container
+# has a new hostname, so at its start nobody can tell yet that the old one is gone.
+_SETTLE_ROUNDS = 12
+_SETTLE_EVERY_S = 60
+
+
+def settle_leftovers() -> None:
+    """Finish or take back what a dead process left half done. Never raises."""
+    from utils.atomic_write import recover_interrupted_moves
+
+    recover_interrupted_moves()
+    settle_pending_moves()
+
+
+def settle_leftovers_after_start(app) -> None:
+    """Settle leftovers now, and again until every older process counts as gone."""
+
+    def again() -> None:
+        for _ in range(_SETTLE_ROUNDS):
+            time.sleep(_SETTLE_EVERY_S)
+            try:
+                with app.app_context():
+                    settle_leftovers()
+            except Exception:  # the next round looks again
+                logger.exception("Recovery of interrupted file moves failed")
+
+    with app.app_context():
+        settle_leftovers()
+    threading.Thread(target=again, name="settle-leftovers", daemon=True).start()
 
 
 _NOT_MOVED = "not_moved"

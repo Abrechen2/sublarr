@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 
 from services.action_undo_kinds import PLANNERS, UndoPlan, UndoRefusedError
 from services.background_tasks import submit_background
+from services.sidecar_move import settle_leftovers
 
 logger = logging.getLogger(__name__)
 
@@ -54,15 +55,6 @@ class _Row:
     instance_name: str | None
     subject_title: str | None
     status: str | None
-
-
-def _settle_leftovers() -> None:
-    """What a crash left half done is finished or taken back before anyone judges it."""
-    from services.sidecar_move import settle_pending_moves
-    from utils.atomic_write import recover_interrupted_moves
-
-    recover_interrupted_moves()
-    settle_pending_moves()
 
 
 def _load(row_id: int) -> _Row:
@@ -128,7 +120,7 @@ def _finish(row: _Row) -> int | None:
 
 def preflight(row_id: int) -> dict:
     """Whether the entry can be undone now, without changing anything."""
-    _settle_leftovers()
+    settle_leftovers()
     try:
         row = _load(row_id)
         with _lock:
@@ -172,7 +164,7 @@ def _run(plan: UndoPlan, row: _Row) -> int | None:
 
 def undo(row_id: int, app) -> tuple[int, dict]:
     """Undo one entry. Returns (HTTP status, body); raises ``UndoRefusedError``."""
-    _settle_leftovers()
+    settle_leftovers()
     row = _load(row_id)
     _check_entry(row)
     _claim(row_id)

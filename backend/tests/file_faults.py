@@ -23,8 +23,13 @@ def dying(real):
             os._exit(47)
         return real(*args, **kwargs)
     return call
-for name in ("rename", "replace", "remove", "unlink"):
+for name in ("rename", "replace", "remove", "unlink", "fsync"):
     setattr(os, name, dying(getattr(os, name)))
+import builtins
+real_open = builtins.open
+def dying_open(file, mode="r", *args, **kwargs):
+    return (dying(real_open) if "x" in mode else real_open)(file, mode, *args, **kwargs)
+builtins.open = dying_open
 def no_link(*args, **kwargs):
     raise OSError(95, "share cannot link")
 os.link = no_link if sys.argv.pop(1) == "nolink" else dying(os.link)

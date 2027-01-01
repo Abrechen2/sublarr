@@ -865,12 +865,9 @@ def create_app(testing=False):
 
             try:
                 # Before any scan looks at the files a crash left between two names.
-                from services.sidecar_move import settle_pending_moves
-                from utils.atomic_write import recover_interrupted_moves
+                from services.sidecar_move import settle_leftovers_after_start
 
-                recover_interrupted_moves()
-                with app.app_context():
-                    settle_pending_moves()
+                settle_leftovers_after_start(app)
             except Exception:
                 logger.exception("Recovery of interrupted file moves failed")
 

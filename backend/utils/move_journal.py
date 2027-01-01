@@ -10,6 +10,10 @@ take it back (``atomic_write.recover_interrupted_moves``).
 One small JSON file per move, in ``<config_dir>/moves``: local and persistent,
 while the library can be a share that is slow to walk. A note that cannot be
 written stops the move, the file is then still in its place.
+
+Where the share cannot link, a new name is filled by copying. ``claimed`` notes
+which file we created for that, with its inode: only that note makes a partial
+copy ours. Equal contents never do, another program may have saved them.
 """
 
 from __future__ import annotations
@@ -23,9 +27,14 @@ import tempfile
 import threading
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
+
+try:
+    import fcntl
+except ImportError:  # Windows: one process, the lock inside it is enough
+    fcntl = None
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +43,7 @@ logger = logging.getLogger(__name__)
 PARK_PREFIX = ".sublarr_parked_"
 
 _NOTE_SUFFIX = ".json"
+_COPY = "copy"
 # Another container sharing the library cannot be asked whether it still runs.
 _FOREIGN_HOST_GRACE_S = 10 * 60
 
@@ -123,11 +133,38 @@ def noted(kind: str, files: list[dict], **extra) -> Iterator[None]:
     it stays and the next recovery deals with it. Raises ``OSError`` before the
     block runs when the note cannot be written.
     """
+    note = {"kind": kind, "owner": current_owner(), "files": files, **extra}
+    with _kept_while(note, lambda: any(os.path.lexists(f["parked"]) for f in files)):
+        yield
+
+
+def claimed(source: str, dst: str, created: os.stat_result):
+    """Note that we just created ``dst`` and are copying ``source`` into it.
+
+    Stays behind only while a parked ``source`` does: until then the recovery may
+    have to know that ``dst`` is ours.
+    """
+    note = {
+        "kind": _COPY,
+        "owner": current_owner(),
+        "source": source,
+        "dst": dst,
+        "file": [created.st_dev, created.st_ino],
+    }
+    return _kept_while(note, lambda: is_parked(source))
+
+
+def is_parked(path: str) -> bool:
+    return os.path.basename(path).startswith(PARK_PREFIX) and os.path.lexists(path)
+
+
+@contextmanager
+def _kept_while(note: dict, unfinished: Callable[[], bool]) -> Iterator[None]:
+    """Write ``note`` for the block; afterwards drop it unless ``unfinished()``."""
     note_id = uuid.uuid4().hex
     directory = _journal_dir()
     os.makedirs(directory, exist_ok=True)
     path = os.path.join(directory, note_id + _NOTE_SUFFIX)
-    note = {"kind": kind, "owner": current_owner(), "files": files, **extra}
     with _active_lock:
         _active.add(note_id)
     try:
@@ -135,7 +172,7 @@ def noted(kind: str, files: list[dict], **extra) -> Iterator[None]:
         try:
             yield
         finally:
-            if not any(os.path.lexists(f["parked"]) for f in files):
+            if not unfinished():
                 forget(path)
     finally:
         with _active_lock:
@@ -164,14 +201,36 @@ def forget(path: str) -> None:
         logger.warning("move journal: could not remove %s: %s", path, exc)
 
 
-def interrupted() -> list[tuple[str, dict]]:
-    """``(note path, note)`` of every move nobody is working on any more."""
+@contextmanager
+def only_recovery() -> Iterator[bool]:
+    """False while another process (the worker container) settles the same notes."""
+    fd = None
+    try:
+        if fcntl is not None:
+            with contextlib.suppress(OSError):
+                fd = os.open(_journal_dir(), os.O_RDONLY)
+        if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                yield False
+                return
+            except OSError as exc:  # a config folder on a share without locks
+                logger.debug("move journal: no lock: %s", exc)
+        yield True
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def interrupted() -> tuple[list[tuple[str, dict]], list[tuple[str, dict]]]:
+    """``(note path, note)`` of every move, and of every copy, nobody works on any more."""
     directory = _journal_dir()
     try:
         names = sorted(n for n in os.listdir(directory) if n.endswith(_NOTE_SUFFIX))
     except OSError:
-        return []
-    found = []
+        return [], []
+    moves, copies = [], []
     for name in names:
         with _active_lock:
             if name.removesuffix(_NOTE_SUFFIX) in _active:
@@ -194,12 +253,18 @@ def interrupted() -> list[tuple[str, dict]]:
             continue
         owner = note.get("owner")
         if owner == current_owner() or owner_is_gone(owner, written_at):
-            found.append((path, note))
-    return found
+            (copies if note["kind"] == _COPY else moves).append((path, note))
+    return moves, copies
 
 
 def _valid(note: object) -> bool:
-    files = note.get("files") if isinstance(note, dict) else None
+    if not isinstance(note, dict) or not isinstance(note.get("kind"), str):
+        return False
+    if note["kind"] == _COPY:
+        return isinstance(note.get("file"), list) and all(
+            isinstance(note.get(k), str) for k in ("source", "dst")
+        )
+    files = note.get("files")
     return (
         isinstance(files, list)
         and bool(files)

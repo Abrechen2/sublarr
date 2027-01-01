@@ -7,6 +7,7 @@ import threading
 import time
 from hashlib import sha256
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 
@@ -132,12 +133,22 @@ def test_two_workers_moving_one_file_leave_one_file(library, journal):
     assert not src.exists()
 
 
+def _recover_later(folder):
+    """Recover now, and once more when a file created by the crash counts as abandoned."""
+    recover_interrupted_moves()
+    for path in folder.iterdir():
+        if path.stat().st_size == 0:
+            os.utime(path, (time.time() - 120,) * 2)
+    recover_interrupted_moves()
+
+
 _MOVE = """
 from utils import move_journal
 move_journal._journal_dir = lambda: sys.argv[1]
 from utils.atomic_write import move_no_replace
 move_no_replace(sys.argv[2], sys.argv[3], companions=((sys.argv[2] + ".q", sys.argv[3] + ".q"),))
 """
+_SINGLE_MOVE = _MOVE.replace(', companions=((sys.argv[2] + ".q", sys.argv[3] + ".q"),)', "")
 _REPLACE = """
 from hashlib import sha256
 from utils import move_journal
@@ -145,6 +156,15 @@ move_journal._journal_dir = lambda: sys.argv[1]
 from utils.atomic_write import atomic_write_bytes
 atomic_write_bytes(sys.argv[2], b"new", expected_sha256=sha256(b"old").hexdigest())
 """
+
+
+def _crash_while_parked(journal, src, dst, links=True):
+    """Kill a move at the first step that leaves the file under its hidden name only."""
+    step = 1
+    while src.exists():
+        assert run_and_crash(_SINGLE_MOVE, journal, src, dst, before_call=step, links=links)
+        step += 1
+    assert not dst.exists()
 
 
 @_LINKS
@@ -156,7 +176,7 @@ def test_a_move_killed_at_any_step_is_finished_or_taken_back(library, journal, l
         src.write_bytes(b"file")
         Path(f"{src}.q").write_bytes(b"quality")
         crashed = run_and_crash(_MOVE, journal, src, dst, before_call=step, links=links)
-        recover_interrupted_moves()
+        _recover_later(library)
 
         names = sorted(p.name for p in library.iterdir())
         assert names in (["a.srt", "a.srt.q"], ["b.srt", "b.srt.q"]), step
@@ -172,7 +192,7 @@ def test_a_replacement_killed_at_any_step_leaves_one_whole_file(library, journal
     for step in range(1, 40):
         path.write_bytes(b"old")
         crashed = run_and_crash(_REPLACE, journal, path, before_call=step, links=links)
-        recover_interrupted_moves()
+        _recover_later(library)
         assert path.read_bytes() in (b"old", b"new"), step
         assert not [p for p in _hidden(library) if p.name.startswith(move_journal.PARK_PREFIX)]
         if not crashed:
@@ -189,17 +209,9 @@ def test_a_file_whose_place_was_taken_after_a_crash_is_listed_in_the_trash(
     monkeypatch.setattr(get_settings(), "media_path", str(library), raising=False)
     src, dst = library / "a.de.srt", library / "b.de.srt"
     src.write_bytes(b"file")
-    assert run_and_crash(
-        _MOVE.replace(', companions=((sys.argv[2] + ".q", sys.argv[3] + ".q"),)', ""),
-        journal,
-        src,
-        dst,
-        before_call=2,
-    )
+    _crash_while_parked(journal, src, dst)
     src.write_bytes(b"new download")
 
-    # Only a crash before the new name existed leaves the file without a place.
-    dst.unlink(missing_ok=True)
     recover_interrupted_moves()
 
     assert src.read_bytes() == b"new download"
@@ -241,3 +253,154 @@ def test_nothing_moves_when_the_note_cannot_be_written(library, tmp_path, monkey
     with pytest.raises(OSError):
         move_no_replace(str(src), str(library / "b.srt"))
     assert [p.name for p in library.iterdir()] == ["a.srt"]
+
+
+# ── whose file is at the target ──────────────────────────────────────────────
+
+_FIRST_CUE = b"1\n00:00:01,000 --> 00:00:02,000\nHello.\n\n"
+_BOTH_CUES = _FIRST_CUE + b"2\n00:00:03,000 --> 00:00:04,000\nBye.\n\n"
+
+
+@_LINKS
+@pytest.mark.parametrize("theirs", [_FIRST_CUE, _BOTH_CUES, b""], ids=["start", "same", "empty"])
+def test_a_file_another_worker_created_at_the_target_stays(library, journal, links, theirs):
+    """Looking like our copy, or like the start of it, does not make a file ours."""
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(_BOTH_CUES)
+    real_rename = os.rename
+
+    def worker_is_faster(a, b):
+        real_rename(a, b)
+        if str(a) == str(src):
+            dst.write_bytes(theirs)
+
+    share = contextlib.nullcontext() if links else share_without_links()
+    with share, patch("os.rename", worker_is_faster), pytest.raises(FileExistsError):
+        move_no_replace(str(src), str(dst))
+    assert dst.read_bytes() == theirs
+    assert src.read_bytes() == _BOTH_CUES
+    assert _hidden(library) == [] and list(journal.iterdir()) == []
+
+
+@_LINKS
+def test_a_file_created_at_the_target_after_a_crash_stays(library, journal, links):
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(_BOTH_CUES)
+    _crash_while_parked(journal, src, dst, links=links)
+    dst.write_bytes(_FIRST_CUE)
+    recover_interrupted_moves()
+    assert dst.read_bytes() == _FIRST_CUE and src.read_bytes() == _BOTH_CUES
+    assert _hidden(library) == [] and list(journal.iterdir()) == []
+
+
+_DIES_WHILE_COPYING = """
+import os, shutil
+def half(reader, writer, *_):
+    writer.write(reader.read(20))
+    writer.flush()
+    os._exit(47)
+shutil.copyfileobj = half
+"""
+
+
+def test_a_half_written_copy_is_removed_by_its_claim(library, journal):
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(_BOTH_CUES)
+    run_and_crash(
+        _DIES_WHILE_COPYING + _SINGLE_MOVE, journal, src, dst, before_call=99, links=False
+    )
+    assert dst.read_bytes() == _BOTH_CUES[:20] and not src.exists()
+    assert recover_interrupted_moves() == 1
+    assert [p.name for p in library.iterdir()] == ["a.srt"]
+    assert src.read_bytes() == _BOTH_CUES and list(journal.iterdir()) == []
+
+
+def test_a_half_written_copy_replaced_after_the_crash_is_kept_in_the_trash(
+    library, journal, monkeypatch
+):
+    """The name was ours, the file under it may be another one: nothing is destroyed."""
+    from config import get_settings
+
+    monkeypatch.setattr(get_settings(), "media_path", str(library), raising=False)
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(_BOTH_CUES)
+    run_and_crash(
+        _DIES_WHILE_COPYING + _SINGLE_MOVE, journal, src, dst, before_call=99, links=False
+    )
+    incoming = library / "incoming"
+    incoming.write_bytes(_FIRST_CUE)
+    os.replace(incoming, dst)
+    assert recover_interrupted_moves() == 1
+    assert src.read_bytes() == _BOTH_CUES
+    (kept,) = (library / ".sublarr_trash").rglob("b.srt")
+    assert kept.read_bytes() == _FIRST_CUE
+
+
+_DISK_FULL = """
+import errno, shutil
+def full(*_):
+    raise OSError(errno.ENOSPC, "disk full")
+shutil.copyfileobj = full
+"""
+
+
+def test_a_file_put_back_on_a_full_disk_survives_a_crash_at_any_step(library, journal):
+    """The empty file that claims the old name never ends up as the subtitle."""
+    src, dst = library / "a.srt", library / "b.srt"
+    program = _DISK_FULL + _SINGLE_MOVE.replace(
+        "move_no_replace(sys.argv[2]",
+        "import contextlib\nwith contextlib.suppress(OSError):\n    move_no_replace(sys.argv[2]",
+    )
+    for step in range(1, 60):
+        for path in library.iterdir():
+            path.unlink()
+        src.write_bytes(_BOTH_CUES)
+        crashed = run_and_crash(program, journal, src, dst, before_call=step, links=False)
+        _recover_later(library)
+        assert {p.name: p.read_bytes() for p in library.iterdir()} == {"a.srt": _BOTH_CUES}, step
+        if not crashed:
+            break
+    assert step > 8 and not crashed
+    assert list(journal.iterdir()) == []
+
+
+def test_only_one_process_settles_the_notes(library, journal):
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(b"file")
+    _crash_while_parked(journal, src, dst)
+    with move_journal.only_recovery() as alone:
+        assert alone
+        assert recover_interrupted_moves() == 0 and not src.exists()
+    assert recover_interrupted_moves() == 1 and src.read_bytes() == b"file"
+
+
+def test_notes_of_a_recreated_container_are_settled_after_the_start(library, journal, monkeypatch):
+    """A new container has a new hostname; only time tells that the old one is gone."""
+    from flask import Flask
+
+    from services import sidecar_move
+
+    parked = library / (move_journal.PARK_PREFIX + "0" * 32)
+    parked.write_bytes(b"file")
+    journal.mkdir()
+    note = journal / "note.json"
+    entry = {"src": str(library / "a.srt"), "parked": str(parked), "identity": _digest(b"file")}
+    owner = {"host": "old-container", "pid": 1, "started": "1"}
+    note.write_text(json.dumps({"kind": "move", "owner": owner, "files": [entry]}))
+    now, finished = [time.time()], threading.Event()
+
+    def sleep(seconds):
+        now[0] += seconds
+        if now[0] - start > sidecar_move._SETTLE_ROUNDS * sidecar_move._SETTLE_EVERY_S - 1:
+            finished.set()
+
+    start = now[0]
+    monkeypatch.setattr(sidecar_move, "settle_pending_moves", lambda: 0)
+    monkeypatch.setattr(sidecar_move.time, "sleep", sleep)
+    monkeypatch.setattr(move_journal.time, "time", lambda: now[0])
+    sidecar_move.settle_leftovers_after_start(Flask(__name__))
+    assert finished.wait(10)
+    for thread in threading.enumerate():
+        if thread.name == "settle-leftovers":
+            thread.join(10)
+    assert (library / "a.srt").read_bytes() == b"file" and not parked.exists()
