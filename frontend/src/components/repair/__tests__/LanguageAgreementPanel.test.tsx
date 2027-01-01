@@ -117,7 +117,7 @@ describe('LanguageAgreementPanel', () => {
           evidence: ['synopsis_names_other_episode'],
           language_a: 'en', language_b: 'en', culprit: '/tv/Show/Show - S01E05.en.srt',
           sidecar_a: '/tv/Show/Show - S01E05.en.srt', sidecar_b: '', source_b: 'sidecar',
-          stream_b: null, synopsis: { episode: 6, own: 0.4, other: 3.25 },
+          stream_b: null, synopsis: { season: 1, episode: 6, own: 0.4, other: 3.25 },
         }),
       ]),
     );
@@ -126,7 +126,7 @@ describe('LanguageAgreementPanel', () => {
     expect(screen.getByText('repair.language_agreement.evidence.synopsis_names_other_episode')).toBeTruthy();
     expect(
       screen.getByText(
-        'repair.language_agreement.against_synopsis:{"episode":6,"other":"3.25","own":"0.40"}',
+        'repair.language_agreement.against_synopsis:{"episode":"S01E06","other":"3.25","own":"0.40"}',
       ),
     ).toBeTruthy();
     expect(screen.queryByText(/against_sidecar/)).toBeNull();

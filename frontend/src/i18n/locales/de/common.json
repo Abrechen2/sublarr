@@ -1690,7 +1690,7 @@
       "sync_hint": "Der Inhalt passt, nur die Zeiten sind verschoben: „Auto-Sync“ im Untertitel-Menü der Folge behebt das ohne neue Suche.",
       "against_embedded": "Verglichen mit der eingebetteten Spur ({{language}})",
       "against_sidecar": "Verglichen mit {{file}}",
-      "against_synopsis": "Verglichen mit den Inhaltsangaben der Staffel: passt zu Folge {{episode}} (Wert {{other}}, gegenüber {{own}} für die eigene)",
+      "against_synopsis": "Verglichen mit den Inhaltsangaben der Staffel: passt zu {{episode}} (Wert {{other}}, gegenüber {{own}} für die eigene)",
       "twin_of": "derselbe Dialog liegt bei {{file}}",
       "evidence": {
         "embedded_disagrees": "passt zu keiner eingebetteten Spur",

@@ -2,33 +2,33 @@
  * One sidecar the language-agreement audit names: the file, what kind of fault
  * it is, what it was held against and the evidence that names it.
  */
-import { StudioLink } from '@/components/shared/StudioLink'
-import { useTranslation } from 'react-i18next'
-import type { AgreementFinding } from '@/api/system/repair'
+import { StudioLink } from '@/components/shared/StudioLink';
+import { useTranslation } from 'react-i18next';
+import type { AgreementFinding } from '@/api/system/repair';
 
 interface Props {
-  finding: AgreementFinding
-  checked: boolean
-  onToggle: () => void
+  finding: AgreementFinding;
+  checked: boolean;
+  onToggle: () => void;
 }
 
-const fileName = (path?: string) => (path ?? '').split('/').pop() ?? ''
+const fileName = (path?: string) => (path ?? '').split('/').pop() ?? '';
 
 export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) {
-  const { t } = useTranslation('common')
-  const name = fileName(finding.culprit)
-  const misaligned = finding.kind === 'misaligned'
+  const { t } = useTranslation('common');
+  const name = fileName(finding.culprit);
+  const misaligned = finding.kind === 'misaligned';
   // A synopsis finding has no second file: side B is the season's synopses.
-  const synopsis = finding.synopsis
+  const synopsis = finding.synopsis;
   const reference = synopsis
     ? t('repair.language_agreement.against_synopsis', {
-        episode: synopsis.episode,
+        episode: `S${String(synopsis.season).padStart(2, '0')}E${String(synopsis.episode).padStart(2, '0')}`,
         other: synopsis.other.toFixed(2),
         own: synopsis.own.toFixed(2),
       })
     : finding.source_b === 'embedded'
       ? t('repair.language_agreement.against_embedded', { language: finding.language_b })
-      : t('repair.language_agreement.against_sidecar', { file: fileName(finding.sidecar_b) })
+      : t('repair.language_agreement.against_sidecar', { file: fileName(finding.sidecar_b) });
   return (
     <li className="rounded-md border border-border p-2 space-y-1.5">
       <div className="flex items-start gap-2 break-all">
@@ -57,7 +57,7 @@ export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) 
               })
             : t('repair.language_agreement.kind_wrong_episode_or_content')}
         </span>
-        {finding.evidence.map((code) => (
+        {finding.evidence.map(code => (
           <span
             key={code}
             className="rounded px-1.5 py-0.5 text-[10px] font-medium bg-accent-bg text-accent"
@@ -76,5 +76,5 @@ export function LanguageAgreementFinding({ finding, checked, onToggle }: Props) 
         <p className="pl-6 text-[11px] text-muted">{t('repair.language_agreement.sync_hint')}</p>
       )}
     </li>
-  )
+  );
 }
