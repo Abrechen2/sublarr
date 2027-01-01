@@ -62,6 +62,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A manual upload replaces every spelling of the language** (`.de`, `.ger`) in one step, and can be
   undone in the activity log.
 
+- **Moving, undoing, trashing and restoring subtitles never loses a file that changed meanwhile.**
+  The file is set aside first, checked, and only then moved or replaced, also on shares without hard
+  links. A move that a crash or restart interrupts is finished or taken back on the next start.
+- **Every file is listed in the trash before it moves there**, so a full disk or a restart in the
+  middle of a large clean-up leaves nothing unlisted. After a partial restore only the files still
+  in the trash stay listed.
+- **Undoing several changes in a row works.** An older version is removed only after the new change
+  is recorded, and a failed undo no longer costs one.
+- **Undo is refused when the video was renamed**, instead of putting the subtitle where no video is
+  and losing it to the next scan.
+- **Delete and blacklist blocks only what was really deleted**, handles forced and hearing-impaired
+  files, and says when nothing could be blocked.
+- **Failed restores and deletes are shown as errors**, and the trash shows the right language for
+  forced and hearing-impaired files.
+
 ## [2.1.1] - 2026-12-31
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
