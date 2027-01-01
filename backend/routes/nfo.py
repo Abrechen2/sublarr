@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 def _get_series_path_for_nfo(series_id: int) -> str | None:
     """Return the local filesystem path for a series, or None if not found."""
+    from arr_errors import ArrUnavailableError, outages_raise
+
     try:
         from routes._instance import SERIES, request_instance
         from services.media_ids import resolve_series_ref
@@ -39,7 +41,8 @@ def _get_series_path_for_nfo(series_id: int) -> str | None:
 
             standalone = get_standalone_series(ref.id)
             return (standalone or {}).get("folder_path") or None
-        series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
+        with outages_raise():
+            series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
         if not series:
             return None
         raw_path = series.get("path", "")
@@ -48,6 +51,8 @@ def _get_series_path_for_nfo(series_id: int) -> str | None:
         from config import map_path
 
         return map_path(raw_path)
+    except ArrUnavailableError:
+        raise
     except Exception as exc:
         logger.warning("NFO export: could not resolve series path for id=%s: %s", series_id, exc)
         return None

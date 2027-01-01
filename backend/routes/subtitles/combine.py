@@ -123,6 +123,7 @@ def combine_batch():
     combined independently; a missing language for one item is reported as
     ``skipped`` (not a hard failure of the whole batch).
     """
+    from arr_errors import ArrUnavailableError
     from services.combine_service import combine_for_video
     from services.trash_locations import media_paths
 
@@ -143,7 +144,13 @@ def combine_batch():
     results: list[dict] = []
 
     def _run(item_type: str, item_id: int, resolver):
-        video_path, _err = resolver(item_id)
+        try:
+            video_path, _err = resolver(item_id)
+        except ArrUnavailableError:
+            # Items already combined must stay in the answer.
+            reason = "Sonarr or Radarr is not reachable"
+            results.append({"type": item_type, "id": item_id, "status": "failed", "error": reason})
+            return
         if video_path is None:
             results.append(
                 {"type": item_type, "id": item_id, "status": "failed", "error": "video not found"}

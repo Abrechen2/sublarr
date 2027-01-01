@@ -77,13 +77,16 @@ def list_series_subtitles(series_id: int):
 
     client = get_sonarr_client(request_instance(SERIES))
 
-    episode_files = client.get_episode_files_by_series(series_id)
+    from arr_errors import outages_raise
+
+    with outages_raise():
+        episode_files = client.get_episode_files_by_series(series_id)
+        episodes_raw = (client.get_episodes(series_id) or []) if episode_files else []
     if not episode_files:
         return jsonify({"subtitles": {}}), 200
 
     # Build file_id -> sonarr_episode_id map so results are keyed by episode ID
     # (frontend uses ep.id = Sonarr episode ID, not episode file ID)
-    episodes_raw = client.get_episodes(series_id) or []
     file_id_to_ep_id: dict[int, int] = {
         ep["episodeFileId"]: ep["id"]
         for ep in episodes_raw

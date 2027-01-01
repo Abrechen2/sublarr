@@ -32,8 +32,10 @@ def resolve_episode_video_path(ep_id: int, instance: str | None = None) -> str |
 
     Standalone paths are only returned when they are a video file inside the
     owning series folder (``services.standalone_library``); no remote-path
-    mapping applies to local standalone media.
+    mapping applies to local standalone media. Raises ``ArrUnavailableError`` (503)
+    when Sonarr did not answer.
     """
+    from arr_errors import outages_raise
     from config import map_path
     from services.standalone_episode import resolve_standalone_episode_file
 
@@ -44,7 +46,8 @@ def resolve_episode_video_path(ep_id: int, instance: str | None = None) -> str |
 
     client = get_sonarr_client(instance)
     if client is not None:
-        raw_path = client.get_episode_file_path(ep_id)
+        with outages_raise():
+            raw_path = client.get_episode_file_path(ep_id)
         if not raw_path:
             return None
         video_path = map_path(raw_path)

@@ -341,6 +341,7 @@ def get_series_detail(series_id):
 
     from sqlalchemy import bindparam, text
 
+    from arr_errors import outages_raise
     from config import get_settings, map_path
     from db import get_db
     from db.profiles import get_default_profile, get_series_profile
@@ -362,7 +363,8 @@ def get_series_detail(series_id):
     instance = request_instance(SERIES)
     sonarr = get_sonarr_client(instance)
 
-    series = sonarr.get_series_by_id(series_id)
+    with outages_raise():
+        series = sonarr.get_series_by_id(series_id)
     if not series:
         return jsonify({"error": "Series not found"}), 404
 
@@ -387,8 +389,9 @@ def get_series_detail(series_id):
     # Get all episodes + episode files in parallel
     # /episode?seriesId=X does NOT include episodeFile details in Sonarr v3,
     # so we fetch /episodefile?seriesId=X separately to get paths and mediaInfo.
-    episodes_raw = sonarr.get_episodes(series_id)
-    ep_file_map = sonarr.get_episode_files_by_series(series_id)  # fileId -> file info
+    with outages_raise():  # an outage in between must not show a series without episodes
+        episodes_raw = sonarr.get_episodes(series_id)
+        ep_file_map = sonarr.get_episode_files_by_series(series_id)  # fileId -> file info
 
     # Build episodeId -> file info mapping via episodeFileId on each episode
     ep_id_to_file: dict = {}
