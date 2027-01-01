@@ -417,7 +417,7 @@ def _call(g, tool, args):
                     file=Path(x.sidecar).name,
                     language=x.language,
                     reason=x.reason,
-                    manual=x.format_changed,
+                    manual=x.format_changed or x.unverified,
                 )
                 for x in scan_wrong_episodes(language or None, paths=paths)[:limit]
             ],

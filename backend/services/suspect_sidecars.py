@@ -130,7 +130,11 @@ def _flagged_paths(file_path: str, added_at: datetime) -> list[tuple[str, _Flag]
 
 
 def record_processed_download(path: str, original: bytes) -> None:
-    """Retain the input only when immediate postprocessing changed the bytes."""
+    """Record the bytes the download finished with; keep the input only when postprocessing changed it.
+
+    The output digest lets a later audit tell the downloaded file from a replacement
+    without a clock, which a restore or a copy makes useless.
+    """
     from sqlalchemy import update
 
     from db.models.cleanup import SubtitleHash
@@ -138,15 +142,16 @@ def record_processed_download(path: str, original: bytes) -> None:
 
     before = hashlib.sha256(original).hexdigest()
     after = _file_digest(path)
-    if not after or before == after:
+    if not after:
         return
+    # One pair describes one download: an unchanged one clears an older download's input.
+    values = {
+        "download_output_sha": after,
+        "download_input_sha": before if before != after else None,
+    }
     # Keep save bookkeeping isolated from the calling writer's session.
     with db.engine.begin() as conn:
-        conn.execute(
-            update(SubtitleHash)
-            .where(SubtitleHash.file_path == path)
-            .values(download_input_sha=before, download_output_sha=after)
-        )
+        conn.execute(update(SubtitleHash).where(SubtitleHash.file_path == path).values(**values))
 
 
 def _flag_line(sidecar: str, expected_sha256: str | None = None) -> str:

@@ -10,7 +10,11 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { RotateCcw, SearchX } from 'lucide-react';
-import { requeueWrongEpisodes, scanWrongEpisodes } from '@/api/system/repair';
+import {
+  requeueWrongEpisodes,
+  scanWrongEpisodes,
+  type WrongEpisodeFinding,
+} from '@/api/system/repair';
 import { ConfirmModal } from '@/components/shared/ConfirmModal';
 
 export function WrongEpisodePanel({ language }: { language: string }) {
@@ -29,10 +33,13 @@ export function WrongEpisodePanel({ language }: { language: string }) {
     enabled: false,
   });
 
-  const selected = (scan?.findings ?? [])
-    .filter(f =>
-      f.format_changed ? !!f.converted && unticked.has(f.sidecar) : !unticked.has(f.sidecar)
-    );
+  // A converted file that was not opted in cannot be picked at all; a converted or unverified
+  // one is ticked only by a deliberate choice.
+  const blocked = (f: WrongEpisodeFinding) => !!f.format_changed && !f.converted
+  const optIn = (f: WrongEpisodeFinding) => !!f.format_changed || !!f.unverified
+  const ticked = (f: WrongEpisodeFinding) =>
+    !blocked(f) && (optIn(f) ? unticked.has(f.sidecar) : !unticked.has(f.sidecar))
+  const selected = (scan?.findings ?? []).filter(ticked);
   const picked = selected.map(f => f.sidecar);
 
   const requeue = useMutation({
@@ -124,12 +131,8 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                       <input
                         type="checkbox"
                         className="mt-0.5"
-                        disabled={f.format_changed && !f.converted}
-                        checked={
-                          f.format_changed
-                            ? !!f.converted && unticked.has(f.sidecar)
-                            : !unticked.has(f.sidecar)
-                        }
+                        disabled={blocked(f)}
+                        checked={ticked(f)}
                         onChange={() => toggle(f.sidecar)}
                         aria-label={f.sidecar.split('/').pop()}
                       />
@@ -141,6 +144,11 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                           {f.format_changed && (
                             <span className="block text-warning">
                               {f.converted ? t('studio.convertedOptIn') : t('studio.converted')}
+                            </span>
+                          )}
+                          {f.unverified && (
+                            <span className="block text-warning">
+                              {t('repair.wrong_episode.unverified')}
                             </span>
                           )}
                         </span>

@@ -423,15 +423,18 @@ def _touch_sidecar(video: str, when_offset_s: float, fmt: str = "ass") -> str:
     return sidecar
 
 
-def test_a_sidecar_replaced_after_the_download_is_not_flagged(library):
-    # azuretek (GitHub #272): a file swapped in by another tool is judged by a release
-    # that never produced it; seven episodes "won with" one S01E16 release.
+def test_a_sidecar_newer_than_the_download_is_shown_but_unverified(library):
+    # GitHub #272: a file swapped in by another tool is judged by a release that never
+    # produced it. A clock cannot prove that (a restore stamps a thousand files with one
+    # day), so the finding stays visible, flagged, and no bulk run acts on it.
     video = _download(library, "Show - S01E05", "Show - S01E16 [WEB-DL 1080p]")
-    assert len(scan_wrong_episodes()) == 1  # control: the unreplaced file is flagged
+    (control,) = scan_wrong_episodes()
+    assert control.unverified is False
 
     _touch_sidecar(video, 3600)
 
-    assert scan_wrong_episodes() == []
+    (finding,) = scan_wrong_episodes()
+    assert finding.unverified is True
 
 
 def test_a_sidecar_written_by_the_download_pipeline_is_still_flagged(library):

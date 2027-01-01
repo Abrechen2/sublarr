@@ -572,3 +572,59 @@ def test_quarantine_covers_pipeline_input_only_for_exact_output(app_ctx, tmp_pat
         )
     path.write_bytes(b"later edit")
     assert flagged().download_input is None
+
+
+def test_an_unchanged_download_still_records_its_output_digest(app_ctx, tmp_path):
+    from datetime import UTC, datetime
+
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    path = tmp_path / "Episode.de.srt"
+    path.write_bytes(b"as downloaded")
+    db.session.add(
+        SubtitleHash(
+            file_path=str(path),
+            content_hash="test",
+            language="de",
+            format="srt",
+            file_size=13,
+            last_scanned=datetime.now(UTC),
+        )
+    )
+    db.session.commit()
+
+    suspect_sidecars.record_processed_download(str(path), b"as downloaded")
+
+    row = db.session.query(SubtitleHash).filter_by(file_path=str(path)).one()
+    assert row.download_output_sha == suspect_sidecars._file_digest(str(path))
+    assert row.download_input_sha is None  # nothing was changed, so no input is kept
+
+
+def test_an_unchanged_download_clears_the_input_of_an_earlier_processed_one(app_ctx, tmp_path):
+    from datetime import UTC, datetime
+
+    from db.models.cleanup import SubtitleHash
+    from extensions import db
+
+    path = tmp_path / "Episode.de.srt"
+    path.write_bytes(b"processed")
+    db.session.add(
+        SubtitleHash(
+            file_path=str(path),
+            content_hash="test",
+            language="de",
+            format="srt",
+            file_size=9,
+            last_scanned=datetime.now(UTC),
+        )
+    )
+    db.session.commit()
+    suspect_sidecars.record_processed_download(str(path), b"original")  # changed the bytes
+    path.write_bytes(b"next download")
+    suspect_sidecars.record_processed_download(str(path), b"next download")  # left them alone
+
+    db.session.expire_all()
+    row = db.session.query(SubtitleHash).filter_by(file_path=str(path)).one()
+    assert row.download_output_sha == suspect_sidecars._file_digest(str(path))
+    assert row.download_input_sha is None

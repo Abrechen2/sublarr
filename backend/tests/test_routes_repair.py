@@ -131,13 +131,13 @@ def test_wrong_episodes_requeue_runs_in_the_background(client):
         patch("services.wrong_episode_audit.scan_wrong_episodes", return_value=[normal, converted]),
         patch(
             "services.wrong_episode_audit.requeue_findings",
-            side_effect=lambda findings: done.set() or len(findings),
+            side_effect=lambda findings, **kw: done.set() or len(findings),
         ) as requeue,
     ):
         rv = client.post("/api/v1/repair/wrong-episodes/requeue", json={})
         assert rv.status_code == 202
         assert done.wait(5)
-        requeue.assert_called_once_with([normal])
+        requeue.assert_called_once_with([normal], allow_unverified=False)  # bulk: no unverified
 
 
 def test_wrong_episodes_requeue_takes_only_the_picked_sidecars(client):
@@ -148,7 +148,8 @@ def test_wrong_episodes_requeue_takes_only_the_picked_sidecars(client):
     taken = []
     found = [SimpleNamespace(sidecar="/a.de.srt"), SimpleNamespace(sidecar="/b.de.srt")]
 
-    def _requeue(findings):
+    def _requeue(findings, **kw):
+        taken.append(kw)
         taken.extend(f.sidecar for f in findings)
         done.set()
         return len(findings)
@@ -160,7 +161,7 @@ def test_wrong_episodes_requeue_takes_only_the_picked_sidecars(client):
         rv = client.post("/api/v1/repair/wrong-episodes/requeue", json={"sidecars": ["/b.de.srt"]})
         assert rv.status_code == 202
         assert done.wait(5)
-    assert taken == ["/b.de.srt"]
+    assert taken == [{"allow_unverified": False}, "/b.de.srt"]  # no digest, no unverified file
 
 
 def test_wrong_episodes_requeue_rejects_a_malformed_selection(client):
@@ -209,7 +210,8 @@ def test_wrong_episode_requeue_only_accepts_the_bytes_the_user_selected(client):
     with (
         patch("services.wrong_episode_audit.scan_wrong_episodes", return_value=[a, b]),
         patch(
-            "services.wrong_episode_audit.requeue_findings", side_effect=lambda rows: done.set()
+            "services.wrong_episode_audit.requeue_findings",
+            side_effect=lambda rows, **kw: done.set(),
         ) as run,
     ):
         rv = client.post(
@@ -221,4 +223,4 @@ def test_wrong_episode_requeue_only_accepts_the_bytes_the_user_selected(client):
         )
         assert rv.status_code == 202
         assert done.wait(5)
-        run.assert_called_once_with([b])
+        run.assert_called_once_with([b], allow_unverified=True)

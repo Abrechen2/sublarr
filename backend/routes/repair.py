@@ -209,7 +209,10 @@ def requeue_wrong_episodes():
                     ]
                 else:
                     findings = [f for f in findings if not f.format_changed]
-                requeue_findings(findings)
+                # An unverified file is acted on only by a pick bound to the bytes the user saw.
+                requeue_findings(
+                    findings, allow_unverified=picked is not None and digests is not None
+                )
         except Exception as exc:  # noqa: BLE001 — a background thread must log, not die silently
             logger.exception("wrong-episode requeue failed: %s", exc)
         finally:

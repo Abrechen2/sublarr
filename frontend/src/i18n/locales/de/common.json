@@ -1717,6 +1717,7 @@
       "confirm_button": "Verschieben und neu suchen"
     },
     "wrong_episode": {
+      "unverified": "Die Datei ist neuer als der Download, und nichts belegt, dass es noch die heruntergeladene ist. Nur nach eigener Prüfung der Untertitel anhaken.",
       "title": "Untertitel einer anderen Folge",
       "intro": "Untertitel, die vor der Folgenprüfung gespeichert wurden, gehören manchmal zu einer anderen Folge – etwa die zwölfte Folge der ersten Staffel bei S02E12. Die Suche sieht gespeicherte Untertitel nie wieder an. Hier werden sie anhand des Release-Namens gefunden. Erneut suchen sperrt den Untertitel nur für diese Folge, verschiebt die Datei in den Untertitel-Papierkorb (dort lässt sie sich wiederherstellen) und startet eine neue Suche. Nennt das Release eine andere Folge derselben Staffel im selben Ordner, die in dieser Sprache noch keinen Untertitel hat, wird die Datei stattdessen zu dieser Folge verschoben (im Verlauf rückgängig zu machen).",
       "scan": "Prüfen",

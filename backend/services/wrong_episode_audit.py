@@ -51,6 +51,9 @@ class WrongEpisodeFinding:
     named_episode: int | None = None
     #: SHA-256 of the sidecar when the audit read it: a repair acts only on that very file.
     sidecar_sha: str | None = None
+    #: The file is newer than the download and no recorded hash proves it is still the
+    #: downloaded one. Reported, but only a deliberate pick acts on it (never a bulk run).
+    unverified: bool = False
 
     @property
     def identity(self):
@@ -405,8 +408,14 @@ def _rewritten_after(row) -> bool:
 _WRITE_TOLERANCE = timedelta(minutes=10)
 
 
-def _replaced_since_download(row, sidecar: str) -> bool:
-    """Whether the sidecar on disk is no longer the file this download wrote.
+def _replaced_since_download(row, sidecar: str) -> str:
+    """``"replaced"``, ``"unverified"`` or ``""``: is the file on disk still the download's?
+
+    ``"replaced"``: a recorded hash of the download's bytes differs, which proves it.
+    ``"unverified"``: no hash was recorded and the file is newer than the download. A
+    clock cannot tell a replacement from a restore, a copy or a media-server touch (one
+    prod library had a thousand files stamped with one day), so the finding is shown
+    but never acted on in bulk.
 
     A file replaced by another tool, by hand or through another application
     carries no Sublarr record, so the release the download won with describes a
@@ -421,7 +430,7 @@ def _replaced_since_download(row, sidecar: str) -> bool:
     try:
         written = datetime.fromtimestamp(os.stat(sidecar).st_mtime, UTC)
     except OSError:
-        return False
+        return ""
     trusted_at = _aware(row.downloaded_at)
     origin = _latest_origin(row.file_path, row.language)
     # A resync from before this download says nothing about the file this download wrote.
@@ -437,8 +446,8 @@ def _replaced_since_download(row, sidecar: str) -> bool:
     )
     if recorded and not resynced:
         # The bytes the pipeline finished with: no clock needed.
-        return _file_digest(sidecar) != recorded
-    return written > trusted_at + _WRITE_TOLERANCE
+        return "replaced" if _file_digest(sidecar) != recorded else ""
+    return "unverified" if written > trusted_at + _WRITE_TOLERANCE else ""
 
 
 def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisodeFinding | None:
@@ -453,12 +462,10 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
     if not (filename or release):
         return None
     sidecar = _sidecar_for(row.file_path, row.language, row.format)
-    if (
-        sidecar is None
-        or is_suspect_sidecar(sidecar)
-        or _rewritten_after(row)
-        or _replaced_since_download(row, sidecar)
-    ):
+    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row):
+        return None
+    changed = _replaced_since_download(row, sidecar)
+    if changed == "replaced":
         return None
 
     season, episodes = numbering
@@ -530,6 +537,7 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
         reason=reason,
         named_episode=_named_episode(season, episodes, filename, release),
         sidecar_sha=_file_digest(sidecar),
+        unverified=changed == "unverified",
     )
 
 
@@ -564,13 +572,18 @@ def _still_the_scanned_file(finding: WrongEpisodeFinding) -> bool:
     return bool(finding.sidecar_sha) and _file_digest(finding.sidecar) == finding.sidecar_sha
 
 
-def requeue_findings(findings: list[WrongEpisodeFinding]) -> int:
-    """Move each finding into the episode it names, else quarantine it; returns the count handled."""
+def requeue_findings(findings: list[WrongEpisodeFinding], *, allow_unverified: bool = False) -> int:
+    """Move each finding into the episode it names, else quarantine it; returns the count handled.
+
+    An unverified finding is acted on only when the caller says the user picked it.
+    """
     from services.sidecar_move import move_wrong_sidecar
     from services.suspect_sidecars import quarantine_wrong_sidecar, requeue_videos
 
     quarantined = []
     for finding in findings:
+        if finding.unverified and not allow_unverified:
+            continue
         if not _still_the_scanned_file(finding):
             logger.info(
                 "wrong-episode audit: %s changed since the scan, left alone", finding.sidecar

@@ -85,7 +85,7 @@ def test_replacement_between_scan_and_repair_is_preserved(library):  # noqa: F81
     sidecar.write_text(replacement)
     later = sidecar.stat().st_mtime + 3600
     os.utime(sidecar, (later, later))
-    assert scan_wrong_episodes() == []  # A fresh check sees the external write.
+    assert [f.unverified for f in scan_wrong_episodes()] == [True]  # A fresh check sees the write.
     assert requeue_findings(findings) == 0
     assert sidecar.read_text() == replacement
 
