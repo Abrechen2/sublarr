@@ -231,13 +231,15 @@ def test_cross_drive_move_retains_source_on_late_in_place_target_change(tmp_path
     src.write_bytes(b"old")
 
     def rewrite(*_args, **_kwargs):
+        if not dst.exists():  # only once it has its name
+            return
         st = dst.stat()
         dst.write_bytes(b"new")
         os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
 
     with (
         patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")),
-        patch("utils.atomic_write.shutil.copystat", side_effect=rewrite),
+        patch("utils.atomic_write.move_journal.fsync_dir", side_effect=rewrite),
         pytest.raises(OSError),
     ):
         move_no_replace(str(src), str(dst))

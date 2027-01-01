@@ -119,13 +119,18 @@ _running_lock = threading.Lock()
 _running: set[int] = set()
 
 
+class UndoNotRecordedError(Exception):
+    """The activity log took no entry, so there would be no way back: nothing moved."""
+
+
 def move_wrong_sidecar(finding) -> str | None:
     """Move the finding's sidecar into its episode; returns the new path, None when not moved.
 
     The subtitle is blocked for the video it left, like a quarantine. The action-log
     row with the undo is written first, as ``pending``, and gets its outcome after
-    the move: without a row there is no way back, so nothing moves. Never raises:
-    the caller falls back to the trash when this returns None.
+    the move: without a row there is no way back, so nothing moves and
+    ``UndoNotRecordedError`` tells the caller to leave the file where it is. After any
+    other failure this returns None, and the caller falls back to the trash.
     """
     from services.suspect_sidecars import _blacklist_for, _download_vouching_for, invalidate_cache
 
@@ -157,6 +162,8 @@ def move_wrong_sidecar(finding) -> str | None:
             destination,
         )
         return destination
+    except UndoNotRecordedError:
+        raise
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning("wrong-episode audit: move of %s failed: %s", finding.sidecar, exc)
         return None
@@ -190,8 +197,7 @@ def _move_recorded(finding, destination: str, language: str) -> bool:
             undo_ref=finding.sidecar,
         )
         if row_id is None:
-            logger.warning("wrong-episode audit: %s stays, no undo possible", finding.sidecar)
-            return False
+            raise UndoNotRecordedError(finding.sidecar)
         _running.add(row_id)
     moved = False
     try:

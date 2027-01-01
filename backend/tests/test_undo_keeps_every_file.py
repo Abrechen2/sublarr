@@ -145,11 +145,10 @@ def test_a_subtitle_is_not_moved_when_its_undo_cannot_be_recorded(client, media,
             "db.repositories.activity.ActivityLogRepository.insert",
             side_effect=OSError("database unavailable"),
         ):
-            wrong_episode_audit.requeue_findings(findings)
+            assert wrong_episode_audit.requeue_findings(findings) == 0
     assert not (folder / "Show - S01E06.de.ass").exists()
-    # It went the usual way instead, and that one is listed.
-    (batch,) = client.get("/api/v1/trash").get_json()["sidecar_batches"]
-    assert batch["files"] == [str(folder / "Show - S01E05.de.ass")]
+    assert (folder / "Show - S01E05.de.ass").read_text() == ASS
+    assert client.get("/api/v1/trash").get_json()["sidecar_batches"] == []
 
 
 @pytest.mark.parametrize("arrived", [True, False])

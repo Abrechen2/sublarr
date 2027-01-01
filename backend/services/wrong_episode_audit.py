@@ -684,7 +684,7 @@ def requeue_findings(findings: list[WrongEpisodeFinding], *, allow_unverified: b
 
     An unverified finding is acted on only when the caller says the user picked it.
     """
-    from services.sidecar_move import move_wrong_sidecar
+    from services.sidecar_move import UndoNotRecordedError, move_wrong_sidecar
     from services.suspect_sidecars import quarantine_wrong_sidecar, requeue_videos
 
     quarantined = []
@@ -696,7 +696,12 @@ def requeue_findings(findings: list[WrongEpisodeFinding], *, allow_unverified: b
                 "wrong-episode audit: %s changed since the scan, left alone", finding.sidecar
             )
             continue
-        if move_wrong_sidecar(finding):
+        try:
+            moved = move_wrong_sidecar(finding)
+        except UndoNotRecordedError:
+            logger.warning("wrong-episode audit: %s stays, no undo possible", finding.sidecar)
+            continue
+        if moved:
             quarantined.append((finding.video, finding.language))
             continue
         reason = f"release {finding.release!r} {finding.reason}"

@@ -32,7 +32,13 @@ def dying_open(file, mode="r", *args, **kwargs):
 builtins.open = dying_open
 def no_link(*args, **kwargs):
     raise OSError(95, "share cannot link")
-os.link = no_link if sys.argv.pop(1) == "nolink" else dying(os.link)
+share = sys.argv.pop(1)
+os.link = dying(os.link) if share == "links" else no_link
+if share == "bare":
+    import ctypes
+    def no_library(*args, **kwargs):
+        raise OSError("no exclusive rename here")
+    ctypes.CDLL = no_library
 """
 
 
@@ -63,6 +69,17 @@ def saved_just_before_it_is_taken(path, data: bytes):
 
 def share_without_links():
     return patch("os.link", side_effect=OSError(errno.EOPNOTSUPP, "share cannot link"))
+
+
+@contextlib.contextmanager
+def share_of_kind(kind: str):
+    """``links``, ``no_links``, or ``bare``: no exclusive rename either."""
+    with contextlib.ExitStack() as stack:
+        if kind != "links":
+            stack.enter_context(share_without_links())
+        if kind == "bare":
+            stack.enter_context(patch("utils.atomic_write._renameat2", None))
+        yield
 
 
 @contextlib.contextmanager
@@ -103,7 +120,7 @@ def no_writes_in(folder):
         yield
 
 
-def run_and_crash(program: str, *args, before_call: int, links: bool = True) -> bool:
+def run_and_crash(program: str, *args, before_call: int, share: str = "links") -> bool:
     """Run ``program`` in a process that dies before its n-th file operation.
 
     True when it died, False when it finished with fewer operations.
@@ -114,7 +131,7 @@ def run_and_crash(program: str, *args, before_call: int, links: bool = True) -> 
             "-c",
             _CRASH_PRELUDE + program,
             str(before_call),
-            "link" if links else "nolink",
+            share,
             *map(str, args),
         ],
         capture_output=True,

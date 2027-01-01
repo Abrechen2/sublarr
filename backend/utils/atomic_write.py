@@ -17,7 +17,8 @@ replacing known content) follows one rule: **take it, check it, publish it.**
 A check on the path proves nothing about the moment after it. So the file is
 renamed to a hidden name beside it (one atomic step every share has, hard links
 or not), the *parked* bytes are checked, and the target name is created
-exclusively. Whatever does not match goes back untouched. ``move_no_replace``,
+exclusively: a hard link, or a finished copy beside it that is renamed without
+replacing. Whatever does not match goes back untouched. ``move_no_replace``,
 ``remove_exact`` and every ``expected_sha256`` write work this way, and
 ``utils.move_journal`` notes each of them first, so a crash in between is
 finished or taken back by ``recover_interrupted_moves``.
@@ -28,6 +29,7 @@ like our copy, or like the start of it, belongs to somebody else and stays.
 """
 
 import contextlib
+import ctypes
 import errno
 import logging
 import os
@@ -36,6 +38,7 @@ import shutil
 import tempfile
 import threading
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
@@ -308,6 +311,7 @@ class _File:
     parked: str
     identity: str
     dst: str | None = None
+    inode: tuple[int, int] | None = None  # when equal contents are not enough
 
 
 def _identity(path: str) -> str:
@@ -325,6 +329,48 @@ def _holds(path: str, identity: str) -> bool:
         return (file_sha256(path) if len(identity) == 64 else _identity(path)) == identity
     except OSError:
         return False
+
+
+def _find_renameat2():
+    """The C library's ``renameat2``, None where there is none (not Linux, old libc)."""
+    try:
+        call = ctypes.CDLL(None, use_errno=True).renameat2
+    except (OSError, AttributeError, TypeError):
+        return None
+    call.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    return call
+
+
+_renameat2 = _find_renameat2()
+_AT_FDCWD = -100
+_RENAME_NOREPLACE = 1
+
+
+def _rename_no_replace(src: str, dst: str) -> None:
+    """Rename in one step that fails with ``FileExistsError`` when ``dst`` exists.
+
+    Needs no free space. Raises another ``OSError`` where the share cannot do it.
+    """
+    if _renameat2 is None:
+        raise OSError(errno.ENOSYS, "No exclusive rename", dst)
+    names = os.fsencode(src), os.fsencode(dst)
+    if _renameat2(_AT_FDCWD, names[0], _AT_FDCWD, names[1], _RENAME_NOREPLACE) != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), dst)  # EEXIST becomes FileExistsError
+
+
+def _inode(st: os.stat_result) -> tuple[int, int]:
+    return st.st_dev, st.st_ino
+
+
+def _is_expected(file: _File) -> bool:
+    """Whether the parked file is the one that was meant."""
+    try:
+        if file.inode is not None and _inode(os.lstat(file.parked)) != tuple(file.inode):
+            return False
+    except OSError:
+        return False
+    return _holds(file.parked, file.identity)
 
 
 def move_no_replace(
@@ -363,8 +409,7 @@ def move_no_replace(
         _taken(files) as created,
     ):
         for file in files:
-            _publish(file.parked, file.dst, claims)
-            created.add(file.dst)
+            created[file.dst] = _publish(file.parked, file.dst, claims)
         for file in files:
             # An editor that still had the file open may have written into either
             # name. Its work must not go away with the parked one.
@@ -401,11 +446,11 @@ def _install(tmp_path: str, path: str, *, replace: bool, expected: str | None) -
     file = _File(path, move_journal.parked_path(path), expected)
     with _noted("replace", [file], new=tmp_path, new_sha256=installed), _taken([file]):
         try:
-            _publish(tmp_path, path)
+            created = _publish(tmp_path, path)
         except FileExistsError as exc:
             raise OSError(errno.EBUSY, "File changed during replacement", path) from exc
         if not _holds(path, installed):
-            _take_back(tmp_path, path)
+            _take_back(tmp_path, path, created)
             raise OSError(errno.EBUSY, "File changed during replacement", path)
     with contextlib.suppress(OSError):  # swept later by its prefix
         os.unlink(tmp_path)
@@ -422,16 +467,16 @@ def _noted(kind: str, files: list[_File], **extra):
 def _taken(files: list[_File], *, must_go: bool = False):
     """Park ``files`` and check them; afterwards drop the parked names.
 
-    Yields a set for the names the block creates. When it (or a check) fails,
-    those are taken back and every parked file returns to its place.
+    Yields a dict for the names the block creates, with their stat. When it (or a
+    check) fails, those are taken back and every parked file returns to its place.
     """
     parked: list[_File] = []
-    created: set[str] = set()
+    created: dict[str, os.stat_result] = {}
     try:
         for file in files:
             os.rename(file.src, file.parked)
             parked.append(file)
-            if not _holds(file.parked, file.identity):
+            if not _is_expected(file):
                 raise OSError(errno.EBUSY, "File contents changed", file.src)
         yield created
         if must_go:
@@ -442,9 +487,10 @@ def _taken(files: list[_File], *, must_go: bool = False):
         # finished move of only some of the files.
         for file in parked:
             if file.dst in created:
-                _take_back(file.parked, file.dst)
+                _take_back(file.parked, file.dst, created[file.dst])
         for file in parked:
-            _put_back(file.parked, file.src)
+            if not _put_back(file.parked, file.src) and file is files[0]:
+                break  # its metadata must not land beside another file: see _recover
         raise
     for file in files:
         try:
@@ -457,66 +503,111 @@ def _taken(files: list[_File], *, must_go: bool = False):
             logger.warning("Could not remove %s yet: %s", file.parked, exc)
 
 
-def _publish(source: str, dst: str, claims: contextlib.ExitStack | None = None) -> None:
+def _publish(source: str, dst: str, claims: contextlib.ExitStack | None = None) -> os.stat_result:
     """Create ``dst`` exclusively with the contents of ``source``, which stays.
 
-    A hard link, or an exclusive create where the share cannot link: both fail
-    when ``dst`` exists, also when it appeared a moment ago. ``claims`` keeps the
-    note about a copy until the caller is done with ``source``.
+    Fails when ``dst`` exists, also when it appeared a moment ago. ``claims`` keeps
+    the note about a copy until the caller is done with ``source``. Returns the stat
+    of the file that got the name.
     """
+    ours = os.lstat(source)
     try:
         os.link(source, dst, follow_symlinks=False)
-        return
+        return ours
     except FileExistsError:
         raise
     except OSError as exc:
         if exc.errno not in _NO_LINK_ERRNOS:
             raise
     with contextlib.ExitStack() as own:
-        _copy_exclusively(source, dst, claims if claims is not None else own)
+        return _publish_copy(source, dst, claims if claims is not None else own)
 
 
-def _copy_exclusively(source: str, dst: str, claims: contextlib.ExitStack) -> None:
-    with open(os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as reader:
-        writer = open(dst, "xb")  # noqa: SIM115 — closed inside the cleanup scope
-        created = os.fstat(writer.fileno())
+def _publish_copy(source: str, dst: str, claims: contextlib.ExitStack) -> os.stat_result:
+    """``_publish`` without hard links: finish the copy under a hidden name, then
+    rename it. ``dst`` is never seen half written, and never replaced."""
+    if os.path.lexists(dst):
+        raise FileExistsError(errno.EEXIST, "Destination exists", dst)
+    temp = os.path.join(os.path.dirname(dst), f"{_TEMP_PREFIX}{uuid.uuid4().hex}.tmp")
+    try:
+        created = _copy_to_new(
+            source,
+            temp,
+            lambda st: claims.enter_context(move_journal.claimed(source, dst, st, temp)),
+        )
         try:
-            with writer:  # closing flushes, and can fail (disk full) as well
-                claims.enter_context(move_journal.claimed(source, dst, created))
-                shutil.copyfileobj(reader, writer)
-                writer.flush()
-                os.fsync(writer.fileno())
-        except BaseException:
-            _take_back_partial(source, dst, created)
+            _rename_no_replace(temp, dst)
+        except FileExistsError:
             raise
-    with contextlib.suppress(OSError):
-        shutil.copystat(source, dst, follow_symlinks=False)
+        except OSError as exc:
+            logger.debug("No exclusive rename for %s: %s", dst, exc)
+        else:
+            move_journal.fsync_dir(os.path.dirname(dst))
+            return created
+    finally:
+        with contextlib.suppress(OSError):  # gone already, or swept later by its prefix
+            os.unlink(temp)
+    return _copy_in_place(source, dst, claims)
+
+
+def _copy_in_place(source: str, dst: str, claims: contextlib.ExitStack) -> os.stat_result:
+    """The last resort: a share with neither hard links nor an exclusive rename."""
+    claims.enter_context(move_journal.claimed(source, dst, None))
+    created: list[os.stat_result] = []
+
+    def claim(st: os.stat_result) -> None:
+        created.append(st)
+        claims.enter_context(move_journal.claimed(source, dst, st))
+
+    try:
+        _copy_to_new(source, dst, claim)
+    except BaseException:
+        if created:
+            _take_back(source, dst, created[0], partial=True)
+        raise
     move_journal.fsync_dir(os.path.dirname(dst))
+    return created[0]
 
 
-def _take_back(source: str, dst: str) -> None:
+def _copy_to_new(source: str, path: str, claim: Callable[[os.stat_result], object]):
+    """Copy into a file created exclusively; ``claim`` gets its stat before any content."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+    with (
+        open(os.open(source, flags), "rb") as reader,
+        open(path, "xb") as writer,  # closing flushes, and can fail (disk full) as well
+    ):
+        created = os.fstat(writer.fileno())
+        claim(created)
+        shutil.copyfileobj(reader, writer)
+        writer.flush()
+        os.fsync(writer.fileno())
+    with contextlib.suppress(OSError):
+        shutil.copystat(source, path, follow_symlinks=False)
+    return created
+
+
+def _take_back(source: str, dst: str, created: os.stat_result, *, partial: bool = False) -> None:
     """Remove ``dst``, which we created from ``source``, unless it was changed since."""
     try:
-        if os.path.lexists(dst) and _same_contents(dst, source):
-            _remove_ours(dst)
-    except OSError as exc:
-        logger.error("Could not take back the copy at %s: %s", dst, exc)
-
-
-def _take_back_partial(source: str, dst: str, created: os.stat_result) -> None:
-    """Remove the copy that just failed, unless the name leads to another file now."""
-    try:
-        if os.path.samestat(os.lstat(dst), created) and _is_copy_of(dst, source):
-            _remove_ours(dst)
+        _remove_ours(dst, source, _inode(created), partial=partial)
     except FileNotFoundError:
         pass
     except OSError as exc:
         logger.error("Could not take back the copy at %s: %s", dst, exc)
 
 
-def _remove_ours(path: str) -> None:
-    """Remove a file known to be ours; one that is saved there meanwhile stays."""
-    file = _File(path, move_journal.parked_path(path), _identity(path))
+def _remove_ours(path: str, source: str, inode: tuple[int, int], *, partial: bool = False) -> None:
+    """Remove the file ``inode`` at ``path`` while it holds what ``source`` does.
+
+    The identity is taken before the comparison and checked again once the file is
+    parked, so a file saved here at any moment in between goes back to its place.
+    """
+    identity = _identity(path)
+    if _inode(os.lstat(path)) != inode:
+        return
+    if not (_is_copy_of(path, source) if partial else _same_contents(path, source)):
+        return
+    file = _File(path, move_journal.parked_path(path), identity, inode=inode)
     with move_journal.noted("remove", [asdict(file)]), _taken([file]):
         pass  # the name must be free even if the share refuses the delete
 
@@ -540,19 +631,27 @@ def _is_copy_of(path: str, source: str) -> bool:
 
 
 def _put_back(parked: str, src: str) -> bool:
-    """Return a parked file to ``src``, never over a file saved there since."""
+    """Return a parked file to ``src``, never over a file saved there since.
+
+    False when it is still parked; the note then stays for the next recovery.
+    """
     if not os.path.lexists(parked):
         return True
     with contextlib.ExitStack() as claims:
         try:
-            _publish(parked, src, claims)
+            try:
+                _rename_no_replace(parked, src)
+                return True
+            except FileExistsError:
+                raise
+            except OSError:
+                _publish(parked, src, claims)
         except FileExistsError:
-            pass
+            if not _same_contents(src, parked):
+                logger.error("%s was taken meanwhile, its file is kept at %s", src, parked)
+                return False
         except OSError as exc:
-            logger.debug("Could not publish %s at %s: %s", parked, src, exc)
-            return _claim_and_rename(parked, src, claims)
-        if not _same_contents(src, parked):
-            logger.error("%s was taken meanwhile, its previous file is kept at %s", src, parked)
+            logger.error("Could not put %s back yet, it is kept at %s: %s", src, parked, exc)
             return False
         try:
             os.unlink(parked)
@@ -561,38 +660,11 @@ def _put_back(parked: str, src: str) -> bool:
         return True
 
 
-def _claim_and_rename(parked: str, src: str, claims: contextlib.ExitStack) -> bool:
-    """Put back where neither a hard link nor a second copy is possible (disk full):
-    claim the name with an empty file, then rename over that one."""
-    try:
-        fd = os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-        try:
-            created = os.fstat(fd)
-        finally:
-            os.close(fd)
-    except OSError as exc:
-        logger.error("Could not put %s back, it is kept at %s: %s", src, parked, exc)
-        return False
-    try:
-        # Without the note the recovery still knows an old empty file holds nothing.
-        with contextlib.suppress(OSError):
-            claims.enter_context(move_journal.claimed(parked, src, created))
-        if os.lstat(src).st_size == 0:
-            os.replace(parked, src)
-            return True
-    except OSError as exc:
-        logger.error("Could not put %s back, it is kept at %s: %s", src, parked, exc)
-        with contextlib.suppress(OSError):
-            if os.lstat(src).st_size == 0:
-                os.unlink(src)
-    return False
-
-
 # ── after a crash ────────────────────────────────────────────────────────────
 
 _recovery = threading.Lock()
-# A crash between creating a name and noting it leaves an empty file nobody can
-# prove to be ours. It holds nothing, but its writer may be about to fill it.
+# A crash right after creating a name in place leaves an empty file that may be
+# ours. It holds nothing, but if it is not, its writer may be about to fill it.
 _EMPTY_IS_ABANDONED_S = 60
 
 
@@ -615,16 +687,18 @@ def recover_interrupted_moves() -> int:
 
 def _settle_notes() -> int:
     settled = 0
-    moves, copies = move_journal.interrupted()
-    claims = [note for _path, note in copies]
-    for path, note in moves:
+    found = move_journal.interrupted()
+    claims = [note for _path, note in found.copies]
+    for path, note in sorted(found.moves, key=lambda item: not _moves_a_parked_file(item[1])):
         try:
-            if _recover(note, claims):
+            if _recover(note, claims, found.in_use):
                 move_journal.forget(path)
                 settled += 1
+                continue
         except Exception as exc:  # noqa: BLE001 — one odd note must not block the rest
             logger.warning("Interrupted move not settled yet (%s): %s", path, exc)
-    for path, claim in copies:
+        found.in_use.update(f["src"] for f in note["files"])
+    for path, claim in found.copies:
         try:
             if _recover_copy(claim):
                 move_journal.forget(path)
@@ -633,16 +707,28 @@ def _settle_notes() -> int:
     return settled
 
 
-def _recover(note: dict, claims: list[dict]) -> bool:
+def _moves_a_parked_file(note: dict) -> bool:
+    """A recovery that died itself: first bring the file back to its parked name."""
+    return any(
+        os.path.basename(f["src"]).startswith(move_journal.PARK_PREFIX) for f in note["files"]
+    )
+
+
+def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
     """Settle one note; False while one of its files still waits under a parked name."""
-    files = [_File(f["src"], f["parked"], f["identity"], f.get("dst")) for f in note["files"]]
+    files = [
+        _File(f["src"], f["parked"], f["identity"], f.get("dst"), f.get("inode"))
+        for f in note["files"]
+    ]
     folders = {os.path.dirname(p) for f in files for p in (f.parked, f.dst) if p}
     if not all(os.path.isdir(folder) for folder in folders):
         return False  # the share is not mounted right now
+    if any(f.parked in in_use for f in files):
+        return False  # another recovery is moving it
     waiting = [f for f in files if os.path.lexists(f.parked)]
     if not waiting:
         return True
-    if _is_done(note, waiting):
+    if _is_done(note, files, waiting):
         for file in waiting:
             os.unlink(file.parked)
         logger.info("Finished the interrupted %s of %s", note["kind"], waiting[0].src)
@@ -652,24 +738,30 @@ def _recover(note: dict, claims: list[dict]) -> bool:
             _clear(file.dst, file.parked, claims)
         elif note.get("new"):
             _clear(file.src, note["new"], claims)
-    for file in waiting:
         if not _same_contents(file.src, file.parked):  # else it only misses the last delete
             _clear(file.src, file.parked, claims)
+    for file in waiting:
         if _put_back(file.parked, file.src):
             logger.warning("Took back the interrupted %s of %s", note["kind"], file.src)
-        elif os.path.lexists(file.parked):
-            _rescue(file)
+        elif os.path.lexists(file.src):
+            _rescue(file, files[1:] if file is files[0] else [])
+            break
+        else:
+            break  # no space for it yet
     return not any(os.path.lexists(f.parked) for f in files)
 
 
 def _recover_copy(claim: dict) -> bool:
     """Settle a copy that belongs to no move (any more); False while it still may."""
-    source, dst = claim["source"], claim["dst"]
+    source, dst, temp = claim["source"], claim["dst"], claim.get("temp")
     if not all(os.path.isdir(os.path.dirname(p)) for p in (source, dst)):
         return False
+    if temp:  # a name only we ever used
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temp)
     if move_journal.is_parked(source):
         return False  # its move is not settled
-    if os.path.lexists(source) and not _same_contents(dst, source):
+    if not temp and os.path.lexists(source) and not _same_contents(dst, source):
         _clear(dst, source, [claim])
     return True
 
@@ -683,32 +775,70 @@ def _clear(path: str, source: str, claims: list[dict]) -> None:
         st = regular_stat(path)
     except OSError:
         return  # nothing there, or a link: never ours
-    if os.path.lexists(source) and _is_same_file(path, source):
-        _remove_ours(path)
+    if not os.path.lexists(source):
         return
-    mine = [c["file"] for c in claims if c["dst"] == path and c["source"] == source]
-    if mine and os.path.lexists(source) and _is_copy_of(path, source):
-        if [st.st_dev, st.st_ino] in mine or _same_contents(path, source):
-            _remove_ours(path)
-        else:
-            # Created by us, but the share numbers its files anew after a remount:
-            # no proof against a file saved there since, so it stays recoverable.
-            _rescue(_File(path, path, ""))
-    elif st.st_size == 0:
+    if _is_same_file(path, source):
+        _remove_ours(path, source, _inode(st))
+        return
+    mine = [c for c in claims if c["dst"] == path and c["source"] == source]
+    if list(_inode(st)) in [c["file"] for c in mine]:
+        _remove_ours(path, source, _inode(st), partial=True)
+        return
+    in_place = [c for c in mine if not c.get("temp")]
+    if not in_place:
+        return
+    if st.st_size == 0:
         if abs(time.time() - st.st_mtime) < _EMPTY_IS_ABANDONED_S:
             raise OSError(errno.EAGAIN, "Empty file may still be written", path)
-        _remove_ours(path)
+        _remove_ours(path, source, _inode(st), partial=True)
+    elif any(c["file"] for c in in_place) and _is_start_of(path, source):
+        # We created a file here, but the share numbers its files anew after a
+        # remount: no proof against one saved since, so it stays recoverable.
+        _rescue(_File(path, path, ""), [])
 
 
-def _is_done(note: dict, waiting: list[_File]) -> bool:
+def _is_done(note: dict, files: list[_File], waiting: list[_File]) -> bool:
+    """Whether only the parked names are left to delete; completes a move that can be."""
     if note["kind"] == "move":
-        return all(f.dst is not None and _same_contents(f.parked, f.dst) for f in waiting)
+        return _arrived(files, waiting)
     if note["kind"] == "replace":
         return all(
             _holds(f.src, str(note.get("new_sha256"))) and _holds(f.parked, f.identity)
             for f in waiting
         )
-    return all(_holds(f.parked, f.identity) for f in waiting)  # checked, only the delete is left
+    return all(_is_expected(f) for f in waiting)  # checked, only the delete is left
+
+
+def _arrived(files: list[_File], waiting: list[_File]) -> bool:
+    """Whether every file of a move is at its target.
+
+    When some are and the other targets are free, those get theirs now: the files
+    that arrived need not be taken back then, which takes a proof they are ours.
+    """
+    if any(f.dst is None for f in waiting):
+        return False
+    here = [f for f in waiting if _same_contents(f.parked, f.dst)]
+    missing = [f for f in waiting if f not in here]
+    never_taken = any(
+        f not in waiting and _holds(f.src, f.identity) and not _holds(f.dst or "", f.identity)
+        for f in files
+    )
+    if not here or never_taken or any(os.path.lexists(f.dst) for f in missing):
+        return False
+    try:
+        for file in missing:
+            _publish(file.parked, file.dst)
+    except OSError as exc:
+        logger.warning("Could not complete the move to %s: %s", missing[0].dst, exc)
+        return False
+    return True
+
+
+def _is_start_of(path: str, source: str) -> bool:
+    try:
+        return _is_copy_of(path, source) and not _same_contents(path, source)
+    except OSError:
+        return False
 
 
 def _same_contents(a: str, b: str) -> bool:
@@ -718,7 +848,14 @@ def _same_contents(a: str, b: str) -> bool:
         return False
 
 
-def _rescue(file: _File) -> None:
+def _rescue(file: _File, metadata: list[_File]) -> None:
+    """Make a file whose place was taken reachable in the trash, its metadata with it."""
     from services.sidecar_trash import rescue_parked
 
-    rescue_parked(file.parked, file.src)
+    beside = []
+    for extra in metadata:
+        if os.path.lexists(extra.parked):
+            beside.append((extra.parked, extra.src))
+        elif _holds(extra.src, extra.identity):  # the crash came before it was taken
+            beside.append((extra.src, extra.src))
+    rescue_parked(file.parked, file.src, beside)

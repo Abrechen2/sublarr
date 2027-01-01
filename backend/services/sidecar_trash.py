@@ -27,7 +27,7 @@ import json
 import logging
 import os
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
 from security_utils import is_safe_path
@@ -511,13 +511,15 @@ def _shrink_manifest(batch_dir: str, batch_id: str, manifest: dict, remaining: l
         logger.warning("restore: could not shorten the manifest of %s: %s", batch_id, exc)
 
 
-def rescue_parked(parked: str, original: str) -> None:
+def rescue_parked(parked: str, original: str, beside: Sequence[tuple[str, str]] = ()) -> None:
     """Make a file reachable whose own place was taken while it was being moved.
 
     It was parked under a hidden name when the process died or a move failed,
     and another program has saved a file at ``original`` since. It gets a trash
     batch of its own; outside the primary media folder, which the trash page does
-    not cover, it becomes an earlier version of the subtitle there.
+    not cover, it becomes an earlier version of the subtitle there. ``beside`` are
+    ``(path now, original path)`` of its metadata, which goes with it: the scores
+    describe these lines, not the ones saved since.
     """
     from config import get_settings
 
@@ -531,13 +533,16 @@ def rescue_parked(parked: str, original: str) -> None:
         logger.warning(
             "%s is taken; kept as version %s", original, keep_as_version(parked, original)
         )
+        for path, _home in beside:  # versions carry no scores
+            os.unlink(path)
         return
     batch_id = uuid.uuid4().hex
     batch_dir = get_batch_dir(media_path, batch_id)
     trashed = os.path.join(batch_dir, os.path.basename(original))
     entry = {"original": original, "trashed": trashed, "sha256": file_sha256(parked)}
     write_manifest(batch_dir, batch_id, [entry])
-    move_no_replace(parked, trashed)
+    companions = tuple((path, trashed + home.removeprefix(original)) for path, home in beside)
+    move_no_replace(parked, trashed, companions=companions)
     logger.warning("%s is taken; its previous file is in trash batch %s", original, batch_id)
 
 

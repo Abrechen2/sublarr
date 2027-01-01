@@ -11,9 +11,9 @@ One small JSON file per move, in ``<config_dir>/moves``: local and persistent,
 while the library can be a share that is slow to walk. A note that cannot be
 written stops the move, the file is then still in its place.
 
-Where the share cannot link, a new name is filled by copying. ``claimed`` notes
-which file we created for that, with its inode: only that note makes a partial
-copy ours. Equal contents never do, another program may have saved them.
+Where the share cannot link, a new name is made by copying. ``claimed`` notes
+which file we created for that, with its inode: only that note makes the file
+ours. Equal contents never do, another program may have saved them.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from functools import lru_cache
 
 try:
@@ -138,18 +139,20 @@ def noted(kind: str, files: list[dict], **extra) -> Iterator[None]:
         yield
 
 
-def claimed(source: str, dst: str, created: os.stat_result):
-    """Note that we just created ``dst`` and are copying ``source`` into it.
+def claimed(source: str, dst: str, created: os.stat_result | None, temp: str | None = None):
+    """Note the file we created as the copy of ``source`` for ``dst``.
 
-    Stays behind only while a parked ``source`` does: until then the recovery may
-    have to know that ``dst`` is ours.
+    It is at ``temp`` until it gets its name. ``created`` None: we are about to
+    create ``dst`` itself. Stays behind only while a parked ``source`` does: until
+    then the recovery may have to know that ``dst`` is ours.
     """
     note = {
         "kind": _COPY,
         "owner": current_owner(),
         "source": source,
         "dst": dst,
-        "file": [created.st_dev, created.st_ino],
+        "file": [created.st_dev, created.st_ino] if created is not None else [],
+        "temp": temp,
     }
     return _kept_while(note, lambda: is_parked(source))
 
@@ -223,18 +226,26 @@ def only_recovery() -> Iterator[bool]:
             os.close(fd)
 
 
-def interrupted() -> tuple[list[tuple[str, dict]], list[tuple[str, dict]]]:
-    """``(note path, note)`` of every move, and of every copy, nobody works on any more."""
+@dataclass
+class Leftovers:
+    """``(note path, note)`` of what nobody works on any more."""
+
+    moves: list[tuple[str, dict]] = field(default_factory=list)
+    copies: list[tuple[str, dict]] = field(default_factory=list)
+    #: Files that moves still running (or not yet known to be dead) took away.
+    in_use: set[str] = field(default_factory=set)
+
+
+def interrupted() -> Leftovers:
     directory = _journal_dir()
     try:
         names = sorted(n for n in os.listdir(directory) if n.endswith(_NOTE_SUFFIX))
     except OSError:
-        return [], []
-    moves, copies = [], []
+        return Leftovers()
+    found = Leftovers()
     for name in names:
         with _active_lock:
-            if name.removesuffix(_NOTE_SUFFIX) in _active:
-                continue
+            running = name.removesuffix(_NOTE_SUFFIX) in _active
         path = os.path.join(directory, name)
         try:
             written_at = os.stat(path).st_mtime
@@ -252,9 +263,11 @@ def interrupted() -> tuple[list[tuple[str, dict]], list[tuple[str, dict]]]:
             logger.warning("move journal: ignoring malformed note %s", path)
             continue
         owner = note.get("owner")
-        if owner == current_owner() or owner_is_gone(owner, written_at):
-            (copies if note["kind"] == _COPY else moves).append((path, note))
-    return moves, copies
+        if not running and (owner == current_owner() or owner_is_gone(owner, written_at)):
+            (found.copies if note["kind"] == _COPY else found.moves).append((path, note))
+        elif note["kind"] != _COPY:
+            found.in_use.update(f["src"] for f in note["files"])
+    return found
 
 
 def _valid(note: object) -> bool:
