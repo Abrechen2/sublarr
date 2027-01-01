@@ -92,15 +92,31 @@ def _health_check_providers(app=None):
         return {"providers": "error"}, None
 
 
+def _arr_health(kind: str, label: str, get_client) -> tuple[dict, None]:
+    """``OK`` when every configured instance answers, else which ones do not."""
+    from routes._instance import configured_instance_names
+
+    names = configured_instance_names(kind)
+    several = len(names) > 1
+    clients = [(name, get_client(name)) for name in names] if several else [("", get_client())]
+    problems = []
+    for name, client in clients:
+        if client is None:
+            continue
+        healthy, message = client.health_check()
+        if not healthy:
+            problems.append(f"{name}: {message}" if several else message)
+    if not any(client for _name, client in clients):
+        return {label: "not configured"}, None
+    return {label: f"unhealthy: {'; '.join(problems)}" if problems else "OK"}, None
+
+
 def _health_check_sonarr():
     try:
+        from routes._instance import SERIES
         from sonarr_client import get_sonarr_client
 
-        sonarr = get_sonarr_client()
-        if sonarr:
-            s_healthy, s_msg = sonarr.health_check()
-            return {"sonarr": s_msg if s_healthy else f"unhealthy: {s_msg}"}, None
-        return {"sonarr": "not configured"}, None
+        return _arr_health(SERIES, "sonarr", get_sonarr_client)
     except Exception:
         return {"sonarr": "error"}, None
 
@@ -108,12 +124,9 @@ def _health_check_sonarr():
 def _health_check_radarr():
     try:
         from radarr_client import get_radarr_client
+        from routes._instance import MOVIE
 
-        radarr = get_radarr_client()
-        if radarr:
-            r_healthy, r_msg = radarr.health_check()
-            return {"radarr": r_msg if r_healthy else f"unhealthy: {r_msg}"}, None
-        return {"radarr": "not configured"}, None
+        return _arr_health(MOVIE, "radarr", get_radarr_client)
     except Exception:
         return {"radarr": "error"}, None
 

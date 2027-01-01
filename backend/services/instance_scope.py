@@ -42,6 +42,15 @@ def _instances(kind: str) -> list[dict]:
     return list(getter() or [])
 
 
+def configured_instance_names(kind: str) -> list[str]:
+    """Names of the configured instances of ``kind`` ("series" = Sonarr, "movie" = Radarr)."""
+    try:
+        return [str(i.get("name") or "") for i in _instances(kind)]
+    except Exception as exc:  # noqa: BLE001 — unreadable configuration: the default instance
+        logger.debug("instance lookup failed: %s", exc)
+        return []
+
+
 def _norm_url(url: str | None) -> str:
     """Scheme and host are case-insensitive, the path is not: behind one reverse proxy
     ``/SONARR`` and ``/sonarr`` can be two instances."""

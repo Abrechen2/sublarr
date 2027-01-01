@@ -6,8 +6,10 @@ import functools
 import logging
 import os
 import time
+from typing import NamedTuple
 
 from services import auto_repair
+from services.instance_scope import configured_instance_names, scope_for
 from services.scheduler.cancellation import abort_requested
 from services.subtitle_health import store
 from services.subtitle_health.apply import apply_fix
@@ -25,6 +27,8 @@ from services.suspect_sidecars import is_suspect_sidecar
 from sonarr_client import get_sonarr_client
 
 logger = logging.getLogger(__name__)
+
+SERIES = "series"
 
 __all__ = [
     "CURSOR_KEY",
@@ -153,7 +157,7 @@ def _repair_timing(findings: list[dict], video_path: str) -> None:
 
 
 def _sweep_episode(ep_id: int, path: str | None, auto: bool, instance: str | None = None) -> bool:
-    """Scan one episode (of the Sonarr ``instance``; the sweep walks the default one) and auto-fix its findings; True when it was scanned."""
+    """Scan one episode (of the Sonarr ``instance``) and auto-fix its findings; True when it was scanned."""
     if not path or not os.path.exists(path):
         return False
     try:
@@ -262,19 +266,43 @@ def _standalone_episodes(after: Cursor | None = None):
             yield key, functools.partial(episode_path_in_series, ep.file_path, sid)
 
 
-def _library(client, series_ids: list[int], after: Cursor | None):
+def _library(client, series_ids: list[int], after: Cursor | None, standalone: bool = True):
     """Every sweepable episode after ``after``, in cursor order."""
     if client is not None:
         yield from _sonarr_episodes(client, series_ids, after)
     # Standalone series are swept as well, with or without Sonarr.
-    yield from _standalone_episodes(after)
+    if standalone:
+        yield from _standalone_episodes(after)
+
+
+class _Source(NamedTuple):
+    """One Sonarr instance to sweep, with a resume point of its own."""
+
+    instance: str | None  # None: the single instance, or none at all
+    scope: str  # key of the findings and of the resume point, "" = default
+    has_client: bool = True
+    standalone: bool = True
+
+
+def _sources() -> list[_Source]:
+    """Every configured Sonarr instance. Standalone series go with the default scope."""
+    names = configured_instance_names(SERIES)
+    if len(names) < 2:
+        return [_Source(None, "")]
+    scoped = [(name, scope_for(SERIES, name)) for name in names]
+    sources = [_Source(name, scope, standalone=not scope) for name, scope in scoped]
+    if all(source.scope for source in sources):  # the default instance was removed
+        sources.append(_Source(None, "", has_client=False))
+    return sources
 
 
 class _SweepRun:
     """One night's walk: tracks the resume point and the time budget."""
 
-    def __init__(self, auto: bool, deadline: float):
+    def __init__(self, auto: bool, deadline: float, source: _Source = _Source(None, "")):
         self.auto = auto
+        self.source = source
+        self.stopped = False  # asked to stop: no further instance either
         self.deadline = deadline
         self.scanned = 0
         self.visited = 0
@@ -291,7 +319,8 @@ class _SweepRun:
             # the check it ran sixteen hours past its ceiling, one stream index
             # at a time, and a container restart was the only way to end it.
             if abort_requested():
-                save_cursor(self.cursor)
+                self.stopped = True
+                save_cursor(self.cursor, self.source.scope)
                 logger.info(
                     "subtitle_health sweep: stopping as asked after %d episode(s), resumes after %s",
                     self.scanned,
@@ -301,7 +330,7 @@ class _SweepRun:
             if _clock() >= self.deadline:
                 # Stop before the scheduler's timeout does: a normal night ends
                 # here, at INFO, with the resume point saved.
-                save_cursor(self.cursor)
+                save_cursor(self.cursor, self.source.scope)
                 logger.info(
                     "subtitle_health sweep: sweep paused after %d episode(s) (time budget %ds), "
                     "resumes after %s",
@@ -310,12 +339,14 @@ class _SweepRun:
                     self.cursor,
                 )
                 return True
-            if _sweep_episode(key[2], path_of(), self.auto):
+            if _sweep_episode(key[2], path_of(), self.auto, self.source.instance):
                 self.scanned += 1
             self.cursor = key
             self.visited += 1
             if self.visited % _CURSOR_SAVE_EVERY == 0:
-                save_cursor(key)  # a crash or restart loses at most a few episodes
+                save_cursor(
+                    key, self.source.scope
+                )  # a crash or restart loses at most a few episodes
         return False
 
 
@@ -329,27 +360,42 @@ def _log_full_pass(run: _SweepRun) -> None:
 def subtitle_health_sweep_tick() -> None:
     if not _sweep_enabled():
         return
-    run = _SweepRun(_auto_fix_enabled(), _clock() + SWEEP_BUDGET_S)
+    auto = _auto_fix_enabled()
+    end = _clock() + SWEEP_BUDGET_S
+    sources = _sources()
+    runs: list[_SweepRun] = []
     try:
-        _sweep(run)
+        for i, source in enumerate(sources):
+            # An equal share of what is left, or a large first library would
+            # use up every night. Unused time goes to the instances after it.
+            now = _clock()
+            run = _SweepRun(auto, now + (end - now) / (len(sources) - i), source)
+            runs.append(run)
+            _sweep(run)
+            if run.stopped:
+                break
     finally:
-        if run.scanned:
-            _record_sweep(run)
+        scanned = sum(run.scanned for run in runs)
+        if scanned:
+            _record_sweep(scanned, auto)
 
 
-def _record_sweep(run: _SweepRun) -> None:
+def _record_sweep(scanned: int, auto: bool) -> None:
     """One action-log row per sweep tick; each auto-fix books its own row."""
     from services.action_log import record_action
 
     record_action(
         "health_scanned",
         summary_key="health_sweep",
-        params={"scanned": run.scanned, "auto_fix": run.auto},
+        params={"scanned": scanned, "auto_fix": auto},
     )
 
 
 def _sweep(run: _SweepRun) -> None:
-    client = get_sonarr_client()
+    source = run.source
+    client = None
+    if source.has_client:
+        client = get_sonarr_client(source.instance) if source.instance else get_sonarr_client()
     series_ids: list[int] = []
     if client is not None:
         series = client.list_series()
@@ -359,20 +405,20 @@ def _sweep(run: _SweepRun) -> None:
             logger.info("subtitle_health sweep: Sonarr unreachable, skipped; resume point kept")
             return
         series_ids = _int_ids(series)
-    start = load_cursor()
+    start = load_cursor(run.source.scope)
     # A stop before the first episode keeps the old resume point.
     run.cursor = start
     try:
-        if run.walk(_library(client, series_ids, start)):
+        if run.walk(_library(client, series_ids, start, source.standalone)):
             return
         if start is None:
             if run.visited:
                 _log_full_pass(run)
-            save_cursor(None)
+            save_cursor(None, run.source.scope)
             return
         # Wrap around: from the top up to where this run began.
         run.cursor = None
-        stopped = run.walk(_library(client, series_ids, None), upto=start)
+        stopped = run.walk(_library(client, series_ids, None, source.standalone), upto=start)
         if run.visited == 0:
             # Nothing to sweep at all (no Sonarr series, no standalone
             # episodes): keep the resume point for when there is again.
@@ -380,11 +426,11 @@ def _sweep(run: _SweepRun) -> None:
             return
         _log_full_pass(run)
         if not stopped:
-            save_cursor(run.cursor)
+            save_cursor(run.cursor, run.source.scope)
     except _SonarrUnavailableError as exc:
         # Keep what was finished; the series that failed is swept next time.
         if run.cursor is not None:
-            save_cursor(run.cursor)
+            save_cursor(run.cursor, run.source.scope)
         logger.info(
             "subtitle_health sweep: Sonarr stopped answering at series %s, resumes after %s",
             exc,
@@ -392,5 +438,5 @@ def _sweep(run: _SweepRun) -> None:
         )
     except BaseException:
         if run.cursor is not None:
-            save_cursor(run.cursor)
+            save_cursor(run.cursor, run.source.scope)
         raise
