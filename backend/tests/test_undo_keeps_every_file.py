@@ -151,6 +151,31 @@ def test_a_subtitle_is_not_moved_when_its_undo_cannot_be_recorded(client, media,
     assert client.get("/api/v1/trash").get_json()["sidecar_batches"] == []
 
 
+def test_a_pending_move_is_not_judged_while_the_share_is_missing(client, moved):
+    from services.sidecar_move import settle_pending_moves
+
+    row_id, new_place, _old_place = moved
+    folder = new_place.parent
+    with client.application.app_context():
+        row = db.session.get(ActivityLog, row_id)
+        row.status = "pending"
+        details = json.loads(row.details_json)
+        details["_owner"] = {**details["_owner"], "started": "an earlier process"}
+        row.details_json = json.dumps(details)
+        db.session.commit()
+        away = folder.with_name("away")
+        folder.rename(away)
+        folder.mkdir()
+        settle_pending_moves()
+        db.session.expire_all()
+        assert db.session.get(ActivityLog, row_id).status == "pending"
+        folder.rmdir()
+        away.rename(folder)
+        settle_pending_moves()
+        db.session.expire_all()
+        assert db.session.get(ActivityLog, row_id).status == "success"
+
+
 @pytest.mark.parametrize("arrived", [True, False])
 def test_a_move_left_pending_by_a_crash_gets_its_real_outcome(client, moved, arrived):
     row_id, new_place, old_place = moved

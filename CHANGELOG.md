@@ -66,7 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The file is set aside first, checked, and only then moved or replaced, also on shares without hard
   links. A move that a crash or restart interrupts is finished or taken back on the next start,
   within a quarter of an hour when the container was recreated. A file another program saved at the
-  target is never removed.
+  target is never removed. It also waits for a share that is mounted later than the app starts.
 - **Every file is listed in the trash before it moves there**, so a full disk or a restart in the
   middle of a large clean-up leaves nothing unlisted. After a partial restore only the files still
   in the trash stay listed.

@@ -17,6 +17,7 @@ import threading
 import time
 from datetime import UTC
 
+from utils.atomic_write import looks_unmounted
 from utils.file_revision import file_sha256
 from utils.move_journal import current_owner, owner_is_gone
 
@@ -293,7 +294,7 @@ def _outcome_of(row) -> str | None:
     if owner != current_owner() and not owner_is_gone(owner, created.timestamp()):
         return None
     source, destination = row.undo_ref or "", row.file_path or ""
-    if not os.path.isdir(os.path.dirname(destination)):
+    if any(looks_unmounted(os.path.dirname(path)) for path in (source, destination) if path):
         return None  # the share is not mounted right now
     digest = details.get("_moved_sha256")
     if holds(destination, digest):

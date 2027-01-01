@@ -596,3 +596,47 @@ recover_interrupted_moves()
         if not crashed:
             break
     assert step > 3 and not crashed
+
+
+@_SHARES
+def test_a_note_waits_for_a_share_that_is_not_mounted_yet(library, journal, share):
+    """Without the share its mount point is an empty folder, and every file looks gone."""
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(_BOTH_CUES)
+    _crash_while_parked(journal, src, dst, share=share)
+    mounted = library.with_name("mounted")
+    library.rename(mounted)
+    library.mkdir()
+    before = sorted(journal.iterdir())
+
+    assert recover_interrupted_moves() == 0
+    assert sorted(journal.iterdir()) == before
+
+    library.rmdir()
+    mounted.rename(library)
+    _recover_later(library)
+    assert _names(library) == ["a.srt"] and src.read_bytes() == _BOTH_CUES
+    assert list(journal.iterdir()) == []
+
+
+@_SHARES
+def test_old_scores_never_join_lines_saved_while_a_move_is_completed(library, journal, share):
+    from utils import atomic_write
+
+    src, dst = library / "a.srt", library / "b.srt"
+    _crash_between_the_two(journal, src, dst, share)
+    real_publish = atomic_write._publish
+
+    def a_worker_saves_first(source, target, *args):
+        if str(target) == f"{dst}.q":
+            incoming = library / "incoming"
+            incoming.write_bytes(b"another subtitle")
+            os.replace(incoming, dst)
+        return real_publish(source, target, *args)
+
+    with share_of_kind(share), patch.object(atomic_write, "_publish", a_worker_saves_first):
+        recover_interrupted_moves()
+    recover_interrupted_moves()  # drops what is left of our own claim on the copy
+    assert dst.read_bytes() == b"another subtitle" and not Path(f"{dst}.q").exists()
+    assert src.read_bytes() == _BOTH_CUES and Path(f"{src}.q").read_bytes() == b"quality"
+    assert list(journal.iterdir()) == []

@@ -50,6 +50,7 @@ __all__ = [
     "atomic_write_bytes",
     "atomic_write_via",
     "atomic_save_subs",
+    "looks_unmounted",
     "move_no_replace",
     "recover_interrupted_moves",
     "remove_exact",
@@ -714,6 +715,19 @@ def _moves_a_parked_file(note: dict) -> bool:
     )
 
 
+def looks_unmounted(folder: str) -> bool:
+    """Whether ``folder`` may be the bare mount point of a share that is not there yet.
+
+    A missing share leaves an empty folder, in which every file looks gone. A folder
+    somebody really emptied reads the same; waiting longer costs nothing then.
+    """
+    try:
+        with os.scandir(folder) as entries:
+            return next(entries, None) is None
+    except OSError:
+        return True
+
+
 def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
     """Settle one note; False while one of its files still waits under a parked name."""
     files = [
@@ -727,7 +741,7 @@ def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
         return False  # another recovery is moving it
     waiting = [f for f in files if os.path.lexists(f.parked)]
     if not waiting:
-        return True
+        return not any(looks_unmounted(os.path.dirname(f.parked)) for f in files)
     if _is_done(note, files, waiting):
         for file in waiting:
             os.unlink(file.parked)
@@ -755,6 +769,8 @@ def _recover_copy(claim: dict) -> bool:
     """Settle a copy that belongs to no move (any more); False while it still may."""
     source, dst, temp = claim["source"], claim["dst"], claim.get("temp")
     if not all(os.path.isdir(os.path.dirname(p)) for p in (source, dst)):
+        return False
+    if looks_unmounted(os.path.dirname(source)):
         return False
     if temp:  # a name only we ever used
         with contextlib.suppress(FileNotFoundError):
@@ -825,13 +841,18 @@ def _arrived(files: list[_File], waiting: list[_File]) -> bool:
     )
     if not here or never_taken or any(os.path.lexists(f.dst) for f in missing):
         return False
+    created = []
     try:
         for file in missing:
-            _publish(file.parked, file.dst)
+            created.append((file, _publish(file.parked, file.dst)))
+        if all(_same_contents(f.parked, f.dst) for f in here):
+            return True
+        logger.warning("%s was replaced while its move was being completed", here[0].dst)
     except OSError as exc:
         logger.warning("Could not complete the move to %s: %s", missing[0].dst, exc)
-        return False
-    return True
+    for file, st in created:  # the scores describe the parked lines, not the new ones
+        _take_back(file.parked, file.dst, st)
+    return False
 
 
 def _is_start_of(path: str, source: str) -> bool:
