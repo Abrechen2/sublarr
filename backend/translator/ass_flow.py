@@ -36,6 +36,7 @@ from ass_utils import (
     split_around_drawings,
     text_outside_drawing,
 )
+from services.sidecar_lookup import is_partial_kind
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
 from translation.dialogue import copied_events
@@ -488,16 +489,21 @@ def _translate_external_ass(
     target_language_name=None,
     arr_context=None,
     source_language=None,
+    *,
+    modifiers=(),
 ):
     """Translate a downloaded external ASS file to target language.
 
     ``source_language`` overrides the translation-direction source language so
     a non-English provider/source ASS is translated from its actual language.
+    ``modifiers`` name the kind of the source (forced, hi, sdh), kept in the output name.
     """
     # Call-time import so test patches on translator.core.* take effect.
     import translator.core as _core
 
-    output_path = _core.get_output_path_for_lang(mkv_path, "ass", target_language)
+    output_path = _core.get_output_path_for_lang(
+        mkv_path, "ass", target_language, **({"modifiers": modifiers} if modifiers else {})
+    )
     _core.check_disk_space(output_path)
 
     try:
@@ -518,7 +524,8 @@ def _translate_external_ass(
 
         if not dialog_texts:
             return _empty_selection_result(dialog_untranslated)
-        sparse = _sparse_source_result(subs, mkv_path)
+        # A forced track has few lines on purpose: not measured against the video.
+        sparse = None if is_partial_kind(modifiers) else _sparse_source_result(subs, mkv_path)
         if sparse:
             return sparse
 

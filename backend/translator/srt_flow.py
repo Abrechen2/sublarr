@@ -17,6 +17,7 @@ import os
 import re
 import tempfile
 
+from services.sidecar_lookup import is_partial_kind
 from subtitle_dialogue import sparse_source_reason
 from subtitle_encoding import load_subtitle_file
 from translation.dialogue import copied_events
@@ -81,15 +82,19 @@ def translate_srt_from_file(
     source_language=None,
     *,
     speech_limits=(),
+    modifiers=(),
 ):
     """Translate an external SRT file to target language .{lang}.srt.
 
     ``source_language`` overrides the assumed source language so a non-English
     source sidecar/provider sub is translated from its actual language.
+    ``modifiers`` name the kind of the source (forced, hi, sdh), kept in the output name.
     """
     import translator.core as _core
 
-    output_path = _core.get_output_path_for_lang(mkv_path, "srt", target_language)
+    output_path = _core.get_output_path_for_lang(
+        mkv_path, "srt", target_language, **({"modifiers": modifiers} if modifiers else {})
+    )
     _core.check_disk_space(output_path)
 
     try:
@@ -100,7 +105,8 @@ def translate_srt_from_file(
             target_language=target_language,
             arr_context=arr_context,
             source_language=source_language,
-            video_path=mkv_path,
+            # A forced track has few lines on purpose: not measured against the video.
+            video_path=None if is_partial_kind(modifiers) else mkv_path,
             **({"speech_limits": speech_limits} if speech_limits else {}),
         )
     except TranslationAbortedError:
