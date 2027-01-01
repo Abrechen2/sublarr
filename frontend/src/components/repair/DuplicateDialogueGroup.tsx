@@ -118,7 +118,7 @@ export function DuplicateDialogueGroup({ group, picked, onToggle }: Props) {
                   {(m.evidence ?? [])
                     .map(
                       (e) =>
-                        `${t(`repair.duplicate_dialogue.evidence_${e.kind}`)}: ${t(`repair.duplicate_dialogue.evidence_${e.verdict}`)}`,
+                        `${t(`repair.duplicate_dialogue.evidence_${e.kind}`)}: ${t(`repair.duplicate_dialogue.evidence_${e.verdict}`)}${e.kind === 'owner_elsewhere' ? ` (${e.detail})` : ''}`,
                     )
                     .join(' · ')}
                 </span>

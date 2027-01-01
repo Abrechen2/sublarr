@@ -36,6 +36,10 @@ and keep newer files safe when undoing a change.
 
 ### Fixed
 
+- **The duplicate-dialogue audit finds the owner of copied dialogue in another subtitle format.**
+  A group of `.ass` copies is decided when exactly one `.srt` of another episode holds nearly all
+  of its words, so the copies are suggested for removal and the owner stays. Timing is not compared,
+  since two releases of one episode never share it.
 - **Existing subtitles keep their place.** Repair recognizes language aliases, regional tags,
   modifiers such as SDH and mixed-case extensions. A move requires one matching video of the
   same series and an empty destination. Restored subtitles survive subsequent scans.

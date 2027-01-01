@@ -1644,6 +1644,7 @@
       "confirm_button": "Move and search again",
       "duplicate_video": "duplicate video file",
       "duplicate_video_note": "These videos are the same file under several episodes (same size). The subtitles are fine, the video is duplicated: check in Sonarr which episode it really is. Nothing is moved here.",
+      "evidence_owner_elsewhere": "Owner in another format",
       "evidence_history": "Download history",
       "ambiguous": "repeated section",
       "ambiguous_note": "The shared text is so short or repeats so often (opening, recap) that it proves no wrong copy. Nothing moves here.",

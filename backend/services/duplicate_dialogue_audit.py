@@ -755,24 +755,43 @@ def _rank_by_witnesses(
     return ranked, not decided
 
 
+def _owner_elsewhere(raw, series: str, language: str, fmt: str, entries: list[_Entry]) -> str:
+    """The label of the episode whose sidecar in another format owns the group's text, or ""."""
+    from services.duplicate_dialogue_owner import foreign_owner
+
+    taken = {e.video for e in entries}
+    others = [
+        (e, e.sidecar, e.key)
+        for (other_series, other_language, other_fmt), found in raw.items()
+        if other_series == series and other_language == language and other_fmt != fmt
+        for e in found
+        if e.video not in taken
+    ]
+    sample = entries[0]
+    owner = foreign_owner(sample.sidecar, sample.key, others)
+    if owner is None:
+        return ""
+    return f"{_episode_label(owner.video)} {os.path.basename(owner.sidecar)}".strip()
+
+
 def _build_groups(
     raw: dict[tuple[str, str, str], list[_Entry]], embedded_budget: list[int] | None = None
 ) -> list[DuplicateGroup]:
     from services.sidecar_trash import derive_series_name
 
     candidates = []
-    for (_series, language, fmt), entries in raw.items():
+    for (series, language, fmt), entries in raw.items():
         for members, similarity in _clusters(entries):
             distinct = _distinct_episodes(members)
             if len(distinct) >= 2:
-                candidates.append((language, fmt, distinct, similarity))
+                candidates.append((language, fmt, distinct, similarity, series))
     if not candidates:
         return []
-    languages = {language for language, _fmt, _entries, _sim in candidates}
-    videos = {e.video for _lang, _fmt, entries, _sim in candidates for e in entries}
+    languages = {c[0] for c in candidates}
+    videos = {e.video for c in candidates for e in c[2]}
     downloads = _provenance_rows(videos, languages)
     groups = []
-    for language, fmt, entries, similarity in candidates:
+    for language, fmt, entries, similarity, series in candidates:
         members = []
         for entry in entries:
             source, release, filename = downloads.get((entry.video, language), ("", "", ""))
@@ -796,6 +815,20 @@ def _build_groups(
         if ambiguous or same_video:
             ranked = [DuplicateMember(**{**m.__dict__, "flagged": False}) for m in ranked]
             undecided = True
+        elif undecided and (owner := _owner_elsewhere(raw, series, language, fmt, entries)):
+            ranked = [
+                DuplicateMember(
+                    **{
+                        **m.__dict__,
+                        "flagged": True,
+                        "evidence": (
+                            {"kind": "owner_elsewhere", "verdict": "foreign", "detail": owner},
+                        ),
+                    }
+                )
+                for m in ranked
+            ]
+            undecided = False
         elif embedded_budget is not None:
             if undecided:
                 ranked = _rank_by_embedded(ranked, embedded_budget)

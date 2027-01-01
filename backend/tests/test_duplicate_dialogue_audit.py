@@ -1103,3 +1103,47 @@ def test_requeue_skips_only_a_header_change_since_the_displayed_scan(app_ctx, li
         response = client.post(f"{url}/requeue", json={"paths": [str(path)]})
     assert response.get_json() == {"requeued": 0}
     assert path.is_file()
+
+
+def _srt(seed: int, n: int = 60, offset: float = 1.3) -> bytes:
+    """The same spoken text as ``_ass(seed)`` at other times: another release of it."""
+    rng = random.Random(seed + 1000)
+    blocks, t = [], 5.0 + offset
+    for i in range(n):
+        t += rng.uniform(2.5, 9.0)
+
+        def stamp(sec: float) -> str:
+            ms = round(sec * 1000)
+            return (
+                f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+            )
+
+        blocks.append(f"{i + 1}\n{stamp(t)} --> {stamp(t + 2)}\nSentence {seed}-{i} said aloud\n")
+    return "\n".join(blocks).encode()
+
+
+def test_the_owner_in_another_format_decides_the_group(library):
+    _episode(library, "Show - S01E13", {"de.srt": _srt(21)})
+    copies = [_episode(library, f"Show - S02E0{n}", {"de.ass": _ass(21)}) for n in (2, 3, 5)]
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.format == "ass" and group.undecided is False
+    assert {m.video for m in group.members if m.flagged} == set(copies)
+    detail = group.members[0].evidence[0]
+    assert detail["kind"] == "owner_elsewhere" and "S01E13" in detail["detail"]
+
+
+def test_a_sidecar_of_another_format_with_other_words_names_no_owner(library):
+    _episode(library, "Show - S01E13", {"de.srt": _srt(22)})
+    _episode(library, "Show - S02E02", {"de.ass": _ass(21)})
+    _episode(library, "Show - S02E03", {"de.ass": _ass(21)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.undecided is True
+
+
+def test_an_owner_is_not_named_when_two_candidates_fit(library):
+    _episode(library, "Show - S01E13", {"de.srt": _srt(21)})
+    _episode(library, "Show - S01E14", {"de.srt": _srt(21, offset=2.0)})
+    _episode(library, "Show - S02E02", {"de.ass": _ass(21)})
+    _episode(library, "Show - S02E03", {"de.ass": _ass(21)})
+    (group,) = audit.scan_duplicate_dialogue().groups
+    assert group.undecided is True
