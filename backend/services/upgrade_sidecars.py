@@ -26,6 +26,9 @@ from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
+# Rows of our own translations (services.mt_provisional.record_mt_output).
+_TRANSLATION_SOURCES = frozenset({"machine_translation"})
+
 
 def _mtime(path: str) -> datetime | None:
     try:
@@ -116,8 +119,18 @@ def _is_sublarrs(sidecar: dict, downloads, origins, digest: str) -> bool:
         recorded = (
             db.session.query(SubtitleHash.download_output_sha).filter_by(file_path=path).scalar()
         )
-        if recorded:
-            return recorded == digest
+        if recorded == digest:
+            return True
+        if recorded and source not in _TRANSLATION_SOURCES:
+            # Other bytes than the download. Only a later sync of ours explains
+            # them; anything else was written by somebody else.
+            return (
+                not modifier
+                and origin == "resync"
+                and _aware(origin_at) >= _aware(at)
+                and _written_with(_mtime(path), origin_at)
+            )
+        # A translation replaces a download without recording a digest.
         return _written_with(_mtime(path), at)
     # An extraction or sync is recorded by language only and covers full tracks.
     return (
