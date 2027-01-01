@@ -8,6 +8,7 @@ import {
 } from '@/api/trash'
 import { toast } from '@/components/shared/Toast'
 import i18n from '@/i18n'
+import { invalidateSubtitleFiles } from './subtitleFileQueries'
 
 const TRASH_KEY = ['trash']
 
@@ -24,8 +25,18 @@ export function useRestoreSidecarBatch() {
   return useMutation({
     mutationFn: (batchId: string) => restoreSidecarBatch(batchId),
     onSuccess: (result) => {
-      toast(i18n.t('common:trash.toast.restored', { count: result.restored }))
-      qc.invalidateQueries({ queryKey: TRASH_KEY })
+      if (result.failed > 0) {
+        toast(
+          i18n.t(result.restored > 0 ? 'common:trash.toast.restored_partly' : 'common:trash.toast.restored_none', {
+            restored: result.restored,
+            failed: result.failed,
+          }),
+          'error',
+        )
+      } else {
+        toast(i18n.t('common:trash.toast.restored', { count: result.restored }))
+      }
+      invalidateSubtitleFiles(qc)
     },
     onError: () => toast(i18n.t('common:trash.toast.restore_failed'), 'error'),
   })
@@ -38,6 +49,7 @@ export function useDeleteSidecarBatch() {
     onSuccess: () => {
       toast(i18n.t('common:trash.toast.batch_deleted'))
       qc.invalidateQueries({ queryKey: TRASH_KEY })
+      qc.invalidateQueries({ queryKey: ['activity'] })
     },
     onError: () => toast(i18n.t('common:trash.toast.delete_failed'), 'error'),
   })
@@ -50,6 +62,7 @@ export function useDeleteMkvBackup() {
     onSuccess: () => {
       toast(i18n.t('common:trash.toast.backup_deleted'))
       qc.invalidateQueries({ queryKey: TRASH_KEY })
+      qc.invalidateQueries({ queryKey: ['activity'] })
     },
     onError: () => toast(i18n.t('common:trash.toast.delete_failed'), 'error'),
   })
@@ -73,7 +86,7 @@ export function useRestoreMkvBackup() {
           ? i18n.t('common:trash.toast.video_restored_with_sidecars', { count: result.sidecars_deleted })
           : i18n.t('common:trash.toast.video_restored')
       toast(msg)
-      qc.invalidateQueries({ queryKey: TRASH_KEY })
+      invalidateSubtitleFiles(qc)
     },
     onError: () => toast(i18n.t('common:trash.toast.restore_failed'), 'error'),
   })

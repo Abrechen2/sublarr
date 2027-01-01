@@ -850,6 +850,8 @@
     "mkv_plural": "backups",
     "toast": {
       "restored": "{{count}} subtitles restored",
+      "restored_partly": "{{restored}} subtitles restored, {{failed}} not. The rest stays in the trash.",
+      "restored_none": "Not restored: {{failed}} subtitles. They stay in the trash, usually because another file is at the old place by now.",
       "restore_failed": "Restore failed",
       "delete_failed": "Delete failed",
       "batch_deleted": "Batch permanently deleted",

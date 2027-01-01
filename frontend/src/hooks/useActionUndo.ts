@@ -13,6 +13,7 @@ import type { TFunction } from 'i18next'
 import { toast } from '@/components/shared/Toast'
 import { getUndoJob, undoAction, type ActionLogEntry } from '@/api/system/activity'
 import { headline } from '@/components/activity/actionLogFormat'
+import { invalidateSubtitleFiles } from './subtitleFileQueries'
 
 const POLL_MS = 2000
 
@@ -92,7 +93,8 @@ export function useActionUndo() {
       failed(refusalOf(err))
     } finally {
       setRunning(entry.id, false)
-      void qc.invalidateQueries({ queryKey: ['activity'] })
+      // An undo brings files back from the trash, moves or replaces them.
+      invalidateSubtitleFiles(qc)
     }
   }, [t, qc, follow, failed, setRunning])
 

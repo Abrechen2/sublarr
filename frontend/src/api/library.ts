@@ -378,11 +378,16 @@ export async function listMovieSubtitles(
   return data;
 }
 
+/**
+ * Moves subtitle files to the trash. The server answers 200 also when a file could
+ * not be moved, so a refusal is thrown here: every caller reports success otherwise.
+ */
 export async function deleteSubtitles(
   paths: string[],
   blacklist = false
 ): Promise<{ deleted: string[]; failed: { path: string; error: string }[] }> {
   const { data } = await api.delete('/library/subtitles', { data: { paths, blacklist } });
+  if (data.failed?.length) throw new Error(data.failed[0].error);
   return data;
 }
 

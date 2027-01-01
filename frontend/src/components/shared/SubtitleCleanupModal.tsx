@@ -122,8 +122,11 @@ export function SubtitleCleanupModal({ seriesId, instance, targetLanguages, onCl
       toast(
         result.failed
           ? tc('subtitle_cleanup.result_with_errors', { deleted: result.deleted, failed: result.failed })
-          : tc('subtitle_cleanup.result', { deleted: result.deleted })
+          : tc('subtitle_cleanup.result', { deleted: result.deleted }),
+        result.failed ? 'error' : 'success'
       )
+      void queryClient.invalidateQueries({ queryKey: ['trash'] })
+      void queryClient.invalidateQueries({ queryKey: ['activity'] })
       await queryClient.invalidateQueries({ queryKey: ['series-subtitles', seriesId] })
       await queryClient.invalidateQueries({ queryKey: ['series-detail', seriesId] })
       onClose()

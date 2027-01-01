@@ -81,9 +81,12 @@ function UndoConfirm({ entry, onUndo, onClose }: {
   const { t } = useTranslation('activity')
   const kind = entry.undo?.kind ?? 'db'
   const file = fileName(entry.file_path)
-  const { data: check } = useUndoPreflight(entry.id, true)
+  const { data: check, isError, isFetching } = useUndoPreflight(entry.id, true)
   const audio = kind === 'remux_bak' && entry.action === 'audio_cleaned'
-  const blocked = check?.available === false
+  // A cached answer from the last time this was open proves nothing about now.
+  const checking = !isError && (!check || isFetching)
+  const blocked = !checking && !isError && !check?.available
+  const allowed = !checking && !isError && check?.available === true
   return (
     <div
       data-testid={`undo-confirm-${entry.id}`}
@@ -96,10 +99,18 @@ function UndoConfirm({ entry, onUndo, onClose }: {
       {check?.available && check.background && (
         <> {t('history.log.undo.duration', { count: check.estimate_minutes ?? 1 })}</>
       )}
+      {checking && (
+        <div role="status" className="mt-1.5 text-muted">{t('history.log.undo.checking')}</div>
+      )}
+      {isError && (
+        <div data-testid="undo-check-failed" className="mt-1.5 text-error">
+          {t('history.log.undo.check_failed')}
+        </div>
+      )}
       {blocked && (
         <div data-testid="undo-blocked" className="mt-1.5 text-error">
-          {t(`history.log.undo.error.${check.code}`, {
-            defaultValue: check.message ?? t('history.log.undo.error.restore_failed'),
+          {t(`history.log.undo.error.${check?.code}`, {
+            defaultValue: check?.message ?? t('history.log.undo.error.restore_failed'),
           })}
         </div>
       )}
@@ -107,8 +118,9 @@ function UndoConfirm({ entry, onUndo, onClose }: {
         {!blocked && (
           <button
             type="button"
+            disabled={!allowed}
             onClick={() => { onUndo(entry); onClose() }}
-            className="rounded-md bg-accent px-3 py-1.5 font-semibold text-white"
+            className="rounded-md bg-accent px-3 py-1.5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
           >
             {t(`history.log.undo.confirm.${kind}.go`)}
           </button>

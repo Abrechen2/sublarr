@@ -122,6 +122,7 @@ describe('ActionLogView', () => {
   })
 
   it('asks for confirmation with the text of the undo kind once undo is wired', () => {
+    preflight[1] = { available: true }
     const onUndo = vi.fn()
     render(<ActionLogView onUndo={onUndo} />)
     fireEvent.click(within(screen.getByTestId('action-row-1')).getByTestId('undo-button'))

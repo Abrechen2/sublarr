@@ -311,6 +311,8 @@
           }
         },
         "running": "wird rückgängig gemacht …",
+        "checking": "Es wird geprüft, ob das noch geht …",
+        "check_failed": "Es ließ sich nicht prüfen, ob das noch geht. Nichts wurde geändert.",
         "duration_one": "Das dauert etwa {{count}} Minute.",
         "duration_other": "Das dauert etwa {{count}} Minuten.",
         "toast": {
@@ -329,6 +331,7 @@
           "changed_since": "Die Datei wurde nach dieser Aktion noch einmal geändert. Rückgängig würde die neuere Fassung überschreiben, deshalb wurde nichts verändert.",
           "target_occupied": "Am ursprünglichen Ort liegt inzwischen eine neue Datei. Sie wurde nicht überschrieben.",
           "target_missing": "Was diese Aktion geändert hat, gibt es nicht mehr.",
+          "video_missing": "Das Video zu diesem Untertitel wurde umbenannt oder entfernt. Es wurde nichts verschoben.",
           "invalid_ref": "Die Angaben zum Rückgängigmachen dieses Eintrags sind ungültig.",
           "busy": "Gerade läuft andere Arbeit an Videodateien. Bitte in ein paar Minuten noch einmal versuchen.",
           "restore_failed": "Rückgängig ist fehlgeschlagen. Es wurde nichts verändert.",

@@ -420,6 +420,8 @@ export function HistoryPage() {
         const subtitlePath = `${base}.${entry.language}.${entry.format}`
         await deleteSubtitles([subtitlePath])
         queryClient.invalidateQueries({ queryKey: ['history'] })
+        void queryClient.invalidateQueries({ queryKey: ['trash'] })
+        void queryClient.invalidateQueries({ queryKey: ['activity'] })
         toast(t('history.deleted_and_blacklisted'), 'success')
       } else {
         toast(t('history.blacklisted_success'), 'success')

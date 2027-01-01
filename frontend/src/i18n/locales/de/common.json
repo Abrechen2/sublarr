@@ -850,6 +850,8 @@
     "mkv_plural": "Backups",
     "toast": {
       "restored": "{{count}} Untertitel wiederhergestellt",
+      "restored_partly": "{{restored}} Untertitel wiederhergestellt, {{failed}} nicht. Der Rest bleibt im Papierkorb.",
+      "restored_none": "Nicht wiederhergestellt: {{failed}} Untertitel. Sie bleiben im Papierkorb, meist weil am alten Platz inzwischen eine andere Datei liegt.",
       "restore_failed": "Wiederherstellung fehlgeschlagen",
       "delete_failed": "Löschen fehlgeschlagen",
       "batch_deleted": "Batch endgültig gelöscht",

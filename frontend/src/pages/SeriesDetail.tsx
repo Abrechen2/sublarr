@@ -471,6 +471,8 @@ export function SeriesDetailPage() {
       } else {
         toast(t('series_detail.sidecar_deleted'))
       }
+      void queryClient.invalidateQueries({ queryKey: ['trash'] })
+      void queryClient.invalidateQueries({ queryKey: ['activity'] })
       await queryClient.invalidateQueries({ queryKey: ['series-subtitles', seriesId] })
     } catch {
       toast(t('series_detail.delete_failed'), 'error')
