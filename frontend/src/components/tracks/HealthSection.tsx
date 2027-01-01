@@ -7,6 +7,7 @@ import {
   dismissHealthFinding,
 } from '@/api/subtitleHealth'
 import { autoSyncFile } from '@/api/client'
+import { serverText } from '@/lib/serverText'
 import { useSyncJob } from '@/components/sync/useSyncJob'
 import type { EpisodeHealthResult, HealthIssue } from '@/types/subtitleHealth'
 
@@ -30,8 +31,11 @@ export function HealthSection({ episodeId, instance, onOpenEditor }: Props) {
   const [busyId, setBusyId] = useState<number | null>(null)
   const [lastFix, setLastFix] = useState<Map<number, number>>(new Map())
 
+  const [refusals, setRefusals] = useState<Map<number, string>>(new Map())
+
   const runScan = useCallback(async () => {
     setScanning(true)
+    setRefusals(new Map())
     try {
       setResult(await scanEpisodeHealth(episodeId, instance))
     } finally {
@@ -46,18 +50,34 @@ export function HealthSection({ episodeId, instance, onOpenEditor }: Props) {
   const applyFix = useCallback(
     async (issue: HealthIssue, action: string) => {
       if (issue.id == null) return
-      setBusyId(issue.id)
+      const id = issue.id
+      const refuse = (reason: string | undefined) =>
+        setRefusals((m) =>
+          new Map(m).set(
+            id,
+            reason
+              ? t('subtitle_health.fix_refused', { reason: serverText(reason) })
+              : t('subtitle_health.fix_failed'),
+          ),
+        )
+      setBusyId(id)
+      setRefusals((m) => new Map([...m].filter(([key]) => key !== id)))
       try {
-        const res = await fixHealthIssue(episodeId, issue.id, action, undefined, instance)
-        if (res.changed && res.fix_id != null) {
-          setLastFix((m) => new Map(m).set(issue.id!, res.fix_id!))
-          dropIssue(issue.id)
+        const res = await fixHealthIssue(episodeId, id, action, undefined, instance)
+        if (!res.changed) {
+          refuse(res.reason)
+        } else if (res.fix_id != null) {
+          setLastFix((m) => new Map(m).set(id, res.fix_id!))
+          dropIssue(id)
         }
+      } catch (err) {
+        // The server answers a refused fix with 409 and the reason.
+        refuse((err as { response?: { data?: { reason?: string } } })?.response?.data?.reason)
       } finally {
         setBusyId(null)
       }
     },
-    [episodeId, instance, dropIssue],
+    [episodeId, instance, dropIssue, t],
   )
 
   const dismiss = useCallback(
@@ -147,6 +167,11 @@ export function HealthSection({ episodeId, instance, onOpenEditor }: Props) {
                   <pre className="mt-1 overflow-x-auto whitespace-pre-wrap text-xs text-muted">
                     {issue.snippets[0]}
                   </pre>
+                )}
+                {issue.id != null && refusals.has(issue.id) && (
+                  <p role="alert" className="mt-2 text-sm text-amber-400">
+                    {refusals.get(issue.id)}
+                  </p>
                 )}
                 <div className="mt-2 flex flex-wrap gap-2">
                   {issue.fixable && issue.suggested_fix && (

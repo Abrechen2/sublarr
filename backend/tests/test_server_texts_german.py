@@ -65,3 +65,24 @@ def server_texts() -> set[str]:
 def test_every_server_text_has_a_german_entry():
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     assert sorted(server_texts() - catalog.keys()) == []
+
+
+def _refusal_reasons() -> set[str]:
+    """The fixed texts a health fix gives for leaving a file alone."""
+    from services.subtitle_health.fixers import common
+
+    reasons = {common.LINKED_FILE, common.LINK_OUTSIDE_MEDIA}
+    health = BACKEND / "services" / "subtitle_health"
+    for path in [health / "apply.py", *health.glob("fixers/*.py")]:
+        if path.name == "rollback.py":  # its answers are not shown next to a finding
+            continue
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Dict):
+                entries = {_text(k): _text(v) for k, v in zip(node.keys, node.values) if k}
+                reasons.add(entries.get("reason"))
+    return reasons - {None}
+
+
+def test_every_health_fix_refusal_has_a_german_entry():
+    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    assert sorted(_refusal_reasons() - catalog.keys()) == []

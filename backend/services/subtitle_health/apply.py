@@ -16,6 +16,20 @@ def _sidecar_codec(path: str) -> str:
     return _SIDECAR_CODEC_BY_EXT.get(os.path.splitext(path)[1].lower(), "srt")
 
 
+def _refresh_other_findings(finding: dict, fix_id: int | None) -> None:
+    """Our own fix must not make the file's other findings look outdated.
+
+    Only when the file still is exactly what the fix wrote: after any other
+    change the remaining findings have to be refused until the next scan.
+    """
+    from services.subtitle_health.fixers.rollback import matches_digest
+
+    fix = store.get_fix(fix_id) if fix_id is not None else None
+    path, fixed = finding["target_path"], (fix or {}).get("fixed_hash")
+    if fixed and fix["target_path"] == path and matches_digest(path, fixed):
+        store.refresh_raw_hash(path, finding.get("raw_hash"), fixed)
+
+
 def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=store._ANY) -> dict:
     """Apply ``action`` to a finding; one of another instance than ``instance`` is not found."""
     opts = opts or {}
@@ -28,6 +42,11 @@ def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=s
     lang = finding.get("lang", "und")
     sub_index = finding.get("stream_index")
 
+    if kind == "sidecar":
+        from services.subtitle_health.fixers.common import link_refusal
+
+        if refusal := link_refusal(path):
+            return {"changed": False, "reason": refusal}
     if kind == "sidecar" and finding.get("raw_hash"):
         from services.subtitle_health.fixers.rollback import matches_digest
 
@@ -118,4 +137,6 @@ def apply_fix(finding_id: int, action: str, opts: dict | None = None, instance=s
             finding_id,
             "mitigated" if res.get("status") == "mitigated_by_sidecar" else "resolved",
         )
+        if kind == "sidecar":
+            _refresh_other_findings(finding, res.get("fix_id"))
     return res
