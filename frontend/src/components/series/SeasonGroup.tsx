@@ -299,17 +299,11 @@ export function SeasonGroup({
                                   return candidates.find((s) => !s.modifier) ?? candidates[0] ?? null
                                 })()
                               : null
-                            // Modifier siblings (same lang+format, with .hi/.forced/.sdh/.cc) shown
-                            // alongside the primary so the user can see HI/forced variants exist.
-                            const modifierSiblings = (subFormat === 'ass' || subFormat === 'srt')
-                              ? epSidecars.filter(
-                                  (s) =>
-                                    normLang(s.language) === normLang(lang) &&
-                                    s.format === subFormat &&
-                                    s.modifier &&
-                                    s.path !== matchingSidecar?.path,
-                                )
-                              : []
+                            // Every other file of the language, whatever its format or modifier and also
+                            // when the active track is embedded: what bulk delete takes must be visible.
+                            const siblings = epSidecars.filter(
+                              (s) => normLang(s.language) === normLang(lang) && s.path !== matchingSidecar?.path,
+                            )
                             const subPath = (subFormat === 'ass' || subFormat === 'srt')
                               ? deriveSubtitlePath(ep.file_path, lang, subFormat)
                               : null
@@ -345,7 +339,7 @@ export function SeasonGroup({
                                   </>
                                 )}
                               </span>
-                              {modifierSiblings.map((sib) => (
+                              {siblings.map((sib) => (
                                 <span
                                   key={sib.path}
                                   className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold uppercase"
@@ -354,10 +348,11 @@ export function SeasonGroup({
                                     color: 'var(--warning, #ffb84d)',
                                     border: '1px solid var(--warning, #ffb84d)',
                                   }}
-                                  title={t('episode_ui.variant_title', { lang: sib.language.toUpperCase(), modifier: (sib.modifier ?? '').toUpperCase(), path: sib.path })}
+                                  title={t('episode_ui.variant_title', { lang: sib.language.toUpperCase(), modifier: `${sib.modifier ?? ''} ${sib.format}`.trim().toUpperCase(), path: sib.path })}
                                 >
                                   {sib.language.toUpperCase()}
-                                  <span style={{ opacity: 0.85 }}>{(sib.modifier ?? '').toUpperCase()}</span>
+                                  {sib.modifier && <span style={{ opacity: 0.85 }}>{sib.modifier.toUpperCase()}</span>}
+                                  <span style={{ opacity: 0.6, fontSize: '9px' }}>{sib.format}</span>
                                   <button
                                     onClick={(e) => { e.stopPropagation(); void onDeleteSidecar(sib.path) }}
                                     className="ml-0.5 rounded hover:opacity-80"
@@ -369,7 +364,7 @@ export function SeasonGroup({
                                   <a
                                     href={getSubtitleDownloadUrl(sib.path)}
                                     download
-                                    title={t('episode_ui.download_variant_title', { lang: sib.language, modifier: sib.modifier, format: sib.format })}
+                                    title={t('episode_ui.download_variant_title', { lang: sib.language, modifier: sib.modifier ?? '', format: sib.format })}
                                     className="p-0.5"
                                     style={{ color: 'inherit', lineHeight: 1 }}
                                     onClick={(e) => e.stopPropagation()}

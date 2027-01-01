@@ -77,6 +77,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Failed restores and deletes are shown as errors**, and the trash shows the right language for
   forced and hearing-impaired files.
 
+- **Translating a chosen subtitle keeps its kind.** `.en.forced.srt` becomes `.de.forced.srt`, the
+  same for hearing-impaired tracks. An existing file of that kind is not overwritten unless forced.
+- **The language check no longer calls correct Portuguese, Spanish or Italian subtitles English.** It
+  judges only German and English, and reads only the dialogue of ASS files.
+- **Advanced sync and adjust timing refuse a shift that would lose whole lines** and change nothing.
+  The sync preview lists those lines and shows times again.
+- **An unreachable Sonarr or Radarr is reported as such** instead of "not found" in series, search,
+  upload, tracks and health scan, and a series-wide delete no longer reports "nothing to delete".
+- **The episode list shows every subtitle file of a target language**, including other formats and
+  forced or hearing-impaired files, so a bulk delete never takes a file you cannot see.
+- **The health sweep, the health status and bulk sync cover all Sonarr and Radarr instances.** One
+  that is down does not stop the others.
+
 ## [2.1.1] - 2026-12-31
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,

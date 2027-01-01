@@ -460,15 +460,19 @@ def get_radarr_movie_fallback(movie_id: int, instance: str | None = None) -> dic
     """Try to fetch a movie from Radarr as a fallback when not in standalone DB.
 
     ``instance`` is the Radarr instance the id belongs to (None: the default one, #69).
-    Returns a normalised movie dict, or None.
+    Returns a normalised movie dict, or None. Raises ``ArrUnavailableError`` (503)
+    when Radarr did not answer.
     """
+    from arr_errors import ArrUnavailableError, outages_raise
+
     try:
         from radarr_client import get_radarr_client
 
         radarr = get_radarr_client(instance)
         if not radarr:
             return None
-        radarr_movie = radarr.get_movie_by_id(movie_id)
+        with outages_raise():
+            radarr_movie = radarr.get_movie_by_id(movie_id)
         if not radarr_movie:
             return None
         from db.profiles import get_movie_profile
@@ -498,6 +502,8 @@ def get_radarr_movie_fallback(movie_id: int, instance: str | None = None) -> dic
             "profile_name": profile.get("name", "Default"),
             "source": "radarr",
         }
+    except ArrUnavailableError:
+        raise
     except Exception as e:
         logger.debug("Radarr fallback failed for movie %d: %s", movie_id, e)
         return None

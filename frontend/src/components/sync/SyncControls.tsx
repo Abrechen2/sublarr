@@ -22,7 +22,8 @@ import { ChapterTab } from './ChapterTab'
 import { StandardActions } from './StandardActions'
 import { SyncTabBar } from './SyncTabBar'
 import { toast } from '@/components/shared/Toast'
-import type { SyncPreviewResult, SyncPreviewEvent, Chapter } from '@/lib/types'
+import { apiErrorMessage, lostLineCount } from '@/lib/apiError'
+import type { SyncPreviewResult, Chapter } from '@/lib/types'
 
 type SyncOperation = 'offset' | 'speed' | 'framerate' | 'chapter'
 
@@ -40,8 +41,7 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
   const [speedFactor, setSpeedFactor] = useState(1.0)
   const [inFps, setInFps] = useState(23.976)
   const [outFps, setOutFps] = useState(25)
-  const [previewEvents, setPreviewEvents] = useState<SyncPreviewEvent[] | null>(null)
-  const [previewOperation, setPreviewOperation] = useState('')
+  const [preview, setPreview] = useState<SyncPreviewResult | null>(null)
   const [showConfirm, setShowConfirm] = useState(false)
 
   const { data: chapterData } = useVideoChapters(videoPath)
@@ -49,6 +49,11 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
   const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null)
 
   const syncMutation = useAdvancedSync()
+
+  const showError = (error: unknown, fallback: string) => {
+    const lost = lostLineCount(error)
+    toast(lost ? t('sync_controls.lines_lost', { count: lost }) : apiErrorMessage(error, fallback), 'error')
+  }
 
   const fileName = filePath.split('/').pop() ?? filePath
 
@@ -66,17 +71,15 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
   }
 
   const handlePreview = () => {
-    setPreviewEvents(null)
+    setPreview(null)
     syncMutation.mutate(
       { filePath, operation: activeTab === 'chapter' ? 'offset' : activeTab, params: getParams(), preview: true },
       {
         onSuccess: (data) => {
-          const result = data as SyncPreviewResult
-          setPreviewEvents(result.preview)
-          setPreviewOperation(result.operation)
+          setPreview(data as SyncPreviewResult)
         },
-        onError: () => {
-          toast(t('sync_controls.preview_failed'), 'error')
+        onError: (error) => {
+          showError(error, t('sync_controls.preview_failed'))
         },
       }
     )
@@ -88,12 +91,12 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
       {
         onSuccess: () => {
           toast(t('sync_controls.sync_applied'))
-          setPreviewEvents(null)
+          setPreview(null)
           setShowConfirm(false)
           onSynced?.()
         },
-        onError: () => {
-          toast(t('sync_controls.sync_failed'), 'error')
+        onError: (error) => {
+          showError(error, t('sync_controls.sync_failed'))
           setShowConfirm(false)
         },
       }
@@ -113,13 +116,11 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
       },
       {
         onSuccess: (data) => {
-          const result = data as SyncPreviewResult
-          setPreviewEvents(result.preview)
-          setPreviewOperation(result.operation)
+          setPreview(data as SyncPreviewResult)
           setShowConfirm(false)
         },
-        onError: () => {
-          toast(t('sync_controls.chapter_preview_failed'), 'error')
+        onError: (error) => {
+          showError(error, t('sync_controls.chapter_preview_failed'))
         },
       },
     )
@@ -140,11 +141,11 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
         onSuccess: () => {
           toast(t('sync_controls.chapter_sync_applied'))
           setShowConfirm(false)
-          setPreviewEvents(null)
+          setPreview(null)
           onSynced?.()
         },
-        onError: () => {
-          toast(t('sync_controls.chapter_sync_failed'), 'error')
+        onError: (error) => {
+          showError(error, t('sync_controls.chapter_sync_failed'))
           setShowConfirm(false)
         },
       },
@@ -194,7 +195,7 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
         chapters={chapters}
         onTabChange={(tab) => {
           setActiveTab(tab)
-          setPreviewEvents(null)
+          setPreview(null)
           setShowConfirm(false)
         }}
       />
@@ -247,8 +248,13 @@ export function SyncControls({ filePath, videoPath, onSynced, onClose }: SyncCon
         )}
 
         {/* Preview results */}
-        {previewEvents && (
-          <SyncPreview events={previewEvents} operation={previewOperation} />
+        {preview && (
+          <SyncPreview
+            events={preview.events}
+            operation={preview.operation}
+            lostCount={preview.lost_count}
+            lostLines={preview.lost_lines}
+          />
         )}
       </div>
     </div>

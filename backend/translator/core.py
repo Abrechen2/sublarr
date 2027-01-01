@@ -101,21 +101,26 @@ def translate_file(
 ):
     """Translate subtitles for a single MKV file; see :func:`_translate_file`.
 
+    A subtitle file instead of a video is translated itself (``translator.sidecar_source``).
+
     Records the action-log row for a translation that wrote a file (see
     ``translator.action_record``); the flows it calls stay silent meanwhile.
     """
     from translator.action_record import inside_translate_file, record_translation
+    from translator.sidecar_source import sidecar_source, translate_sidecar
 
+    sidecar = sidecar_source(mkv_path)
     with inside_translate_file():
-        result = _translate_file(
-            mkv_path,
+        flow = translate_sidecar if sidecar else _translate_file
+        result = flow(
+            sidecar or mkv_path,
             force=force,
             arr_context=arr_context,
             target_language=target_language,
             target_language_name=target_language_name,
             source_language=source_language,
         )
-    record_translation(mkv_path, result, force=force)
+    record_translation(sidecar.video if sidecar else mkv_path, result, force=force)
     return result
 
 

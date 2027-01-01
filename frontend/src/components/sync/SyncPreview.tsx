@@ -5,15 +5,24 @@
  * original and adjusted timestamps for visual comparison.
  */
 
-import type { SyncPreviewEvent } from '@/lib/types'
+import type { LostLine, SyncPreviewEvent } from '@/lib/types'
 import { useTranslation } from 'react-i18next'
 
 interface SyncPreviewProps {
   events: SyncPreviewEvent[]
   operation: string
+  lostCount?: number
+  lostLines?: LostLine[]
 }
 
-export function SyncPreview({ events, operation }: SyncPreviewProps) {
+/** 3723004 -> "1:02:03.004" */
+function formatMs(ms: number): string {
+  const pad = (value: number, length = 2) => String(value).padStart(length, '0')
+  const seconds = Math.floor(ms / 1000)
+  return `${Math.floor(seconds / 3600)}:${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}.${pad(ms % 1000, 3)}`
+}
+
+export function SyncPreview({ events, operation, lostCount = 0, lostLines = [] }: SyncPreviewProps) {
   const { t } = useTranslation('common')
   if (events.length === 0) {
     return (
@@ -25,6 +34,18 @@ export function SyncPreview({ events, operation }: SyncPreviewProps) {
 
   return (
     <div className="space-y-2">
+      {lostCount > 0 && (
+        <div role="alert" className="text-xs space-y-1" style={{ color: 'var(--error)' }}>
+          <p>{t('editor:sync_preview.lost', { count: lostCount })}</p>
+          <ul>
+            {lostLines.map((line) => (
+              <li key={line.index}>
+                {formatMs(line.start)}–{formatMs(line.end)} {line.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
           {t('editor:sync_preview.preview_label', { operation })}
@@ -48,8 +69,8 @@ export function SyncPreview({ events, operation }: SyncPreviewProps) {
           </thead>
           <tbody>
             {events.map((evt, i) => {
-              const startChanged = evt.before_start !== evt.after_start
-              const endChanged = evt.before_end !== evt.after_end
+              const startChanged = evt.before.start !== evt.after.start
+              const endChanged = evt.before.end !== evt.after.end
               return (
                 <tr
                   key={evt.index}
@@ -68,13 +89,13 @@ export function SyncPreview({ events, operation }: SyncPreviewProps) {
                     className="px-2 py-1.5 text-xs tabular-nums"
                     style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}
                   >
-                    {evt.before_start}
+                    {formatMs(evt.before.start)}
                   </td>
                   <td
                     className="px-2 py-1.5 text-xs tabular-nums"
                     style={{ fontFamily: 'var(--font-mono)', color: 'var(--text-secondary)' }}
                   >
-                    {evt.before_end}
+                    {formatMs(evt.before.end)}
                   </td>
                   <td
                     className="px-2 py-1.5 text-xs tabular-nums font-medium"
@@ -84,7 +105,7 @@ export function SyncPreview({ events, operation }: SyncPreviewProps) {
                       backgroundColor: startChanged ? 'var(--accent-bg)' : undefined,
                     }}
                   >
-                    {evt.after_start}
+                    {formatMs(evt.after.start)}
                   </td>
                   <td
                     className="px-2 py-1.5 text-xs tabular-nums font-medium"
@@ -94,7 +115,7 @@ export function SyncPreview({ events, operation }: SyncPreviewProps) {
                       backgroundColor: endChanged ? 'var(--accent-bg)' : undefined,
                     }}
                   >
-                    {evt.after_end}
+                    {formatMs(evt.after.end)}
                   </td>
                   <td
                     className="px-2 py-1.5 text-xs truncate max-w-[200px]"

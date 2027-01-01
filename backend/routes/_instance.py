@@ -7,26 +7,12 @@ instance, which is what single-instance installs always used.
 
 from __future__ import annotations
 
-import logging
-
 from flask import has_request_context, request
 
-logger = logging.getLogger(__name__)
+from services.instance_scope import configured_instance_names
 
 SERIES = "series"
 MOVIE = "movie"
-
-
-def configured_instance_names(kind: str) -> list[str]:
-    """Names of the configured instances of ``kind`` ("series" = Sonarr, "movie" = Radarr)."""
-    import config
-
-    getter = config.get_radarr_instances if kind == MOVIE else config.get_sonarr_instances
-    try:
-        return [str(i.get("name") or "") for i in (getter() or [])]
-    except Exception as exc:  # noqa: BLE001 — unreadable configuration: the default instance
-        logger.debug("instance lookup failed: %s", exc)
-        return []
 
 
 def validated_instance(kind: str, name: str | None) -> str | None:

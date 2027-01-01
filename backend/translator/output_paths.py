@@ -16,8 +16,13 @@ def get_output_path(mkv_path, fmt="ass"):
     return f"{base}.{settings.target_language}.{fmt}"
 
 
-def get_output_path_for_lang(mkv_path, fmt="ass", target_language=None):
-    """Get the output path for a specific target language."""
+def get_output_path_for_lang(mkv_path, fmt="ass", target_language=None, modifiers=()):
+    """Get the output path for a specific target language.
+
+    ``modifiers`` (``("forced",)``) keep the kind of a translated sidecar in its name.
+    """
+    if modifiers:
+        target_language = ".".join([target_language or get_settings().target_language, *modifiers])
     if not target_language:
         return get_output_path(mkv_path, fmt)
     base = os.path.splitext(mkv_path)[0]

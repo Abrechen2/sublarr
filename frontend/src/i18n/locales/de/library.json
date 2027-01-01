@@ -493,7 +493,7 @@
     "select_all_short": "Alle",
     "tba": "Folgt",
     "delete_path": "Löschen: {{path}}",
-    "variant_title": "{{lang}} {{modifier}} Variante — {{path}}",
+    "variant_title": "Weitere Datei: {{lang}} {{modifier}} — {{path}}",
     "download_variant_title": "{{lang}} {{modifier}} {{format}} herunterladen",
     "extra_sidecar_title": "{{lang}} — extra Sidecar",
     "download_title": "{{lang}} {{format}} herunterladen",

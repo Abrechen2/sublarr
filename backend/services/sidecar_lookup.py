@@ -32,7 +32,12 @@ def is_exact_language(actual: str, wanted: str) -> bool:
 
 def is_partial(parsed: ParsedFilename) -> bool:
     """Signs and forced tracks do not cover the full dialogue. SDH, CC and HI can."""
-    return not _PARTIAL.isdisjoint(parsed.modifiers)
+    return is_partial_kind(parsed.modifiers)
+
+
+def is_partial_kind(modifiers) -> bool:
+    """``is_partial`` for the modifiers alone."""
+    return not _PARTIAL.isdisjoint(modifiers)
 
 
 def _parse_for(name: str, stem: str) -> ParsedFilename | None:

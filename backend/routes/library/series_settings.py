@@ -126,6 +126,7 @@ def suggest_glossary_candidates(series_id):
                     nullable: true
     """
     import routes.library as _lib_pkg
+    from arr_errors import outages_raise
     from config import map_path
     from services.media_ids import resolve_series_ref
     from sonarr_client import get_sonarr_client
@@ -133,7 +134,8 @@ def suggest_glossary_candidates(series_id):
     ref = resolve_series_ref(series_id)
     path_filter = None
     if not ref.is_standalone:
-        series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
+        with outages_raise():
+            series = get_sonarr_client(request_instance(SERIES)).get_series_by_id(series_id)
         media_path = map_path(series["path"]) if series and series.get("path") else ""
     else:
         # Standalone: the series folder from the standalone scan.

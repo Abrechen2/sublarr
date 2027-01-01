@@ -16,9 +16,15 @@ from typing import TypedDict
 
 from flask import Blueprint, current_app, jsonify, request
 
+from arr_errors import outages_raise
 from error_utils import internal_error_response
 from extensions import limiter
-from routes._instance import SERIES, validated_instance
+from routes._instance import (
+    MOVIE,
+    SERIES,
+    configured_instance_names,
+    validated_instance,
+)
 
 bp = Blueprint("video_sync", __name__, url_prefix="/api/v1/tools")
 logger = logging.getLogger(__name__)
@@ -372,9 +378,15 @@ _BULK_VIDEO_EXTENSIONS = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".wmv", ".flv"
 
 
 def _bulk_videos_from_sonarr(series_id: int | None, instance: str | None = None) -> list[str]:
-    """Return Sonarr-managed video paths (one series or the full library) of one instance."""
+    """Return Sonarr-managed video paths: one series, or the library of ``instance``.
+
+    The library without a named instance is the one of every configured instance.
+    """
     from sonarr_client import get_sonarr_client
 
+    names = configured_instance_names(SERIES)
+    if series_id is None and instance is None and len(names) > 1:
+        return [path for name in names for path in _bulk_videos_from_sonarr(None, name)]
     client = get_sonarr_client(instance)
     if client is None:
         return []
@@ -387,11 +399,14 @@ def _bulk_videos_from_sonarr(series_id: int | None, instance: str | None = None)
     return [fi.get("path") for fi in files.values() if fi.get("path")]
 
 
-def _bulk_videos_from_radarr() -> list[str]:
-    """Return Radarr-managed movie video paths for movies with a file on disk."""
+def _bulk_videos_from_radarr(instance: str | None = None) -> list[str]:
+    """Return movie video paths with a file on disk, of ``instance`` or of every Radarr."""
     from radarr_client import get_radarr_client
 
-    client = get_radarr_client()
+    names = configured_instance_names(MOVIE)
+    if instance is None and len(names) > 1:
+        return [path for name in names for path in _bulk_videos_from_radarr(name)]
+    client = get_radarr_client(instance)
     if client is None:
         return []
     out: list[str] = []
@@ -499,7 +514,8 @@ def auto_sync_bulk():
             series_paths = _bulk_videos_from_standalone(series_ref.id)
             sources["standalone"] = len(series_paths)
         else:
-            series_paths = _bulk_videos_from_sonarr(series_id, instance)
+            with outages_raise():
+                series_paths = _bulk_videos_from_sonarr(series_id, instance)
             sources["sonarr"] = len(series_paths)
         raw_paths.extend(series_paths)
     if scope in ("library", "all"):

@@ -47,11 +47,24 @@ def _detector():
 
 
 _LANG_MAP = {"ENGLISH": "en", "GERMAN": "de"}
+# The detector only chooses between these two, so any other language reads as
+# one of them with full confidence. A file declared as something else gets no verdict.
+JUDGED_LANGUAGES = frozenset(_LANG_MAP.values())
+
+
+def _spoken_text(raw: bytes) -> str:
+    """The cue text. Headers, styles and signs of an ASS file read as English."""
+    text, _enc, _conf = decode_with_confidence(raw)
+    if "[script info]" not in text.lower() and "[events]" not in text.lower():
+        return strip_ass_tags(extract_cue_text_srt(text))
+    from subtitle_dialogue import dialogue_events
+
+    events = dialogue_events(text.encode("utf-8")) or []
+    return " ".join(line for _start, _end, line in events)
 
 
 def _detect_language(raw: bytes) -> tuple[str | None, float]:
-    text, _enc, _conf = decode_with_confidence(raw)
-    clean = strip_ass_tags(extract_cue_text_srt(text))
+    clean = _spoken_text(raw)
     if len(clean) < _MIN_CHARS:
         return None, 0.0
     values = _detector().compute_language_confidence_values(clean)
@@ -71,14 +84,11 @@ def _norm(lang: str) -> str:
     return (lang or "").lower().split("-")[0]
 
 
-# ISO 639-2/B and /T three-letter codes -> two-letter, for comparing a declared
-# track tag against lingua's two-letter output.
-_LANG3_TO_2 = {"ger": "de", "deu": "de", "eng": "en"}
-
-
 def _to2(lang: str) -> str:
-    n = _norm(lang)
-    return _LANG3_TO_2.get(n, n)
+    """Two-letter code of a declared track tag (``ger``, ``deu``, ``en-US``), without region."""
+    from config_language_data import normalize_language_code
+
+    return _norm(normalize_language_code(_norm(lang)) or lang)
 
 
 def detect(ctx) -> list[Issue]:
@@ -92,7 +102,9 @@ def detect(ctx) -> list[Issue]:
         by_hash.setdefault(md5_bytes(t.raw), []).append(t)
     dup_paths: set[tuple[str, int | None]] = set()
     for group in by_hash.values():
-        langs = {_norm(t.lang) for t in group}
+        # Another spelling (de/ger) or no language at all is no contradiction.
+        group = [t for t in group if _to2(t.lang) not in ("", "und")]
+        langs = {_to2(t.lang) for t in group}
         if len(group) > 1 and len(langs) > 1:
             for t in group:
                 dup_paths.add((t.path, t.stream_index))
@@ -123,7 +135,7 @@ def detect(ctx) -> list[Issue]:
             continue
         detected, conf = _detect_language(t.raw)
         declared = _to2(t.lang)
-        if detected is None or declared in ("", "und"):
+        if detected is None or declared not in JUDGED_LANGUAGES:
             continue
         if detected != declared and conf >= _MED_CONF:
             issues.append(

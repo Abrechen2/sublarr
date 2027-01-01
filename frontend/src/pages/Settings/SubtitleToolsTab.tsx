@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { useSubtitleTool, usePreviewSubtitle } from '@/hooks/useApi'
 import { Loader2, AlertTriangle, Wrench, Eye } from 'lucide-react'
 import { toast } from '@/components/shared/Toast'
+import { apiErrorMessage, lostLineCount } from '@/lib/apiError'
 
 // ─── Subtitle Tools Tab ──────────────────────────────────────────────────────
 
@@ -38,9 +39,15 @@ export function SubtitleToolsTab() {
         setToolResult((prev) => ({ ...prev, [resultKey]: data.status || 'Done' }))
         toast(t('subtitle_tools_tab.tool_success', { tool }))
       },
-      onError: () => {
+      onError: (error) => {
         setToolResult((prev) => ({ ...prev, [resultKey]: i18n.t('common:texts.subtitleToolsTab.failed') }))
-        toast(t('subtitle_tools_tab.tool_failed', { tool }), 'error')
+        const lost = lostLineCount(error)
+        toast(
+          lost
+            ? t('editor:sync_controls.lines_lost', { count: lost })
+            : apiErrorMessage(error, t('subtitle_tools_tab.tool_failed', { tool })),
+          'error',
+        )
       },
     })
   }

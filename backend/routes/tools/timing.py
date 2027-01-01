@@ -7,6 +7,7 @@ import re
 from flask import jsonify, request
 
 from error_utils import internal_error_response
+from line_loss import Line, is_lost, refusal
 from routes.tools import bp
 from routes.tools._helpers import _create_backup, _validate_file_path
 from services.action_log_undo import record_sidecar_change
@@ -14,6 +15,9 @@ from services.action_log_undo import record_sidecar_change
 logger = logging.getLogger(__name__)
 
 _SRT_TIMESTAMP_RE = re.compile(r"(\d{2}):(\d{2}):(\d{2}),(\d{3})")
+_SRT_CUE_TIME_RE = re.compile(
+    r"^\s*(\d{2}):(\d{2}):(\d{2}),(\d{3})\s*-->\s*(\d{2}):(\d{2}):(\d{2}),(\d{3})"
+)
 _ASS_DIALOGUE_RE = re.compile(
     r"^(Dialogue:\s*\d+,)(\d+):(\d{2}):(\d{2})\.(\d{2}),(\d+):(\d{2}):(\d{2})\.(\d{2}),(.*)$"
 )
@@ -44,6 +48,30 @@ def _shift_ass_time(h: int, m: int, s: int, cs: int, offset_ms: int) -> str:
     new_s = total_ms // 1000
     new_cs = (total_ms % 1000) // 10
     return f"{new_h}:{new_m:02d}:{new_s:02d}.{new_cs:02d}"
+
+
+def _lost_lines(lines: list[str], is_srt: bool, offset_ms: int) -> list[Line]:
+    """The lines that would end at or before 0 after the shift."""
+    lost = []
+    index = -1
+    for row, line in enumerate(lines):
+        m = (_SRT_CUE_TIME_RE if is_srt else _ASS_DIALOGUE_RE).match(line)
+        if not m:
+            continue
+        index += 1
+        parts = [int(g) for g in (m.groups()[:8] if is_srt else m.groups()[1:9])]
+        unit = 1 if is_srt else 10  # milliseconds or centiseconds
+        start, end = (
+            (h * 3600 + minute * 60 + sec) * 1000 + frac * unit
+            for h, minute, sec, frac in (parts[:4], parts[4:])
+        )
+        if is_lost(start, end, start + offset_ms, end + offset_ms):
+            if is_srt:
+                text = lines[row + 1] if row + 1 < len(lines) else ""
+            else:
+                text = m.group(10).split(",", 7)[-1]
+            lost.append(Line(index, start, end, text[:60]))
+    return lost
 
 
 @bp.route("/detect-opening-ending", methods=["POST"])
@@ -159,6 +187,8 @@ def adjust_timing():
           description: File outside media_path
         404:
           description: File not found
+        422:
+          description: Lines would end before the start of the video and be lost (lost_count, lost_lines); nothing was changed
         500:
           description: Processing error
     """
@@ -183,6 +213,10 @@ def adjust_timing():
         ext = os.path.splitext(abs_path)[1].lower()
         lines = content.splitlines()
         modified_count = 0
+
+        lost = _lost_lines(lines, ext == ".srt", offset_ms)
+        if lost:
+            return jsonify(refusal(lost)), 422
 
         if ext == ".srt":
             new_lines = []

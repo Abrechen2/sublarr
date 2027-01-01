@@ -43,7 +43,9 @@ def resolve_movie_video_path(movie_id: int, instance: str | None = None) -> str 
     Negative: a standalone movie. Positive: Radarr's movie when Radarr is
     configured (an id Radarr does not know is not found — it must not reach
     the standalone movie of the same number), else a legacy standalone row id.
+    Raises ``ArrUnavailableError`` (503) when Radarr did not answer.
     """
+    from arr_errors import outages_raise
     from radarr_client import get_radarr_client
     from services.media_ids import standalone_id_from
 
@@ -54,8 +56,9 @@ def resolve_movie_video_path(movie_id: int, instance: str | None = None) -> str 
     client = get_radarr_client(instance)
     if client is None:
         return _standalone_movie_path(movie_id)
-    movie = client.get_movie_by_id(movie_id)
-    path = radarr_movie_video_path(movie, client) if movie else None
+    with outages_raise():
+        movie = client.get_movie_by_id(movie_id)
+        path = radarr_movie_video_path(movie, client) if movie else None
     if not path or not os.path.isfile(path):
         return None
     # Radarr's path is external data and upload writes next to it: it must lie

@@ -9,6 +9,7 @@ import time
 
 import requests
 
+from arr_errors import report_outage
 from config import get_settings
 from library_cache import LibraryListCache
 from mediainfo_utils import arr_video_fps
@@ -155,7 +156,7 @@ class RadarrClient:
                         logger.error(
                             "Radarr GET %s rate limited after %d attempts", path, MAX_RETRIES
                         )
-                        return None
+                        break
                 resp.raise_for_status()
                 return resp.json()
             except requests.ConnectionError as e:
@@ -164,13 +165,17 @@ class RadarrClient:
                 logger.warning("Radarr GET %s timed out (attempt %d)", path, attempt)
             except requests.HTTPError as e:
                 logger.error("Radarr HTTP error on GET %s: %s", path, e)
+                if e.response is None or e.response.status_code != 404:
+                    report_outage("Radarr")
                 return None
             except Exception as e:
                 logger.error("Radarr unexpected error on GET %s: %s", path, e)
+                report_outage("Radarr")
                 return None
             if attempt < MAX_RETRIES:
                 time.sleep(BACKOFF_BASE * attempt)
         logger.error("Radarr GET %s failed after %d attempts", path, MAX_RETRIES)
+        report_outage("Radarr")
         return None
 
     def _post(self, path, data=None, timeout=None):

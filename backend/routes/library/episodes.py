@@ -4,6 +4,7 @@ import logging
 
 from flask import jsonify, request
 
+from arr_errors import outages_raise
 from routes._instance import SERIES, request_instance
 from routes.library import bp
 
@@ -25,13 +26,15 @@ def _get_or_create_episode_wanted(
     if wanted:
         return wanted["id"], None
 
-    file_path = sonarr.get_episode_file_path(episode_id)
+    with outages_raise():
+        file_path = sonarr.get_episode_file_path(episode_id)
     if not file_path:
         return None, (jsonify({"error": "Episode has no file"}), 404)
 
     file_path = map_path(file_path)
     series_id = episode.get("seriesId")
-    series = sonarr.get_series_by_id(series_id) if series_id else None
+    with outages_raise():
+        series = sonarr.get_series_by_id(series_id) if series_id else None
     title = series.get("title", "") if series else ""
     se = f"S{episode.get('seasonNumber', 0):02d}E{episode.get('episodeNumber', 0):02d}"
 
@@ -92,7 +95,8 @@ def _resolve_episode_wanted_id(episode_id: int) -> tuple[int | None, object | No
         except StandaloneEpisodeNotFoundError:
             return None, (jsonify({"error": "Episode not found"}), 404)
 
-    episode = sonarr.get_episode_by_id(episode_id) if episode_id > 0 else None
+    with outages_raise():
+        episode = sonarr.get_episode_by_id(episode_id) if episode_id > 0 else None
     if not episode:
         return None, (jsonify({"error": "Episode not found"}), 404)
 
@@ -326,7 +330,8 @@ def episode_history(episode_id):
         )
         return jsonify({"entries": get_episode_history(file_path) if file_path else []})
 
-    file_path = sonarr.get_episode_file_path(episode_id) if episode_id > 0 else None
+    with outages_raise():
+        file_path = sonarr.get_episode_file_path(episode_id) if episode_id > 0 else None
     if not file_path:
         return jsonify({"entries": []})
 

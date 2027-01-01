@@ -31,12 +31,17 @@ SOURCE_STANDALONE = 1
 Cursor = tuple[int, int, int]
 
 
-def load_cursor() -> Cursor | None:
+def _key(scope: str) -> str:
+    """One bookmark per Sonarr instance (#69); the default instance keeps the old key."""
+    return f"{CURSOR_KEY}:{scope}" if scope else CURSOR_KEY
+
+
+def load_cursor(scope: str = "") -> Cursor | None:
     """The stored resume point, or None to start at the beginning."""
     from db.repositories.config import ConfigRepository
 
     try:
-        raw = ConfigRepository().get_config_entry(CURSOR_KEY)
+        raw = ConfigRepository().get_config_entry(_key(scope))
     except Exception:  # noqa: BLE001 — a missing cursor only costs a restart at the top
         logger.warning("subtitle_health sweep: resume point unavailable", exc_info=True)
         return None
@@ -52,12 +57,12 @@ def load_cursor() -> Cursor | None:
     return None
 
 
-def save_cursor(cursor: Cursor | None) -> None:
+def save_cursor(cursor: Cursor | None, scope: str = "") -> None:
     """Store the resume point; None clears it (the next run starts at the top)."""
     from db.repositories.config import ConfigRepository
 
     value = json.dumps(list(cursor)) if cursor is not None else ""
     try:
-        ConfigRepository().save_config_entry(CURSOR_KEY, value)
+        ConfigRepository().save_config_entry(_key(scope), value)
     except Exception:  # noqa: BLE001 — never fail the sweep over its bookmark
         logger.warning("subtitle_health sweep: could not save the resume point", exc_info=True)
