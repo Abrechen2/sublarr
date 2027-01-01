@@ -162,6 +162,7 @@ def test_a_symlink_source_is_refused(tmp_path, links):
 
 @pytest.mark.parametrize("changed", ["src", "dst"])
 def test_a_successful_copy_does_not_unlink_a_racing_replacement(tmp_path, changed):
+    """A new file at the old name is not ours: the move is complete and leaves it alone."""
     import shutil
 
     src, dst = tmp_path / "source.srt", tmp_path / "target.srt"
@@ -177,7 +178,7 @@ def test_a_successful_copy_does_not_unlink_a_racing_replacement(tmp_path, change
     with (
         patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")),
         patch("utils.atomic_write.shutil.copyfileobj", side_effect=replace_during_copy),
-        pytest.raises(OSError),
+        contextlib.nullcontext() if changed == "src" else pytest.raises(OSError),
     ):
         move_no_replace(str(src), str(dst))
     assert src.read_bytes() == (b"new" if changed == "src" else b"old")
@@ -203,7 +204,7 @@ def test_exclusive_publication_keeps_an_existing_target(tmp_path, operation):
 
 
 def test_preserved_mtime_edit_during_destination_check_is_never_unlinked(tmp_path, monkeypatch):
-    from utils import file_revision
+    from utils import atomic_write, file_revision
 
     src, dst = tmp_path / "source.ass", tmp_path / "target.ass"
     src.write_bytes(b"old")
@@ -217,11 +218,9 @@ def test_preserved_mtime_edit_during_destination_check_is_never_unlinked(tmp_pat
             os.utime(src, ns=(st.st_atime_ns, st.st_mtime_ns))
         return result
 
-    monkeypatch.setattr(file_revision, "file_sha256", change_during_check)
-    with (
-        patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")),
-        pytest.raises(OSError),
-    ):
+    for module in (file_revision, atomic_write):
+        monkeypatch.setattr(module, "file_sha256", change_during_check)
+    with patch("utils.atomic_write.os.link", side_effect=OSError(errno.EXDEV, "share")):
         move_no_replace(str(src), str(dst))
     assert src.read_bytes() == b"new"
     assert dst.read_bytes() == b"old"

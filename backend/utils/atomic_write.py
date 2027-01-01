@@ -11,6 +11,16 @@ sees the complete old file or the complete new one — never a partial write.
 
 This mirrors the proven pattern already used by the remux pipeline
 (tmp → verify → ``os.replace``).
+
+Acting on a file another program may be writing (moving it, removing it,
+replacing known content) follows one rule: **take it, check it, publish it.**
+A check on the path proves nothing about the moment after it. So the file is
+renamed to a hidden name beside it (one atomic step every share has, hard links
+or not), the *parked* bytes are checked, and the target name is created
+exclusively. Whatever does not match goes back untouched. ``move_no_replace``,
+``remove_exact`` and every ``expected_sha256`` write work this way, and
+``utils.move_journal`` notes each of them first, so a crash in between is
+finished or taken back by ``recover_interrupted_moves``.
 """
 
 import contextlib
@@ -23,7 +33,9 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import asdict, dataclass
 
+from utils import move_journal
 from utils.file_revision import file_sha256, regular_stat, require_content
 
 __all__ = [
@@ -32,6 +44,8 @@ __all__ = [
     "atomic_write_via",
     "atomic_save_subs",
     "move_no_replace",
+    "recover_interrupted_moves",
+    "remove_exact",
     "sweep_orphaned_temps",
 ]
 
@@ -154,7 +168,11 @@ def sweep_orphaned_temps(directory: str) -> int:
 def atomic_write_bytes(
     path: str, data: bytes, *, replace: bool = True, expected_sha256: str | None = None
 ) -> None:
-    """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``)."""
+    """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``).
+
+    With ``expected_sha256`` only those bytes are replaced: a file changed since
+    stays as it is and ``OSError`` is raised.
+    """
     fd, tmp_path = _same_dir_tempfile(path)
     try:
         with os.fdopen(fd, "wb") as fh:
@@ -162,12 +180,7 @@ def atomic_write_bytes(
             fh.flush()
             os.fsync(fh.fileno())
         _make_world_readable(tmp_path)
-        if replace:
-            if expected_sha256 is not None:
-                require_content(path, expected_sha256)
-            os.replace(tmp_path, path)
-        else:
-            move_no_replace(tmp_path, path)
+        _install(tmp_path, path, replace=replace, expected_sha256=expected_sha256)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
@@ -211,21 +224,22 @@ def atomic_copyfile(
             shutil.copymode(src, tmp_path)
         else:
             _make_world_readable(tmp_path)
-        if replace:
-            if expected_sha256 is not None:
-                require_content(dst, expected_sha256)
-            if before_replace is not None:
-                before_replace()
-            os.replace(tmp_path, dst)
-        else:
-            move_no_replace(tmp_path, dst)
+        if before_replace is not None:
+            before_replace()
+        _install(tmp_path, dst, replace=replace, expected_sha256=expected_sha256)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
         raise
 
 
-def atomic_write_via(path: str, writer: Callable[[str], None], *, replace: bool = True) -> None:
+def atomic_write_via(
+    path: str,
+    writer: Callable[[str], None],
+    *,
+    replace: bool = True,
+    expected_sha256: str | None = None,
+) -> None:
     """Atomically produce ``path`` by letting ``writer`` write a temp path.
 
     ``writer`` receives the temp path to write to; on success the temp file is
@@ -236,23 +250,24 @@ def atomic_write_via(path: str, writer: Callable[[str], None], *, replace: bool 
     os.close(fd)
     try:
         writer(tmp_path)
+        with open(tmp_path, "rb+") as fh:
+            os.fsync(fh.fileno())
         _make_world_readable(tmp_path)
-        if replace:
-            os.replace(tmp_path, path)
-        else:
-            move_no_replace(tmp_path, path)
+        _install(tmp_path, path, replace=replace, expected_sha256=expected_sha256)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
         raise
 
 
-def atomic_save_subs(subs, path: str, **save_kwargs) -> None:
+def atomic_save_subs(subs, path: str, *, expected_sha256: str | None = None, **save_kwargs) -> None:
     """Atomically save a pysubs2 ``SSAFile`` to ``path``.
 
     Forwards ``save_kwargs`` (e.g. ``format_``, ``encoding``) to ``subs.save``.
     """
-    atomic_write_via(path, lambda tmp: subs.save(tmp, **save_kwargs))
+    atomic_write_via(
+        path, lambda tmp: subs.save(tmp, **save_kwargs), expected_sha256=expected_sha256
+    )
 
 
 #: link() refusals that mean "this share cannot hard-link", not "dst exists".
@@ -261,74 +276,343 @@ _NO_LINK_ERRNOS = frozenset(
 )
 
 
-def move_no_replace(src: str, dst: str) -> None:
+# Above this a file is identified by size and mtime: the callers move subtitles,
+# and hashing a container twice would take minutes on a network share.
+_HASHED_UP_TO = 64 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class _File:
+    """One file on its way: from ``src`` through ``parked`` to ``dst``."""
+
+    src: str
+    parked: str
+    identity: str
+    dst: str | None = None
+
+
+def _identity(path: str) -> str:
+    st = regular_stat(path)
+    if st.st_size > _HASHED_UP_TO:
+        return f"{st.st_size}-{st.st_mtime_ns}"
+    return file_sha256(path)
+
+
+def _holds(path: str, identity: str) -> bool:
+    """Whether ``path`` is a regular file with exactly these contents."""
+    try:
+        return (file_sha256(path) if len(identity) == 64 else _identity(path)) == identity
+    except OSError:
+        return False
+
+
+def move_no_replace(
+    src: str,
+    dst: str,
+    *,
+    expected_sha256: str | None = None,
+    companions: tuple[tuple[str, str], ...] = (),
+) -> None:
     """Move ``src`` to ``dst`` without ever replacing a file at ``dst``.
 
     Raises ``FileExistsError`` when ``dst`` exists, also when it appeared a
-    moment ago: an exists-check before ``shutil.move`` leaves a window in which
-    a subtitle saved meanwhile is overwritten for good. A hard link (or, where
-    the share cannot link, an exclusive create) fails instead of replacing.
+    moment ago. With ``expected_sha256`` only those bytes are moved. A file that
+    another program saves at ``src`` or ``dst`` meanwhile is never touched.
+    ``companions`` are ``(src, dst)`` pairs that move with the file, all or none.
+
+    Whatever goes wrong, the file is at ``src`` again when this raises (or, if
+    somebody took that name meanwhile, noted for ``recover_interrupted_moves``).
 
     A symlink at ``src`` is refused: copying through it would read whatever
     it points at (the trash lives on a share users can write to).
     """
-    before = regular_stat(src)
-    ours = before
+    files = []
+    for source, target in ((src, dst), *companions):
+        regular_stat(source)
+        if os.path.lexists(target):
+            raise FileExistsError(errno.EEXIST, "Destination exists", target)
+        known = expected_sha256 if source == src else None
+        files.append(
+            _File(source, move_journal.parked_path(source), known or _identity(source), target)
+        )
+    with _noted("move", files), _taken(files):
+        for file in files:
+            _publish(file.parked, file.dst)
+        for file in files:
+            # An editor that still had the file open may have written into either
+            # name. Its work must not go away with the parked one.
+            if not _holds(file.dst, file.identity) or not (
+                _is_same_file(file.parked, file.dst) or _holds(file.parked, file.identity)
+            ):
+                raise OSError(errno.EBUSY, "File changed during move", file.src)
+
+
+def remove_exact(path: str, expected_sha256: str) -> None:
+    """Remove ``path`` only while it holds exactly these bytes; raises ``OSError`` otherwise."""
+    file = _File(path, move_journal.parked_path(path), expected_sha256)
+    with _noted("remove", [file]), _taken([file], must_go=True):
+        pass
+
+
+def _install(tmp_path: str, path: str, *, replace: bool, expected_sha256: str | None) -> None:
+    """Give our private, finished ``tmp_path`` the name ``path``."""
+    if not replace:
+        _publish(tmp_path, path)
+        os.unlink(tmp_path)
+        return
+    if expected_sha256 is None:
+        os.replace(tmp_path, path)
+        return
+    require_content(path, expected_sha256)
+    installed = file_sha256(tmp_path)
+    file = _File(path, move_journal.parked_path(path), expected_sha256)
+    with _noted("replace", [file], new=tmp_path, new_sha256=installed), _taken([file]):
+        try:
+            _publish(tmp_path, path)
+        except FileExistsError as exc:
+            raise OSError(errno.EBUSY, "File changed during replacement", path) from exc
+        if not _holds(path, installed):
+            _take_back(tmp_path, path)
+            raise OSError(errno.EBUSY, "File changed during replacement", path)
+    with contextlib.suppress(OSError):  # swept later by its prefix
+        os.unlink(tmp_path)
+
+
+@contextlib.contextmanager
+def _noted(kind: str, files: list[_File], **extra):
+    recover_interrupted_moves()
+    with move_journal.noted(kind, [asdict(f) for f in files], **extra):
+        yield
+
+
+@contextlib.contextmanager
+def _taken(files: list[_File], *, must_go: bool = False):
+    """Park ``files`` and check them; afterwards drop the parked names.
+
+    When the block (or a check) fails, what it published is taken back and every
+    parked file returns to its place.
+    """
+    parked: list[_File] = []
     try:
-        os.link(src, dst, follow_symlinks=False)
+        for file in files:
+            os.rename(file.src, file.parked)
+            parked.append(file)
+            if not _holds(file.parked, file.identity):
+                raise OSError(errno.EBUSY, "File contents changed", file.src)
+        yield
+        if must_go:
+            for file in files:
+                os.unlink(file.parked)
+    except BaseException:
+        # All published names first: a crash in here must never look like a
+        # finished move of only some of the files.
+        for file in parked:
+            if file.dst is not None:
+                _take_back(file.parked, file.dst)
+        for file in parked:
+            _put_back(file.parked, file.src)
+        raise
+    for file in files:
+        try:
+            os.unlink(file.parked)
+        except FileNotFoundError:
+            pass
+        except OSError as exc:
+            # The old name is free and the file is at its new one. The note stays,
+            # so the hidden second copy is removed later.
+            logger.warning("Could not remove %s yet: %s", file.parked, exc)
+
+
+def _publish(source: str, dst: str) -> None:
+    """Create ``dst`` exclusively with the contents of ``source``, which stays.
+
+    A hard link, or an exclusive create where the share cannot link: both fail
+    when ``dst`` exists, also when it appeared a moment ago.
+    """
+    try:
+        os.link(source, dst, follow_symlinks=False)
+        return
     except FileExistsError:
         raise
     except OSError as exc:
         if exc.errno not in _NO_LINK_ERRNOS:
             raise
-        with open(os.open(src, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as reader:
-            if not os.path.samestat(before, os.fstat(reader.fileno())):
-                raise OSError(errno.EBUSY, "Source changed before moving", src) from exc
-            writer = open(dst, "xb")  # noqa: SIM115 — closed inside the cleanup scope
-            ours = os.fstat(writer.fileno())
-            try:
-                with writer:  # closing flushes, and can fail (disk full) as well
-                    shutil.copyfileobj(reader, writer)
-                    writer.flush()
-                    os.fsync(writer.fileno())
-            except BaseException:
-                _remove_if_ours(dst, ours)
-                raise
-        # A writer can replace either name during the copy. Never remove the
-        # only good copy or apply its metadata to somebody else's file.
-        _check_move_pair(src, dst, before, ours)
-        copied = file_sha256(src)
-        require_content(dst, copied)
-        with contextlib.suppress(OSError):
-            shutil.copystat(src, dst, follow_symlinks=False)
-        # copystat itself can hide the time of a concurrent in-place edit.
-        # Check both copies, then catch a rewrite during the other read.
-        published = regular_stat(dst)
-        require_content(src, copied)
-        require_content(dst, copied)
-        if (
-            regular_stat(src).st_ctime_ns != before.st_ctime_ns
-            or regular_stat(dst).st_ctime_ns != published.st_ctime_ns
-        ):
-            raise OSError(errno.EBUSY, "File changed during copy", src)
-    _check_move_pair(src, dst, before, ours)
-    os.remove(src)
+    _copy_exclusively(source, dst)
 
 
-def _check_move_pair(src: str, dst: str, before: os.stat_result, ours: os.stat_result) -> None:
-    current = regular_stat(src)
-    if (
-        not os.path.samestat(before, current)
-        or before.st_size != current.st_size
-        or before.st_mtime_ns != current.st_mtime_ns
-        or not os.path.samestat(ours, regular_stat(dst))
-    ):
-        raise OSError(errno.EBUSY, "File changed during move", src)
-
-
-def _remove_if_ours(path: str, ours: os.stat_result) -> None:
-    """Remove the half-copied ``path`` unless another file has replaced it since."""
+def _copy_exclusively(source: str, dst: str) -> None:
+    with open(os.open(source, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)), "rb") as reader:
+        writer = open(dst, "xb")  # noqa: SIM115 — closed inside the cleanup scope
+        try:
+            with writer:  # closing flushes, and can fail (disk full) as well
+                shutil.copyfileobj(reader, writer)
+                writer.flush()
+                os.fsync(writer.fileno())
+        except BaseException:
+            _take_back(source, dst)
+            raise
     with contextlib.suppress(OSError):
-        now = os.lstat(path)
-        if (now.st_dev, now.st_ino) == (ours.st_dev, ours.st_ino):
-            os.remove(path)
+        shutil.copystat(source, dst, follow_symlinks=False)
+    move_journal.fsync_dir(os.path.dirname(dst))
+
+
+def _take_back(source: str, dst: str) -> None:
+    """Remove what ``_publish(source, dst)`` created, a partial copy included.
+
+    Only contents ``source`` holds as well are removed: a file another program
+    saved at ``dst`` since stays.
+    """
+    if not os.path.lexists(dst):
+        return
+    try:
+        if not _is_copy_of(dst, source):
+            return
+        file = _File(dst, move_journal.parked_path(dst), _identity(dst))
+        with move_journal.noted("remove", [asdict(file)]), _taken([file]):
+            pass  # the name must be free even if the share refuses the delete
+    except OSError as exc:
+        logger.error("Could not take back the copy at %s: %s", dst, exc)
+
+
+def _is_same_file(a: str, b: str) -> bool:
+    return os.path.samestat(os.lstat(a), os.lstat(b))
+
+
+def _is_copy_of(path: str, source: str) -> bool:
+    """``path`` is ``source`` itself (hard link), its copy or the start of one."""
+    if _is_same_file(path, source):
+        return True
+    ours, theirs = regular_stat(path), regular_stat(source)
+    if ours.st_size > theirs.st_size:
+        return False
+    with open(path, "rb") as a, open(source, "rb") as b:
+        while chunk := a.read(1024 * 1024):
+            if chunk != b.read(len(chunk)):
+                return False
+    return True
+
+
+def _put_back(parked: str, src: str) -> bool:
+    """Return a parked file to ``src``, never over a file saved there since."""
+    if not os.path.lexists(parked):
+        return True
+    try:
+        _publish(parked, src)
+    except FileExistsError:
+        pass
+    except OSError as exc:
+        logger.debug("Could not publish %s at %s: %s", parked, src, exc)
+        return _claim_and_rename(parked, src)
+    if not _same_contents(src, parked):
+        logger.error("%s was taken meanwhile, its previous file is kept at %s", src, parked)
+        return False
+    try:
+        os.unlink(parked)
+    except OSError as exc:
+        logger.warning("Could not remove %s yet: %s", parked, exc)
+    return True
+
+
+def _claim_and_rename(parked: str, src: str) -> bool:
+    """Put back where neither a hard link nor a second copy is possible (disk full):
+    claim the name with an empty file, then rename over that one."""
+    try:
+        os.close(os.open(src, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    except OSError as exc:
+        logger.error("Could not put %s back, it is kept at %s: %s", src, parked, exc)
+        return False
+    try:
+        if os.lstat(src).st_size == 0:
+            os.replace(parked, src)
+            return True
+    except OSError as exc:
+        logger.error("Could not put %s back, it is kept at %s: %s", src, parked, exc)
+        with contextlib.suppress(OSError):
+            if os.lstat(src).st_size == 0:
+                os.unlink(src)
+    return False
+
+
+# ── after a crash ────────────────────────────────────────────────────────────
+
+_recovery = threading.Lock()
+
+
+def recover_interrupted_moves() -> int:
+    """Finish or take back every move a dead process left behind; returns how many.
+
+    A move whose files all arrived is finished, any other one is taken back. A
+    file whose place was taken meanwhile goes to the subtitle trash, where the
+    user can see and restore it. Cheap when nothing is pending (one listing of a
+    local folder). Never raises.
+    """
+    if not _recovery.acquire(blocking=False):
+        return 0  # running already, or called by a move the recovery itself makes
+    settled = 0
+    try:
+        for path, note in move_journal.interrupted():
+            try:
+                if _recover(note):
+                    move_journal.forget(path)
+                    settled += 1
+            except Exception as exc:  # noqa: BLE001 — one odd note must not block the rest
+                logger.warning("Interrupted move not settled yet (%s): %s", path, exc)
+    finally:
+        _recovery.release()
+    return settled
+
+
+def _recover(note: dict) -> bool:
+    """Settle one note; False while one of its files still waits under a parked name."""
+    files = [_File(f["src"], f["parked"], f["identity"], f.get("dst")) for f in note["files"]]
+    if not all(os.path.isdir(os.path.dirname(f.parked)) for f in files):
+        return False  # the share is not mounted right now
+    waiting = [f for f in files if os.path.lexists(f.parked)]
+    if not waiting:
+        return True
+    if _is_done(note, waiting):
+        for file in waiting:
+            os.unlink(file.parked)
+        logger.info("Finished the interrupted %s of %s", note["kind"], waiting[0].src)
+        return True
+    for file in waiting:
+        if file.dst is not None:
+            _take_back(file.parked, file.dst)
+        elif note.get("new"):
+            _take_back_new(note["new"], file)
+    for file in waiting:
+        if _put_back(file.parked, file.src):
+            logger.warning("Took back the interrupted %s of %s", note["kind"], file.src)
+        elif os.path.lexists(file.parked):
+            _rescue(file)
+    return not any(os.path.lexists(f.parked) for f in files)
+
+
+def _is_done(note: dict, waiting: list[_File]) -> bool:
+    if note["kind"] == "move":
+        return all(f.dst is not None and _same_contents(f.parked, f.dst) for f in waiting)
+    if note["kind"] == "replace":
+        return all(
+            _holds(f.src, str(note.get("new_sha256"))) and _holds(f.parked, f.identity)
+            for f in waiting
+        )
+    return all(_holds(f.parked, f.identity) for f in waiting)  # checked, only the delete is left
+
+
+def _same_contents(a: str, b: str) -> bool:
+    try:
+        return _is_copy_of(a, b) and _is_copy_of(b, a)
+    except OSError:
+        return False
+
+
+def _take_back_new(new: str, file: _File) -> None:
+    """Remove a half-written replacement, as long as its source can prove it is one."""
+    if os.path.lexists(new):
+        _take_back(new, file.src)
+
+
+def _rescue(file: _File) -> None:
+    from services.sidecar_trash import rescue_parked
+
+    rescue_parked(file.parked, file.src)

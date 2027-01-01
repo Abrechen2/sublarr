@@ -1,0 +1,213 @@
+"""Durable notes about files that are between two names.
+
+``utils.atomic_write`` takes a file out of its place before it acts on it: it
+renames the file to a hidden name in the same folder (``PARK_PREFIX``), checks
+those bytes and only then publishes or removes them. A process that dies in
+between leaves the file under the hidden name. The note written here *before*
+that rename says where the file belongs, so the next run can finish the move or
+take it back (``atomic_write.recover_interrupted_moves``).
+
+One small JSON file per move, in ``<config_dir>/moves``: local and persistent,
+while the library can be a share that is slow to walk. A note that cannot be
+written stops the move, the file is then still in its place.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import json
+import logging
+import os
+import socket
+import tempfile
+import threading
+import time
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from functools import lru_cache
+
+logger = logging.getLogger(__name__)
+
+#: Hidden name of a file that is being moved. Not the ``.sublarr-`` prefix of
+#: the write temps: those are deleted by age, a parked file can be the only copy.
+PARK_PREFIX = ".sublarr_parked_"
+
+_NOTE_SUFFIX = ".json"
+# Another container sharing the library cannot be asked whether it still runs.
+_FOREIGN_HOST_GRACE_S = 10 * 60
+
+_active_lock = threading.Lock()
+_active: set[str] = set()
+
+
+def parked_path(path: str) -> str:
+    """A fresh hidden name beside ``path`` (same folder, so a rename reaches it)."""
+    return os.path.join(os.path.dirname(path), PARK_PREFIX + uuid.uuid4().hex)
+
+
+def fsync_dir(directory: str) -> None:
+    """Make new names in ``directory`` survive a power loss, where the share can."""
+    with contextlib.suppress(OSError):
+        fd = os.open(directory or ".", os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _journal_dir() -> str:
+    """``<config_dir>/moves``; only without a config folder (tests, a plain script)
+    the folder of the database or the temp folder takes its place."""
+    bases: list[str] = []
+    try:
+        from config import get_settings
+
+        settings = get_settings()
+        bases = [
+            base
+            for base in (
+                getattr(settings, "config_dir", ""),
+                os.path.dirname(str(getattr(settings, "db_path", "") or "")),
+            )
+            if isinstance(base, str) and base
+        ]
+    except Exception as exc:  # noqa: BLE001 — a script without settings still needs notes
+        logger.debug("move journal: no settings: %s", exc)
+    base = next((b for b in bases if os.path.isdir(b)), None) or tempfile.gettempdir()
+    return os.path.join(base, "moves")
+
+
+# ── who wrote a note, and is it still running ────────────────────────────────
+
+
+def _started_at(pid: int) -> str:
+    """Kernel start time of ``pid`` (a pid alone is reused after a restart), or ''."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as fh:
+            return fh.read().rpartition(")")[2].split()[19]
+    except (OSError, IndexError):
+        return ""
+
+
+@lru_cache(maxsize=4)
+def _owner_of(pid: int) -> dict:
+    return {"host": socket.gethostname(), "pid": pid, "started": _started_at(pid)}
+
+
+def current_owner() -> dict:
+    return dict(_owner_of(os.getpid()))
+
+
+def owner_is_gone(owner: object, written_at: float) -> bool:
+    """Whether the process that wrote a note at ``written_at`` can no longer finish it."""
+    if not isinstance(owner, dict):
+        return True
+    mine = current_owner()
+    if owner.get("host") == mine["host"] and mine["started"]:
+        try:
+            return _started_at(int(owner["pid"])) != owner.get("started")
+        except (KeyError, TypeError, ValueError):
+            return True
+    return time.time() - written_at > _FOREIGN_HOST_GRACE_S
+
+
+# ── notes ────────────────────────────────────────────────────────────────────
+
+
+@contextmanager
+def noted(kind: str, files: list[dict], **extra) -> Iterator[None]:
+    """Keep a durable note of ``files`` while the block moves them.
+
+    The note goes away with the block, unless a parked file is still there: then
+    it stays and the next recovery deals with it. Raises ``OSError`` before the
+    block runs when the note cannot be written.
+    """
+    note_id = uuid.uuid4().hex
+    directory = _journal_dir()
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, note_id + _NOTE_SUFFIX)
+    note = {"kind": kind, "owner": current_owner(), "files": files, **extra}
+    with _active_lock:
+        _active.add(note_id)
+    try:
+        _write(path, note)
+        try:
+            yield
+        finally:
+            if not any(os.path.lexists(f["parked"]) for f in files):
+                forget(path)
+    finally:
+        with _active_lock:
+            _active.discard(note_id)
+
+
+def _write(path: str, note: dict) -> None:
+    try:
+        with open(path, "x", encoding="utf-8") as fh:
+            json.dump(note, fh)
+            fh.flush()
+            os.fsync(fh.fileno())
+    except BaseException:
+        forget(path)
+        raise
+    fsync_dir(os.path.dirname(path))
+
+
+def forget(path: str) -> None:
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        # Harmless: a note whose files are all in place is dropped later.
+        logger.warning("move journal: could not remove %s: %s", path, exc)
+
+
+def interrupted() -> list[tuple[str, dict]]:
+    """``(note path, note)`` of every move nobody is working on any more."""
+    directory = _journal_dir()
+    try:
+        names = sorted(n for n in os.listdir(directory) if n.endswith(_NOTE_SUFFIX))
+    except OSError:
+        return []
+    found = []
+    for name in names:
+        with _active_lock:
+            if name.removesuffix(_NOTE_SUFFIX) in _active:
+                continue
+        path = os.path.join(directory, name)
+        try:
+            written_at = os.stat(path).st_mtime
+            with open(path, encoding="utf-8") as fh:
+                note = json.load(fh)
+        except FileNotFoundError:
+            continue  # finished since the listing
+        except (OSError, ValueError) as exc:
+            # Torn while it was written: its move never started.
+            logger.warning("move journal: unreadable note %s: %s", path, exc)
+            if isinstance(exc, ValueError) and time.time() - written_at > _FOREIGN_HOST_GRACE_S:
+                forget(path)
+            continue
+        if not _valid(note):
+            logger.warning("move journal: ignoring malformed note %s", path)
+            continue
+        owner = note.get("owner")
+        if owner == current_owner() or owner_is_gone(owner, written_at):
+            found.append((path, note))
+    return found
+
+
+def _valid(note: object) -> bool:
+    files = note.get("files") if isinstance(note, dict) else None
+    return (
+        isinstance(files, list)
+        and bool(files)
+        and all(
+            isinstance(f, dict)
+            and all(isinstance(f.get(k), str) for k in ("src", "parked", "identity"))
+            and os.path.basename(f["parked"]).startswith(PARK_PREFIX)
+            and os.path.dirname(f["parked"]) == os.path.dirname(f["src"])
+            for f in files
+        )
+    )
