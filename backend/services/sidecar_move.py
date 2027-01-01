@@ -17,9 +17,8 @@ import threading
 import time
 from datetime import UTC
 
-from utils.atomic_write import looks_unmounted
 from utils.file_revision import file_sha256
-from utils.move_journal import current_owner, owner_is_gone
+from utils.move_journal import current_owner, folder_inode, owner_is_gone, share_is_here
 
 logger = logging.getLogger(__name__)
 
@@ -193,6 +192,7 @@ def _move_recorded(finding, destination: str, language: str) -> bool:
                 "release": finding.release,
                 "_moved_sha256": finding.sidecar_sha,
                 "_owner": current_owner(),
+                "_folder": folder_inode(finding.sidecar),
             },
             undo_kind="sidecar_move",
             undo_ref=finding.sidecar,
@@ -294,12 +294,15 @@ def _outcome_of(row) -> str | None:
     if owner != current_owner() and not owner_is_gone(owner, created.timestamp()):
         return None
     source, destination = row.undo_ref or "", row.file_path or ""
-    if any(looks_unmounted(os.path.dirname(path)) for path in (source, destination) if path):
-        return None  # the share is not mounted right now
     digest = details.get("_moved_sha256")
     if holds(destination, digest):
         return "success"
-    return _NOT_MOVED if holds(source, digest) else "warning"
+    if holds(source, digest):
+        return _NOT_MOVED
+    seen = os.path.lexists(source) or os.path.lexists(destination)
+    if seen or share_is_here(source, details.get("_folder"), created.timestamp()):
+        return "warning"
+    return None  # the share is not mounted right now
 
 
 def holds(path: str, digest: str | None) -> bool:

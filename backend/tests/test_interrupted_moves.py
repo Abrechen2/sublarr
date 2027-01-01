@@ -598,21 +598,24 @@ recover_interrupted_moves()
     assert step > 3 and not crashed
 
 
+@pytest.mark.parametrize("beneath", [[], [".keep"]], ids=["empty", "with_a_file"])
 @_SHARES
-def test_a_note_waits_for_a_share_that_is_not_mounted_yet(library, journal, share):
-    """Without the share its mount point is an empty folder, and every file looks gone."""
+def test_a_note_waits_for_a_share_that_is_not_mounted_yet(library, journal, share, beneath):
+    """Without the share only its bare mount point is there, and every file looks gone."""
     src, dst = library / "a.srt", library / "b.srt"
     src.write_bytes(_BOTH_CUES)
     _crash_while_parked(journal, src, dst, share=share)
     mounted = library.with_name("mounted")
     library.rename(mounted)
     library.mkdir()
+    for name in beneath:
+        (library / name).touch()
     before = sorted(journal.iterdir())
 
     assert recover_interrupted_moves() == 0
     assert sorted(journal.iterdir()) == before
 
-    library.rmdir()
+    shutil.rmtree(library)
     mounted.rename(library)
     _recover_later(library)
     assert _names(library) == ["a.srt"] and src.read_bytes() == _BOTH_CUES
@@ -640,3 +643,74 @@ def test_old_scores_never_join_lines_saved_while_a_move_is_completed(library, jo
     assert dst.read_bytes() == b"another subtitle" and not Path(f"{dst}.q").exists()
     assert src.read_bytes() == _BOTH_CUES and Path(f"{src}.q").read_bytes() == b"quality"
     assert list(journal.iterdir()) == []
+
+
+@_SHARES
+def test_scores_never_join_lines_written_into_the_moved_file(library, journal, share):
+    """Saved in place after the crash: with a hard link the parked file changes too."""
+    src, dst = library / "a.srt", library / "b.srt"
+    _crash_between_the_two(journal, src, dst, share)
+    dst.write_bytes(b"another subtitle")
+    recover_interrupted_moves()
+    recover_interrupted_moves()
+    assert dst.read_bytes() == b"another subtitle" and not Path(f"{dst}.q").exists()
+    if src.exists():
+        assert src.read_bytes() == _BOTH_CUES and Path(f"{src}.q").read_bytes() == b"quality"
+    else:  # the old lines were overwritten, their scores are of no use
+        assert share == "links" and _names(library) == ["b.srt"]
+    assert list(journal.iterdir()) == []
+
+
+@_SHARES
+def test_no_note_stays_when_the_last_files_left_their_folder(tmp_path, library, journal, share):
+    source = tmp_path / "source"
+    source.mkdir()
+    src, dst = source / "a.srt", library / "b.srt"
+    for step in range(1, 90):
+        for path in (*source.iterdir(), *library.iterdir()):
+            path.unlink()
+        src.write_bytes(_BOTH_CUES)
+        Path(f"{src}.q").write_bytes(b"quality")
+        crashed = run_and_crash(_MOVE, journal, src, dst, before_call=step, share=share)
+        _recover_later(library)
+        recover_interrupted_moves()
+        assert list(journal.iterdir()) == [], step
+        if not crashed:
+            break
+    assert not crashed
+
+
+def test_no_note_stays_for_the_last_file_of_a_folder_that_was_deleted(library, journal):
+    path = library / "a.srt"
+    program = """
+from hashlib import sha256
+from utils import move_journal
+move_journal._journal_dir = lambda: sys.argv[1]
+from utils.atomic_write import remove_exact
+remove_exact(sys.argv[2], sha256(b"old").hexdigest())
+"""
+    for step in range(1, 90):
+        path.write_bytes(b"old")
+        crashed = run_and_crash(program, journal, path, before_call=step)
+        recover_interrupted_moves()
+        assert list(journal.iterdir()) == [], step
+        if not crashed:
+            break
+    assert step > 2 and not crashed
+
+
+def test_a_note_about_files_nobody_finds_is_dropped_in_the_end(library, journal):
+    """A share that numbers its folders anew never proves that it is back."""
+    src, dst = library / "a.srt", library / "b.srt"
+    src.write_bytes(b"file")
+    _crash_while_parked(journal, src, dst)
+    shutil.rmtree(library)
+    library.with_name("other").mkdir()
+    library.with_name("other").rename(library)
+    (note,) = journal.iterdir()
+    content = json.loads(note.read_text())
+    note.write_text(json.dumps({**content, "folder": -1}))
+    assert recover_interrupted_moves() == 0
+    long_ago = time.time() - 31 * 24 * 3600
+    os.utime(note, (long_ago, long_ago))
+    assert recover_interrupted_moves() == 1 and list(journal.iterdir()) == []

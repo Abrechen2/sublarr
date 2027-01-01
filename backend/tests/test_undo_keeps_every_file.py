@@ -3,6 +3,7 @@
 import errno
 import json
 import os
+import shutil
 from pathlib import Path
 from unittest.mock import patch
 
@@ -166,10 +167,11 @@ def test_a_pending_move_is_not_judged_while_the_share_is_missing(client, moved):
         away = folder.with_name("away")
         folder.rename(away)
         folder.mkdir()
+        (folder / ".keep").touch()
         settle_pending_moves()
         db.session.expire_all()
         assert db.session.get(ActivityLog, row_id).status == "pending"
-        folder.rmdir()
+        shutil.rmtree(folder)
         away.rename(folder)
         settle_pending_moves()
         db.session.expire_all()

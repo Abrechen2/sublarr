@@ -50,7 +50,6 @@ __all__ = [
     "atomic_write_bytes",
     "atomic_write_via",
     "atomic_save_subs",
-    "looks_unmounted",
     "move_no_replace",
     "recover_interrupted_moves",
     "remove_exact",
@@ -695,13 +694,14 @@ def _settle_notes() -> int:
             if _recover(note, claims, found.in_use):
                 move_journal.forget(path)
                 settled += 1
+                found.parked.difference_update(f["parked"] for f in note["files"])
                 continue
         except Exception as exc:  # noqa: BLE001 — one odd note must not block the rest
             logger.warning("Interrupted move not settled yet (%s): %s", path, exc)
         found.in_use.update(f["src"] for f in note["files"])
     for path, claim in found.copies:
         try:
-            if _recover_copy(claim):
+            if _recover_copy(claim, found.parked):
                 move_journal.forget(path)
         except Exception as exc:  # noqa: BLE001 — see above
             logger.warning("Interrupted copy not settled yet (%s): %s", path, exc)
@@ -715,17 +715,16 @@ def _moves_a_parked_file(note: dict) -> bool:
     )
 
 
-def looks_unmounted(folder: str) -> bool:
-    """Whether ``folder`` may be the bare mount point of a share that is not there yet.
+def _left_nothing(note: dict, files: list[_File]) -> bool:
+    """Whether a move without parked files is over, not just out of sight.
 
-    A missing share leaves an empty folder, in which every file looks gone. A folder
-    somebody really emptied reads the same; waiting longer costs nothing then.
+    Its share may not be mounted yet; then the files look gone as well.
     """
-    try:
-        with os.scandir(folder) as entries:
-            return next(entries, None) is None
-    except OSError:
-        return True
+    return (
+        any(os.path.lexists(f.src) for f in files)
+        or all(f.dst is not None and _holds(f.dst, f.identity) for f in files)
+        or move_journal.share_is_here(files[0].src, note.get("folder"), note["written_at"])
+    )
 
 
 def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
@@ -741,7 +740,7 @@ def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
         return False  # another recovery is moving it
     waiting = [f for f in files if os.path.lexists(f.parked)]
     if not waiting:
-        return not any(looks_unmounted(os.path.dirname(f.parked)) for f in files)
+        return _left_nothing(note, files)
     if _is_done(note, files, waiting):
         for file in waiting:
             os.unlink(file.parked)
@@ -765,19 +764,22 @@ def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
     return not any(os.path.lexists(f.parked) for f in files)
 
 
-def _recover_copy(claim: dict) -> bool:
-    """Settle a copy that belongs to no move (any more); False while it still may."""
+def _recover_copy(claim: dict, parked: set[str]) -> bool:
+    """Settle a copy that belongs to no move (any more); False while it still may.
+
+    ``parked`` are the names that unsettled moves wait for.
+    """
     source, dst, temp = claim["source"], claim["dst"], claim.get("temp")
-    if not all(os.path.isdir(os.path.dirname(p)) for p in (source, dst)):
-        return False
-    if looks_unmounted(os.path.dirname(source)):
-        return False
     if temp:  # a name only we ever used
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(FileNotFoundError, NotADirectoryError):
             os.unlink(temp)
-    if move_journal.is_parked(source):
-        return False  # its move is not settled
-    if not temp and os.path.lexists(source) and not _same_contents(dst, source):
+    if move_journal.has_parked_name(source):
+        return source not in parked
+    if not os.path.lexists(source):
+        return os.path.lexists(dst) or move_journal.share_is_here(
+            source, claim.get("folder"), claim["written_at"]
+        )
+    if not temp and not _same_contents(dst, source):
         _clear(dst, source, [claim])
     return True
 
@@ -839,20 +841,37 @@ def _arrived(files: list[_File], waiting: list[_File]) -> bool:
         f not in waiting and _holds(f.src, f.identity) and not _holds(f.dst or "", f.identity)
         for f in files
     )
+    if missing and _was_rewritten(files[0], here):
+        return True  # without the scores: they describe lines that are gone
     if not here or never_taken or any(os.path.lexists(f.dst) for f in missing):
         return False
     created = []
     try:
         for file in missing:
             created.append((file, _publish(file.parked, file.dst)))
-        if all(_same_contents(f.parked, f.dst) for f in here):
+        if all(_holds(f.dst, f.identity) for f in here):
             return True
         logger.warning("%s was replaced while its move was being completed", here[0].dst)
     except OSError as exc:
         logger.warning("Could not complete the move to %s: %s", missing[0].dst, exc)
     for file, st in created:  # the scores describe the parked lines, not the new ones
         _take_back(file.parked, file.dst, st)
-    return False
+    return _was_rewritten(files[0], here)
+
+
+def _was_rewritten(main: _File, here: list[_File]) -> bool:
+    """Whether another program wrote into the moved file at its target.
+
+    As a hard link it changed the parked one too, so the two still look equal.
+    """
+    try:
+        return (
+            main in here
+            and _is_same_file(main.parked, main.dst)
+            and not _holds(main.dst, main.identity)
+        )
+    except OSError:
+        return False
 
 
 def _is_start_of(path: str, source: str) -> bool:

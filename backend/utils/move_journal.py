@@ -45,6 +45,9 @@ PARK_PREFIX = ".sublarr_parked_"
 
 _NOTE_SUFFIX = ".json"
 _COPY = "copy"
+# A file seen neither at its old nor at its new place may be on a share that is not
+# mounted. After this long it is taken to be gone.
+_MISSING_GRACE_S = 30 * 24 * 60 * 60
 # Another container sharing the library cannot be asked whether it still runs.
 _FOREIGN_HOST_GRACE_S = 10 * 60
 
@@ -65,6 +68,27 @@ def fsync_dir(directory: str) -> None:
             os.fsync(fd)
         finally:
             os.close(fd)
+
+
+def folder_inode(path: str) -> int | None:
+    """Inode of the folder ``path`` is in: tells a share from its bare mount point."""
+    try:
+        return os.stat(os.path.dirname(path) or ".").st_ino
+    except OSError:
+        return None
+
+
+def share_is_here(path: str, noted_inode: object, noted_at: float) -> bool:
+    """Whether a file missing at ``path`` is really gone, not on an unmounted share.
+
+    A bare mount point looks like the folder without its files. ``noted_inode`` is
+    what ``folder_inode`` said when they were there. Some shares number their folders
+    anew, then only time decides.
+    """
+    inode = folder_inode(path)
+    if inode is None:
+        return False
+    return inode == noted_inode or time.time() - noted_at > _MISSING_GRACE_S
 
 
 def _journal_dir() -> str:
@@ -134,7 +158,13 @@ def noted(kind: str, files: list[dict], **extra) -> Iterator[None]:
     it stays and the next recovery deals with it. Raises ``OSError`` before the
     block runs when the note cannot be written.
     """
-    note = {"kind": kind, "owner": current_owner(), "files": files, **extra}
+    note = {
+        "kind": kind,
+        "owner": current_owner(),
+        "files": files,
+        "folder": folder_inode(files[0]["src"]),
+        **extra,
+    }
     with _kept_while(note, lambda: any(os.path.lexists(f["parked"]) for f in files)):
         yield
 
@@ -153,12 +183,17 @@ def claimed(source: str, dst: str, created: os.stat_result | None, temp: str | N
         "dst": dst,
         "file": [created.st_dev, created.st_ino] if created is not None else [],
         "temp": temp,
+        "folder": folder_inode(source),
     }
     return _kept_while(note, lambda: is_parked(source))
 
 
+def has_parked_name(path: str) -> bool:
+    return os.path.basename(path).startswith(PARK_PREFIX)
+
+
 def is_parked(path: str) -> bool:
-    return os.path.basename(path).startswith(PARK_PREFIX) and os.path.lexists(path)
+    return has_parked_name(path) and os.path.lexists(path)
 
 
 @contextmanager
@@ -234,6 +269,8 @@ class Leftovers:
     copies: list[tuple[str, dict]] = field(default_factory=list)
     #: Files that moves still running (or not yet known to be dead) took away.
     in_use: set[str] = field(default_factory=set)
+    #: Hidden names a note still waits for.
+    parked: set[str] = field(default_factory=set)
 
 
 def interrupted() -> Leftovers:
@@ -263,6 +300,9 @@ def interrupted() -> Leftovers:
             logger.warning("move journal: ignoring malformed note %s", path)
             continue
         owner = note.get("owner")
+        note["written_at"] = written_at
+        if note["kind"] != _COPY:
+            found.parked.update(f["parked"] for f in note["files"])
         if not running and (owner == current_owner() or owner_is_gone(owner, written_at)):
             (found.copies if note["kind"] == _COPY else found.moves).append((path, note))
         elif note["kind"] != _COPY:
