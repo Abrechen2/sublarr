@@ -187,6 +187,23 @@ def mark_finding(finding_id: int, status: str) -> None:
         logger.exception("subtitle_health: mark_finding failed")
 
 
+def refresh_raw_hash(target_path: str, old_hash: str | None, new_hash: str) -> None:
+    """Move the open findings of a file from ``old_hash`` to the bytes a fix wrote."""
+    from db.models.core import SubtitleHealthFinding
+    from extensions import db
+
+    if not old_hash:
+        return
+    try:
+        db.session.query(SubtitleHealthFinding).filter_by(
+            target_path=target_path, raw_hash=old_hash, status="open"
+        ).update({"raw_hash": new_hash}, synchronize_session=False)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("subtitle_health: refresh_raw_hash failed")
+
+
 def record_fix(
     *,
     finding_id,

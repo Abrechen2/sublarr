@@ -215,3 +215,18 @@ def test_the_audit_reports_a_season_one_file_saved_beside_season_two(tmp_path):
     assert all(
         not _evidence_for(v, None, witness=SynopsisWitness(Seasons())).verdicts for v in videos
     )
+
+
+def test_only_english_sidecars_are_read_against_the_english_overviews(tmp_path):
+    videos = [_write(tmp_path, n, LINES[n if n != 2 else 3]) for n in (1, 2, 3)]
+    for path in tmp_path.glob("*.en.ass"):
+        path.rename(str(path).replace(".en.ass", ".de.ass"))
+    witness = SynopsisWitness(_Overviews(OVERVIEWS))
+    assert not _evidence_for(videos[1], None, witness=witness).verdicts
+
+
+def test_a_file_is_not_the_episode_another_file_reads_far_more_like():
+    lines = list(LINES[3])
+    weak = {"two": (2, lines[: len(lines) // 2]), "three": (3, lines * 2), "one": (1, LINES[1])}
+    assert "two" in judge_season({k: v for k, v in weak.items() if k != "three"}, OVERVIEWS)
+    assert judge_season(weak, OVERVIEWS) == {}

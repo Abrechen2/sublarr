@@ -458,6 +458,8 @@ def _provenance_rows(
     videos: set[str], languages: set[str]
 ) -> dict[tuple[str, str], SubtitleDownload]:
     """The newest download for each video and language, including non-provider rows."""
+    from sqlalchemy import func
+
     from db.models.providers import SubtitleDownload
     from extensions import db
 
@@ -467,7 +469,12 @@ def _provenance_rows(
         chunk = ordered[start : start + _LOAD_CHUNK]
         rows = (
             db.session.query(SubtitleDownload)
-            .filter(SubtitleDownload.file_path.in_(chunk), SubtitleDownload.language.in_(languages))
+            .filter(
+                SubtitleDownload.file_path.in_(chunk),
+                SubtitleDownload.language.in_(languages),
+                # A forced or SDH download says nothing about the full track beside it.
+                func.coalesce(SubtitleDownload.subtitle_type, "full") == "full",
+            )
             .order_by(SubtitleDownload.downloaded_at.desc(), SubtitleDownload.id.desc())
         )
         for row in rows:
@@ -512,13 +519,38 @@ def _provenance(video: str, names: tuple[str, ...], numbering: SeriesNumbering) 
     if claimed:
         if any(s == season and set(eps) & set(episodes) for s, eps in claimed):
             return "match"
-        s01 = {n for s, eps in claimed if s == 1 for n in eps}
-        if numbering.may_be_absolute(season, episodes, s01):
+        # A later season may be numbered on from the first: S01E27 or S02E27 for S02E01.
+        continued = {n for s, eps in claimed if s in (1, season) for n in eps}
+        own_only = not any(s == 1 for s, _eps in claimed)
+        if numbering.may_be_absolute(season, episodes, continued, own_season=own_only):
             return "unknown"
         return "mismatch"
-    if any(set(c.bare) & set(episodes) for c in claims):
+    if any(_bare_names_episode(c, season, episodes, numbering) for c in claims if c.bare):
         return "match"
     return "unknown"
+
+
+def _names_own_episode(member: DuplicateMember) -> bool:
+    """Whether the release says so with season and episode; a bare number is too weak."""
+    from providers.episode_gate import parse_claims
+
+    return member.provenance == "match" and bool(parse_claims(member.release).season_episodes)
+
+
+def _bare_names_episode(claims, season: int, episodes: list[int], numbering) -> bool:
+    """Whether a number without ``SxxEyy`` is this video's episode.
+
+    "Show S2 - 05" is not S01E05, and "Show - 05" is not S02E05 once Sonarr says that one
+    is the 17th episode overall.
+    """
+    if claims.seasons and season not in claims.seasons:
+        return False
+    for episode in episodes:
+        absolute = numbering.absolute(season, episode) if season > 1 else None
+        own = absolute is None or claims.seasons or claims.vague_season
+        if (own and episode in claims.bare) or absolute in claims.bare:
+            return True
+    return False
 
 
 def _rank(members: list[DuplicateMember]) -> tuple[list[DuplicateMember], bool]:
@@ -549,6 +581,10 @@ def _file_identity(path: str):
         return os.path.realpath(path)
 
 
+def _numbers_overlap(a: tuple[int, list[int]] | None, b: tuple[int, list[int]] | None) -> bool:
+    return bool(a and b and a[0] == b[0] and set(a[1]) & set(b[1]))
+
+
 def _distinct_episodes(entries: list[_Entry]) -> list[_Entry]:
     """One entry per episode; specials are dropped when season episodes are present.
 
@@ -567,14 +603,7 @@ def _distinct_episodes(entries: list[_Entry]) -> list[_Entry]:
     identity = [_file_identity(e.video) for e in entries]
     for i in range(len(entries)):
         for j in range(i):
-            same_file = identity[i] == identity[j]
-            overlap = (
-                numbering[i] is not None
-                and numbering[j] is not None
-                and numbering[i][0] == numbering[j][0]
-                and set(numbering[i][1]) & set(numbering[j][1])
-            )
-            if same_file or overlap:
+            if identity[i] == identity[j] or _numbers_overlap(numbering[i], numbering[j]):
                 parent[find(i)] = find(j)
     first: dict[int, int] = {}
     for index in range(len(entries)):
@@ -798,6 +827,13 @@ def _owner_elsewhere(raw, series: str, language: str, fmt: str, entries: list[_E
     owner = foreign_owner(sample.sidecar, sample.key, others)
     if owner is None:
         return ""
+    # A second file of a member's own episode owns the text rightly: then the member does too.
+    number, identity = _numbering(owner.video), _file_identity(owner.video)
+    if any(
+        _numbers_overlap(number, _numbering(e.video)) or identity == _file_identity(e.video)
+        for e in entries
+    ):
+        return ""
     return f"{_episode_label(owner.video)} {os.path.basename(owner.sidecar)}".strip()
 
 
@@ -843,7 +879,12 @@ def _build_groups(
         if ambiguous or same_video:
             ranked = [DuplicateMember(**{**m.__dict__, "flagged": False}) for m in ranked]
             undecided = True
-        elif undecided and (owner := _owner_elsewhere(raw, series, language, fmt, entries)):
+        elif (
+            undecided
+            # A release that names its own episode outweighs a copy found elsewhere.
+            and not any(_names_own_episode(m) for m in ranked)
+            and (owner := _owner_elsewhere(raw, series, language, fmt, entries))
+        ):
             ranked = [
                 DuplicateMember(
                     **{

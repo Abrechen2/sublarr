@@ -36,6 +36,19 @@ def file_sha256(path: str) -> str:
     return digest
 
 
+def linked_sha256(path: str) -> str:
+    """Hash for a read-only decision: a sidecar may be a link into another folder.
+
+    Never use this to approve a delete or an overwrite of ``path``.
+    """
+    return file_sha256(os.path.realpath(path))
+
+
+def linked_revision(path: str) -> str:
+    """Content and resolved location, so swapping a file for a link is a change too."""
+    return f"{linked_sha256(path)}:{os.path.realpath(path)}"
+
+
 def require_content(path: str, expected: str) -> None:
     if file_sha256(path) != expected:
         raise OSError(errno.EBUSY, "File contents changed", path)
@@ -51,7 +64,11 @@ def video_revision(path: str) -> VideoRevision:
     ctime can stay unchanged on coarse clocks. Include the header, middle
     and end, covering small files in full. Keep ctime last so a backup
     hard link's expected ctime change can be checked separately.
+
+    A linked video is identified by the file it points at, so a library of
+    symlinks works, and pointing the link elsewhere counts as another video.
     """
+    path = os.path.realpath(path)
     st = regular_stat(path)
     digest = hashlib.sha256()
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)

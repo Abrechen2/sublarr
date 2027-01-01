@@ -725,7 +725,7 @@ def purge_signs_after_extract(
     use_density = level is SignsRemovalLevel.SIGNS_FORCED_SONGS
     # Only independent, active files of the same video can protect the last
     # subtitle. A link to the file being moved would become a dangling link.
-    all_sidecars = [path for path, _ in matching_sidecars(video_path)]
+    all_sidecars = [path for path, _ in matching_sidecars(video_path, follow_links=False)]
 
     if extracted_paths is not None:
         extracted_set = {os.path.abspath(p) for p in extracted_paths}

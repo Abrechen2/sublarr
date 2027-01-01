@@ -46,7 +46,7 @@ from typing import NamedTuple
 
 from db.repositories.blacklist import SUSPECT_BLOCKED_EVERYWHERE, SUSPECT_REASON_PREFIX
 from services import auto_repair
-from services.sidecar_lookup import is_partial, matching_sidecars
+from services.sidecar_lookup import is_exact_language, is_partial, matching_sidecars
 from utils.file_revision import file_sha256
 
 logger = logging.getLogger(__name__)
@@ -588,19 +588,21 @@ def retire_suspect_siblings(saved_path: str, language: str) -> None:
             return
         from providers.download_manager import _video_for_sidecar
         from services.sidecar_trash import trash_batch
-        from subtitle_filename import parse_subtitle_filename
+        from subtitle_filename import parse_sidecar_of
 
-        parsed = parse_subtitle_filename(saved_path)
-        if not parsed or parsed.modifiers:
-            return
         video = _video_for_sidecar(saved_path)
         if not video:
+            return
+        parsed = parse_sidecar_of(saved_path, os.path.splitext(os.path.basename(video))[0])
+        if not parsed or parsed.modifiers:
             return
         keep = _norm(saved_path)
         stale = {}
         for other, variant in matching_sidecars(video, language):
             if variant.modifiers or _norm(other) == keep:
                 continue
+            if not is_exact_language(variant.language, language):
+                continue  # .zh-hant or .es-419 is a track of its own
             digest, restored = _flagged_bytes(other)
             if digest and not restored:
                 stale[other] = digest
@@ -622,22 +624,25 @@ def retire_sparse_siblings(saved_path: str, language: str) -> None:
     if not auto_repair.auto_repair_enabled():
         return
     try:
-        from subtitle_dialogue import sparse_sidecar_reason
-        from subtitle_filename import parse_subtitle_filename
-
-        parsed = parse_subtitle_filename(saved_path)
-        if parsed is None or parsed.primary_modifier is not None:
-            return  # only a full subtitle replaces a full one
         from providers.download_manager import _video_for_sidecar
+        from subtitle_dialogue import sparse_sidecar_reason
+        from subtitle_filename import parse_sidecar_of
 
         video = _video_for_sidecar(saved_path)
-        if not video or sparse_sidecar_reason(saved_path, video):
+        if not video:
+            return
+        parsed = parse_sidecar_of(saved_path, os.path.splitext(os.path.basename(video))[0])
+        if parsed is None or parsed.primary_modifier is not None:
+            return  # only a full subtitle replaces a full one
+        if sparse_sidecar_reason(saved_path, video):
             return
         keep = _norm(saved_path)
         stale = {}
         for other, variant in matching_sidecars(video, language):
             if variant.modifiers or _norm(other) == keep:
                 continue
+            if not is_exact_language(variant.language, language):
+                continue  # .zh-hant or .es-419 is a track of its own
             digest = _file_digest(other)
             if digest and sparse_sidecar_reason(other, video) and not _flagged_bytes(other)[1]:
                 stale[other] = digest
@@ -854,35 +859,51 @@ def _is_under(path: str, root: str) -> bool:
     return bool(root) and _norm(path).startswith(root + os.sep)
 
 
-def _arr_owner(video: str, series_list: list, movie_list: list) -> tuple[str, int] | None:
-    """("series" | "movie", id) of the Sonarr series / Radarr movie holding ``video``."""
+#: (kind, id, instance name); the name is None for the default client.
+_Owner = tuple[str, int, str | None]
+#: (instance name, items) of one Sonarr or Radarr.
+_Listed = list[tuple[str | None, list]]
+
+
+def _arr_owner(video: str, series: _Listed, movies: _Listed) -> _Owner | None:
+    """The Sonarr series / Radarr movie holding ``video``, with the instance it is in."""
     from config import map_path
 
-    for kind, items in (("series", series_list), ("movie", movie_list)):
-        for item in items:
-            if item.get("id") and _is_under(video, map_path(item.get("path") or "")):
-                return kind, item["id"]
+    for kind, listed in (("series", series), ("movie", movies)):
+        for name, items in listed:
+            for item in items:
+                if item.get("id") and _is_under(video, map_path(item.get("path") or "")):
+                    return kind, item["id"], name
     return None
 
 
-def _arr_lists() -> tuple[list, list]:
+def _arr_lists() -> tuple[_Listed, _Listed]:
+    """The series and movies of every configured instance, not only of the first one."""
+    from config import get_radarr_instances, get_sonarr_instances
     from radarr_client import get_radarr_client
     from sonarr_client import get_sonarr_client
 
-    sonarr = get_sonarr_client()
-    radarr = get_radarr_client()
+    def clients(instances, get_client):
+        names = [i.get("name") for i in instances or []]
+        # An unnamed instance can only be reached as the default client.
+        for name in names if names and all(names) else [None]:
+            client = get_client(name) if name else get_client()
+            if client is not None:
+                yield name, client
+
     return (
-        (sonarr.get_series() or []) if sonarr else [],
-        (radarr.get_movies() or []) if radarr else [],
+        [(n, c.get_series() or []) for n, c in clients(get_sonarr_instances(), get_sonarr_client)],
+        [(n, c.get_movies() or []) for n, c in clients(get_radarr_instances(), get_radarr_client)],
     )
 
 
-def _rescan(owner: tuple[str, int]) -> bool:
+def _rescan(owner: _Owner) -> bool:
     from services.wanted_scanner import get_scanner
 
-    kind, item_id = owner
+    kind, item_id, name = owner
     scanner = get_scanner()
-    outcome = scanner.scan_series(item_id) if kind == "series" else scanner.scan_movie(item_id)
+    scan = scanner.scan_series if kind == "series" else scanner.scan_movie
+    outcome = scan(item_id, name) if name else scan(item_id)
     return "error" not in outcome
 
 
@@ -901,7 +922,7 @@ def requeue_videos(videos: list[tuple[str, str]]) -> None:
     except Exception as exc:  # noqa: BLE001 — fall back to plain rows
         logger.warning("suspect sidecar: arr lookup failed: %s", exc)
         lists = ([], [])
-    rescanned: dict[tuple[str, int], bool] = {}
+    rescanned: dict[_Owner, bool] = {}
     for video, language in videos:
         owner = _arr_owner(video, *lists)
         if owner is not None:
@@ -913,7 +934,9 @@ def requeue_videos(videos: list[tuple[str, str]]) -> None:
                     rescanned[owner] = False
         if owner is None or not rescanned[owner]:
             _plain_wanted_row(video, language)
-        _clear_backoff(video, language)
+        if not _clear_backoff(video, language):
+            # The rescan decides what is wanted. The wrong file is gone all the same.
+            logger.info("requeue: no profile wants %s for %s, not searched", language, video)
 
 
 _requeued: set[tuple[str, str]] = set()
@@ -961,13 +984,13 @@ def _requeue(video: str, language: str) -> None:
     _clear_backoff(video, language)
 
 
-def _clear_backoff(video: str, language: str) -> None:
+def _clear_backoff(video: str, language: str) -> bool:
     """Let the requeued search run now, not after the item's old backoff.
 
     An episode that searched in vain for weeks sits in slow mode (30 days
     between attempts); its wrong subtitle being found changes the question,
     so the attempts start over (VM 191: the requeue kept the 30-day wait).
-    Never raises.
+    False when the video has no wanted row in the language. Never raises.
     """
     try:
         from db.repositories.wanted import WantedRepository
@@ -979,10 +1002,12 @@ def _clear_backoff(video: str, language: str) -> None:
             if (item.get("target_language") or "") == language
         ]
         WantedRepository().reset_search_attempts(ids)
+        return bool(ids)
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning(
             "suspect sidecar: could not reset backoff of %s/%s: %s", video, language, exc
         )
+        return True
 
 
 def _standalone_owner(video: str) -> dict:

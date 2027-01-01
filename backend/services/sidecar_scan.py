@@ -11,7 +11,7 @@ import glob as _glob
 import logging
 import os
 
-from subtitle_filename import parse_combined_filename, parse_subtitle_filename
+from subtitle_filename import parse_combined_filename, parse_sidecar_of, parse_subtitle_filename
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +43,7 @@ def scan_subtitle_sidecars(video_path: str) -> list[dict]:
         for fpath in _glob.glob(_glob.escape(base) + ".*"):
             if fpath == video_path:
                 continue
-            parsed = parse_subtitle_filename(fpath)
+            parsed = parse_sidecar_of(fpath, stem) or parse_subtitle_filename(fpath)
             if parsed is not None and parsed.base != stem:
                 continue
             if parsed is None:

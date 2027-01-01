@@ -484,11 +484,17 @@ def delete_backup():
 
 def _is_sidecar_of(original: str, video_path: str) -> bool:
     """True when ``original`` is a sidecar of ``video_path`` (same folder and base)."""
-    from subtitle_filename import parse_combined_filename, parse_subtitle_filename
+    from subtitle_filename import (
+        parse_combined_filename,
+        parse_sidecar_of,
+        parse_subtitle_filename,
+    )
 
     if os.path.dirname(original) != os.path.dirname(video_path):
         return False
     stem = os.path.splitext(os.path.basename(video_path))[0]
+    if parse_sidecar_of(original, stem) is not None:
+        return True
     parsed = parse_subtitle_filename(original)
     if parsed is not None:
         return parsed.base == stem

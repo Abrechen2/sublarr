@@ -166,12 +166,21 @@ def sweep_orphaned_temps(directory: str) -> int:
 
 
 def atomic_write_bytes(
-    path: str, data: bytes, *, replace: bool = True, expected_sha256: str | None = None
+    path: str,
+    data: bytes,
+    *,
+    replace: bool = True,
+    expected_sha256: str | None = None,
+    expected_link: str | None = None,
 ) -> None:
     """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``).
 
     With ``expected_sha256`` only those bytes are replaced: a file changed since
     stays as it is and ``OSError`` is raised.
+
+    ``expected_link`` is the target of the symlink the caller found at ``path``.
+    The rename replaces that link, never the file behind it, and only while
+    ``path`` still is the same link.
     """
     fd, tmp_path = _same_dir_tempfile(path)
     try:
@@ -180,7 +189,8 @@ def atomic_write_bytes(
             fh.flush()
             os.fsync(fh.fileno())
         _make_world_readable(tmp_path)
-        _install(tmp_path, path, replace=replace, expected_sha256=expected_sha256)
+        known = _LINK + expected_link if expected_link is not None else expected_sha256
+        _install(tmp_path, path, replace=replace, expected=known)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
@@ -226,7 +236,7 @@ def atomic_copyfile(
             _make_world_readable(tmp_path)
         if before_replace is not None:
             before_replace()
-        _install(tmp_path, dst, replace=replace, expected_sha256=expected_sha256)
+        _install(tmp_path, dst, replace=replace, expected=expected_sha256)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
@@ -253,7 +263,7 @@ def atomic_write_via(
         with open(tmp_path, "rb+") as fh:
             os.fsync(fh.fileno())
         _make_world_readable(tmp_path)
-        _install(tmp_path, path, replace=replace, expected_sha256=expected_sha256)
+        _install(tmp_path, path, replace=replace, expected=expected_sha256)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp_path)
@@ -279,11 +289,16 @@ _NO_LINK_ERRNOS = frozenset(
 # Above this a file is identified by size and mtime: the callers move subtitles,
 # and hashing a container twice would take minutes on a network share.
 _HASHED_UP_TO = 64 * 1024 * 1024
+_LINK = "link:"
 
 
 @dataclass(frozen=True)
 class _File:
-    """One file on its way: from ``src`` through ``parked`` to ``dst``."""
+    """One file on its way: from ``src`` through ``parked`` to ``dst``.
+
+    ``identity`` is the checksum of a file (size and mtime of a big one), or
+    ``_LINK`` and the target for a symlink that is replaced itself.
+    """
 
     src: str
     parked: str
@@ -299,8 +314,10 @@ def _identity(path: str) -> str:
 
 
 def _holds(path: str, identity: str) -> bool:
-    """Whether ``path`` is a regular file with exactly these contents."""
+    """Whether ``path`` is a regular file with exactly these contents, or that symlink."""
     try:
+        if identity.startswith(_LINK):
+            return os.readlink(path) == identity.removeprefix(_LINK)
         return (file_sha256(path) if len(identity) == 64 else _identity(path)) == identity
     except OSError:
         return False
@@ -354,18 +371,24 @@ def remove_exact(path: str, expected_sha256: str) -> None:
         pass
 
 
-def _install(tmp_path: str, path: str, *, replace: bool, expected_sha256: str | None) -> None:
-    """Give our private, finished ``tmp_path`` the name ``path``."""
+def _install(tmp_path: str, path: str, *, replace: bool, expected: str | None) -> None:
+    """Give our private, finished ``tmp_path`` the name ``path``.
+
+    ``expected`` is the identity of what may be replaced (see ``_File``).
+    """
     if not replace:
         _publish(tmp_path, path)
         os.unlink(tmp_path)
         return
-    if expected_sha256 is None:
+    if expected is None:
         os.replace(tmp_path, path)
         return
-    require_content(path, expected_sha256)
+    if not expected.startswith(_LINK):
+        require_content(path, expected)
+    elif not _holds(path, expected):
+        raise OSError(errno.EBUSY, "Link changed before replacing", path)
     installed = file_sha256(tmp_path)
-    file = _File(path, move_journal.parked_path(path), expected_sha256)
+    file = _File(path, move_journal.parked_path(path), expected)
     with _noted("replace", [file], new=tmp_path, new_sha256=installed), _taken([file]):
         try:
             _publish(tmp_path, path)

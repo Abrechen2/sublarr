@@ -11,7 +11,8 @@ Scoring (per sidecar, per episode of the season): the episode's own words that
 the sidecar says, each weighted by how rare it is among the sidecar's lines and
 damped by how often it repeats, times the share of the episode's words found, so
 one incidental word cannot decide. A sidecar is reported only when another
-episode beats its own by ``MIN_RATIO``. Two or more sidecars that all read as
+episode beats its own by ``MIN_RATIO`` and no other sidecar of the season reads
+more like that episode. Only English sidecars are judged, see ``OVERVIEW_LANGUAGE``. Two or more sidecars that all read as
 the same other episode mean the scorer failed, not that several files are wrong;
 byte-identical copies are one piece of evidence, not several. The season before
 the sidecar's own is scored too, since a file saved for the wrong season (a
@@ -34,13 +35,19 @@ from services.agreement_evidence import EVIDENCE_SYNOPSIS, KIND_CONTENT, Alignme
 logger = logging.getLogger(__name__)
 
 #: Another episode must score at least this many times the sidecar's own episode.
-MIN_RATIO = 2.0
+#: At 2 a real library of 1,450 English files had 37 wrong findings, at 3 with the
+#: best-of-season rule in ``judge_season`` it had 4.
+MIN_RATIO = 3.0
 #: An episode needs this many words of its own (in no other overview of the season)
 #: to be scored; a synopsis of one short sentence cannot vouch for or against a file.
 MIN_UNIQUE_WORDS = 8
 #: The sidecar must say at least this many of the other episode's words, and this share.
 MIN_MATCHED_WORDS = 4
 MIN_COVERAGE = 0.15
+#: The language of Sonarr's overviews, and the only one a sidecar is read in. In another
+#: language only names could match, and everyday words do by accident ("war", "die", "was",
+#: "will" in German): over a real library that gave more false findings than true ones.
+OVERVIEW_LANGUAGE = "en"
 _WORD = re.compile(r"[^\W\d_]{3,}")
 
 
@@ -134,7 +141,13 @@ def judge_season(
     contents = {tuple(sidecars[path][1]) for path in readings}
     if len(contents) >= 2 and len({r.episode for r in readings.values()}) == 1:
         return {}  # different files all read as one episode: the scorer failed
-    return readings
+    # The file that really is the other episode says its words most of all.
+    scores = [score_episodes(lines, vocabulary) for _episode, lines in sidecars.values()]
+    return {
+        path: reading
+        for path, reading in readings.items()
+        if reading.other_score >= round(max(s[reading.episode] for s in scores), 2)
+    }
 
 
 class OverviewSource(Protocol):
@@ -145,38 +158,22 @@ class SonarrOverviews:
     """Sonarr's episode overviews, one request per series."""
 
     def __init__(self) -> None:
-        self._series: list | None = None
-        self._episodes: dict[int, list] = {}
-        self._client = None
-        self._asked = False
+        from services.sonarr_library import SonarrLibrary
 
-    def _sonarr(self):
-        if not self._asked:
-            self._asked = True
-            try:
-                from sonarr_client import get_sonarr_client
-
-                self._client = get_sonarr_client()
-            except Exception as exc:  # noqa: BLE001 — the audit works without Sonarr
-                logger.debug("synopsis witness: no Sonarr: %s", exc)
-        return self._client
+        self._library = SonarrLibrary()
 
     def season_overviews(self, video: str, season: int) -> dict[int, str]:
-        from services.suspect_sidecars import _arr_owner
+        from services.sonarr_library import SonarrUnavailableError
 
-        sonarr = self._sonarr()
-        if sonarr is None:
+        try:
+            owner = self._library.series_of(video)
+            rows = self._library.episodes_of(owner) if owner else []
+        except SonarrUnavailableError as exc:
+            logger.debug("synopsis witness: Sonarr gave no answer: %s", exc)
             return {}
-        if self._series is None:
-            self._series = sonarr.get_series() or []
-        owner = _arr_owner(video, self._series, [])
-        if owner is None:
-            return {}
-        if owner[1] not in self._episodes:
-            self._episodes[owner[1]] = sonarr.get_episodes(owner[1]) or []
         return {
             e["episodeNumber"]: e.get("overview") or ""
-            for e in self._episodes[owner[1]]
+            for e in rows
             if e.get("seasonNumber") == season and isinstance(e.get("episodeNumber"), int)
         }
 
@@ -245,6 +242,8 @@ class SynopsisWitness:
         season = numbering[0]
         found = []
         for sidecar in sidecars:
+            if sidecar.language.split("-")[0].lower() != OVERVIEW_LANGUAGE:
+                continue
             reading = self._season(video, season, sidecar.language).get(sidecar.path)
             if reading is None:
                 continue

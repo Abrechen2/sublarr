@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -51,9 +50,12 @@ class WrongEpisodeFinding:
     named_episode: int | None = None
     #: SHA-256 of the sidecar when the audit read it: a repair acts only on that very file.
     sidecar_sha: str | None = None
-    #: The file is newer than the download and no recorded hash proves it is still the
-    #: downloaded one. Reported, but only a deliberate pick acts on it (never a bulk run).
+    #: The evidence has a gap (see ``unverified_reason``). Reported, but only a deliberate
+    #: pick acts on it (never a bulk run).
     unverified: bool = False
+    #: ``"file"``: nothing proves the file is still the downloaded one. ``"numbering"``: the
+    #: release's number may be this episode's absolute one, and no library says so or not.
+    unverified_reason: str = ""
 
     @property
     def identity(self):
@@ -144,9 +146,13 @@ def _may_be_absolute(
 def _sidecar_for(video: str, language: str, fmt: str | None) -> str | None:
     # A provider download vouches for the main file only. Never assign
     # its release to an SDH, forced or other alternate track beside it.
-    from services.sidecar_lookup import matching_sidecars
+    from services.sidecar_lookup import is_exact_language, matching_sidecars
 
-    candidates = matching_sidecars(video, language)
+    candidates = [
+        (path, parsed)
+        for path, parsed in matching_sidecars(video, language)
+        if is_exact_language(parsed.language, language)
+    ]
     for ext in dict.fromkeys([(fmt or "").lower(), *_SIDECAR_FORMATS]):
         for path, parsed in candidates:
             if parsed.extension == ext and not parsed.modifiers:
@@ -170,6 +176,8 @@ def _breakdown_keys(score_breakdown: str | None) -> set[str]:
 
 
 def _newest_provider_downloads(language: str | None, paths=None) -> list:
+    from sqlalchemy import func
+
     from db.models.providers import SubtitleDownload
     from extensions import db
 
@@ -181,6 +189,10 @@ def _newest_provider_downloads(language: str | None, paths=None) -> list:
         SubtitleDownload.file_path,
         SubtitleDownload.language,
         SubtitleDownload.source,
+    ).filter(
+        # A forced or SDH download wrote another file: its release must neither stand for
+        # the full track nor hide the one that does.
+        func.coalesce(SubtitleDownload.subtitle_type, "full") == "full"
     )
     if paths is not None:
         keys = keys.filter(SubtitleDownload.file_path.in_(paths))
@@ -211,60 +223,39 @@ class _SonarrEpisodes:
     """
 
     def __init__(self):
-        self._client = False  # not fetched yet
-        self._series: list | None = None
-        self._episodes: dict[int, dict[tuple[int, int], tuple[int | None, str, int | None]]] = {}
-        self._aliases: dict[int, list[tuple[str, int | None, int | None]]] = {}
-        self._titles: dict[int, str] = {}
+        from services.sonarr_library import SonarrLibrary
 
-    def _sonarr(self):
-        if self._client is False:
-            try:
-                from sonarr_client import get_sonarr_client
-
-                self._client = get_sonarr_client()
-            except Exception as exc:  # noqa: BLE001 — the audit works without Sonarr
-                logger.debug("wrong-episode audit: no Sonarr: %s", exc)
-                self._client = None
-        return self._client
+        self._library = SonarrLibrary()
 
     def lookup(self, video: str, season: int, episode: int) -> dict:
-        """{"absolute", "title", "scene_season", "aliases"} for the video's episode."""
-        from services.suspect_sidecars import _arr_owner
+        """{"absolute", "title", "scene_season", "aliases"} for the video's episode.
+
+        Raises ``SonarrUnavailableError`` when a configured Sonarr does not answer.
+        """
+        from services.sonarr_library import season_sizes
         from sonarr_client import series_aliases
 
-        sonarr = self._sonarr()
-        if sonarr is None:
-            return {}
-        if self._series is None:
-            self._series = sonarr.get_series() or []
-        owner = _arr_owner(video, self._series, [])
+        owner = self._library.series_of(video)
         if owner is None:
             return {}
-        series_id = owner[1]
-        if series_id not in self._aliases:
-            series = next((s for s in self._series if s.get("id") == series_id), {})
-            self._aliases[series_id] = series_aliases(series)
-            self._titles[series_id] = series.get("title") or ""
-        if series_id not in self._episodes:
-            self._episodes[series_id] = {
-                (e.get("seasonNumber"), e.get("episodeNumber")): (
-                    e.get("absoluteEpisodeNumber"),
-                    e.get("title") or "",
-                    e.get("sceneSeasonNumber"),
-                )
-                for e in sonarr.get_episodes(series_id) or []
-            }
-        episodes = self._episodes[series_id]
-        absolute, title, scene = episodes.get((season, episode), (None, "", None))
+        rows = self._library.episodes_of(owner)
+        row = next(
+            (
+                e
+                for e in rows
+                if (e.get("seasonNumber"), e.get("episodeNumber")) == (season, episode)
+            ),
+            {},
+        )
+        series = owner[1]
         return {
-            "absolute": absolute,
-            "title": title,
-            "scene_season": scene,
-            "season_size": sum(1 for s, _e in episodes if s == season) or None,
-            "season_sizes": dict(Counter(s for s, _e in episodes)),
-            "aliases": self._aliases[series_id],
-            "series_title": self._titles[series_id],
+            "absolute": row.get("absoluteEpisodeNumber"),
+            "title": row.get("title") or "",
+            "scene_season": row.get("sceneSeasonNumber"),
+            "season_size": sum(1 for e in rows if e.get("seasonNumber") == season) or None,
+            "season_sizes": season_sizes(rows),
+            "aliases": series_aliases(series),
+            "series_title": series.get("title") or "",
         }
 
 
@@ -406,12 +397,17 @@ def _rewritten_after(row) -> bool:
 
 #: How long after ``downloaded_at`` the download pipeline may still write the file.
 _WRITE_TOLERANCE = timedelta(minutes=10)
+#: No clock of a media share is further off than this.
+_CLOCK_SKEW = timedelta(days=1)
 
 
 def _replaced_since_download(row, sidecar: str) -> str:
     """``"replaced"``, ``"unverified"`` or ``""``: is the file on disk still the download's?
 
-    ``"replaced"``: a recorded hash of the download's bytes differs, which proves it.
+    ``"replaced"``: a recorded hash of the download's bytes differs, which proves it, or
+    the file was there long before the download: nothing dates a file back that far, so
+    the download wrote another one. Thirteen of fourteen findings of one library were
+    files of this kind, and those read were the right episode.
     ``"unverified"``: no hash was recorded and the file is newer than the download. A
     clock cannot tell a replacement from a restore, a copy or a media-server touch (one
     prod library had a thousand files stamped with one day), so the finding is shown
@@ -447,29 +443,111 @@ def _replaced_since_download(row, sidecar: str) -> str:
     if recorded and not resynced:
         # The bytes the pipeline finished with: no clock needed.
         return "replaced" if _file_digest(sidecar) != recorded else ""
-    return "unverified" if written > trusted_at + _WRITE_TOLERANCE else ""
+    if written > trusted_at + _WRITE_TOLERANCE:
+        return "unverified"
+    early = _aware(row.downloaded_at) - written
+    if early > _CLOCK_SKEW:
+        return "replaced"
+    return "unverified" if early > _WRITE_TOLERANCE else ""
 
 
-def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisodeFinding | None:
+#: No season counts fewer episodes than this when asking whether a number could be absolute.
+_SHORTEST_SEASON = 6
+
+
+def could_be_absolute(season: int, episode: int, claimed: int) -> bool:
+    """Whether ``claimed`` is far enough past the episode to count the seasons before it.
+
+    "S03E40" for S03E02 may be the 40th episode overall. "S02E06" for S02E05 may not: that
+    would take a first season of one episode.
+    """
+    return season > 1 and claimed - episode >= _SHORTEST_SEASON * (season - 1)
+
+
+def _own_numbers(season: int, *names: str) -> set[int]:
+    """The numbers the names give this season or no season at all."""
+    from providers.episode_gate import parse_claims
+
+    numbers: set[int] = set()
+    for name in filter(None, names):
+        claims = parse_claims(name)
+        for claimed_season, episodes in claims.season_episodes:
+            if claimed_season == season:
+                numbers |= episodes
+        if not claims.season_episodes and (not claims.seasons or season in claims.seasons):
+            numbers |= claims.bare
+    return numbers
+
+
+#: A one-word title shorter than this is weak alone ("Hope"), and too short to use below 4.
+_CLEAR_TITLE, _SHORTEST_TITLE = 8, 4
+
+
+def _same_title(video: str, season: int, episode: int, *names: str) -> bool:
+    """Whether a name states the title the video's own name carries.
+
+    A short single word counts only together with a number that could be absolute.
+    """
+    from providers.episode_gate import shared_episode_title
+
+    numbers = _own_numbers(season, *names)
+    for name in filter(None, names):
+        title = shared_episode_title(os.path.basename(video), name)
+        if len(title) >= _CLEAR_TITLE or " " in title:
+            return True
+        if len(title) >= _SHORTEST_TITLE and any(
+            could_be_absolute(season, episode, n) for n in numbers
+        ):
+            return True
+    return False
+
+
+def _numbering_verdict(season: int, episode: int, meta: dict, filename: str, release: str) -> str:
+    """Weigh a contradiction without Sonarr's absolute number.
+
+    ``"clear"``: the name gives the episode's absolute number. ``"unknown"``: it may.
+    ``""``: the contradiction stands.
+    """
+    if meta.get("absolute") is not None:
+        return ""
+    if _may_be_absolute(
+        season, episode, filename, release, season_sizes=meta.get("season_sizes")
+    ) or (
+        meta.get("standalone_anime")
+        and _may_be_absolute_anime(season, episode, meta.get("season_size"), filename, release)
+    ):
+        return "clear"
+    if meta.get("standalone_anime") is False:
+        return ""  # the library knows the series, and it is no anime
+    numbers = _own_numbers(season, filename, release)
+    absolute = _absolute_from_sizes(season, episode, meta.get("season_sizes"))
+    if absolute is not None:
+        if absolute not in numbers:
+            return ""
+        # A number the season itself can hold may as well be that other episode.
+        return "clear" if absolute > (meta.get("season_size") or 0) else "unknown"
+    return "unknown" if any(could_be_absolute(season, episode, n) for n in numbers) else ""
+
+
+def _gate_reason(result, query, meta: dict) -> str:
+    from providers.episode_gate import episode_gate_reason
+
+    query.sonarr_absolute_episode = meta["absolute"]
+    query.title = meta["title"]
+    query.series_aliases = meta["aliases"]
+    query.scene_season = meta["scene_season"]
+    query.season_size = meta["season_size"]
+    query.series_title = meta["series_title"]
+    return episode_gate_reason(result, query)
+
+
+def _contradiction(row, filename: str, release: str, metadata: _EpisodeMetadata):
+    """``(reason, numbering unknown)`` when the release names another episode, else None."""
     from providers.base import SubtitleFormat, SubtitleResult, VideoQuery
     from providers.episode_gate import episode_gate_reason
-    from services.suspect_sidecars import _file_digest, is_suspect_sidecar
+    from services.sonarr_library import SonarrUnavailableError
 
-    numbering = _video_numbering(row.file_path)
-    if numbering is None:
-        return None
-    filename, release = _winner(row.decision_log_json)
-    if not (filename or release):
-        return None
-    sidecar = _sidecar_for(row.file_path, row.language, row.format)
-    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row):
-        return None
-    changed = _replaced_since_download(row, sidecar)
-    if changed == "replaced":
-        return None
-
-    season, episodes = numbering
-    episode = episodes[0]
+    season, episodes = _video_numbering(row.file_path)
     result = SubtitleResult(
         provider_name=row.provider_name,
         subtitle_id=str(row.subtitle_id),
@@ -479,57 +557,85 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
         release_info=release,
         matches=_breakdown_keys(row.score_breakdown),
     )
-    query = VideoQuery(file_path=row.file_path, season=season, episode=episode, episodes=episodes)
+    query = VideoQuery(
+        file_path=row.file_path, season=season, episode=episodes[0], episodes=episodes
+    )
     reason = episode_gate_reason(result, query)
     if _bare_split_cour(filename, release):
         return None
-    meta: dict = {}
-    if reason.startswith("names "):
-        # Sonarr's absolute number and title only clear a contradiction: a
-        # bare number its absolute rejects is still often the right episode
-        # ("Psycho-Pass 2 - 01"; prod 1.17.0-rc.5: 140 such false findings).
-        meta = sonarr.lookup(row.file_path, season, episode)
-        absolute = meta.get("absolute")
-        if meta:
-            query.sonarr_absolute_episode = absolute
-            query.title = meta["title"]
-            query.series_aliases = meta["aliases"]
-            query.scene_season = meta["scene_season"]
-            query.season_size = meta["season_size"]
-            query.series_title = meta["series_title"]
-            reason = episode_gate_reason(result, query)
-    elif _has_scoped_title(filename, release):
+    if not reason.startswith("names "):
         # A title Sonarr scopes to another season is evidence by itself:
         # "Dr Stone - Science Future - 10" (season 4) saved for S03E10.
-        meta = sonarr.lookup(row.file_path, season, episode)
-        absolute = meta.get("absolute")
-        query.series_aliases = meta.get("aliases") or []
-        query.scene_season = meta.get("scene_season")
-        query.season_size = meta.get("season_size")
-        query.series_title = meta.get("series_title") or ""
-        reason = episode_gate_reason(result, query)
-        if "by its title" not in reason:
+        if not _has_scoped_title(filename, release):
             return None
-    else:
+        try:
+            meta = metadata.lookup(row.file_path, season, episodes[0])
+        except SonarrUnavailableError:
+            return None  # only Sonarr can scope a title
+        if not meta:
+            return None
+        reason = _gate_reason(result, query, {**meta, "absolute": None, "title": ""})
+        if not reason.startswith("names ") or "by its title" not in reason:
+            return None
+        verdict = _numbering_verdict(season, episodes[0], meta, filename, release)
+        return None if verdict == "clear" else (reason, False)
+    if _same_title(row.file_path, season, episodes[0], filename, release):
         return None
-    # Only what the name contradicts; "no episode evidence" says nothing about
-    # a subtitle that was already watched against its video.
-    if not reason.startswith("names "):
+    unknown = False
+    # Sonarr's absolute number and title only clear a contradiction: a bare number its
+    # absolute rejects is still often the right episode ("Psycho-Pass 2 - 01"; prod
+    # 1.17.0-rc.5: 140 such false findings). Any episode of a multi-episode video may
+    # be the one the release names.
+    stands = ""
+    for episode in episodes:
+        query.episode = episode
+        try:
+            meta = metadata.lookup(row.file_path, season, episode)
+        except SonarrUnavailableError as exc:
+            logger.debug("wrong-episode audit: Sonarr gave no answer: %s", exc)
+            # Its title or absolute number could still clear this one.
+            meta, unknown = {}, True
+        if meta:
+            judged = _gate_reason(result, query, meta)
+            if not judged.startswith("names "):
+                return None
+        else:
+            judged = reason
+        verdict = _numbering_verdict(season, episode, meta, filename, release)
+        if verdict == "clear":
+            return None
+        unknown = unknown or verdict == "unknown"
+        stands = stands or judged
+    return stands, unknown
+
+
+def _finding_for(row, metadata: _EpisodeMetadata) -> WrongEpisodeFinding | None:
+    from services.suspect_sidecars import _file_digest, is_suspect_sidecar
+
+    numbering = _video_numbering(row.file_path)
+    if numbering is None:
         return None
-    if absolute is None and _may_be_absolute(
-        season, episode, filename, release, season_sizes=meta.get("season_sizes")
-    ):
+    filename, release = _winner(row.decision_log_json)
+    if not (filename or release):
         return None
-    if (
-        absolute is None
-        and meta.get("standalone_anime")
-        and _may_be_absolute_anime(season, episode, meta.get("season_size"), filename, release)
-    ):
+    # The names first: nearly every row ends here, without touching the disk.
+    contradiction = _contradiction(row, filename, release, metadata)
+    if contradiction is None:
         return None
+    reason, numbering_unknown = contradiction
+    sidecar = _sidecar_for(row.file_path, row.language, row.format)
+    if sidecar is None or is_suspect_sidecar(sidecar) or _rewritten_after(row):
+        return None
+    format_changed = (row.format or "").lower() != os.path.splitext(sidecar)[1][1:].lower()
+    changed = _replaced_since_download(row, sidecar)
+    if changed == "replaced":
+        return None
+    season, episodes = numbering
+    why = "file" if changed else "numbering" if numbering_unknown else ""
     return WrongEpisodeFinding(
         video=row.file_path,
         sidecar=sidecar,
-        format_changed=(row.format or "").lower() != os.path.splitext(sidecar)[1][1:].lower(),
+        format_changed=format_changed,
         language=row.language,
         provider=row.provider_name,
         subtitle_id=str(row.subtitle_id),
@@ -537,21 +643,22 @@ def _finding_for(row, sonarr: _SonarrEpisodes | _EpisodeMetadata) -> WrongEpisod
         reason=reason,
         named_episode=_named_episode(season, episodes, filename, release),
         sidecar_sha=_file_digest(sidecar),
-        unverified=changed == "unverified",
+        unverified=bool(why),
+        unverified_reason=why,
     )
 
 
 def scan_wrong_episodes(language: str | None = None, *, paths=None) -> list[WrongEpisodeFinding]:
     """Saved automatic downloads whose winning release names another episode."""
     findings = []
-    sonarr = _EpisodeMetadata()
+    metadata = _EpisodeMetadata()
     for row in (
         _newest_provider_downloads(language)
         if paths is None
         else _newest_provider_downloads(language, paths)
     ):
         try:
-            finding = _finding_for(row, sonarr)
+            finding = _finding_for(row, metadata)
         except Exception as exc:  # noqa: BLE001 — one odd row must not stop the audit
             logger.debug("wrong-episode audit: skipped %s: %s", row.file_path, exc)
             continue

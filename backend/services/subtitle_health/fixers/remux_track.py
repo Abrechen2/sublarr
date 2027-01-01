@@ -16,7 +16,7 @@ from remux import _make_backup, _new_remux_temp, _replace_with_backup, _safe_arg
 from services.subtitle_health.fixers.common import FixValidationError
 from services.subtitle_health.fixers.repair_escapes import repair_bytes
 from services.subtitle_health.raw_io import extract_track_raw
-from utils.file_revision import file_sha256
+from utils.file_revision import file_sha256, linked_sha256
 
 logger = logging.getLogger(__name__)
 
@@ -100,7 +100,7 @@ def apply(
         return {"changed": False, "reason": f"unsupported codec for remux: {codec}"}
 
     identity = file_identity(video_path)
-    original_hash = file_sha256(video_path)
+    original_hash = linked_sha256(video_path)
     info = _mkvmerge_identify(video_path)
     sub_ids = _subtitle_track_ids(info)
     if sub_index >= len(sub_ids):
@@ -141,7 +141,7 @@ def apply(
 
         _validate_remux(video_path, out_path)
         fixed_hash = file_sha256(out_path)
-        if file_sha256(video_path) != original_hash:
+        if linked_sha256(video_path) != original_hash:
             return {"changed": False, "reason": "video changed during remux"}
         backup = _make_backup(video_path, use_reflink=False)
         _replace_with_backup(video_path, out_path, backup, identity)

@@ -9,7 +9,7 @@ from pathlib import Path
 from services.agreement_tracks import video_stamp
 from services.sidecar_lookup import is_partial, matching_sidecars
 from translator.target_resolution import target_sidecar_patterns
-from utils.file_revision import require_content
+from utils.file_revision import linked_revision
 
 
 def _rejected_revision(path: Path, video: str) -> bytes | None:
@@ -51,8 +51,9 @@ class Guard:
             }
             if alternates != self.preserved.keys():
                 return "A target subtitle arrived or disappeared during translation"
-            for name, digest in self.preserved.items():
-                require_content(name, digest)
+            for name, revision in self.preserved.items():
+                if linked_revision(name) != revision:
+                    return "A target subtitle changed during translation"
         except OSError:
             return "Unable to check target subtitles"
         for path in self.targets:

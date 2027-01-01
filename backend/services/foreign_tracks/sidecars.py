@@ -260,15 +260,17 @@ def _identify(sidecar_path: str) -> tuple[str, str, str] | None:
     """
     from config_language_data import normalize_language_code
     from providers.download_manager import _video_for_sidecar
-    from subtitle_filename import parse_subtitle_filename
+    from subtitle_filename import parse_sidecar_of
     from translator import find_existing_target_file
 
-    parsed = parse_subtitle_filename(sidecar_path)
+    video = _video_for_sidecar(sidecar_path)
+    if not video:
+        return None
+    parsed = parse_sidecar_of(sidecar_path, os.path.splitext(os.path.basename(video))[0])
     if not parsed or parsed.modifiers:
         return None
     language = normalize_language_code(parsed.language)
-    video = _video_for_sidecar(sidecar_path)
-    if not video or not language:
+    if not language:
         return None
     found = find_existing_target_file(video, language, parsed.extension)
     if found and os.path.normcase(os.path.abspath(found)) == os.path.normcase(

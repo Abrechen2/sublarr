@@ -52,14 +52,30 @@ class SeriesNumbering:
         sizes = {s: len(numbers) for s, numbers in seasons.items() if max(numbers) == len(numbers)}
         return sizes, absolute
 
-    def may_be_absolute(self, season: int, episodes: list[int], claimed: set[int]) -> bool:
+    def absolute(self, season: int, episode: int) -> int | None:
+        """The episode's number counted over all seasons, None when Sonarr cannot say."""
         from services.wrong_episode_audit import _absolute_from_sizes
+
+        sizes, absolute = self._numbers
+        return absolute.get((season, episode)) or _absolute_from_sizes(season, episode, sizes)
+
+    def may_be_absolute(
+        self, season: int, episodes: list[int], claimed: set[int], *, own_season: bool = False
+    ) -> bool:
+        """Whether a claimed number may be one of the episodes' absolute numbers.
+
+        ``own_season``: the number was given for the video's own season. Without Sonarr it
+        then counts only when it lies far enough past the episode.
+        """
+        from services.wrong_episode_audit import could_be_absolute
 
         if season <= 1 or not claimed or max(claimed) <= min(episodes):
             return False
-        sizes, absolute = self._numbers
         for episode in episodes:
-            number = absolute.get((season, episode)) or _absolute_from_sizes(season, episode, sizes)
-            if number is None or number in claimed:
+            number = self.absolute(season, episode)
+            if number is None:
+                if not own_season or could_be_absolute(season, episode, max(claimed)):
+                    return True
+            elif number in claimed:
                 return True
         return False

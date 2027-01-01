@@ -199,6 +199,7 @@
         "trashed": "In den Papierkorb verschoben",
         "deleted": "Endgültig gelöscht",
         "retranslate_replaced": "Bisherige Übersetzung für eine neue in den Papierkorb verschoben",
+        "upload_replaced": "Bisherige Untertitel für eine hochgeladene Datei in den Papierkorb verschoben",
         "combined_replaced": "Zweisprachige Untertitel neu erstellt, vorige Fassung behalten",
         "duplicates_trashed_n": "{{count}} doppelte Untertitel in den Papierkorb verschoben",
         "cleanup_trashed_n": "Aufräumregel: {{count}} Untertitel in den Papierkorb verschoben",

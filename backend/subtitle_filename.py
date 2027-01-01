@@ -47,7 +47,7 @@ from __future__ import annotations
 
 import os
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from subtitle_tags import valid_tag
 
@@ -131,6 +131,19 @@ def _is_known_language_tag(token: str) -> bool:
     return token in _REVERSE_LANGUAGE_TAGS
 
 
+def _can_carry_hi(token: str) -> bool:
+    """Whether ``.hi`` after ``token`` marks hearing impaired instead of Hindi.
+
+    Only a real language can carry the modifier. Any 2-3 letters used to do, so
+    the Hindi file of ``Show.1080p.WEB.mkv`` read as an SDH track in "web".
+    "lat" is Latin-American Spanish in common naming, without a table entry.
+    """
+    token = token.lower()
+    if token in MODIFIERS or _is_known_language_tag(token) or token == "lat":
+        return True
+    return valid_tag(token) and _is_known_language_tag(token.split("-", 1)[0])
+
+
 def parse_subtitle_filename(path: str) -> ParsedFilename | None:
     """Parse a subtitle sidecar path into its components.
 
@@ -172,14 +185,7 @@ def parse_subtitle_filename(path: str) -> ParsedFilename | None:
     modifiers: list[str] = []
     while parts and parts[-1].lower() in MODIFIERS:
         # A standalone .hi denotes Hindi. .en.hi is a hearing-impaired variant.
-        if parts[-1].lower() == "hi" and (
-            len(parts) < 3
-            or not (
-                valid_tag(parts[-2])
-                or parts[-2].lower() in MODIFIERS
-                or _is_known_language_tag(parts[-2].lower())
-            )
-        ):
+        if parts[-1].lower() == "hi" and (len(parts) < 3 or not _can_carry_hi(parts[-2])):
             break
         modifiers.append(parts.pop().lower())
 
@@ -203,6 +209,22 @@ def parse_subtitle_filename(path: str) -> ParsedFilename | None:
         modifiers=tuple(modifiers),
         extension=ext,
     )
+
+
+def parse_sidecar_of(path: str, stem: str) -> ParsedFilename | None:
+    """Parse ``path`` as a sidecar of the video called ``stem`` (no extension).
+
+    Everything behind the known video name is language, modifiers and extension.
+    Without the stem a video name ending in a language code is ambiguous:
+    ``Film.It.hi.srt`` is the Hindi file of ``Film.It.mkv``, not an Italian one.
+    ``None`` when the name belongs to another video.
+    """
+    name = os.path.basename(path)
+    if not stem or not name.startswith(stem + "."):
+        return None
+    # A one-letter stand-in can never be taken for a language itself.
+    parsed = parse_subtitle_filename("v" + name[len(stem) :])
+    return replace(parsed, base=stem) if parsed is not None and parsed.base == "v" else None
 
 
 # Marker segment for combined/bilingual output (V1.6 #1). A combined file is

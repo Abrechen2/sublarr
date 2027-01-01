@@ -133,7 +133,9 @@ def test_requeue_rescans_each_series_once(app_ctx, tmp_path):
     _download(tmp_path, "Clevatess - S02E05", "Clevatess - S01E05")
     _download(tmp_path, "Clevatess - S02E12", "Clevatess - S01E12")
     sonarr = MagicMock()
-    sonarr.get_series.return_value = [{"id": 1084, "path": str(tmp_path)}]
+    sonarr.list_series.return_value = [{"id": 1084, "path": str(tmp_path)}]
+    sonarr.list_episodes.return_value = []
+    sonarr.get_series.return_value = sonarr.list_series.return_value
     scanner = MagicMock()
     scanner.scan_series.return_value = {"added": 2}
     with (
@@ -146,7 +148,7 @@ def test_requeue_rescans_each_series_once(app_ctx, tmp_path):
         sonarr.get_series.reset_mock()
         assert requeue_findings(findings) == 2
     scanner.scan_series.assert_called_once_with(1084)
-    sonarr.get_series.assert_called_once()
+    sonarr.list_series.assert_called_once()
 
 
 @pytest.fixture
@@ -156,8 +158,8 @@ def sonarr_library(app_ctx, tmp_path):
 
     suspect_sidecars.invalidate_cache()
     sonarr = MagicMock()
-    sonarr.get_series.return_value = [{"id": 7, "path": str(tmp_path)}]
-    sonarr.get_episodes.return_value = [
+    sonarr.list_series.return_value = [{"id": 7, "path": str(tmp_path)}]
+    sonarr.list_episodes.return_value = [
         {
             "seasonNumber": 4,
             "episodeNumber": 1,
@@ -217,15 +219,15 @@ class TestProdFalseAlarms:
         _download(folder, "Clevatess - S02E05", "Clevatess - S01E05")
         _download(folder, "Clevatess - S02E06", "Clevatess - S01E06")
         scan_wrong_episodes()
-        sonarr.get_series.assert_called_once()
-        sonarr.get_episodes.assert_called_once_with(7)
+        sonarr.list_series.assert_called_once()
+        sonarr.list_episodes.assert_called_once_with(7)
 
 
 def test_sonarr_never_turns_a_bare_number_into_a_finding(sonarr_library):
     # A sequel numbers its season in the title ("Psycho-Pass 2 - 01" for S02E01,
     # absolute 23); Sonarr's absolute alone cannot tell it from season 1's first.
     folder, sonarr = sonarr_library
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {"seasonNumber": 2, "episodeNumber": 1, "absoluteEpisodeNumber": 23, "title": "Scales"}
     ]
     _download(folder, "Psycho-Pass - S02E01", "[Erai-raws] Psycho-Pass 2 - 01 ~ 11 [1080p]")
@@ -236,7 +238,7 @@ def test_sonarrs_absolute_confirms_an_explicit_contradiction(sonarr_library):
     # S01E17 for S16E10 may look like absolute numbering without Sonarr; Sonarr
     # says S16E10 is absolute 266, so it is season 1's seventeenth.
     folder, sonarr = sonarr_library
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {"seasonNumber": 16, "episodeNumber": 10, "absoluteEpisodeNumber": 266, "title": "Wild"}
     ]
     video = _download(folder, "American Dad! - S16E10", "American Dad S01E17 Rough Trade")
@@ -247,7 +249,7 @@ def test_season_sizes_rule_out_an_absolute_reading_of_s01(sonarr_library):
     # Season 1 has 26 episodes and Sonarr no absolute numbers, so S02E05 is
     # the 31st overall and "S01E16" can only be season 1's sixteenth.
     folder, sonarr = sonarr_library
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {"seasonNumber": season, "episodeNumber": number, "title": ""}
         for season, size in ((1, 26), (2, 26))
         for number in range(1, size + 1)
@@ -261,7 +263,7 @@ def test_season_sizes_rule_out_an_absolute_reading_of_s01(sonarr_library):
 def test_season_sizes_keep_the_matching_absolute_number(sonarr_library):
     # Season 1 has 12 episodes: S02E05 is the 17th overall, which "S01E17" may number.
     folder, sonarr = sonarr_library
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {"seasonNumber": season, "episodeNumber": number, "title": ""}
         for season, size in ((1, 12), (2, 12))
         for number in range(1, size + 1)
@@ -274,7 +276,7 @@ def test_a_title_sonarr_scopes_to_another_season_is_a_finding(sonarr_library):
     # Prod replay: "Dr Stone - Science Future - 10" (Sonarr scene season 4)
     # saved for S03E10. The bare number alone proves nothing; the title does.
     folder, sonarr = sonarr_library
-    sonarr.get_series.return_value = [
+    sonarr.list_series.return_value = [
         {
             "id": 7,
             "path": str(folder),
@@ -284,7 +286,7 @@ def test_a_title_sonarr_scopes_to_another_season_is_a_finding(sonarr_library):
             ],
         }
     ]
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {
             "seasonNumber": 3,
             "episodeNumber": 10,
@@ -302,7 +304,7 @@ def test_a_title_sonarr_scopes_to_another_season_is_a_finding(sonarr_library):
 
 def test_a_title_scoped_to_the_videos_season_is_not_a_finding(sonarr_library):
     folder, sonarr = sonarr_library
-    sonarr.get_series.return_value = [
+    sonarr.list_series.return_value = [
         {
             "id": 7,
             "path": str(folder),
@@ -311,7 +313,7 @@ def test_a_title_scoped_to_the_videos_season_is_not_a_finding(sonarr_library):
             ],
         }
     ]
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {"seasonNumber": 3, "episodeNumber": 5, "absoluteEpisodeNumber": 33, "title": "Queen"}
     ]
     _download(folder, "Strike Witches - S03E05", "[Golumpa] Strike Witches - Road to Berlin - 05")
@@ -323,7 +325,7 @@ def test_the_bare_series_title_scoped_to_season_one_proves_nothing(sonarr_librar
     # the title itself voting "every season", "Show - 01" for S02E01 is not a
     # season-1 finding by its title.
     folder, sonarr = sonarr_library
-    sonarr.get_series.return_value = [
+    sonarr.list_series.return_value = [
         {
             "id": 7,
             "title": "Show",
@@ -331,7 +333,7 @@ def test_the_bare_series_title_scoped_to_season_one_proves_nothing(sonarr_librar
             "alternateTitles": [{"title": "Show", "sceneSeasonNumber": 1}],
         }
     ]
-    sonarr.get_episodes.return_value = [
+    sonarr.list_episodes.return_value = [
         {"seasonNumber": 2, "episodeNumber": 1, "absoluteEpisodeNumber": 13, "title": "X"}
     ]
     _download(folder, "Show - S02E01", "[Group] Show - 01 [1080p]")
@@ -343,7 +345,7 @@ class TestIssue229FalseAlarms:
 
     def test_a_story_part_release_with_sonarrs_part_title_is_not_flagged(self, sonarr_library):
         folder, sonarr = sonarr_library
-        sonarr.get_episodes.return_value = [
+        sonarr.list_episodes.return_value = [
             {"seasonNumber": 10, "episodeNumber": 10, "title": "Frontier in Space 2"},
         ]
         _download(folder, "Doctor Who (1963) - S10E10", "067 - Frontier in Space, episode 2")
@@ -351,7 +353,7 @@ class TestIssue229FalseAlarms:
 
     def test_another_part_of_the_story_is_still_flagged(self, sonarr_library):
         folder, sonarr = sonarr_library
-        sonarr.get_episodes.return_value = [
+        sonarr.list_episodes.return_value = [
             {"seasonNumber": 10, "episodeNumber": 13, "title": "Frontier in Space 5"},
         ]
         video = _download(folder, "Doctor Who (1963) - S10E13", "Frontier in Space S10E10")
