@@ -12,7 +12,7 @@ contract for code that writes rows, reverts them and keeps versioned backups.
 | `id`, `created_at` | Row id; when it was recorded (UTC). |
 | `event_type` | Coarse legacy group (`download`, `translate`, `extract`, `delete`, `scan`, `search`, `cleanup`, `sync`, `repair`, `other`). Kept so `?type=` and old readers keep working. |
 | `action` | Fine-grained name from the list below. |
-| `status` | `success`, `failed`, `warning` (partial), legacy `rollback`. |
+| `status` | `success`, `failed`, `warning` (partial), `pending` (a `sidecar_move` whose file has not moved yet, see Undo contract), legacy `rollback`. |
 | `triggered_by` | `schedule`, `manual`, `webhook`, `automation`; NULL = unknown (rows from before the migration). |
 | `job_id`, `job_run_id` | Scheduler job (JobSpec id) that ran it; `job_run_id` is the `scheduler_job_runs` row, filled in when the run's row is written at its end (`services/scheduler/ticks.py::_link_action_log`). No FK. |
 | `series_id`, `episode_id`, `movie_id` | Sonarr/Radarr ids, as in `wanted_items`. |
@@ -139,7 +139,7 @@ id in `params.action_id`.
 | `sub_bak` | Absolute path of the subtitle backup (`.sublarr/backups/…`) | `restore_from_bak` |
 | `remux_bak` | Absolute path of the container backup | Remux restore |
 | `health_fix` | `subtitle_health_fixes.id` | Health-fix rollback |
-| `sidecar_move` | Original path of a sidecar the wrong-episode audit moved into the episode its release names (`file_path` is where it is now) | Moves it back; refuses with `changed_since`, `target_missing` or `target_occupied` |
+| `sidecar_move` | Original path of a sidecar the wrong-episode audit moved into the episode its release names (`file_path` is where it is now) | Moves it back; refuses with `changed_since`, `target_missing`, `video_missing` or `target_occupied` |
 | `db` | JSON `{"table": …, "id": …, "column": …, "old": …, "new": …}` for a DB-only change (`new` optional) | DB revert |
 
 No `undo_kind` (NULL) means nothing to undo. An unknown kind is dropped with
@@ -151,6 +151,10 @@ a warning, the row is still written.
   a fresh SHA-256 digest, size and modification time. Video checks use device,
   inode, size, timestamps and samples of the beginning, middle and end.
   The two backup kinds also record the identity of `undo_ref`.
+- **Order of a `sidecar_move`.** The row is written as `pending` before the file
+  moves and becomes `success` afterwards. `settle_pending_moves`
+  (`services/sidecar_move.py`) settles a row a crash left behind: the file
+  arrived, the row stays and can be undone; it did not, the row goes.
 - **`db` reverts** write only the columns listed in `DB_REVERTIBLE`
   (`services/action_undo_kinds.py`; today `wanted_items.status`). Add a
   column there when a writer needs it. With `new`, the revert refuses when
@@ -163,7 +167,7 @@ code; `services/action_undo_kinds.py` holds the per-kind checks.
 
 - **Refusals** answer `{error, code}` and change nothing: `not_found` (404),
   `not_undoable`, `already_undone`, `undo_in_progress`, `invalid_ref`,
-  `changed_since`, `target_occupied`, `busy` (409), `expired`,
+  `changed_since`, `target_occupied`, `video_missing`, `busy` (409), `expired`,
   `backup_missing`, `target_missing` (410), `restore_failed` (500).
 - **Changed since.** Undo checks both the current file and the backup when
   restoring a replacement. Size and mtime alone are insufficient, including
@@ -171,6 +175,8 @@ code; `services/action_undo_kinds.py` holds the per-kind checks.
   manual recovery. Health fixes check the stored content hashes when present.
   Trash restores and fixes that removed a file require the original path to
   be free. A move back also checks for another subtitle in the same language.
+- **Interrupted undo.** When exactly the recorded bytes are back in place
+  already, an undo that died before it was recorded finishes as a success.
 - **All or nothing.** A trash batch is restored whole or not at all.
 - **Video restores** (`remux_bak`, a `remux_track` health fix) run in the
   background under the media IO gate: 202 `{status: "running", handle}`,
@@ -212,6 +218,19 @@ the numeric part in `scheduler_job_runs.result_json` (migration
 the counts of successful runs except state keys (`total`, `total_wanted`,
 durations); `last_result` is the newest successful run's result.
 
+## Moving, removing and replacing files
+
+`utils/atomic_write.py` acts only on the bytes that were checked: it renames the
+file to a hidden name in the same folder (`.sublarr_parked_…`), verifies that
+copy, creates the target exclusively and only then drops the parked file. It
+needs no hardlinks. A note in `<config_dir>/moves` is written before the rename;
+`recover_interrupted_moves` finishes the move or takes it back at app start,
+before the next move, before an undo and when the trash is listed.
+
+Use these helpers instead of checking a path and then calling `os.replace` or
+`os.remove` on it. Writers pass the digest of the state they backed up
+(`expected_sha256`), so a file changed in between is left alone.
+
 ## Versioned backups and the trash
 
 **Subtitle versions** (`services/subtitle_versions.py`). The single-slot
@@ -219,8 +238,8 @@ durations); `last_result` is the newest successful run's result.
 changed a sidecar and is never rewritten. Every later change keeps the state
 right before it as a version:
 `.sublarr/backups/versions/<name stem>.v<YYYYmmddTHHMMSSffffff>.bak.<ext>`.
-The newest `MAX_SUBTITLE_VERSIONS` (3) per sidecar are kept; taking a fourth
-removes the oldest, so an undo of an older row can answer `backup_missing`.
+The newest `MAX_SUBTITLE_VERSIONS` (3) per sidecar are kept; the oldest is
+removed once the change that added a fourth is recorded, so an undo of an older row can answer `backup_missing`.
 
 - A writer calls `backup_before_change(path)` **before** it writes and passes
   the returned path as `undo_ref` (`sub_bak_undo(path)` builds the
@@ -236,6 +255,11 @@ removes the oldest, so an undo of an older row can answer `backup_missing`.
   change stands.
 - Retention: `subtitle_bak_retention_days`, counted from the stamp. Rows with
   a single-slot or legacy sibling `.bak` ref keep working (swap restore).
+
+**Listed before it moves.** The first file of a batch is written to
+`manifest.json`, every further one appended to `planned.jsonl`, each before the
+file moves. Closing the batch writes one complete manifest. `read_manifest`
+merges both, so a crash leaves a file in place or listed and restorable.
 
 **Trash instead of delete** (`services/trash_actions.py`). These paths move
 files into one restorable trash batch per run (`subtitle_trash_retention_days`)

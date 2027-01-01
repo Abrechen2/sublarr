@@ -26,7 +26,7 @@ All endpoints use the prefix `/api/v1/`. Authentication is via `X-Api-Key` heade
 | GET | `/library/series/<series_id>` | Yes | Series detail with episodes |
 | GET | `/library/episodes/<ep_id>/subtitles` | Yes | List subtitle sidecar files for one episode |
 | GET | `/library/series/<series_id>/subtitles` | Yes | List subtitle sidecars for all episodes in a series |
-| DELETE | `/library/subtitles` | Yes | Move one or more sidecar files to trash |
+| DELETE | `/library/subtitles` | Yes | Move one or more sidecar files to trash. Returns `deleted` and `failed`; with `blacklist: true` also `blacklisted` and `not_blacklisted` (moved, but no download is known for it) |
 | POST | `/library/series/<series_id>/subtitles/batch-delete` | Yes | Batch-trash by language/format filter |
 | GET | `/library/trash` | Yes | List all trash batches |
 | POST | `/library/trash/<batch_id>/restore` | Yes | Restore a trash batch |
