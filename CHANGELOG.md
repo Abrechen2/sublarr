@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Without a recorded hash, a clock cannot tell a replaced subtitle from a restored or copied one, and
   one library had a thousand files stamped with one day, so almost every finding was dropped. Such a
   finding now appears marked "unverified", unticked, and a bulk "Search again" never touches it;
+  now records the hash of the file it wrote, so newer downloads need no clock.
   only a deliberate tick does. A recorded hash that differs still hides the finding. Every download
 
 ## [2.1.1] - 2026-12-31
@@ -45,7 +46,6 @@ and keep newer files safe when undoing a change.
 
 ### Fixed
 
-  now records the hash of the file it wrote, so newer downloads need no clock.
 - **Existing subtitles keep their place.** Repair recognizes language aliases, regional tags,
   modifiers such as SDH and mixed-case extensions. A move requires one matching video of the
   same series and an empty destination. Restored subtitles survive subsequent scans.
