@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 import shutil
-import uuid
 from datetime import datetime
 
 from flask import jsonify, request
@@ -17,12 +16,11 @@ from routes.subtitles.helpers import (
     _get_batch_dir,
     _get_trash_root,
     _read_manifest,
-    _trash_sidecar,
-    _write_manifest,
     scan_subtitle_sidecars,
 )
 from services.action_log import record_action
 from services.action_log_undo import subtitle_language, trash_batch_undo
+from services.trash_actions import TrashBatch
 
 logger = logging.getLogger(__name__)
 
@@ -50,12 +48,8 @@ def delete_subtitles():
     retention = getattr(settings, "subtitle_trash_retention_days", 30)
     _auto_purge_old_trash(media_path, retention)
 
-    batch_id = uuid.uuid4().hex
-    batch_dir = _get_batch_dir(media_path, batch_id)
-
-    deleted: list[str] = []
+    batch = TrashBatch(media_path)
     failed: list[dict] = []
-    manifest_files: list[dict] = []
 
     for path in paths:
         if not isinstance(path, str):
@@ -67,18 +61,15 @@ def delete_subtitles():
 
             blacklist_subtitle_sidecar(path)
 
-        trash_path, err = _trash_sidecar(path, media_path, batch_dir)
+        err = batch.move(path)
         if err:
             failed.append({"path": path, "error": err})
-        else:
-            deleted.append(path)
-            manifest_files.append({"original": path, "trashed": trash_path})
 
-    if manifest_files:
-        _write_manifest(batch_dir, batch_id, manifest_files)
-    _record_trashed(deleted, failed, batch_id if manifest_files else None)
+    batch.close()
+    deleted = batch.moved
+    _record_trashed(deleted, failed, batch.batch_id if deleted else None)
 
-    return jsonify({"batch_id": batch_id, "deleted": deleted, "failed": failed}), 200
+    return jsonify({"batch_id": batch.batch_id, "deleted": deleted, "failed": failed}), 200
 
 
 @bp.route("/library/series/<int(signed=True):series_id>/subtitles/batch-delete", methods=["POST"])
@@ -141,12 +132,8 @@ def batch_delete_series_subtitles(series_id: int):
     retention = getattr(settings, "subtitle_trash_retention_days", 30)
     _auto_purge_old_trash(media_path, retention)
 
-    batch_id = uuid.uuid4().hex
-    batch_dir = _get_batch_dir(media_path, batch_id)
-
-    deleted_count = 0
+    batch = TrashBatch(media_path)
     failed_count = 0
-    manifest_files: list[dict] = []
 
     for video_path in video_paths:
         if not os.path.exists(video_path):
@@ -162,22 +149,20 @@ def batch_delete_series_subtitles(series_id: int):
             if delete_formats is not None and fmt not in delete_formats:
                 continue
 
-            trash_path, err = _trash_sidecar(sidecar["path"], media_path, batch_dir)
+            err = batch.move(sidecar["path"])
             if err:
                 logger.warning("batch-delete: could not trash %s: %s", sidecar["path"], err)
                 failed_count += 1
-            else:
-                manifest_files.append({"original": sidecar["path"], "trashed": trash_path})
-                deleted_count += 1
 
-    if manifest_files:
-        _write_manifest(batch_dir, batch_id, manifest_files)
+    batch.close()
+    deleted_count = len(batch.moved)
+    if batch.moved:
         record_action(
             "trashed",
             status="warning" if failed_count else "success",
             series_id=None if ref.is_standalone else series_id,
             standalone_series_id=ref.id if ref.is_standalone else None,
-            file_path=manifest_files[0]["original"],
+            file_path=batch.moved[0],
             language=next(iter(delete_languages)) if len(delete_languages or ()) == 1 else None,
             summary_key="trashed_n",
             params={"count": deleted_count, "failed": failed_count},
@@ -185,10 +170,12 @@ def batch_delete_series_subtitles(series_id: int):
                 "languages": sorted(delete_languages) if delete_languages else None,
                 "formats": sorted(delete_formats) if delete_formats else None,
             },
-            **trash_batch_undo(batch_id),
+            **trash_batch_undo(batch.batch_id),
         )
 
-    return jsonify({"batch_id": batch_id, "deleted": deleted_count, "failed": failed_count}), 200
+    return jsonify(
+        {"batch_id": batch.batch_id, "deleted": deleted_count, "failed": failed_count}
+    ), 200
 
 
 def _record_trashed(deleted: list[str], failed: list[dict], batch_id: str | None) -> None:
@@ -228,9 +215,19 @@ def list_trash():
     # them. Expiry runs on the destructive POST routes and the scheduled
     # cleanup rule instead.
     retention = getattr(settings, "subtitle_trash_retention_days", 30)
+    return jsonify({"batches": sidecar_batches(media_path, retention)}), 200
+
+
+def sidecar_batches(media_path: str, retention: int) -> list[dict]:
+    """Every trash batch that still holds a file, newest first."""
+    from services.sidecar_trash import open_entries
+    from utils.atomic_write import recover_interrupted_moves
+
+    # A file a crash left between two names may belong into this list.
+    recover_interrupted_moves()
     trash_root = _get_trash_root(media_path)
     if not os.path.isdir(trash_root):
-        return jsonify({"batches": []}), 200
+        return []
 
     batches = []
     for entry in os.scandir(trash_root):
@@ -239,7 +236,9 @@ def list_trash():
         manifest = _read_manifest(entry.path)
         if manifest is None:
             continue
-        files = manifest.get("files", [])
+        files = open_entries(manifest)
+        if not files:
+            continue  # everything was restored or never left its place
         total_bytes = 0
         for f in files:
             try:
@@ -272,7 +271,7 @@ def list_trash():
         )
 
     batches.sort(key=lambda b: b.get("created_at") or "", reverse=True)
-    return jsonify({"batches": batches}), 200
+    return batches
 
 
 @bp.route("/library/trash/<batch_id>/restore", methods=["POST"])
@@ -313,6 +312,8 @@ def purge_trash_batch(batch_id: str):
     if not batch_id.isalnum():
         return jsonify({"error": "Invalid batch_id"}), 400
 
+    from services.sidecar_trash import open_entries
+
     settings = get_settings()
     media_path = getattr(settings, "media_path", "/media")
     batch_dir = _get_batch_dir(media_path, batch_id)
@@ -321,7 +322,8 @@ def purge_trash_batch(batch_id: str):
         return jsonify({"error": "Batch not found"}), 404
 
     manifest = _read_manifest(batch_dir)
-    file_count = len(manifest.get("files", [])) if manifest else 0
+    files = open_entries(manifest) if manifest else []
+    file_count = len(files)
 
     try:
         shutil.rmtree(batch_dir)
@@ -329,7 +331,6 @@ def purge_trash_batch(batch_id: str):
         logger.exception("Failed to purge trash batch: %s", exc)
         return jsonify({"error": "Internal server error"}), 500
 
-    files = (manifest or {}).get("files", [])
     record_action(
         "trash_purged",
         file_path=files[0].get("original") if files else None,

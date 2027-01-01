@@ -25,7 +25,6 @@ import logging
 import os
 import re
 import statistics
-import uuid
 from collections import defaultdict
 
 from services.cleanup_executors import (
@@ -213,11 +212,9 @@ def execute_alias_duplicates(media_path: str, config: dict, dry_run: bool = Fals
             )
         return {"would_delete": len(pairs), "examples": examples}
 
-    from services.sidecar_trash import get_batch_dir, trash_sidecar, write_manifest
+    from services.trash_actions import TrashBatch
 
-    batch_id = uuid.uuid4().hex
-    batch_dir = get_batch_dir(media_path, batch_id)
-    manifest_files: list[dict] = []
+    batch = TrashBatch(media_path)
     bytes_freed = 0
     changed: list[str] = []
     for alias, canonical_path in pairs:
@@ -225,11 +222,10 @@ def execute_alias_duplicates(media_path: str, config: dict, dry_run: bool = Fals
             size = os.path.getsize(alias)
         except OSError:
             continue
-        trashed, error = trash_sidecar(alias, media_path, batch_dir)
+        error = batch.move(alias)
         if error:
             logger.warning("alias_duplicates: could not trash %s: %s", alias, error)
             continue
-        manifest_files.append({"original": alias, "trashed": trashed})
         bytes_freed += size
         video_base = _classify_sidecar(canonical_path)[0]
         changed.append(_video_for(video_base) or canonical_path)
@@ -239,17 +235,14 @@ def execute_alias_duplicates(media_path: str, config: dict, dry_run: bool = Fals
             os.path.basename(canonical_path),
         )
 
-    if manifest_files:
-        try:
-            write_manifest(batch_dir, batch_id, manifest_files)
-        except OSError as exc:
-            logger.warning("alias_duplicates: could not write trash manifest: %s", exc)
+    batch.close()
+    if batch.moved:
         from services.media_server_notify import notify_media_servers_batch
 
         notify_media_servers_batch(changed)
 
     return {
-        "deleted": len(manifest_files),
+        "deleted": len(batch.moved),
         "bytes_freed": bytes_freed,
-        "batch_id": batch_id if manifest_files else None,
+        "batch_id": batch.batch_id if batch.moved else None,
     }

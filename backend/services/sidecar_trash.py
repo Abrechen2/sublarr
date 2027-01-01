@@ -10,10 +10,19 @@ under the old names for the routes-side callers and tests.
 here on 2026-09-30: "Wanted -> Cleanup sidecars" is a service that trashes
 sidecars too, and a batch without a manifest never appears in the trash page.
 ``_read_manifest`` / ``_auto_purge_old_trash`` stay in the routes helper.
+
+A batch names a file, with its final trash name and digest, before the file
+moves: the first one in ``manifest.json``, every further one appended to
+``planned.jsonl`` (rewriting a growing manifest per file is quadratic on a big
+run). ``read_manifest`` merges both, and closing the batch writes one complete
+``manifest.json``. So a crash at any step leaves a file in its place or listed.
+An entry whose file never moved, or is back already, is skipped by everyone
+(``open_entries``). Batches are filled through ``services.trash_actions.TrashBatch``.
 """
 
 from __future__ import annotations
 
+import errno
 import json
 import logging
 import os
@@ -24,7 +33,8 @@ from datetime import UTC, datetime
 from security_utils import is_safe_path
 from subtitle_filename import SUBTITLE_EXTS
 from utils.atomic_write import move_no_replace
-from utils.file_revision import file_sha256, regular_stat, require_content
+from utils.file_revision import file_sha256, regular_stat
+from utils.move_journal import fsync_dir
 
 logger = logging.getLogger(__name__)
 
@@ -38,28 +48,22 @@ def get_batch_dir(media_path: str, batch_id: str) -> str:
 
 
 _QUALITY = ".quality.json"
+_MANIFEST = "manifest.json"
+_PLANNED = "planned.jsonl"
 
 
 def move_pair(source: str, dest: str, *, expected_sha256: str | None = None) -> None:
-    """Move a subtitle and its optional metadata without clobbering either destination."""
-    regular_stat(source)
+    """Move a subtitle and its optional metadata without clobbering either destination.
+
+    Metadata already at the destination belongs to another subtitle, so it
+    counts as occupied even when this one brings none: its scores would be shown
+    for the wrong lines.
+    """
+    if os.path.lexists(dest + _QUALITY):
+        raise FileExistsError(errno.EEXIST, "Subtitle metadata exists", dest + _QUALITY)
     quality = source + _QUALITY
-    moved_quality = False
-    if os.path.lexists(quality):
-        regular_stat(quality)
-        move_no_replace(quality, dest + _QUALITY)
-        moved_quality = True
-    try:
-        if expected_sha256 is not None:
-            require_content(source, expected_sha256)
-        move_no_replace(source, dest)
-    except OSError:
-        if moved_quality:
-            try:
-                move_no_replace(dest + _QUALITY, quality)
-            except OSError:
-                logger.error("Could not put metadata back at %s", quality, exc_info=True)
-        raise
+    companions = ((quality, dest + _QUALITY),) if os.path.lexists(quality) else ()
+    move_no_replace(source, dest, expected_sha256=expected_sha256, companions=companions)
 
 
 def move_into_folder(path: str, folder: str, *, with_quality: bool = False) -> str:
@@ -76,26 +80,46 @@ def move_into_folder(path: str, folder: str, *, with_quality: bool = False) -> s
     return dest
 
 
-def trash_sidecar(path: str, media_path: str, batch_dir: str) -> tuple[str, str | None]:
-    """Move a subtitle file into the trash batch directory.
-
-    Returns (trashed_path_or_original, error_or_None).
-    """
+def trash_refusal(path: str, media_path: str, batch_dir: str) -> str | None:
+    """Why the trash page could not restore ``path`` from ``batch_dir``, or None."""
     if (
         not is_safe_path(path, media_path)
         or not is_safe_path(batch_dir, media_path)
         or os.path.islink(batch_dir)
         or os.path.islink(os.path.dirname(batch_dir))
     ):
-        return path, "Path outside media directory"
+        return "Path outside media directory"
     ext = os.path.splitext(path)[1].lstrip(".").lower()
     if ext not in SUBTITLE_EXTS:
-        return path, f"Not a subtitle file: .{ext}"
+        return f"Not a subtitle file: .{ext}"
     if not os.path.exists(path):
-        return path, "File not found"
+        return "File not found"
+    return None
+
+
+def trash_sidecar(
+    path: str,
+    media_path: str,
+    batch_dir: str,
+    name: str | None = None,
+    expected_sha256: str | None = None,
+) -> tuple[str, str | None]:
+    """Move a subtitle file into the trash batch directory.
+
+    With ``name`` it gets exactly that name, the one its manifest entry already
+    holds; otherwise a free one. Returns (trashed_path_or_original, error_or_None).
+    """
+    refusal = trash_refusal(path, media_path, batch_dir)
+    if refusal:
+        return path, refusal
 
     try:
-        trash_path = move_into_folder(path, batch_dir, with_quality=True)
+        if name is None:
+            trash_path = move_into_folder(path, batch_dir, with_quality=True)
+        else:
+            os.makedirs(batch_dir, exist_ok=True)
+            trash_path = os.path.join(batch_dir, name)
+            move_pair(path, trash_path, expected_sha256=expected_sha256)
     except OSError as exc:
         return path, str(exc)
 
@@ -162,8 +186,12 @@ def write_manifest(
     files: list[dict],
     series_name: str = "",
     language: str = "",
+    created_at: str | None = None,
 ) -> None:
-    """Write a manifest.json recording original paths for a trash batch."""
+    """Write a manifest.json recording original paths for a trash batch.
+
+    Pass the batch's ``created_at`` when rewriting: its retention counts from there.
+    """
     # Auto-derive context from files if not explicitly provided
     if not series_name and files:
         series_name = derive_series_name(files[0].get("original", ""))
@@ -174,18 +202,38 @@ def write_manifest(
         raise OSError("Unsafe trash directory")
     manifest = {
         "batch_id": batch_id,
-        "created_at": datetime.now(UTC).isoformat(),
+        "created_at": created_at or datetime.now(UTC).isoformat(),
         "files": [_with_digest(f, batch_dir) for f in files],
         "series_name": series_name,
         "language": language,
     }
     os.makedirs(batch_dir, exist_ok=True)
-    manifest_path = os.path.join(batch_dir, "manifest.json")
+    manifest_path = os.path.join(batch_dir, _MANIFEST)
     # Atomic: a rewrite that fails halfway (disk full) must leave the previous
     # manifest readable, or the batch drops off the trash page with its files.
     from utils.atomic_write import atomic_write_bytes
 
     atomic_write_bytes(manifest_path, json.dumps(manifest, indent=2).encode("utf-8"))
+    # A power loss must not take the manifest's name but keep the moves.
+    fsync_dir(batch_dir)
+    # Everything planned is in the manifest now, or was dropped on purpose.
+    try:
+        os.unlink(os.path.join(batch_dir, _PLANNED))
+    except FileNotFoundError:
+        pass
+    except OSError as exc:  # its entries without a file are skipped anyway
+        logger.warning("Trash batch %s keeps its plan file: %s", batch_id, exc)
+
+
+def plan_entry(batch_dir: str, entry: dict) -> None:
+    """Durably add one entry to a batch that has a manifest, before its file moves."""
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+    with os.fdopen(os.open(os.path.join(batch_dir, _PLANNED), flags, 0o644), "ab") as fh:
+        # The leading newline ends a line an earlier failed write (disk full) left open.
+        fh.write(b"\n" + json.dumps(entry).encode("utf-8") + b"\n")
+        fh.flush()
+        os.fsync(fh.fileno())
+    fsync_dir(batch_dir)
 
 
 def trash_batch(
@@ -205,50 +253,24 @@ def trash_batch(
     ``params.count``, the batch as ``trash_batch`` undo reference).
     """
     from config import get_settings
+    from services.trash_actions import TrashBatch
 
-    media_path = getattr(get_settings(), "media_path", "/media")
-    batch_id = uuid.uuid4().hex
-    batch_dir = get_batch_dir(media_path, batch_id)
-    entries: list[dict] = []
-    moved: list[str] = []
+    batch = TrashBatch(getattr(get_settings(), "media_path", "/media"))
     for path in paths:
         if should_stop is not None and should_stop():
             break  # Finalize the manifest and undo action for the files already moved.
-        if not is_safe_path(path, media_path):
+        if not batch.accepts(path):
             continue
-        planned = {"original": path, "trashed": os.path.join(batch_dir, os.path.basename(path))}
-        try:
-            digest = file_sha256(path)
-        except OSError as exc:
-            logger.warning("sidecar trash: cannot read %s: %s", path, exc)
-            continue
-        if expected_sha256 is not None and digest != expected_sha256.get(path):
-            logger.warning("sidecar trash: %s changed since the audit", path)
-            continue
-        planned["sha256"] = digest
-        try:
-            write_manifest(batch_dir, batch_id, [*entries, planned])
-        except OSError as exc:
-            logger.warning("sidecar trash: no manifest, %s stays: %s", path, exc)
-            break
-        try:
-            require_content(path, digest)
-        except OSError as exc:
-            logger.warning("sidecar trash: leaving %s in place: %s", path, exc)
-            continue
-        trashed, error = trash_sidecar(path, media_path, batch_dir)
-        if error:
-            logger.warning("sidecar trash: could not trash %s: %s", path, error)
-            continue
-        entries.append({**planned, "trashed": trashed})
-        moved.append(path)
-    if entries:
-        write_manifest(batch_dir, batch_id, entries)
-        if log_action:
-            _record_batch(log_action, summary_key, batch_id, moved, len(paths))
-    else:
-        drop_empty_batch(batch_dir)
-    return moved
+        expected = None
+        if expected_sha256 is not None:
+            expected = expected_sha256.get(path)
+            if not expected:
+                continue
+        batch.move(path, expected_sha256=expected)
+    batch.close()
+    if batch.moved and log_action:
+        _record_batch(log_action, summary_key, batch.batch_id, batch.moved, len(paths))
+    return batch.moved
 
 
 def drop_empty_batch(batch_dir: str) -> None:
@@ -256,9 +278,10 @@ def drop_empty_batch(batch_dir: str) -> None:
     if os.path.islink(batch_dir) or os.path.islink(os.path.dirname(batch_dir)):
         return
     try:
-        manifest = os.path.join(batch_dir, "manifest.json")
-        if os.path.isfile(manifest) and not os.path.islink(manifest):
-            os.remove(manifest)
+        for name in (_PLANNED, _MANIFEST):
+            own = os.path.join(batch_dir, name)
+            if os.path.isfile(own) and not os.path.islink(own):
+                os.remove(own)
         os.rmdir(batch_dir)
     except FileNotFoundError:
         pass
@@ -266,11 +289,43 @@ def drop_empty_batch(batch_dir: str) -> None:
         logger.warning("Trash batch retained at %s: %s", batch_dir, exc)
 
 
+def _is_entry(entry: object) -> bool:
+    return (
+        isinstance(entry, dict)
+        and isinstance(entry.get("trashed"), str)
+        and isinstance(entry.get("original"), str)
+        and ("sha256" not in entry or isinstance(entry["sha256"], str))
+    )
+
+
+def _planned_entries(batch_dir: str) -> list[dict]:
+    """Entries a batch that was never closed still holds in its plan file."""
+    path = os.path.join(batch_dir, _PLANNED)
+    try:
+        regular_stat(path)
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except OSError as exc:
+        logger.warning("Trash batch %s: unreadable plan file: %s", batch_dir, exc)
+        return []
+    entries = []
+    for line in filter(None, lines):
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue  # torn by a crash or a full disk: that file never moved
+        if _is_entry(entry):
+            entries.append(entry)
+    return entries
+
+
 def read_manifest(batch_dir: str) -> dict | None:
     """The batch's manifest.json, or None when it is missing or unreadable."""
     if os.path.islink(batch_dir) or os.path.islink(os.path.dirname(batch_dir)):
         return None
-    manifest_path = os.path.join(batch_dir, "manifest.json")
+    manifest_path = os.path.join(batch_dir, _MANIFEST)
     try:
         regular_stat(manifest_path)
         with open(manifest_path, encoding="utf-8") as fh:
@@ -278,15 +333,26 @@ def read_manifest(batch_dir: str) -> dict | None:
     except (OSError, ValueError):
         return None
     files = manifest.get("files") if isinstance(manifest, dict) else None
-    if not isinstance(files, list) or not all(
-        isinstance(entry, dict)
-        and isinstance(entry.get("trashed"), str)
-        and isinstance(entry.get("original"), str)
-        and ("sha256" not in entry or isinstance(entry["sha256"], str))
-        for entry in files
-    ):
+    if not isinstance(files, list) or not all(_is_entry(entry) for entry in files):
         return None
-    return manifest
+    listed = {entry["trashed"] for entry in files}
+    planned = [e for e in _planned_entries(batch_dir) if e["trashed"] not in listed]
+    return {**manifest, "files": [*files, *planned]} if planned else manifest
+
+
+def open_entries(manifest: dict) -> list[dict]:
+    """The entries whose file is in the trash right now."""
+    return [f for f in manifest.get("files") or [] if os.path.lexists(f["trashed"])]
+
+
+def _in_place(entry: dict) -> bool:
+    """The entry's file never left, or an interrupted restore brought it back already."""
+    if os.path.lexists(entry["trashed"]) or "sha256" not in entry:
+        return False
+    try:
+        return file_sha256(entry["original"]) == entry["sha256"]
+    except OSError:
+        return False
 
 
 def _unsafe_entry(f: dict, batch_dir: str, media_path: str) -> bool:
@@ -323,10 +389,7 @@ def _modified(entry: dict) -> bool:
 
 
 def _occupied(entry: dict) -> bool:
-    return os.path.lexists(entry["original"]) or (
-        os.path.lexists(entry["trashed"] + _QUALITY)
-        and os.path.lexists(entry["original"] + _QUALITY)
-    )
+    return os.path.lexists(entry["original"]) or os.path.lexists(entry["original"] + _QUALITY)
 
 
 def batch_blockers(media_path: str, batch_id: str) -> tuple[str, list[str]] | None:
@@ -346,6 +409,8 @@ def batch_blockers(media_path: str, batch_id: str) -> tuple[str, list[str]] | No
     unsafe = [str(f.get("original")) for f in files if _unsafe_entry(f, batch_dir, media_path)]
     if unsafe:
         return "unsafe", unsafe
+    # What an interrupted restore already brought back does not block the rest.
+    files = [f for f in files if not _in_place(f)]
     missing = [f["original"] for f in files if not os.path.exists(f["trashed"])]
     if missing:
         return "missing", missing
@@ -367,11 +432,15 @@ def _put_back(moved: list[tuple[str, str, str | None]]) -> None:
             logger.error("restore: could not put %s back into the trash", original, exc_info=True)
 
 
-def restore_batch(media_path: str, batch_id: str, *, all_or_nothing: bool = False) -> dict | None:
+def restore_batch(
+    media_path: str, batch_id: str, *, all_or_nothing: bool = False, keep_record: bool = False
+) -> dict | None:
     """Move every file of a trash batch back to its original path.
 
     Never over a subtitle saved since: such a file stays in the trash and
-    counts as failed. The batch folder is removed once every file is back.
+    counts as failed. The manifest then lists only what is still there, with
+    its old date. The batch folder is removed once every file is back
+    (``keep_record``: later, by the caller, through ``drop_empty_batch``).
     With ``all_or_nothing`` one failure moves the files restored so far back
     into the trash, so the library is as it was (the action-log undo).
 
@@ -384,15 +453,19 @@ def restore_batch(media_path: str, batch_id: str, *, all_or_nothing: bool = Fals
     if manifest is None:
         return None
     moved: list[tuple[str, str, str | None]] = []
-    failed = 0
+    already: list[str] = []
+    remaining: list[dict] = []
     for f in manifest.get("files", []):
         if _unsafe_entry(f, batch_dir, media_path):
-            failed += 1
+            remaining.append(f)
             continue
         trashed, original = f["trashed"], f["original"]
+        if _in_place(f):
+            already.append(original)
+            continue
         if not os.path.exists(trashed):
             logger.warning("restore: trashed file missing: %s", trashed)
-            failed += 1
+            remaining.append(f)
             continue
         try:
             os.makedirs(os.path.dirname(original), exist_ok=True)
@@ -402,26 +475,76 @@ def restore_batch(media_path: str, batch_id: str, *, all_or_nothing: bool = Fals
             move_pair(trashed, original, expected_sha256=f.get("sha256"))
         except FileExistsError:
             logger.warning("restore: %s exists again, not overwriting it", original)
-            failed += 1
+            remaining.append(f)
             continue
         except OSError as exc:
             logger.warning("restore: failed to move %s -> %s: %s", trashed, original, exc)
-            failed += 1
+            remaining.append(f)
             continue
         moved.append((trashed, original, f.get("sha256")))
 
+    failed = len(remaining)
     if failed and all_or_nothing:
         _put_back(moved)
         return {"restored": 0, "failed": failed + len(moved), "paths": []}
 
-    for _trashed, original, _digest in moved:
+    for original in [*already, *(o for _t, o, _d in moved)]:
         # A restored file keeps its old mtime and would otherwise inherit the
         # newest download record's standing (policy B) — its origin is unknown.
         mark_restored_safely(original)
 
-    if failed == 0:
-        drop_empty_batch(batch_dir)
+    if not any(os.path.lexists(f["trashed"]) for f in remaining):
+        if not keep_record:
+            drop_empty_batch(batch_dir)
+    elif moved or already:
+        _shrink_manifest(batch_dir, batch_id, manifest, remaining)
     return {"restored": len(moved), "failed": failed, "paths": [o for _t, o, _d in moved]}
+
+
+def _shrink_manifest(batch_dir: str, batch_id: str, manifest: dict, remaining: list[dict]) -> None:
+    """List only what a partial restore left; the retention keeps counting from the old date."""
+    try:
+        write_manifest(
+            batch_dir,
+            batch_id,
+            remaining,
+            series_name=str(manifest.get("series_name") or ""),
+            language=str(manifest.get("language") or ""),
+            created_at=manifest.get("created_at"),
+        )
+    except OSError as exc:
+        # The old manifest stays; its entries without a file are skipped.
+        logger.warning("restore: could not shorten the manifest of %s: %s", batch_id, exc)
+
+
+def rescue_parked(parked: str, original: str) -> None:
+    """Make a file reachable whose own place was taken while it was being moved.
+
+    It was parked under a hidden name when the process died or a move failed,
+    and another program has saved a file at ``original`` since. It gets a trash
+    batch of its own; outside the primary media folder, which the trash page does
+    not cover, it becomes an earlier version of the subtitle there.
+    """
+    from config import get_settings
+
+    media_path = getattr(get_settings(), "media_path", "/media")
+    if os.path.splitext(original)[1].lstrip(".").lower() not in SUBTITLE_EXTS:
+        logger.error("%s is taken; its previous file is kept at %s", original, parked)
+        return
+    if not is_safe_path(original, media_path):
+        from services.subtitle_versions import keep_as_version
+
+        logger.warning(
+            "%s is taken; kept as version %s", original, keep_as_version(parked, original)
+        )
+        return
+    batch_id = uuid.uuid4().hex
+    batch_dir = get_batch_dir(media_path, batch_id)
+    trashed = os.path.join(batch_dir, os.path.basename(original))
+    entry = {"original": original, "trashed": trashed, "sha256": file_sha256(parked)}
+    write_manifest(batch_dir, batch_id, [entry])
+    move_no_replace(parked, trashed)
+    logger.warning("%s is taken; its previous file is in trash batch %s", original, batch_id)
 
 
 def _record_batch(

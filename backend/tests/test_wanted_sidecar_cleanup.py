@@ -104,17 +104,13 @@ def test_removed_sidecars_go_to_the_trash_not_os_remove(client, media):
     (media / "Show - S01E04.fr.srt").write_bytes(_SRT)
     _extracted_item(client, video, "de")
 
-    with (
-        patch(
-            "services.wanted_sidecar_cleanup.trash_sidecar", return_value=("/trash/x.srt", None)
-        ) as trash,
-        patch("os.remove") as remove,
-    ):
+    with patch("os.remove") as remove:
         response = client.post("/api/v1/wanted/cleanup", json={})
 
     assert response.status_code == 200
-    trash.assert_called_once()
-    assert trash.call_args.args[0] == str(media / "Show - S01E04.fr.srt")
+    batches = client.get("/api/v1/library/trash").get_json()["batches"]
+    batch = next(b for b in batches if b["batch_id"] == response.get_json()["batch_id"])
+    assert batch["files"] == [str(media / "Show - S01E04.fr.srt")]
     remove.assert_not_called()
 
 

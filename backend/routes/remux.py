@@ -503,7 +503,6 @@ def _purge_sidecars_for_video(video_path: str) -> int:
     sidecars keeps them, with its manifest rewritten (#48). A batch left
     empty is removed. Returns the number of batches touched.
     """
-    import json
     import shutil
 
     settings = get_settings()
@@ -521,7 +520,7 @@ def _purge_sidecars_for_video(video_path: str) -> int:
     if not os.path.isdir(trash_root):
         return 0
 
-    from utils.atomic_write import atomic_write_bytes
+    from services.sidecar_trash import write_manifest
 
     touched = 0
     for entry in os.scandir(trash_root):
@@ -545,10 +544,13 @@ def _purge_sidecars_for_video(video_path: str) -> int:
                     # outside the trash, whatever it claims.
                     if trashed and is_safe_path(trashed, trash_root) and os.path.exists(trashed):
                         os.remove(trashed)
-                kept = {**manifest, "files": rest}
-                atomic_write_bytes(
-                    os.path.join(entry.path, "manifest.json"),
-                    json.dumps(kept, indent=2).encode("utf-8"),
+                write_manifest(
+                    entry.path,
+                    manifest["batch_id"],
+                    rest,
+                    series_name=manifest.get("series_name") or "",
+                    language=manifest.get("language") or "",
+                    created_at=manifest.get("created_at"),
                 )
             logger.info(
                 "Purged %d sidecar(s) of %s from trash batch %s", len(own), video_path, entry.name

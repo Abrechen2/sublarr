@@ -42,7 +42,6 @@ import logging
 import os
 import sys
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 
 logger = logging.getLogger("repair_wrong_direction_mt")
 
@@ -149,21 +148,21 @@ def repair(candidates: list[Candidate], apply: bool) -> Report:
     from db.providers import delete_machine_translation_records
     from db.repositories.wanted import WantedRepository
     from db.wanted import update_wanted_status
-    from services.sidecar_trash import get_batch_dir, trash_sidecar
+    from services.trash_actions import TrashBatch
 
     media_path = getattr(get_settings(), "media_path", "") or ""
-    batch_dir = get_batch_dir(media_path, f"wrong-direction-mt-{datetime.now(UTC):%Y%m%d%H%M%S}")
+    batch = TrashBatch(media_path)
     wanted = WantedRepository()
     for candidate in candidates:
         reason = _changed_since_discovery(candidate)
         if reason:
             report.skipped.append((candidate, reason))
             continue
-        trashed_path, err = trash_sidecar(candidate.path, media_path, batch_dir)
+        err = batch.move(candidate.path, expected_sha256=candidate.sha256)
         if err:
             report.errors.append((candidate, err))
             continue
-        report.trashed.append((candidate, trashed_path))
+        report.trashed.append((candidate, batch.entries[-1]["trashed"]))
         delete_machine_translation_records(candidate.video, candidate.language, candidate.fmt)
         for item in wanted.get_wanted_items_by_path(candidate.video):
             if (
@@ -172,6 +171,7 @@ def repair(candidates: list[Candidate], apply: bool) -> Report:
             ):
                 update_wanted_status(item["id"], "wanted")
                 report.requeued.append(item["id"])
+    batch.close()
     return report
 
 

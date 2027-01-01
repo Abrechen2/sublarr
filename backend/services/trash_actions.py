@@ -28,11 +28,6 @@ from datetime import UTC, datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
-# Up to this many files the manifest is written before every move (a crash
-# can never leave an unlisted file); beyond it, every MANIFEST_EVERY moves.
-# Rewriting a growing manifest per file is quadratic on a big cleanup run.
-MANIFEST_EXACT_UP_TO = 50
-MANIFEST_EVERY = 25
 # Free space a copy to another drive must leave.
 TRASH_FREE_SPACE_MARGIN = 64 * 1024 * 1024
 
@@ -62,7 +57,9 @@ class TrashBatch:
         self._media_path = media_path
         self.batch_id = uuid.uuid4().hex
         self.entries: list[dict] = []
-        self._since_manifest = 0
+        self._created_at = datetime.now(UTC).isoformat()
+        self._has_manifest = False
+        self._names: set[str] = set()
 
     @property
     def media_path(self) -> str:
@@ -90,12 +87,30 @@ class TrashBatch:
         ext = os.path.splitext(path)[1].lstrip(".").lower()
         return ext in SUBTITLE_EXTS and is_safe_path(path, self.media_path)
 
-    def _write_manifest(self, planned: dict | None = None) -> None:
+    def _write_manifest(self, files: list[dict]) -> None:
         from services.sidecar_trash import write_manifest
 
-        files = [*self.entries, planned] if planned else self.entries
-        write_manifest(self.batch_dir, self.batch_id, files)
-        self._since_manifest = 0
+        write_manifest(self.batch_dir, self.batch_id, files, created_at=self._created_at)
+        self._has_manifest = True
+
+    def _plan(self, path: str, digest: str) -> dict:
+        """Durably note where ``path`` will lie, before it moves."""
+        from services.sidecar_trash import plan_entry
+
+        name = os.path.basename(path)
+        if name.casefold() in self._names or os.path.lexists(os.path.join(self.batch_dir, name)):
+            name = f"{uuid.uuid4().hex[:8]}_{name}"
+        self._names.add(name.casefold())
+        entry = {
+            "original": path,
+            "trashed": os.path.join(self.batch_dir, name),
+            "sha256": digest,
+        }
+        if self._has_manifest:
+            plan_entry(self.batch_dir, entry)
+        else:
+            self._write_manifest([entry])
+        return entry
 
     def _check_space(self, path: str) -> None:
         os.makedirs(self.batch_dir, exist_ok=True)
@@ -106,41 +121,43 @@ class TrashBatch:
         if free < size + TRASH_FREE_SPACE_MARGIN:
             raise OSError(f"not enough free space in the trash ({free} bytes free)")
 
-    def move(self, path: str) -> str | None:
-        """Move ``path`` into the batch. Returns None, or why it stayed."""
-        from security_utils import is_safe_path
-        from services.sidecar_trash import trash_sidecar
-        from utils.file_revision import file_sha256, require_content
+    def move(self, path: str, *, expected_sha256: str | None = None) -> str | None:
+        """Move ``path`` into the batch. Returns None, or why it stayed.
 
-        if not self.accepts(path) or not is_safe_path(self.batch_dir, self.media_path):
-            return "The trash cannot keep this file"
-        if not os.path.isfile(path):
-            return "File not found"
+        The manifest holds the file's entry before it moves. With
+        ``expected_sha256`` a file changed since the caller looked at it stays.
+        """
+        from services.sidecar_trash import trash_refusal, trash_sidecar
+        from utils.file_revision import file_sha256
+
+        refusal = trash_refusal(path, self.media_path, self.batch_dir)
+        if refusal:
+            return refusal
         try:
             digest = file_sha256(path)
+            if expected_sha256 is not None and digest != expected_sha256:
+                raise OSError("File changed since it was checked")
             self._check_space(path)
-            if len(self.entries) < MANIFEST_EXACT_UP_TO or self._since_manifest >= MANIFEST_EVERY:
-                planned = os.path.join(self.batch_dir, os.path.basename(path))
-                self._write_manifest({"original": path, "trashed": planned, "sha256": digest})
-            require_content(path, digest)
+            entry = self._plan(path, digest)
         except OSError as exc:
             logger.warning("trash: %s stays where it is: %s", path, exc)
             return str(exc)
-        trashed, error = trash_sidecar(path, self.media_path, self.batch_dir)
+        name = os.path.basename(entry["trashed"])
+        _trashed, error = trash_sidecar(path, self.media_path, self.batch_dir, name, digest)
         if error:
             logger.warning("trash: could not trash %s: %s", path, error)
             return error
-        self.entries.append({"original": path, "trashed": trashed, "sha256": digest})
-        self._since_manifest += 1
+        self.entries.append(entry)
         return None
 
     def close(self) -> None:
         """Write the final manifest; drop the folder of a batch that stayed empty."""
         if self.entries:
             try:
-                self._write_manifest()
-            except OSError:
-                logger.error("trash: final manifest of %s failed", self.batch_id, exc_info=True)
+                self._write_manifest(self.entries)
+            except OSError as exc:
+                # Every file is listed already, in the manifest or the plan file.
+                logger.warning("trash: final manifest of %s failed: %s", self.batch_id, exc)
             return
         if self._media_path is None:
             return  # never used: nothing was created

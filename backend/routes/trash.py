@@ -60,60 +60,10 @@ def get_trash_overview():
 
 
 def _get_sidecar_batches(media_path: str, retention_days: int) -> list[dict]:
-    """Collect sidecar trash batches (mirrors list_trash logic without auto-purge)."""
-    import os
-    from datetime import datetime, timedelta
+    """Sidecar trash batches, the same list as GET /library/trash."""
+    from routes.subtitles.trash import sidecar_batches
 
-    try:
-        from routes.subtitles import _get_trash_root, _read_manifest
-    except ImportError:
-        logger.warning("Could not import sidecar trash helpers")
-        return []
-
-    trash_root = _get_trash_root(media_path)
-    if not os.path.isdir(trash_root):
-        return []
-
-    batches = []
-    for entry in os.scandir(trash_root):
-        if not entry.is_dir():
-            continue
-        manifest = _read_manifest(entry.path)
-        if manifest is None:
-            continue
-
-        files = manifest.get("files", [])
-        total_bytes = 0
-        for f in files:
-            try:
-                total_bytes += os.path.getsize(f["trashed"])
-            except OSError:
-                pass
-
-        created_at = manifest.get("created_at")
-        expires_at = None
-        if created_at and retention_days > 0:
-            try:
-                expires_dt = datetime.fromisoformat(created_at) + timedelta(days=retention_days)
-                expires_at = expires_dt.isoformat()
-            except (ValueError, TypeError):
-                pass
-
-        batches.append(
-            {
-                "batch_id": manifest["batch_id"],
-                "created_at": created_at,
-                "expires_at": expires_at,
-                "file_count": len(files),
-                "size_bytes": total_bytes,
-                "series_name": manifest.get("series_name", ""),
-                "language": manifest.get("language", ""),
-                "files": [f.get("original", "") for f in files],
-            }
-        )
-
-    batches.sort(key=lambda b: b.get("created_at") or "", reverse=True)
-    return batches
+    return sidecar_batches(media_path, retention_days)
 
 
 def _get_mkv_backups(retention_days: int) -> list[dict]:

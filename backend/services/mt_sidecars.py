@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import UTC, datetime
 
 logger = logging.getLogger(__name__)
 
@@ -150,22 +149,20 @@ def retire(paths: list[str]) -> list[tuple[str, str]]:
     the returned pairs, so ``restore`` never touches it.
     """
     from config import get_settings
-    from services.sidecar_trash import get_batch_dir, trash_sidecar
+    from services.trash_actions import TrashBatch
 
     if not paths:
         return []
     media_path = getattr(get_settings(), "media_path", "") or os.path.dirname(paths[0])
-    batch_dir = get_batch_dir(media_path, f"mt-reseek-{datetime.now(UTC):%Y%m%d%H%M%S%f}")
-
-    moved: list[tuple[str, str]] = []
+    batch = TrashBatch(media_path)
     for path in paths:
-        trashed_path, err = trash_sidecar(path, media_path, batch_dir)
+        err = batch.move(path)
         if err:
             logger.warning("mt_sidecars: could not trash MT sidecar %s: %s", path, err)
             continue
-        logger.info("mt_sidecars: trashed MT sidecar %s -> %s", path, trashed_path)
-        moved.append((path, trashed_path))
-    return moved
+        logger.info("mt_sidecars: trashed MT sidecar %s", path)
+    batch.close()
+    return [(entry["original"], entry["trashed"]) for entry in batch.entries]
 
 
 def forget(item: dict, moved: list[tuple[str, str]]) -> None:

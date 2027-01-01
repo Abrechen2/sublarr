@@ -22,9 +22,8 @@ from __future__ import annotations
 import glob
 import logging
 import os
-import uuid
 
-from services.sidecar_trash import get_batch_dir, trash_sidecar, write_manifest
+from services.trash_actions import TrashBatch
 
 logger = logging.getLogger(__name__)
 
@@ -84,9 +83,7 @@ def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str
     deleted: list[str] = []
     kept: list[str] = []
     errors: list[str] = []
-    batch_id = uuid.uuid4().hex
-    batch_dir = get_batch_dir(media_path, batch_id)
-    manifest_files: list[dict] = []
+    batch = TrashBatch(media_path)
 
     for file_path, file_items in by_file.items():
         keep = _wanted_languages(file_path, file_items, settings)
@@ -109,15 +106,14 @@ def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str
                 if dry_run:
                     deleted.append(sidecar)
                     continue
-                trashed, error = trash_sidecar(sidecar, media_path, batch_dir)
+                error = batch.move(sidecar)
                 if error:
                     errors.append(f"{sidecar}: could not be moved to the trash ({error})")
                     continue
                 deleted.append(sidecar)
-                manifest_files.append({"original": sidecar, "trashed": trashed})
 
-    if manifest_files:
-        write_manifest(batch_dir, batch_id, manifest_files)
+    batch.close()
+    if batch.moved:
         from services.action_log import record_action
         from services.action_log_undo import trash_batch_undo
 
@@ -129,7 +125,7 @@ def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str
             summary_key="wanted_sidecars_trashed",
             params={"count": len(deleted), "kept": len(kept)},
             details={"paths": deleted[:50], "errors": errors[:20]},
-            **trash_batch_undo(batch_id),
+            **trash_batch_undo(batch.batch_id),
         )
 
     logger.info(
@@ -144,5 +140,5 @@ def cleanup_wanted_sidecars(items: list[dict], *, dry_run: bool, media_path: str
         "kept": kept,
         "errors": errors,
         "dry_run": dry_run,
-        "batch_id": batch_id if manifest_files else None,
+        "batch_id": batch.batch_id if batch.moved else None,
     }
