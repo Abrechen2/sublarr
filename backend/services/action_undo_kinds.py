@@ -7,6 +7,10 @@ whose ``run`` reverts through the restore code the rest of Sublarr uses
 (trash restore, ``restore_from_bak``, the remux backup restore, the health-fix
 rollback). ``run`` checks again first: a background run starts later than the
 request that planned it.
+
+A process can die between the restore and the note that the entry is undone. A
+planner that finds its goal already reached (exactly the recorded bytes are back)
+therefore returns a plan that only finishes, instead of a refusal.
 """
 
 from __future__ import annotations
@@ -45,6 +49,9 @@ MESSAGES = {
         "A file has been saved at the original place since. Nothing was overwritten."
     ),
     "target_missing": "What this action changed no longer exists.",
+    "video_missing": (
+        "The video this subtitle belonged to was renamed or removed. Nothing was moved."
+    ),
     "invalid_ref": "The undo information of this entry is not valid.",
     "busy": "Other media work is running. Try again in a few minutes.",
     "restore_failed": "Undo failed. Nothing was changed.",
@@ -73,6 +80,8 @@ class UndoPlan:
     run: Callable[[], None]
     background: bool = False
     estimate_s: float = 0.0
+    # Tidying that must wait until the entry is marked undone.
+    after: Callable[[], None] | None = None
 
     @property
     def estimate_minutes(self) -> int:
@@ -130,6 +139,14 @@ def check_unchanged(row, path: str, *, backup: str | None = None) -> None:
         raise UndoRefusedError("changed_since")
 
 
+def _finish_restored(path: str) -> UndoPlan:
+    """An earlier run brought ``path`` back and died: only its bookkeeping is left."""
+    from services.subtitle_restore import mark_restored_safely
+
+    logger.info("undo: %s is back already", path)
+    return UndoPlan(run=lambda: mark_restored_safely(path))
+
+
 # ── sub_bak ──────────────────────────────────────────────────────────────────
 
 
@@ -154,7 +171,25 @@ def _check_sub_bak(row) -> tuple[str, str]:
     return bak, active
 
 
+def _sub_bak_is_back(row) -> bool:
+    """The file holds the recorded backup, not what the action left there."""
+    from services.sidecar_move import holds
+
+    saved = _fingerprint_of(row) or {}
+    path, backup = str(saved.get("path") or ""), saved.get("backup")
+    before = backup.get("sha256") if isinstance(backup, dict) else None
+    return (
+        bool(before)
+        and before != saved.get("sha256")
+        and (not row.file_path or _norm(row.file_path) == _norm(path))
+        and _inside(path, _media_roots())
+        and holds(path, before)
+    )
+
+
 def plan_sub_bak(row) -> UndoPlan:
+    if _sub_bak_is_back(row):
+        return _finish_restored(row.file_path or _fingerprint_of(row)["path"])
     _check_sub_bak(row)
 
     def run() -> None:
@@ -208,14 +243,23 @@ def plan_trash_batch(row) -> UndoPlan:
         from services.sidecar_trash import restore_batch
 
         media_path, batch_id = _check_trash(row)
-        result = restore_batch(media_path, batch_id, all_or_nothing=True)
+        # The manifest stays until the entry is marked undone: after a crash in
+        # between it is what proves that every file is back.
+        result = restore_batch(media_path, batch_id, all_or_nothing=True, keep_record=True)
         if result is None:
             raise UndoRefusedError("backup_missing")
         if result["failed"]:
             logger.warning("undo %d: trash batch %s not restored", row.id, batch_id)
             raise UndoRefusedError("restore_failed")
 
-    return UndoPlan(run=run)
+    def after() -> None:
+        from config import get_settings
+        from services.sidecar_trash import drop_empty_batch, get_batch_dir
+
+        media_path = getattr(get_settings(), "media_path", "/media")
+        drop_empty_batch(get_batch_dir(media_path, row.undo_ref))
+
+    return UndoPlan(run=run, after=after)
 
 
 # ── remux_bak ────────────────────────────────────────────────────────────────
@@ -288,7 +332,7 @@ def plan_remux_bak(row) -> UndoPlan:
 # ── health_fix ───────────────────────────────────────────────────────────────
 
 
-def _check_health_fix(row) -> dict:
+def _load_health_fix(row) -> dict:
     from services.subtitle_health import store
     from services.trash_locations import remux_trash_paths
 
@@ -305,9 +349,28 @@ def _check_health_fix(row) -> dict:
     roots = _media_roots()
     if not _inside(dst, roots) or not _inside(src, roots + remux_trash_paths()):
         raise UndoRefusedError("invalid_ref")
+    return fix
+
+
+def _health_fix_is_back(fix: dict) -> bool:
+    """The original went from its backup to its place: an earlier undo got that far."""
+    from services.subtitle_health.fixers.rollback import matches_digest
+
+    return (
+        fix["fixer"] not in _FIX_REWRITES_VIDEO
+        and bool(fix.get("original_hash"))
+        and not os.path.lexists(fix["trashed_original_path"])
+        and matches_digest(fix["target_path"], fix["original_hash"])
+    )
+
+
+def _check_health_fix(row) -> dict:
+    from services.subtitle_health.fixers.rollback import matches_digest
+
+    fix = _load_health_fix(row)
+    src, dst = fix["trashed_original_path"], fix["target_path"]
     if not os.path.exists(src):
         raise UndoRefusedError("backup_missing")
-    from services.subtitle_health.fixers.rollback import matches_digest
 
     if fix["fixer"] in _FIX_REWRITES_VIDEO:
         from remux.backup_cleanup import check_replacement
@@ -327,6 +390,13 @@ def _check_health_fix(row) -> dict:
     if fix["fixer"] in _FIX_REMOVES_TARGET:
         if os.path.lexists(dst):
             raise UndoRefusedError("target_occupied")
+        if fix["fixer"] == "metadata_correction":
+            from services.subtitle_health.fixers.metadata_correction import slot_taken
+
+            if slot_taken(dst, besides=src):
+                raise UndoRefusedError("target_occupied")
+    elif fix.get("original_hash") and not os.path.lexists(dst):
+        pass  # interrupted between the two renames; the restore creates the name exclusively
     elif fix.get("fixed_hash"):
         if not matches_digest(dst, fix["fixed_hash"]):
             raise UndoRefusedError("changed_since")
@@ -336,6 +406,9 @@ def _check_health_fix(row) -> dict:
 
 
 def plan_health_fix(row) -> UndoPlan:
+    fix = _load_health_fix(row)
+    if _health_fix_is_back(fix):
+        return _finish_restored(fix["target_path"])
     fix = _check_health_fix(row)
 
     def rollback() -> None:
@@ -411,7 +484,11 @@ def plan_db(row) -> UndoPlan:
 
 
 def _check_sidecar_move(row) -> tuple[str, str]:
-    """``(moved file, original place)`` when the move can be reverted whole."""
+    """``(moved file, original place)`` when the move can be reverted whole.
+
+    Only the contents count: they are recorded before the file moves, and a copy to
+    its new name gets another time stamp.
+    """
     destination = row.file_path or ""
     original = row.undo_ref or ""
     roots = _media_roots()
@@ -423,15 +500,38 @@ def _check_sidecar_move(row) -> tuple[str, str]:
         raise UndoRefusedError("invalid_ref")
     if not os.path.lexists(destination):
         raise UndoRefusedError("target_missing")
-    check_unchanged(row, destination)
-    from services.sidecar_move import has_sidecar_for_path
+    from providers.download_manager import _video_for_sidecar
+    from services.sidecar_move import has_sidecar_for_path, holds
 
+    saved = _fingerprint_of(row) or {}
+    if _norm(str(saved.get("path", ""))) != _norm(destination) or not holds(
+        destination, saved.get("sha256")
+    ):
+        raise UndoRefusedError("changed_since")
+    # Under its old name the subtitle would belong to no video: nothing plays it, and
+    # the next scan takes it for the wrong file it once was.
+    if _video_for_sidecar(original) is None:
+        raise UndoRefusedError("video_missing")
     if os.path.lexists(original) or has_sidecar_for_path(original, row.language or ""):
         raise UndoRefusedError("target_occupied")
     return destination, original
 
 
+def _sidecar_move_is_back(row) -> bool:
+    from services.sidecar_move import holds
+
+    destination, original = row.file_path or "", row.undo_ref or ""
+    return (
+        bool(destination)
+        and _inside(original, _media_roots())
+        and not os.path.lexists(destination)
+        and holds(original, (_fingerprint_of(row) or {}).get("sha256"))
+    )
+
+
 def plan_sidecar_move(row) -> UndoPlan:
+    if _sidecar_move_is_back(row):
+        return _finish_restored(row.undo_ref)
     _check_sidecar_move(row)
 
     def run() -> None:

@@ -261,6 +261,12 @@ def _with_undo_target(
 ):
     if undo_kind not in _FINGERPRINTED_KINDS or not path:
         return details
+    moved_sha = details.get("_moved_sha256") if undo_kind == "sidecar_move" and details else None
+    if moved_sha:
+        # Recorded before the move, so the file may not be there yet; and a new
+        # download might replace it before anyone looks. Only the bytes that were
+        # moved may move back, whatever is at the path now.
+        return {**details, UNDO_TARGET_KEY: {"path": path, "sha256": moved_sha}}
     video = undo_kind == "remux_bak"
     if undo_kind == "health_fix":
         from services.cleanup_executors import VIDEO_EXTENSIONS
@@ -269,10 +275,6 @@ def _with_undo_target(
     fingerprint = file_fingerprint(path, video=video)
     if fingerprint is None:
         return details
-    if undo_kind == "sidecar_move" and details and details.get("_moved_sha256"):
-        # A new download might already have replaced the destination between
-        # publishing it and recording this action. Only our own bytes may move back.
-        fingerprint["sha256"] = details["_moved_sha256"]
     if undo_kind in {"sub_bak", "remux_bak"} and ref:
         fingerprint["backup"] = file_fingerprint(ref, video=video)
     return {**(details or {}), UNDO_TARGET_KEY: fingerprint}
@@ -366,7 +368,15 @@ def record_action(
 
         from db.repositories.activity import ActivityLogRepository
 
-        return ActivityLogRepository().insert(**fields)
+        row_id = ActivityLogRepository().insert(**fields)
+        if undo_kind == "sub_bak" and undo_ref and status != "failed":
+            from services.subtitle_versions import prune_after_change
+
+            try:
+                prune_after_change(undo_ref)
+            except Exception as exc:  # noqa: BLE001 — the row is written, tidying can wait
+                logger.warning("action log: old versions of %s not pruned: %s", file_path, exc)
+        return row_id
     except Exception as exc:  # noqa: BLE001 — the log is a record of work already done
         logger.warning("action log: %s for %s not recorded: %s", action, file_path, exc)
         return None

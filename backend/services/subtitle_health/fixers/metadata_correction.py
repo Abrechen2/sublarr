@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from hashlib import sha256
 
 from subtitle_tags import valid_tag
 
@@ -71,22 +72,16 @@ def apply_sidecar_rename(path: str, *, new_lang: str, finding_id=None) -> dict:
         return {"changed": False, "reason": "target name already exists"}
     if os.path.commonpath([os.path.realpath(new_path), os.path.realpath(d)]) != os.path.realpath(d):
         return {"changed": False, "reason": "unsafe target path"}
-    from services.sidecar_lookup import matching_sidecars
     from services.subtitle_health.fixers.common import read_revision
     from services.subtitle_health.raw_io import md5_bytes
     from utils.atomic_write import move_no_replace
 
-    video = os.path.join(d, parsed.base + ".mkv")
-    for sibling, other in matching_sidecars(video, new_lang, occupancy=True):
-        if sibling != path and other.modifiers == parsed.modifiers:
-            return {"changed": False, "reason": "target language already exists"}
+    if slot_taken(new_path, besides=path):
+        return {"changed": False, "reason": "target language already exists"}
     revision = read_revision(path)
     if revision is None:
         return {"changed": False, "reason": "unsafe or unsupported subtitle"}
-    try:
-        move_no_replace(path, new_path)
-    except FileExistsError:
-        return {"changed": False, "reason": "target name already exists"}
+    # Recorded first: a renamed file nobody noted could not be renamed back.
     fix_id = store.record_fix(
         finding_id=finding_id,
         fixer="metadata_correction",
@@ -97,4 +92,31 @@ def apply_sidecar_rename(path: str, *, new_lang: str, finding_id=None) -> dict:
         fixed_hash="",
         reversible=True,
     )
+    if fix_id is None:
+        return {"changed": False, "reason": "undo could not be recorded"}
+    try:
+        move_no_replace(path, new_path, expected_sha256=sha256(revision.data).hexdigest())
+    except OSError as exc:
+        store.withdraw_fix(fix_id)
+        if isinstance(exc, FileExistsError):
+            return {"changed": False, "reason": "target name already exists"}
+        raise
     return {"changed": True, "fix_id": fix_id, "new_path": new_path}
+
+
+def slot_taken(path: str, *, besides: str) -> bool:
+    """Whether another subtitle of the language and kind of ``path`` is active beside it.
+
+    Any format counts: a second main track of a language leaves the player to guess.
+    """
+    from services.sidecar_lookup import matching_sidecars
+    from subtitle_filename import parse_subtitle_filename
+
+    parsed = parse_subtitle_filename(path)
+    if not parsed:
+        return False
+    video = os.path.join(os.path.dirname(path), parsed.base + ".mkv")
+    return any(
+        sibling != besides and other.modifiers == parsed.modifiers
+        for sibling, other in matching_sidecars(video, parsed.language, occupancy=True)
+    )

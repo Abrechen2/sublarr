@@ -225,6 +225,27 @@ def record_fix(
     return row.id
 
 
+def withdraw_fix(fix_id: int) -> None:
+    """Take back a fix recorded before a move that then did not happen. Never raises."""
+    import sqlalchemy as sa
+
+    from db.models.activity import ActivityLog
+    from db.models.core import SubtitleHealthFix
+    from extensions import db
+
+    try:
+        db.session.execute(
+            sa.delete(ActivityLog).where(
+                ActivityLog.undo_kind == "health_fix", ActivityLog.undo_ref == str(fix_id)
+            )
+        )
+        db.session.execute(sa.delete(SubtitleHealthFix).where(SubtitleHealthFix.id == fix_id))
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        logger.exception("subtitle_health: fix %s could not be withdrawn", fix_id)
+
+
 def _record_fix_action(fix_id: int, fixer, action, target_path, reversible) -> None:
     """Every fixer (manual episode fix and the sweep's auto-fix) books its fix
     here, so this is the one place that records it in the action log."""

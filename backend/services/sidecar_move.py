@@ -9,12 +9,20 @@ file by one): trashing it throws away the only correct copy.
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import re
+import threading
+from datetime import UTC
+
+from utils.file_revision import file_sha256
+from utils.move_journal import current_owner, owner_is_gone
 
 logger = logging.getLogger(__name__)
 
+#: Status of a row written before its move; replaced by the outcome.
+PENDING = "pending"
 
 _EPISODE_TOKEN = re.compile(r"s\d+e\d+", re.IGNORECASE)
 
@@ -105,14 +113,19 @@ def move_without_overwrite(
     return True
 
 
+# Rows whose move runs right now in this process; anything else pending is a leftover.
+_running_lock = threading.Lock()
+_running: set[int] = set()
+
+
 def move_wrong_sidecar(finding) -> str | None:
     """Move the finding's sidecar into its episode; returns the new path, None when not moved.
 
-    The subtitle is blocked for the video it left, like a quarantine, and the
-    move is recorded with an undo. Never raises: the caller falls back to the
-    trash when this returns None.
+    The subtitle is blocked for the video it left, like a quarantine. The action-log
+    row with the undo is written first, as ``pending``, and gets its outcome after
+    the move: without a row there is no way back, so nothing moves. Never raises:
+    the caller falls back to the trash when this returns None.
     """
-    from services.action_log import record_action
     from services.suspect_sidecars import _blacklist_for, _download_vouching_for, invalidate_cache
 
     try:
@@ -135,18 +148,30 @@ def move_wrong_sidecar(finding) -> str | None:
             expected_sha256=finding.sidecar_sha,
         )
         invalidate_cache()
-        # A download in another format can arrive during the database write.
-        if destination_for(finding) != destination or not move_without_overwrite(
-            finding.sidecar, destination, expected_sha256=finding.sidecar_sha
-        ):
+        if not _move_recorded(finding, destination, language):
             return None
         logger.warning(
             "wrong-episode audit: %s moved to %s (the release names that episode)",
             finding.sidecar,
             destination,
         )
-        record_action(
+        return destination
+    except Exception as exc:  # noqa: BLE001 — see docstring
+        logger.warning("wrong-episode audit: move of %s failed: %s", finding.sidecar, exc)
+        return None
+
+
+def _move_recorded(finding, destination: str, language: str) -> bool:
+    """Reserve the undo, move the file, confirm the row. False when nothing moved."""
+    from providers.download_manager import _video_for_sidecar
+    from services.action_log import record_action
+    from services.foreign_tracks.sidecars import record_moved_origin
+
+    with _running_lock:
+        # Held while the row is new, so settling can never see it without its id here.
+        row_id = record_action(
             "sidecar_moved",
+            status=PENDING,
             file_path=destination,
             language=language,
             params={
@@ -158,11 +183,89 @@ def move_wrong_sidecar(finding) -> str | None:
                 "to": destination,
                 "release": finding.release,
                 "_moved_sha256": finding.sidecar_sha,
+                "_owner": current_owner(),
             },
             undo_kind="sidecar_move",
             undo_ref=finding.sidecar,
         )
-        return destination
+        if row_id is None:
+            logger.warning("wrong-episode audit: %s stays, no undo possible", finding.sidecar)
+            return False
+        _running.add(row_id)
+    moved = False
+    try:
+        target_video = _video_for_sidecar(destination)
+        # A download in another format can arrive during the database writes.
+        moved = (
+            target_video is not None
+            and record_moved_origin(target_video, language)
+            and destination_for(finding) == destination
+            and move_without_overwrite(
+                finding.sidecar, destination, expected_sha256=finding.sidecar_sha
+            )
+        )
+    finally:
+        _settle(row_id, "success" if moved else None)
+        with _running_lock:
+            _running.discard(row_id)
+    return moved
+
+
+def _settle(row_id: int, status: str | None) -> None:
+    from db.repositories.activity import ActivityLogRepository
+
+    try:
+        ActivityLogRepository().settle(row_id, status)
+    except Exception as exc:  # noqa: BLE001 — stays pending, settle_pending_moves looks again
+        logger.warning("sidecar move: row %d not settled yet: %s", row_id, exc)
+
+
+def settle_pending_moves() -> int:
+    """Give every move a dead process left pending its real outcome; returns how many.
+
+    The file decides: at its destination the move happened, at its old place it did
+    not and the row goes. Call ``recover_interrupted_moves`` first, so a half-done
+    move is settled on disk. Never raises.
+    """
+    from db.repositories.activity import ActivityLogRepository
+
+    settled = 0
+    try:
+        for row in ActivityLogRepository().pending("sidecar_moved"):
+            outcome = _outcome_of(row)
+            if outcome is not None:
+                _settle(row.id, outcome if outcome != _NOT_MOVED else None)
+                settled += 1
     except Exception as exc:  # noqa: BLE001 — see docstring
-        logger.warning("wrong-episode audit: move of %s failed: %s", finding.sidecar, exc)
+        logger.warning("sidecar move: pending moves not settled: %s", exc)
+    return settled
+
+
+_NOT_MOVED = "not_moved"
+
+
+def _outcome_of(row) -> str | None:
+    """What became of a pending row; None while nobody can tell."""
+    with _running_lock:
+        if row.id in _running:
+            return None
+    details = json.loads(row.details_json or "{}")
+    created = row.created_at if row.created_at.tzinfo else row.created_at.replace(tzinfo=UTC)
+    owner = details.get("_owner")
+    if owner != current_owner() and not owner_is_gone(owner, created.timestamp()):
         return None
+    source, destination = row.undo_ref or "", row.file_path or ""
+    if not os.path.isdir(os.path.dirname(destination)):
+        return None  # the share is not mounted right now
+    digest = details.get("_moved_sha256")
+    if holds(destination, digest):
+        return "success"
+    return _NOT_MOVED if holds(source, digest) else "warning"
+
+
+def holds(path: str, digest: str | None) -> bool:
+    """Whether ``path`` is a regular file with exactly these contents."""
+    try:
+        return bool(digest) and file_sha256(path) == digest
+    except OSError:
+        return False

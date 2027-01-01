@@ -18,7 +18,8 @@ pair decides (owner ruling 2026-09-25):
     sidecar (``origin="resync"``, see ``vouch_before_rewrite``), restored
     sidecars (``origin="restored"``, never genuine, see ``mark_restored``) and
     sidecars the stream sweep stands behind (``origin="sweep"``, see
-    ``record_sweep_origin``).
+    ``record_sweep_origin``) and sidecars moved here from another episode
+    (``origin="moved"``, never genuine, see ``record_moved_origin``).
 """
 
 from __future__ import annotations
@@ -44,6 +45,10 @@ _RESTORED = "restored"
 # extraction like any other, and it exempts the file from the non-target sidecar trash
 # of the extract pipeline: once the track is gone, that file is the only copy.
 _SWEEP = "sweep"
+# Written for the episode a wrong-episode download is moved to, before it moves. Not
+# in ``_ORIGIN_KINDS``: an older download record of that episode describes a file that
+# is gone, and would otherwise be taken for this one.
+_MOVED = "moved"
 _ORIGIN_KINDS = frozenset({"extraction", _RESYNC, _SWEEP})
 _SIDECAR_FORMATS = ("srt", "ass")
 # Rows that describe the MAIN sidecar. A forced/hi row describes
@@ -340,6 +345,24 @@ def record_sweep_origin(video_path: str, language: str) -> bool:
     except Exception as exc:  # noqa: BLE001
         logger.warning("sidecar provenance: sweep lookup failed for %s: %s", video_path, exc)
         return False
+
+
+def record_moved_origin(video_path: str, language: str) -> bool:
+    """Record that the ``language`` sidecar of ``video_path`` comes from another episode.
+
+    Call it before the move, and do not move on False: an old download record of
+    ``video_path`` would then speak for a file it never described.
+    """
+    from config_language_data import normalize_language_code
+
+    language = normalize_language_code(language) or language
+    _add_origin(video_path, language, _MOVED, video_path)
+    try:
+        origin = _latest_origin(video_path, language)
+    except Exception as exc:  # noqa: BLE001 - reported to the caller as "not recorded"
+        logger.warning("sidecar provenance: lookup failed for %s: %s", video_path, exc)
+        return False
+    return origin is not None and origin.origin == _MOVED
 
 
 def sweep_kept_languages(video_path: str) -> set[str]:

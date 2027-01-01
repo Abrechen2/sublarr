@@ -88,6 +88,28 @@ class ActivityLogRepository:
             raise
         return result.rowcount == 1
 
+    def pending(self, action: str) -> list[ActivityLog]:
+        """Rows written before their action ran and never settled (a crash in between)."""
+        return (
+            db.session.query(ActivityLog)
+            .filter(ActivityLog.action == action, ActivityLog.status == "pending")
+            .order_by(ActivityLog.id)
+            .all()
+        )
+
+    def settle(self, row_id: int, status: str | None) -> None:
+        """Give a pending row its outcome; None deletes it, the action did not happen."""
+        pending = (ActivityLog.id == row_id, ActivityLog.status == "pending")
+        try:
+            if status is None:
+                db.session.execute(sa.delete(ActivityLog).where(*pending))
+            else:
+                db.session.execute(sa.update(ActivityLog).where(*pending).values(status=status))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+
     def later_change_exists(self, row: ActivityLog) -> bool:
         """A later, not reverted action on the same file than ``row``."""
         if not row.file_path:

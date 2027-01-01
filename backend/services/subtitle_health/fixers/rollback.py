@@ -97,6 +97,11 @@ def apply(fix_id: int) -> dict:
     except OSError as exc:
         logger.warning("Could not restore health fix %s: %s", fix_id, exc)
         return {"restored": False, "reason": "restore conflict"}
+    if m["fixer"] != "remux_track":
+        from services.subtitle_restore import mark_restored_safely
+
+        # The user wants this file here: a flag from before must not trash it again.
+        mark_restored_safely(dst)
     fid = m.get("finding_id")
     if fid is not None:
         try:

@@ -863,6 +863,17 @@ def create_app(testing=False):
             except Exception:
                 logger.exception("Translation queue recovery failed")
 
+            try:
+                # Before any scan looks at the files a crash left between two names.
+                from services.sidecar_move import settle_pending_moves
+                from utils.atomic_write import recover_interrupted_moves
+
+                recover_interrupted_moves()
+                with app.app_context():
+                    settle_pending_moves()
+            except Exception:
+                logger.exception("Recovery of interrupted file moves failed")
+
         # Start schedulers (skip during testing)
         if not testing:
             _start_schedulers(settings, app)

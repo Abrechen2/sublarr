@@ -20,7 +20,7 @@ def test_trash_sidecar_records_manifest(tmp_path, app_ctx, monkeypatch):
     p.write_bytes(b"bogus de content")
     monkeypatch.setattr(
         "services.subtitle_health.fixers.trash_sidecar.backup_sidecar",
-        lambda path: str(tmp_path / "trash_x.de.srt"),
+        lambda path, digest: str(tmp_path / "trash_x.de.srt"),
     )
     res = trash_sidecar.apply(str(p))
     assert res["changed"] is True

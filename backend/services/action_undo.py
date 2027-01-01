@@ -53,6 +53,16 @@ class _Row:
     standalone_movie_id: int | None
     instance_name: str | None
     subject_title: str | None
+    status: str | None
+
+
+def _settle_leftovers() -> None:
+    """What a crash left half done is finished or taken back before anyone judges it."""
+    from services.sidecar_move import settle_pending_moves
+    from utils.atomic_write import recover_interrupted_moves
+
+    recover_interrupted_moves()
+    settle_pending_moves()
 
 
 def _load(row_id: int) -> _Row:
@@ -73,6 +83,8 @@ def _check_entry(row: _Row) -> None:
         raise UndoRefusedError("not_undoable")
     if row.undone_at is not None:
         raise UndoRefusedError("already_undone")
+    if row.status == "pending":
+        raise UndoRefusedError("busy")  # the action itself still runs
     if row.undo_expires_at is not None and _aware(row.undo_expires_at) <= datetime.now(UTC):
         raise UndoRefusedError("expired")
 
@@ -116,6 +128,7 @@ def _finish(row: _Row) -> int | None:
 
 def preflight(row_id: int) -> dict:
     """Whether the entry can be undone now, without changing anything."""
+    _settle_leftovers()
     try:
         row = _load(row_id)
         with _lock:
@@ -151,11 +164,15 @@ def _run(plan: UndoPlan, row: _Row) -> int | None:
     except Exception as exc:
         logger.exception("undo %d: unexpected failure", row.id)
         raise UndoRefusedError("restore_failed") from exc
-    return _finish(row)
+    undone_id = _finish(row)
+    if plan.after is not None:
+        plan.after()
+    return undone_id
 
 
 def undo(row_id: int, app) -> tuple[int, dict]:
     """Undo one entry. Returns (HTTP status, body); raises ``UndoRefusedError``."""
+    _settle_leftovers()
     row = _load(row_id)
     _check_entry(row)
     _claim(row_id)

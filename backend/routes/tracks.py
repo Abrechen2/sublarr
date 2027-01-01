@@ -615,8 +615,14 @@ def fix_episode_health(ep_id):
 @bp.route("/subtitle-health/fixes/<int:fix_id>/rollback", methods=["POST"])
 def rollback_health_fix(fix_id):
     """Undo a previously applied fix from its manifest."""
+    from services.subtitle_health.fixers.metadata_correction import slot_taken
     from services.subtitle_health.fixers.rollback import apply as rollback_apply
+    from services.subtitle_health.store import get_fix
 
+    fix = get_fix(fix_id)
+    if fix and fix["fixer"] == "metadata_correction" and fix.get("trashed_original_path"):
+        if slot_taken(fix["target_path"], besides=fix["trashed_original_path"]):
+            return jsonify({"restored": False, "reason": "target language already exists"}), 409
     result = rollback_apply(fix_id)
     return jsonify(result), (200 if result.get("restored") else 409)
 
