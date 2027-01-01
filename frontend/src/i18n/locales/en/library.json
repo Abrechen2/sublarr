@@ -491,7 +491,7 @@
     "select_all_short": "All",
     "tba": "TBA",
     "delete_path": "Delete: {{path}}",
-    "variant_title": "{{lang}} {{modifier}} variant — {{path}}",
+    "variant_title": "Another file: {{lang}} {{modifier}} — {{path}}",
     "download_variant_title": "Download {{lang}} {{modifier}} {{format}}",
     "extra_sidecar_title": "{{lang}} — extra sidecar",
     "download_title": "Download {{lang}} {{format}}",
