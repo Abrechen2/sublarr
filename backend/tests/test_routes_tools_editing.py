@@ -430,7 +430,7 @@ class TestAdjustTiming:
         try:
             rv = client.post(
                 "/api/v1/tools/adjust-timing",
-                json={"file_path": srt, "offset_ms": -5000},
+                json={"file_path": srt, "offset_ms": -2000},
             )
 
             assert rv.status_code == 200
@@ -439,8 +439,8 @@ class TestAdjustTiming:
 
             with open(srt, encoding="utf-8") as f:
                 content = f.read()
-            # 01,000 - 5000 = negative => clamped to 00:00:00,000
-            assert "00:00:00,000" in content
+            # 01,000 - 2000 = negative => clamped to 00:00:00,000
+            assert "00:00:00,000 --> 00:00:01,000" in content
         finally:
             _cleanup(srt)
 
@@ -481,7 +481,7 @@ class TestAdjustTiming:
         try:
             rv = client.post(
                 "/api/v1/tools/adjust-timing",
-                json={"file_path": ass_path, "offset_ms": -10000},
+                json={"file_path": ass_path, "offset_ms": -700},
             )
 
             assert rv.status_code == 200
@@ -490,7 +490,7 @@ class TestAdjustTiming:
 
             with open(ass_path, encoding="utf-8") as f:
                 content = f.read()
-            assert "0:00:00.00" in content
+            assert "0:00:00.00,0:00:00.30" in content
         finally:
             _cleanup(ass_path)
 
