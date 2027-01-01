@@ -90,6 +90,9 @@ def test_the_ring_keeps_only_the_newest_versions(sidecar, monkeypatch):
         _write(sidecar, text)
         refs.append(sv.backup_before_change(sidecar))
 
+    # The oldest waits until the change is recorded: it may fail, and cost no version then.
+    assert sv.list_versions(sidecar) == refs[::-1]
+    sv.prune_after_change(refs[2])
     assert sv.list_versions(sidecar) == [refs[2], refs[1]]
     assert not os.path.exists(refs[0])
 

@@ -5,7 +5,7 @@ before Sublarr first changed a sidecar and is never rewritten. Undoing a later
 change with it jumped back to that oldest state. Each later change now keeps
 the state right before it as a version in ``.sublarr/backups/versions/``; the
 newest :data:`MAX_SUBTITLE_VERSIONS` per sidecar are kept, older ones are
-removed when a new one is taken. The action log stores the backup a change
+removed once the change that took a new one is recorded. The action log stores the backup a change
 took as its ``sub_bak`` reference (docs/ACTION_LOG.md).
 
 Safety rules:
@@ -27,6 +27,7 @@ from datetime import UTC, datetime, timedelta
 
 from subtitle_filename import (
     VERSION_STAMP_FORMAT,
+    active_path_for_version,
     bak_path_for,
     find_existing_bak,
     parse_version_name,
@@ -136,11 +137,27 @@ def _copy_backup(
         logger.warning("versions: could not keep the mtime on %s: %s", dst, exc)
 
 
-def prune_versions(active_path: str, keep: tuple[str, ...] = ()) -> list[str]:
-    """Remove versions beyond the ring size (never one named in ``keep``)."""
+def prune_versions(
+    active_path: str,
+    keep: tuple[str, ...] = (),
+    *,
+    limit: int | None = None,
+    spend: str | None = None,
+) -> list[str]:
+    """Remove versions beyond the ring size (never one named in ``keep``).
+
+    The oldest go first. ``spend`` names one to give up before any other: a
+    version just restored is the active file now, while the older ones are what
+    the next undo steps back to.
+    """
     removed = []
+    versions = list_versions(active_path)
+    excess = len(versions) - (MAX_SUBTITLE_VERSIONS if limit is None else limit)
     keep_norm = {os.path.normpath(p) for p in keep}
-    for path in list_versions(active_path)[MAX_SUBTITLE_VERSIONS:]:
+    oldest_first = versions[::-1]
+    if spend is not None:
+        oldest_first.sort(key=lambda p: os.path.normpath(p) != os.path.normpath(spend))
+    for path in oldest_first[: max(0, excess)]:
         if os.path.normpath(path) in keep_norm:
             continue
         try:
@@ -151,12 +168,23 @@ def prune_versions(active_path: str, keep: tuple[str, ...] = ()) -> list[str]:
     return removed
 
 
-def snapshot_version(active_path: str, keep: tuple[str, ...] = ()) -> str:
+def prune_after_change(backup_path: str) -> None:
+    """Shrink the ring once the change that took ``backup_path`` is done and recorded."""
+    active = active_path_for_version(backup_path)
+    if active is not None:
+        prune_versions(active, keep=(backup_path,))
+
+
+def snapshot_version(active_path: str, *, bounded: bool = True) -> str:
     """Keep the current state of ``active_path`` as a version; return its path.
 
     When the newest version already holds this content, that one is returned
     and nothing is written (a repeated call does not push older states out).
     Raises ``OSError`` when the version cannot be written.
+
+    The change this protects has not happened yet and may fail, so the version it
+    would push out stays for now (``prune_after_change``). ``bounded`` removes what
+    lies beyond that one, left by writers that record nothing.
     """
     versions = list_versions(active_path)
     if versions and _same_content(versions[0], active_path):
@@ -164,7 +192,18 @@ def snapshot_version(active_path: str, keep: tuple[str, ...] = ()) -> str:
     path = _new_version_path(active_path)
     _copy_backup(active_path, path)
     logger.info("versions: kept %s as %s", active_path, path)
-    prune_versions(active_path, keep=(path, *keep))
+    if bounded:
+        prune_versions(active_path, keep=(path,), limit=MAX_SUBTITLE_VERSIONS + 1)
+    return path
+
+
+def keep_as_version(source: str, active_path: str) -> str:
+    """Move ``source``, an earlier state of ``active_path``, into its versions."""
+    from utils.atomic_write import move_no_replace
+
+    path = _new_version_path(active_path)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    move_no_replace(source, path)
     return path
 
 
@@ -218,29 +257,39 @@ def restore_version(active_path: str, version_path: str) -> dict:
     """Put ``version_path`` back at ``active_path``.
 
     The current state is kept as a version first, so nothing is lost. The
-    write is atomic: on any failure the file stays as it was. Raises
-    ``RestoreError`` (404 when the version is gone, 409 otherwise).
+    write is atomic: on any failure the file and its versions stay as they were.
+    Afterwards the restored version is the first to leave a full ring: an older
+    one may be what the next undo needs. Raises ``RestoreError`` (404 when the
+    version is gone, 409 otherwise).
     """
     from services.subtitle_restore import RestoreError, mark_restored_safely
 
     if not os.path.isfile(version_path):
         raise RestoreError("The backup version no longer exists", http_status=404)
+    before = list_versions(active_path)
+    current = replacing = None
     try:
         source_digest = file_sha256(version_path)
-        replacing = None
         if os.path.lexists(active_path):
             replacing = file_sha256(active_path)
             if source_digest == replacing:
                 return {"status": "restored", "path": active_path, "swapped": False}
-            current = snapshot_version(active_path, keep=(version_path,))
+            current = snapshot_version(active_path, bounded=False)
             require_content(current, replacing)
         directory = os.path.dirname(active_path)
         ensure_space(directory, os.path.getsize(version_path))
         _copy_backup(version_path, active_path, replacing=replacing, source_digest=source_digest)
     except OSError as exc:
         logger.warning("versions: restore of %s failed: %s", active_path, exc)
+        if current is not None and current not in before and _same_content(current, active_path):
+            # Nothing was replaced: our extra copy would push out a real version later.
+            try:
+                os.remove(current)
+            except OSError as rm_exc:
+                logger.warning("versions: could not remove %s: %s", current, rm_exc)
         raise RestoreError(f"Could not restore backup: {exc}") from exc
     mark_restored_safely(active_path)
+    prune_versions(active_path, limit=max(MAX_SUBTITLE_VERSIONS, len(before)), spend=version_path)
     logger.info("versions: restored %s from %s", active_path, version_path)
     return {"status": "restored", "path": active_path, "swapped": False}
 

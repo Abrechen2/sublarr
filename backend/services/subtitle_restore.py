@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import logging
 import os
-import uuid
 
 from subtitle_filename import bak_path_for, find_existing_bak
 from utils.file_revision import file_sha256, require_content
@@ -87,35 +86,38 @@ def restore_from_bak(abs_path: str) -> dict:
         return {"status": "restored", "path": abs_path, "swapped": False}
 
     # Every name is claimed exclusively, including rollback after a failed swap.
+    # The current state waits among the versions: an interrupted swap then leaves
+    # it listed, and the next call finds no active file and restores the backup.
     # Step 3 always lands the new bak in the canonical hidden location,
     # even when the source bak was a legacy sibling — every restore
     # opportunistically migrates the layout.
-    tmp_path = f"{bak_path}.{uuid.uuid4().hex}.swap-tmp"
+    from services.subtitle_versions import keep_as_version
+
     try:
         active_digest = file_sha256(abs_path)
         os.makedirs(os.path.dirname(canonical_bak_path), exist_ok=True)
-        move_no_replace(abs_path, tmp_path)  # step 1: active -> tmp
+        staged = keep_as_version(abs_path, abs_path)  # step 1: active -> version
     except OSError as e:
         raise RestoreError(f"Could not stage active file: {e}") from e
     try:
-        require_content(tmp_path, active_digest)
+        require_content(staged, active_digest)
         require_content(bak_path, backup_digest)
         move_no_replace(bak_path, abs_path)  # step 2: bak -> active
     except OSError as e:
         try:
-            move_no_replace(tmp_path, abs_path)  # rollback step 1
+            move_no_replace(staged, abs_path)  # rollback step 1
         except OSError:
             logger.error(
-                "restore: rollback failed, staged file preserved at %s", tmp_path, exc_info=True
+                "restore: rollback failed, previous file kept as version %s", staged, exc_info=True
             )
         raise RestoreError(f"Could not restore backup: {e}") from e
     mark_restored_safely(abs_path)
     try:
-        move_no_replace(tmp_path, canonical_bak_path)  # step 3: tmp -> canonical bak
+        move_no_replace(staged, canonical_bak_path)  # step 3: version -> canonical bak
     except OSError as e:
         # Active is restored but new bak failed to land. Active state is
         # correct; surface the partial outcome so the caller can decide.
-        logger.warning("restore: previous file preserved at %s after swap: %s", tmp_path, e)
+        logger.warning("restore: previous file kept as version %s after swap: %s", staged, e)
         return {"status": "restored", "path": abs_path, "swapped": False, "warning": str(e)}
 
     return {"status": "restored", "path": abs_path, "swapped": True}
