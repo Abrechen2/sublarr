@@ -407,6 +407,8 @@
     "extraction_failed": "Extraktion fehlgeschlagen",
     "export_failed": "Export fehlgeschlagen",
     "subtitle_deleted_blacklisted": "Untertitel gelöscht und gesperrt",
+    "subtitle_deleted_not_blacklisted": "Untertitel gelöscht, aber nicht gesperrt: Es ist kein Download bekannt, von dem er stammt.",
+    "delete_blacklist_failed": "Der Untertitel konnte nicht gelöscht werden und wurde deshalb auch nicht gesperrt. Meist fehlt das Schreibrecht im Ordner.",
     "sidecar_deleted": "Sidecar gelöscht",
     "delete_failed": "Löschen fehlgeschlagen",
     "rescan_started": "Neuer Scan gestartet",

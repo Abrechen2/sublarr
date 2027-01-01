@@ -464,8 +464,10 @@ export function SeriesDetailPage() {
     const path = deleteConfirm
     setDeleteConfirm(null)
     try {
-      await deleteSubtitles([path], deleteAlsoBlacklist)
-      if (deleteAlsoBlacklist) {
+      const result = await deleteSubtitles([path], deleteAlsoBlacklist)
+      if (deleteAlsoBlacklist && result.not_blacklisted?.length) {
+        toast(t('series_detail.subtitle_deleted_not_blacklisted'), 'info')
+      } else if (deleteAlsoBlacklist) {
         toast(t('series_detail.subtitle_deleted_blacklisted'), 'success')
         queryClient.invalidateQueries({ queryKey: ['blacklist'] })
       } else {
@@ -475,7 +477,10 @@ export function SeriesDetailPage() {
       void queryClient.invalidateQueries({ queryKey: ['activity'] })
       await queryClient.invalidateQueries({ queryKey: ['series-subtitles', seriesId] })
     } catch {
-      toast(t('series_detail.delete_failed'), 'error')
+      toast(
+        t(deleteAlsoBlacklist ? 'series_detail.delete_blacklist_failed' : 'series_detail.delete_failed'),
+        'error'
+      )
     }
   }, [deleteConfirm, deleteAlsoBlacklist, queryClient, seriesId])
 

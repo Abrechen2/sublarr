@@ -385,7 +385,12 @@ export async function listMovieSubtitles(
 export async function deleteSubtitles(
   paths: string[],
   blacklist = false
-): Promise<{ deleted: string[]; failed: { path: string; error: string }[] }> {
+): Promise<{
+  deleted: string[];
+  failed: { path: string; error: string }[];
+  blacklisted?: string[];
+  not_blacklisted?: string[];
+}> {
   const { data } = await api.delete('/library/subtitles', { data: { paths, blacklist } });
   if (data.failed?.length) throw new Error(data.failed[0].error);
   return data;

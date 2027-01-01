@@ -20,6 +20,7 @@ from routes.subtitles.helpers import (
 )
 from services.action_log import record_action
 from services.action_log_undo import subtitle_language, trash_batch_undo
+from services.sidecar_blacklist import blacklist_origin, origin_of
 from services.trash_actions import TrashBatch
 
 logger = logging.getLogger(__name__)
@@ -30,9 +31,10 @@ def delete_subtitles():
     """Move one or more subtitle sidecar files to trash (soft-delete).
 
     Body: { "paths": ["/abs/path/to/file.de.ass", ...], "blacklist": false }
-    Set blacklist=true to also add each subtitle to the blacklist (looks up
-    provider/subtitle_id from subtitle_downloads; silent-fail if not found).
-    Response: { "batch_id": "...", "deleted": [...], "failed": [...] }
+    Set blacklist=true to also block the download each moved file came from.
+    Response: { "batch_id": "...", "deleted": [...], "failed": [...] }, and with
+    blacklist=true also "blacklisted" and "not_blacklisted": the moved files whose
+    download is blocked now, and those no download is known for (an upload, say).
 
     Use POST /library/trash/{batch_id}/restore to undo.
     Security: only files inside SUBLARR_MEDIA_PATH with subtitle extensions are allowed.
@@ -50,26 +52,31 @@ def delete_subtitles():
 
     batch = TrashBatch(media_path)
     failed: list[dict] = []
+    blacklisted: list[str] = []
+    not_blacklisted: list[str] = []
 
     for path in paths:
         if not isinstance(path, str):
             failed.append({"path": str(path), "error": "Invalid path type"})
             continue
 
-        if do_blacklist:
-            from db.blacklist import blacklist_subtitle_sidecar
-
-            blacklist_subtitle_sidecar(path)
-
+        origin = origin_of(path) if do_blacklist else None
         err = batch.move(path)
         if err:
             failed.append({"path": path, "error": err})
+        elif do_blacklist:
+            # Only now: a file that stayed is still in use.
+            done = blacklist_origin(origin, path)
+            (blacklisted if done else not_blacklisted).append(path)
 
     batch.close()
     deleted = batch.moved
     _record_trashed(deleted, failed, batch.batch_id if deleted else None)
 
-    return jsonify({"batch_id": batch.batch_id, "deleted": deleted, "failed": failed}), 200
+    body = {"batch_id": batch.batch_id, "deleted": deleted, "failed": failed}
+    if do_blacklist:
+        body |= {"blacklisted": blacklisted, "not_blacklisted": not_blacklisted}
+    return jsonify(body), 200
 
 
 @bp.route("/library/series/<int(signed=True):series_id>/subtitles/batch-delete", methods=["POST"])

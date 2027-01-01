@@ -407,6 +407,8 @@
     "extraction_failed": "Extraction failed",
     "export_failed": "Export failed",
     "subtitle_deleted_blacklisted": "Subtitle deleted and blacklisted",
+    "subtitle_deleted_not_blacklisted": "Subtitle deleted, but not blacklisted: no download is known that it came from.",
+    "delete_blacklist_failed": "The subtitle could not be deleted, so it was not blacklisted either. The folder is probably not writable.",
     "sidecar_deleted": "Sidecar deleted",
     "delete_failed": "Delete failed",
     "rescan_started": "Re-scan started",

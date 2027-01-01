@@ -31,7 +31,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from security_utils import is_safe_path
-from subtitle_filename import SUBTITLE_EXTS
+from subtitle_filename import SUBTITLE_EXTS, parse_subtitle_filename
 from utils.atomic_write import move_no_replace
 from utils.file_revision import file_sha256, regular_stat
 from utils.move_journal import fsync_dir
@@ -156,17 +156,11 @@ def derive_series_name(path: str) -> str:
 
 
 def derive_language(files: list[dict]) -> str:
-    """Return the most common language code found in the trashed file names."""
-    import re as _re
+    """Return the most common language of the trashed files, '' when none names one."""
     from collections import Counter
 
-    counts: Counter = Counter()
-    for f in files:
-        basename = os.path.basename(f.get("original", ""))
-        # Match .lang. or .lang.ext patterns, e.g. episode.de.srt -> de
-        m = _re.search(r"\.([a-z]{2,3})\.[a-z]+$", basename, _re.IGNORECASE)
-        if m:
-            counts[m.group(1).lower()] += 1
+    parsed = (parse_subtitle_filename(f.get("original", "")) for f in files)
+    counts = Counter(p.language for p in parsed if p is not None)
     return counts.most_common(1)[0][0] if counts else ""
 
 

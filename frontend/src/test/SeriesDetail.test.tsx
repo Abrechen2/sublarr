@@ -5,11 +5,12 @@
  * page-level behaviour: title rendering, season grouping, and navigation.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { SeriesDetailPage } from '@/pages/SeriesDetail'
-import { listSeriesSubtitles } from '@/api/client'
+import { deleteSubtitles, listSeriesSubtitles } from '@/api/client'
+import { toast } from '@/components/shared/Toast'
 
 // ─── i18n ─────────────────────────────────────────────────────────────────────
 
@@ -399,5 +400,47 @@ describe('SeriesDetailPage episode actions (#226)', () => {
     )
     fireEvent.click(screen.getByText('stub-interactive'))
     expect(lastModalProps()).toMatchObject({ episodeId: 101, episodeFilePath: undefined })
+  })
+})
+
+describe('SeriesDetailPage delete and blacklist (#171)', () => {
+  const path = '/media/show/s01e01.de.srt'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    currentSeries = mockSeries
+    currentWanted = null
+  })
+
+  async function deleteAndBlacklist() {
+    renderSeriesDetail()
+    const calls = seasonGroupProps.mock.calls
+    const { onDeleteSidecar } = calls[calls.length - 1][0] as {
+      onDeleteSidecar: (path: string) => Promise<void>
+    }
+    await act(() => onDeleteSidecar(path))
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'delete' }))
+  }
+
+  const moved = { batch_id: 'b', deleted: [path], failed: [] }
+
+  it('confirms the blacklist entry when the download was blocked', async () => {
+    vi.mocked(deleteSubtitles).mockResolvedValue({ ...moved, blacklisted: [path], not_blacklisted: [] })
+    await deleteAndBlacklist()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('subtitle_deleted_blacklisted', 'success'))
+    expect(deleteSubtitles).toHaveBeenCalledWith([path], true)
+  })
+
+  it('says so when the file was deleted but nothing could be blacklisted', async () => {
+    vi.mocked(deleteSubtitles).mockResolvedValue({ ...moved, blacklisted: [], not_blacklisted: [path] })
+    await deleteAndBlacklist()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('subtitle_deleted_not_blacklisted', 'info'))
+  })
+
+  it('shows an error when the file could not be deleted', async () => {
+    vi.mocked(deleteSubtitles).mockRejectedValue(new Error('read-only'))
+    await deleteAndBlacklist()
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('delete_blacklist_failed', 'error'))
   })
 })
