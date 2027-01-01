@@ -403,7 +403,7 @@ def _replaced_since_download(row, sidecar: str) -> str:
     ``"replaced"``: a recorded hash of the download's bytes differs, which proves it, or
     the file was there long before the download: nothing dates a file back that far, so
     the download wrote another one. Thirteen of fourteen findings of one library were
-    correct subtitles of this kind, put back after an earlier repair.
+    files of this kind, and those read were the right episode.
     ``"unverified"``: no hash was recorded and the file is newer than the download. A
     clock cannot tell a replacement from a restore, a copy or a media-server touch (one
     prod library had a thousand files stamped with one day), so the finding is shown
