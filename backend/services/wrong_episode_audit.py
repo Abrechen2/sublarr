@@ -146,9 +146,13 @@ def _may_be_absolute(
 def _sidecar_for(video: str, language: str, fmt: str | None) -> str | None:
     # A provider download vouches for the main file only. Never assign
     # its release to an SDH, forced or other alternate track beside it.
-    from services.sidecar_lookup import matching_sidecars
+    from services.sidecar_lookup import is_exact_language, matching_sidecars
 
-    candidates = matching_sidecars(video, language)
+    candidates = [
+        (path, parsed)
+        for path, parsed in matching_sidecars(video, language)
+        if is_exact_language(parsed.language, language)
+    ]
     for ext in dict.fromkeys([(fmt or "").lower(), *_SIDECAR_FORMATS]):
         for path, parsed in candidates:
             if parsed.extension == ext and not parsed.modifiers:

@@ -46,7 +46,7 @@ from typing import NamedTuple
 
 from db.repositories.blacklist import SUSPECT_BLOCKED_EVERYWHERE, SUSPECT_REASON_PREFIX
 from services import auto_repair
-from services.sidecar_lookup import is_partial, matching_sidecars
+from services.sidecar_lookup import is_exact_language, is_partial, matching_sidecars
 from utils.file_revision import file_sha256
 
 logger = logging.getLogger(__name__)
@@ -588,19 +588,21 @@ def retire_suspect_siblings(saved_path: str, language: str) -> None:
             return
         from providers.download_manager import _video_for_sidecar
         from services.sidecar_trash import trash_batch
-        from subtitle_filename import parse_subtitle_filename
+        from subtitle_filename import parse_sidecar_of
 
-        parsed = parse_subtitle_filename(saved_path)
-        if not parsed or parsed.modifiers:
-            return
         video = _video_for_sidecar(saved_path)
         if not video:
+            return
+        parsed = parse_sidecar_of(saved_path, os.path.splitext(os.path.basename(video))[0])
+        if not parsed or parsed.modifiers:
             return
         keep = _norm(saved_path)
         stale = {}
         for other, variant in matching_sidecars(video, language):
             if variant.modifiers or _norm(other) == keep:
                 continue
+            if not is_exact_language(variant.language, language):
+                continue  # .zh-hant or .es-419 is a track of its own
             digest, restored = _flagged_bytes(other)
             if digest and not restored:
                 stale[other] = digest
@@ -622,22 +624,25 @@ def retire_sparse_siblings(saved_path: str, language: str) -> None:
     if not auto_repair.auto_repair_enabled():
         return
     try:
-        from subtitle_dialogue import sparse_sidecar_reason
-        from subtitle_filename import parse_subtitle_filename
-
-        parsed = parse_subtitle_filename(saved_path)
-        if parsed is None or parsed.primary_modifier is not None:
-            return  # only a full subtitle replaces a full one
         from providers.download_manager import _video_for_sidecar
+        from subtitle_dialogue import sparse_sidecar_reason
+        from subtitle_filename import parse_sidecar_of
 
         video = _video_for_sidecar(saved_path)
-        if not video or sparse_sidecar_reason(saved_path, video):
+        if not video:
+            return
+        parsed = parse_sidecar_of(saved_path, os.path.splitext(os.path.basename(video))[0])
+        if parsed is None or parsed.primary_modifier is not None:
+            return  # only a full subtitle replaces a full one
+        if sparse_sidecar_reason(saved_path, video):
             return
         keep = _norm(saved_path)
         stale = {}
         for other, variant in matching_sidecars(video, language):
             if variant.modifiers or _norm(other) == keep:
                 continue
+            if not is_exact_language(variant.language, language):
+                continue  # .zh-hant or .es-419 is a track of its own
             digest = _file_digest(other)
             if digest and sparse_sidecar_reason(other, video) and not _flagged_bytes(other)[1]:
                 stale[other] = digest

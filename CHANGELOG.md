@@ -48,6 +48,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **"Search again" rescans the series in the Sonarr or Radarr it belongs to**, also when more than
   one is configured.
 
+- **Libraries built from symlinks work again.** A linked video or subtitle is recognised as present,
+  so the language is not searched and downloaded over and over. Saving replaces the link, never the
+  file behind it.
+- **Hindi subtitles are recognised next to names such as `Show.S01E01.1080p.WEB.mkv`.** `.hi.srt`
+  was read as a hearing-impaired track in a language "web", or listed as an orphan.
+- **Regional and script variants are kept.** An upgrade, a retranslation or the clean-up after a
+  download of `zh` or `es` no longer trashes `.zh-hant` or `.es-419` beside it.
+- **Synced and machine-translated subtitles are put aside when their video is replaced**, as
+  downloads are, if that option is on.
+- **Several health findings of one file can be fixed in a row.** A refused fix now says why, and
+  series folders linked inside the media folder work.
+- **A manual upload replaces every spelling of the language** (`.de`, `.ger`) in one step, and can be
+  undone in the activity log.
+
 ## [2.1.1] - 2026-12-31
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
