@@ -854,35 +854,51 @@ def _is_under(path: str, root: str) -> bool:
     return bool(root) and _norm(path).startswith(root + os.sep)
 
 
-def _arr_owner(video: str, series_list: list, movie_list: list) -> tuple[str, int] | None:
-    """("series" | "movie", id) of the Sonarr series / Radarr movie holding ``video``."""
+#: (kind, id, instance name); the name is None for the default client.
+_Owner = tuple[str, int, str | None]
+#: (instance name, items) of one Sonarr or Radarr.
+_Listed = list[tuple[str | None, list]]
+
+
+def _arr_owner(video: str, series: _Listed, movies: _Listed) -> _Owner | None:
+    """The Sonarr series / Radarr movie holding ``video``, with the instance it is in."""
     from config import map_path
 
-    for kind, items in (("series", series_list), ("movie", movie_list)):
-        for item in items:
-            if item.get("id") and _is_under(video, map_path(item.get("path") or "")):
-                return kind, item["id"]
+    for kind, listed in (("series", series), ("movie", movies)):
+        for name, items in listed:
+            for item in items:
+                if item.get("id") and _is_under(video, map_path(item.get("path") or "")):
+                    return kind, item["id"], name
     return None
 
 
-def _arr_lists() -> tuple[list, list]:
+def _arr_lists() -> tuple[_Listed, _Listed]:
+    """The series and movies of every configured instance, not only of the first one."""
+    from config import get_radarr_instances, get_sonarr_instances
     from radarr_client import get_radarr_client
     from sonarr_client import get_sonarr_client
 
-    sonarr = get_sonarr_client()
-    radarr = get_radarr_client()
+    def clients(instances, get_client):
+        names = [i.get("name") for i in instances or []]
+        # An unnamed instance can only be reached as the default client.
+        for name in names if names and all(names) else [None]:
+            client = get_client(name) if name else get_client()
+            if client is not None:
+                yield name, client
+
     return (
-        (sonarr.get_series() or []) if sonarr else [],
-        (radarr.get_movies() or []) if radarr else [],
+        [(n, c.get_series() or []) for n, c in clients(get_sonarr_instances(), get_sonarr_client)],
+        [(n, c.get_movies() or []) for n, c in clients(get_radarr_instances(), get_radarr_client)],
     )
 
 
-def _rescan(owner: tuple[str, int]) -> bool:
+def _rescan(owner: _Owner) -> bool:
     from services.wanted_scanner import get_scanner
 
-    kind, item_id = owner
+    kind, item_id, name = owner
     scanner = get_scanner()
-    outcome = scanner.scan_series(item_id) if kind == "series" else scanner.scan_movie(item_id)
+    scan = scanner.scan_series if kind == "series" else scanner.scan_movie
+    outcome = scan(item_id, name) if name else scan(item_id)
     return "error" not in outcome
 
 
@@ -901,7 +917,7 @@ def requeue_videos(videos: list[tuple[str, str]]) -> None:
     except Exception as exc:  # noqa: BLE001 — fall back to plain rows
         logger.warning("suspect sidecar: arr lookup failed: %s", exc)
         lists = ([], [])
-    rescanned: dict[tuple[str, int], bool] = {}
+    rescanned: dict[_Owner, bool] = {}
     for video, language in videos:
         owner = _arr_owner(video, *lists)
         if owner is not None:

@@ -343,7 +343,7 @@ def _normalise(text: str) -> str:
 # Where a release's own episode title ends: a tag, a bracket or a quality marker.
 _TITLE_END_RE = re.compile(
     r"[\[(]|_\[|\b(?:\d{3,4}p|web(?:-?dl|rip)?|bluray|bdrip|hdtv|x26[45]|h\.?26[45]|hevc|"
-    r"aac|amzn|cr|nf|dsnp|multi|dual|eng|ger|german|english)\b",
+    r"aac|amzn|cr|nf|dsnp|multi|dual|eng|ger|german|deutsch|english)\b",
     re.IGNORECASE,
 )
 
@@ -356,6 +356,63 @@ def _release_title(text: str) -> str:
     tail = text[match.end() :]
     end = _TITLE_END_RE.search(tail)
     return _normalise(tail[: end.start()] if end else tail)
+
+
+#: Words between ``SxxEyy`` and the quality that describe the release, not the episode.
+_RELEASE_WORDS = frozenset(
+    [
+        "proper",
+        "repack",
+        "real",
+        "rerip",
+        "internal",
+        "uncut",
+        "uncensored",
+        "extended",
+        "remastered",
+        "complete",
+        "final",
+        "dubbed",
+        "subbed",
+        "limited",
+        "readnfo",
+        "hybrid",
+        "v2",
+        "v3",
+        "v4",
+    ]
+)
+
+
+def _stated_title(text: str) -> str:
+    """The episode title a name states for certain, or "".
+
+    "Show.S01E05-GROUP" ends in a group, not a title: the title must stand before a
+    quality tag or after a space.
+    """
+    stem = re.sub(
+        r"\.(?:mkv|mp4|avi|m4v|ts|srt|ass|ssa|vtt|zip|rar|7z)$", "", text or "", flags=re.I
+    )
+    match = _SEASON_EPISODE_RE.search(stem)
+    if not match:
+        return ""
+    tail = stem[match.end() :]
+    if not _TITLE_END_RE.search(tail) and not tail.startswith(" "):
+        return ""
+    words = [w for w in _release_title(stem).split() if w not in _RELEASE_WORDS]
+    return " ".join(words)
+
+
+def shared_episode_title(video_name: str, release_name: str) -> str:
+    """The episode title both names state, whatever number they give it, or "".
+
+    The video's name carries the library's title even where no Sonarr is configured:
+    "My Hero Academia - S03E02 - Wild, Wild Pussycats" is Crunchyroll's S03E40.
+    """
+    title = _stated_title(video_name)
+    if _GENERIC_TITLE_RE.fullmatch(title) or title != _stated_title(release_name):
+        return ""
+    return title
 
 
 def _names_episode_title(query: VideoQuery, result: SubtitleResult) -> bool:

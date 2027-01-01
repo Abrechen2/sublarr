@@ -1717,7 +1717,8 @@
       "confirm_button": "Move and search again"
     },
     "wrong_episode": {
-      "unverified": "The file is newer than its download and nothing proves it is still the downloaded one. Tick it only after checking the subtitle yourself.",
+      "unverified": "The file's timestamp does not fit its download and nothing proves it is still the downloaded one. Tick it only after checking the subtitle yourself.",
+      "unverified_numbering": "The number may be this episode's absolute number. Without data from Sonarr this cannot be decided. Tick it only after checking the subtitle yourself.",
       "title": "Subtitles of another episode",
       "intro": "Subtitles saved before the episode check sometimes belong to another episode, season 1's twelfth on S02E12 for example. A search never looks at a saved subtitle again; this finds them by their release name. Search again blocks the subtitle for that episode only, moves the file to the subtitle trash (you can restore it from there), and starts a new search. When the release names one other episode of the same season, in the same folder and with no subtitle in that language yet, the file is moved to that episode instead (you can undo it in the history).",
       "scan": "Check",

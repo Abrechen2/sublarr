@@ -148,7 +148,11 @@ export function WrongEpisodePanel({ language }: { language: string }) {
                           )}
                           {f.unverified && (
                             <span className="block text-warning">
-                              {t('repair.wrong_episode.unverified')}
+                              {t(
+                                f.unverified_reason === 'numbering'
+                                  ? 'repair.wrong_episode.unverified_numbering'
+                                  : 'repair.wrong_episode.unverified',
+                              )}
                             </span>
                           )}
                         </span>

@@ -75,6 +75,18 @@ describe('WrongEpisodePanel', () => {
     expect(mockRequeue).toHaveBeenCalledWith('de', [finding.sidecar]);
   });
 
+  it('says when only the numbering is open', async () => {
+    mockScan.mockResolvedValue({
+      count: 1,
+      findings: [{ ...finding, unverified: true, unverified_reason: 'numbering' }],
+    });
+    renderPanel();
+    fireEvent.click(screen.getByText('repair.wrong_episode.scan'));
+
+    expect(await screen.findByText('repair.wrong_episode.unverified_numbering')).toBeTruthy();
+    expect((screen.getByRole('checkbox') as HTMLInputElement).checked).toBe(false);
+  });
+
   it('never selects a converted file the user has not opted into', async () => {
     mockScan.mockResolvedValue({
       count: 1,
