@@ -6,7 +6,7 @@ import logging
 import os
 
 from config_language_data import _get_language_tags, normalize_language_code
-from subtitle_filename import ParsedFilename, parse_subtitle_filename
+from subtitle_filename import ParsedFilename, parse_sidecar_of, parse_subtitle_filename
 
 logger = logging.getLogger(__name__)
 
@@ -20,19 +20,45 @@ def matches_language(actual: str, wanted: str) -> bool:
     return bool(code) and (tag in _get_language_tags(code) or tag.startswith(code + "-"))
 
 
+def is_exact_language(actual: str, wanted: str) -> bool:
+    """Same language under another spelling (ger/de), not a region or script of it.
+
+    ``.zh-hant`` or ``.es-419`` can serve a viewer of zh/es, but it stays a
+    separate track: only an exact alias may be retired or replaced.
+    """
+    code = normalize_language_code(wanted)
+    return bool(code) and normalize_language_code(actual) == code
+
+
 def is_partial(parsed: ParsedFilename) -> bool:
     """Signs and forced tracks do not cover the full dialogue. SDH, CC and HI can."""
     return not _PARTIAL.isdisjoint(parsed.modifiers)
 
 
+def _parse_for(name: str, stem: str) -> ParsedFilename | None:
+    """Parse ``name`` against the video stem, whose case may differ on disk."""
+    actual = name[: len(stem)]
+    if actual.casefold() == stem.casefold():
+        return parse_sidecar_of(name, actual)
+    return parse_subtitle_filename(name)  # casefolding changed the length
+
+
 def matching_sidecars(
-    video: str, language: str | None = None, *, occupancy: bool = False
+    video: str,
+    language: str | None = None,
+    *,
+    occupancy: bool = False,
+    follow_links: bool = True,
 ) -> list[tuple[str, ParsedFilename]]:
     """Active single-language files, main track and canonical language first.
 
     Only an exact stem identifies a file we may use. A collision check is more
     conservative: case-only differences or dangling links also block a write,
-    and callers must handle an unreadable directory. Never follow links here.
+    and callers must handle an unreadable directory.
+
+    A link to a readable file is a subtitle like any other, as in a library built
+    from symlinks. Callers that count independent copies before they move one pass
+    ``follow_links=False``. The trash and every delete refuse links themselves.
     """
     folder, stem = os.path.split(os.path.splitext(video)[0])
     prefix = stem + "."
@@ -46,7 +72,7 @@ def matching_sidecars(
                     occupancy and entry.name.casefold().startswith(folded)
                 ):
                     continue
-                parsed = parse_subtitle_filename(entry.name)
+                parsed = _parse_for(entry.name, stem)
                 if parsed is None or parsed.is_backup:
                     continue
                 if parsed.base != stem and not (
@@ -55,7 +81,12 @@ def matching_sidecars(
                     continue
                 if language is not None and not matches_language(parsed.language, language):
                     continue
-                if occupancy or entry.is_file(follow_symlinks=False):
+                # isfile() answers False for a dangling or looping link.
+                if occupancy or (
+                    os.path.isfile(entry.path)
+                    if follow_links
+                    else entry.is_file(follow_symlinks=False)
+                ):
                     found.append((os.path.join(folder, entry.name), parsed))
     except OSError as exc:
         if occupancy:
@@ -68,6 +99,7 @@ def matching_sidecars(
         return (
             bool(parsed.modifiers),
             parsed.language != canonical,
+            normalize_language_code(parsed.language) != canonical,
             path != f"{os.path.splitext(video)[0]}.{parsed.language}.{parsed.extension}",
             path,
         )

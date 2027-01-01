@@ -15,7 +15,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from security_utils import is_safe_path
-from subtitle_filename import parse_subtitle_filename
+from subtitle_filename import parse_sidecar_of, parse_subtitle_filename
 from utils.context_executor import submit_with_run_label
 
 logger = logging.getLogger(__name__)
@@ -369,6 +369,18 @@ def delete_duplicates(file_paths: list[str], keep_path: str, *, trash=None) -> d
     }
 
 
+def _belongs_to(filename: str, media_bases: set[str]) -> bool:
+    """True when a video name that ends in a language code owns ``filename``.
+
+    ``Film.It.hi.srt`` is the Hindi file of ``Film.It.mkv``. Parsed on its own it
+    looks like an Italian file of a missing ``Film.mkv``.
+    """
+    name = filename.lower()
+    parts = name.split(".")
+    stems = (".".join(parts[:i]) for i in range(1, len(parts) - 1))
+    return any(stem in media_bases and parse_sidecar_of(name, stem) for stem in stems)
+
+
 def scan_orphaned_subtitles(media_path: str) -> list[dict]:
     """Find subtitle files where the parent media file no longer exists.
 
@@ -437,7 +449,7 @@ def scan_orphaned_subtitles(media_path: str) -> list[dict]:
                         break
 
             # Check if any media file matches this base
-            if base_name.lower() not in media_bases:
+            if base_name.lower() not in media_bases and not _belongs_to(filename, media_bases):
                 full_path = os.path.join(root, filename)
                 try:
                     size = os.path.getsize(full_path)

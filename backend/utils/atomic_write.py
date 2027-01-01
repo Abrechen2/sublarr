@@ -152,9 +152,19 @@ def sweep_orphaned_temps(directory: str) -> int:
 
 
 def atomic_write_bytes(
-    path: str, data: bytes, *, replace: bool = True, expected_sha256: str | None = None
+    path: str,
+    data: bytes,
+    *,
+    replace: bool = True,
+    expected_sha256: str | None = None,
+    expected_link: str | None = None,
 ) -> None:
-    """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``)."""
+    """Write ``data`` to ``path`` atomically (tmp file + ``os.replace``).
+
+    ``expected_link`` is the target of the symlink the caller found at ``path``.
+    The rename replaces that link, never the file behind it, and only while
+    ``path`` still is the same link.
+    """
     fd, tmp_path = _same_dir_tempfile(path)
     try:
         with os.fdopen(fd, "wb") as fh:
@@ -165,6 +175,8 @@ def atomic_write_bytes(
         if replace:
             if expected_sha256 is not None:
                 require_content(path, expected_sha256)
+            if expected_link is not None and os.readlink(path) != expected_link:
+                raise OSError(errno.EBUSY, "Link changed before replacing", path)
             os.replace(tmp_path, path)
         else:
             move_no_replace(tmp_path, path)

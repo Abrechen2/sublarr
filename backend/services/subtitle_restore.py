@@ -18,7 +18,7 @@ import os
 import uuid
 
 from subtitle_filename import bak_path_for, find_existing_bak
-from utils.file_revision import file_sha256, require_content
+from utils.file_revision import file_sha256, linked_sha256, require_content
 
 logger = logging.getLogger(__name__)
 
@@ -128,6 +128,42 @@ def _keep_version(active_path: str, original_bak: str) -> None:
     digest = file_sha256(active_path)
     if file_sha256(original_bak) != digest:
         require_content(snapshot_version(active_path), digest)
+
+
+def replace_sidecar(path: str, data: bytes) -> None:
+    """Back up what is at ``path``, then publish ``data`` there.
+
+    Never replaces an unbacked file, including one created while the new one was
+    being written. A symlink is replaced itself; the file it points at belongs to
+    another folder and stays untouched. Raises ``OSError``, leaving ``path`` alone.
+    """
+    from utils.atomic_write import atomic_write_bytes
+
+    if os.path.islink(path):
+        link = os.readlink(path)
+        if os.path.isfile(path):
+            _backup_linked(path)
+        atomic_write_bytes(path, data, expected_link=link)
+        return
+    current = file_sha256(path) if os.path.lexists(path) else None
+    if current is not None:
+        backup_before_replace(path)
+    atomic_write_bytes(path, data, replace=current is not None, expected_sha256=current)
+
+
+def _backup_linked(path: str) -> None:
+    """Keep the text behind a link, so that the history rollback still works."""
+    from services.subtitle_versions import version_of_link
+    from utils.atomic_write import atomic_copyfile
+
+    source, digest = os.path.realpath(path), linked_sha256(path)
+    existing = find_existing_bak(path)
+    if existing is None:
+        bak_path = bak_path_for(path)
+        os.makedirs(os.path.dirname(bak_path), exist_ok=True)
+        atomic_copyfile(source, bak_path, replace=False, source_sha256=digest)
+    elif file_sha256(existing) != digest:
+        version_of_link(path, source)
 
 
 def create_or_get_bak(active_path: str) -> str:

@@ -56,10 +56,10 @@ def _wanted_languages(file_path: str, items_for_file: list[dict], settings) -> s
 def _sidecar_language(sidecar: str, base: str) -> str | None:
     """Only an active file of this exact video may enter the cleanup plan."""
     from config_language_data import _REVERSE_LANGUAGE_TAGS
-    from subtitle_filename import parse_subtitle_filename
+    from subtitle_filename import parse_sidecar_of
 
-    parsed = parse_subtitle_filename(sidecar)
-    if not parsed or parsed.is_backup or parsed.base != os.path.basename(base):
+    parsed = parse_sidecar_of(sidecar, os.path.basename(base))
+    if not parsed or parsed.is_backup:
         return None
     return _REVERSE_LANGUAGE_TAGS.get(parsed.language)
 

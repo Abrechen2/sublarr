@@ -203,13 +203,17 @@ def _link_backup(video_path: str, dest_dir: str, basename: str, timestamp: int) 
     the way ``_reserve_backup_path`` does with ``O_EXCL``. None means the
     filesystem would not link (another device, no hardlink support, a
     permission rule) and the caller has to copy.
+
+    For a symlinked video the file behind it is linked: a hardlink of the symlink
+    would be no backup, and a relative target breaks inside the trash folder.
     """
     import uuid as _uuid
 
+    source = os.path.realpath(video_path)
     candidate = os.path.join(dest_dir, f"{basename}.{timestamp}.bak")
     while True:
         try:
-            os.link(video_path, candidate)
+            os.link(source, candidate)
         except FileExistsError:
             candidate = os.path.join(
                 dest_dir, f"{basename}.{timestamp}.{_uuid.uuid4().hex[:8]}.bak"

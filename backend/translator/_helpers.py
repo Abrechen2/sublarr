@@ -107,7 +107,9 @@ def save_translated_output(subs, output_path: str, fmt: str) -> None:
 
     guard = active_guard.get()
     expected = None
-    if guard is None and os.path.lexists(output_path):
+    # A linked sidecar is replaced itself (replace_sidecar below).
+    linked = guard is None and os.path.islink(output_path)
+    if guard is None and not linked and os.path.lexists(output_path):
         expected = file_sha256(output_path)
     buffer = io.StringIO()
     subs.to_file(buffer, format_=fmt)
@@ -132,6 +134,12 @@ def save_translated_output(subs, output_path: str, fmt: str) -> None:
             f"translation result for {output_path} not saved — {dialogue_loss}"
         )
 
+    if linked:
+        from services.subtitle_restore import replace_sidecar
+
+        replace_sidecar(output_path, data)
+        _fire_after_translate(output_path)
+        return
     if guard is not None:
         expected = guard.verify(output_path, data)
     elif expected is not None:

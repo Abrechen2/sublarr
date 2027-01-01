@@ -217,7 +217,7 @@ def _sidecar_counts(path: str) -> tuple[int, int] | None:
 
 def sidecar_measurement(path: str) -> tuple[int, int, str] | None:
     """Counts and SHA-256 from the same read. Verify the digest before acting."""
-    from utils.file_revision import file_sha256
+    from utils.file_revision import linked_sha256
 
     try:
         st = os.stat(path)
@@ -230,7 +230,7 @@ def sidecar_measurement(path: str) -> tuple[int, int, str] | None:
         # A stale sparse verdict can trigger replacement. Recheck that small
         # subset outside the lock, keeping the full-library scan inexpensive.
         try:
-            if cached[0] >= RATED_DIALOGUE_EVENTS or file_sha256(path) == cached[2]:
+            if cached[0] >= RATED_DIALOGUE_EVENTS or linked_sha256(path) == cached[2]:
                 return cached
         except OSError:
             return None
