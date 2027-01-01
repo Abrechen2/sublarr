@@ -100,15 +100,18 @@ def _arr_health(kind: str, label: str, get_client) -> tuple[dict, None]:
     several = len(names) > 1
     clients = [(name, get_client(name)) for name in names] if several else [("", get_client())]
     problems = []
+    status = "OK"
     for name, client in clients:
         if client is None:
             continue
         healthy, message = client.health_check()
         if not healthy:
             problems.append(f"{name}: {message}" if several else message)
+        elif not several:
+            status = message
     if not any(client for _name, client in clients):
         return {label: "not configured"}, None
-    return {label: f"unhealthy: {'; '.join(problems)}" if problems else "OK"}, None
+    return {label: f"unhealthy: {'; '.join(problems)}" if problems else status}, None
 
 
 def _health_check_sonarr():
