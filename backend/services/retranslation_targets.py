@@ -10,7 +10,7 @@ from services.sidecar_lookup import is_partial, matching_sidecars
 from services.sidecar_trash import get_trash_root, restore_batch
 from services.trash_actions import TrashBatch
 from translator.target_resolution import target_sidecar_patterns
-from utils.file_revision import file_sha256
+from utils.file_revision import linked_revision
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +48,7 @@ class RetranslationTargets:
                 # Only a requested retranslation may run beside an existing
                 # full alternate. Never let a later arrival inherit that right.
                 try:
-                    self.preserved[path] = file_sha256(path)
+                    self.preserved[path] = linked_revision(path)
                 except OSError as exc:
                     raise TargetConflictError(path, "cannot verify alternate subtitle") from exc
         self.video = video

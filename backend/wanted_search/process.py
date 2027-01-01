@@ -327,6 +327,23 @@ def _same_file(a: str, b: str) -> bool:
     return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
 
 
+def _retirable_srt(path: str, video: str, language: str) -> tuple[str, str] | None:
+    """``(path, sha256)`` when an upgrade may remove this SRT, None when it must stay.
+
+    Raises ``OSError`` when the file cannot be read.
+    """
+    from services.sidecar_lookup import is_exact_language
+    from subtitle_filename import parse_sidecar_of
+    from utils.file_revision import file_sha256
+
+    if os.path.islink(path):
+        return None
+    parsed = parse_sidecar_of(path, os.path.splitext(os.path.basename(video))[0])
+    if parsed is None or not is_exact_language(parsed.language, language):
+        return None
+    return path, file_sha256(path)
+
+
 def _retire_replaced_srt(ctx: dict, result, approved: tuple[str, str], keep: str) -> bool:
     """Retire only the SRT approved before saving its ASS successor.
 
@@ -436,7 +453,9 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
             }
 
         # Bind the actual path and bytes before any approval checks. A zero
-        # score does not make an existing file safe to discard.
+        # score does not make an existing file safe to discard. A regional or
+        # script variant (.zh-hant for zh) and a link have to be beaten as well,
+        # but only an exact alias of the language is retired afterwards.
         existing_srt = None
         if is_upgrade:
             from translator import find_existing_target_file
@@ -445,10 +464,8 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
 
         approved_srt = None
         if existing_srt:
-            from utils.file_revision import file_sha256
-
             try:
-                approved_srt = (existing_srt, file_sha256(existing_srt))
+                approved_srt = _retirable_srt(existing_srt, file_path, item_lang)
             except OSError:
                 return _upgrade_rejected(item_id, "existing SRT could not be verified")
             if getattr(settings, "upgrade_protect_user_modified", True):

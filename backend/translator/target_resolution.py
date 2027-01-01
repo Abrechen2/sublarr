@@ -13,6 +13,7 @@ from config import _get_language_tags, get_settings
 from config_language_data import language_name, normalize_language_code
 from db.profiles import get_profile_for_item
 from db.wanted import get_wanted_items_by_path
+from services.sidecar_lookup import is_exact_language
 
 logger = logging.getLogger(__name__)
 
@@ -89,5 +90,9 @@ def resolve_translation_target(
 
 
 def target_sidecar_patterns(code: str, fmt: str) -> list[str]:
-    """Sidecar suffixes (``.ru.srt``, ``.rus.srt``, ...) of a translation into ``code``."""
-    return [f".{tag}.{fmt}" for tag in _get_language_tags(code)]
+    """Sidecar suffixes (``.ru.srt``, ``.rus.srt``, ...) of a translation into ``code``.
+
+    Only spellings of that very language: a zh-hans translation replaces
+    ``.zhs.srt``, never the generic ``.zh.srt`` beside it.
+    """
+    return [f".{tag}.{fmt}" for tag in _get_language_tags(code) if is_exact_language(tag, code)]
