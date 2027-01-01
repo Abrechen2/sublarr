@@ -32,6 +32,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only a deliberate tick does. A recorded hash that differs still hides the finding. Every download
   now records the hash of the file it wrote, so newer downloads need no clock.
 
+- **The wrong-episode audit no longer reports correct subtitles.** It now leaves a file alone that is
+  days older than the download whose release names another episode, reads the episode title in the
+  video's name, accepts the absolute number of any episode of a multi-episode video, and asks every
+  configured Sonarr. When Sonarr does not answer or is not set up, a number that may be absolute is
+  shown as unverified, with its own explanation, and a bulk run never touches it. On two real
+  libraries this took the list from 69 files to 3.
+- **Forced and SDH downloads no longer stand for the full subtitle.** The wrong-episode and the
+  duplicate-dialogue audit judge a full track by its own download only.
+- **The duplicate-dialogue audit keeps correct copies.** A second file of the same episode or a
+  release numbered on from season 1 (`S03E38` for S03E01) no longer counts against a subtitle.
+- **The synopsis check reports far fewer correct subtitles.** It reads English subtitles only, since
+  Sonarr's overviews are English, and asks for a clearer lead over the file's own episode. It finds
+  fewer misplaced files in exchange.
+- **"Search again" rescans the series in the Sonarr or Radarr it belongs to**, also when more than
+  one is configured.
+
 ## [2.1.1] - 2026-12-31
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
