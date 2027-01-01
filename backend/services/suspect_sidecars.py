@@ -934,7 +934,9 @@ def requeue_videos(videos: list[tuple[str, str]]) -> None:
                     rescanned[owner] = False
         if owner is None or not rescanned[owner]:
             _plain_wanted_row(video, language)
-        _clear_backoff(video, language)
+        if not _clear_backoff(video, language):
+            # The rescan decides what is wanted. The wrong file is gone all the same.
+            logger.info("requeue: no profile wants %s for %s, not searched", language, video)
 
 
 _requeued: set[tuple[str, str]] = set()
@@ -982,13 +984,13 @@ def _requeue(video: str, language: str) -> None:
     _clear_backoff(video, language)
 
 
-def _clear_backoff(video: str, language: str) -> None:
+def _clear_backoff(video: str, language: str) -> bool:
     """Let the requeued search run now, not after the item's old backoff.
 
     An episode that searched in vain for weeks sits in slow mode (30 days
     between attempts); its wrong subtitle being found changes the question,
     so the attempts start over (VM 191: the requeue kept the 30-day wait).
-    Never raises.
+    False when the video has no wanted row in the language. Never raises.
     """
     try:
         from db.repositories.wanted import WantedRepository
@@ -1000,10 +1002,12 @@ def _clear_backoff(video: str, language: str) -> None:
             if (item.get("target_language") or "") == language
         ]
         WantedRepository().reset_search_attempts(ids)
+        return bool(ids)
     except Exception as exc:  # noqa: BLE001 — see docstring
         logger.warning(
             "suspect sidecar: could not reset backoff of %s/%s: %s", video, language, exc
         )
+        return True
 
 
 def _standalone_owner(video: str) -> dict:

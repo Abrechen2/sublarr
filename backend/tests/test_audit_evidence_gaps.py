@@ -127,6 +127,19 @@ class TestSonarrLookup:
             suspect_sidecars.requeue_videos([(video, "de")])
         scanner.scan_series.assert_called_once_with(1, "anime")
 
+    def test_a_language_no_profile_wants_is_logged_as_not_searched(self, library, caplog):
+        video = _download(library, "Show - S02E05", "Show - S01E05")
+        scanner = MagicMock()
+        scanner.scan_series.return_value = {"added": 0}
+        with (
+            caplog.at_level("INFO", logger="services.suspect_sidecars"),
+            patch("config.get_sonarr_instances", return_value=[]),
+            patch("sonarr_client.get_sonarr_client", return_value=_sonarr(library)),
+            patch("services.wanted_scanner.get_scanner", return_value=scanner),
+        ):
+            suspect_sidecars.requeue_videos([(video, "en")])
+        assert "no profile wants en" in caplog.text
+
 
 class TestNumbering:
     def test_any_episode_of_a_double_episode_may_be_the_named_one(self, library):
