@@ -7,47 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2027-01-01
+
+Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
+and keep every file safe when moving, undoing or restoring subtitles.
+
+### Added
+
+- **The wrong-episode audit moves a subtitle into the empty episode its release names.** When the
+  release names exactly one other episode of the same season, that episode's video is in the same
+  folder and has no subtitle in the language, "Search again" moves the file there instead of
+  trashing it, and searches the episode it left. The move is in the history and can be undone.
+- **The language-agreement audit reads the episode synopsis as a witness.** A lone English subtitle
+  whose dialogue clearly matches the Sonarr overview of another episode of its season or the season
+  before is reported as `synopsis_names_other_episode`. It is a cautious extra hint: it asks for a
+  clear lead over the file's own episode, so it misses files the other audits find.
+
 ### Fixed
 
-- **The wrong-episode audit reports an S01 name that cannot be the absolute number.** When Sonarr
-  knows the sizes of the earlier seasons, `S01E<n>` saved for a later season is left alone only
-  when n is the episode's absolute number, so `S01E16` saved for S02E05 of a show with a
-  26-episode season 1 is reported instead of skipped.
+- **The wrong-episode audit no longer reports correct subtitles.** It leaves a file alone that is days
+  older than the download whose release names another episode, reads the episode title in the video's
+  name, accepts the absolute number of any episode of a multi-episode video, and asks every
+  configured Sonarr. When Sonarr does not answer or is not set up, a number that may be absolute is
+  shown as unverified. On two real libraries this took the list from 69 files to 3.
+- **The wrong-episode audit finds season 1 files saved for a later season.** When Sonarr knows the
+  season sizes, `S01E16` beside S02E05 is left alone only if 16 is that episode's absolute number.
+- **A replaced subtitle is no longer judged by a download that never wrote it.** When the recorded
+  hash differs, the file is skipped. Without a hash, a file that looks newer than its download is
+  shown as "unverified", and "Search again" touches it only when you tick it. Every download now
+  records the hash of the file it wrote.
 - **The duplicate-dialogue audit checks absolute numbering in release names and subtitle headers.**
   When Sonarr rules out an absolute number, the audit flags the copies and highlights the one
   matching episode if every other copy is misplaced. A replaced or unverified file no longer
   gets a vote from its old download.
-- **The synopsis check finds a subtitle saved for the wrong season.** A season 1 file beside season 2
-  is now compared with the season before as well, and identical copies of one file count as one
-  piece of evidence instead of tripping the "scorer failed" guard. The finding names the season
-  and episode (`S01E16`).
 - **The duplicate-dialogue audit finds the owner of copied dialogue in another subtitle format.**
   A group of `.ass` copies is decided when exactly one `.srt` of another episode holds nearly all
   of its words, so the copies are suggested for removal and the owner stays. Timing is not compared,
   since two releases of one episode never share it.
-- **The wrong-episode audit shows a file that looks newer than its download instead of hiding it.**
-  Without a recorded hash, a clock cannot tell a replaced subtitle from a restored or copied one, and
-  one library had a thousand files stamped with one day, so almost every finding was dropped. Such a
-  finding now appears marked "unverified", unticked, and a bulk "Search again" never touches it;
-  only a deliberate tick does. A recorded hash that differs still hides the finding. Every download
-  now records the hash of the file it wrote, so newer downloads need no clock.
-
-- **The wrong-episode audit no longer reports correct subtitles.** It now leaves a file alone that is
-  days older than the download whose release names another episode, reads the episode title in the
-  video's name, accepts the absolute number of any episode of a multi-episode video, and asks every
-  configured Sonarr. When Sonarr does not answer or is not set up, a number that may be absolute is
-  shown as unverified, with its own explanation, and a bulk run never touches it. On two real
-  libraries this took the list from 69 files to 3.
 - **Forced and SDH downloads no longer stand for the full subtitle.** The wrong-episode and the
   duplicate-dialogue audit judge a full track by its own download only.
 - **The duplicate-dialogue audit keeps correct copies.** A second file of the same episode or a
   release numbered on from season 1 (`S03E38` for S03E01) no longer counts against a subtitle.
-- **The synopsis check reports far fewer correct subtitles.** It reads English subtitles only, since
-  Sonarr's overviews are English, and asks for a clearer lead over the file's own episode. It finds
-  fewer misplaced files in exchange.
 - **"Search again" rescans the series in the Sonarr or Radarr it belongs to**, also when more than
   one is configured.
-
 - **Libraries built from symlinks work again.** A linked video or subtitle is recognised as present,
   so the language is not searched and downloaded over and over. Saving replaces the link, never the
   file behind it.
@@ -61,12 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   series folders linked inside the media folder work.
 - **A manual upload replaces every spelling of the language** (`.de`, `.ger`) in one step, and can be
   undone in the activity log.
-
 - **Moving, undoing, trashing and restoring subtitles never loses a file that changed meanwhile.**
   The file is set aside first, checked, and only then moved or replaced, also on shares without hard
   links. A move that a crash or restart interrupts is finished or taken back on the next start,
   within a quarter of an hour when the container was recreated. A file another program saved at the
-  target is never removed. It also waits for a share that is mounted later than the app starts.
+  target is never removed. Recovery also waits for a share that is mounted later than the app starts.
+  A replacement does not happen when its backup fails.
 - **Every file is listed in the trash before it moves there**, so a full disk or a restart in the
   middle of a large clean-up leaves nothing unlisted. After a partial restore only the files still
   in the trash stay listed.
@@ -78,7 +80,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   files, and says when nothing could be blocked.
 - **Failed restores and deletes are shown as errors**, and the trash shows the right language for
   forced and hearing-impaired files.
-
 - **Translating a chosen subtitle keeps its kind.** `.en.forced.srt` becomes `.de.forced.srt`, the
   same for hearing-impaired tracks. An existing file of that kind is not overwritten unless forced.
 - **The language check no longer calls correct Portuguese, Spanish or Italian subtitles English.** It
@@ -91,25 +92,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   forced or hearing-impaired files, so a bulk delete never takes a file you cannot see.
 - **The health sweep, the health status and bulk sync cover all Sonarr and Radarr instances.** One
   that is down does not stop the others.
-
-## [2.1.1] - 2026-12-31
-
-Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
-and keep newer files safe when undoing a change.
-
-### Added
-
-- **The wrong-episode audit moves a subtitle into the empty episode its release names.** When the
-  release names exactly one other episode of the same season, that episode's video is in the same
-  folder and has no subtitle in the language, "Search again" moves the file there instead of
-  trashing it, and searches the episode it left. The move is in the history and can be undone.
-- **The language-agreement audit reads the episode synopsis as a witness.** A lone subtitle whose
-  dialogue matches the Sonarr overview of another episode of the season is reported as
-  `synopsis_names_other_episode`, so a subtitle with no second track to compare can still be
-  identified.
-
-### Fixed
-
 - **Existing subtitles keep their place.** Repair recognizes language aliases, regional tags,
   modifiers such as SDH and mixed-case extensions. A move requires one matching video of the
   same series and an empty destination. Restored subtitles survive subsequent scans.
@@ -117,17 +99,11 @@ and keep newer files safe when undoing a change.
   and modification time now stops undo. Older activity entries without enough evidence can no
   longer replace an existing file. Older remux backups without a recorded file revision require
   manual recovery.
-- **Safer replacements and trash restores.** A failed backup stops the replacement. A file
-  saved in the meantime is protected even on shares without hard links. The repair panel checks
-  the selected content again before moving or quarantining it.
 - **More accurate repair results.** An old resync no longer hides a newer replacement. The
   synopsis check judges two editions of one episode separately.
 - **Undoing a wrong-episode move shows its own confirmation.** The history showed raw text keys
   instead of a question and button for a moved subtitle, and the repair panel still said every file
   goes to the trash; both now describe the move (EN and DE).
-- **The wrong-episode audit no longer judges a replaced subtitle by a download that never wrote
-  it.** A subtitle swapped in by another tool, by hand or through another application is skipped
-  instead of being trashed and its release blocked.
 - **A page loaded during a database restore says so and loads its data again afterwards.** It used
   to keep showing empty values until the next manual reload.
 - **A synopsis finding of the language-agreement audit says which episode the subtitle reads
