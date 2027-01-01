@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-from services.subtitle_health.checkers.language_mislabel import _detect_language, _to2
+from services.subtitle_health.checkers.language_mislabel import (
+    JUDGED_LANGUAGES,
+    _detect_language,
+    _to2,
+)
 from services.subtitle_health.models import Issue, IssueType, Severity, TargetKind
 
 _HIGH_CONF = 0.90
@@ -16,7 +20,7 @@ def detect(ctx) -> list[Issue]:
             continue
         declared = _to2(t.lang)
         detected, conf = _detect_language(t.raw)
-        if detected is None or declared in ("", "und"):
+        if detected is None or declared not in JUDGED_LANGUAGES:
             continue
         if detected != declared and conf >= _MED_CONF:
             issues.append(
