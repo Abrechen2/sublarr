@@ -141,6 +141,39 @@ def _upload_language(language: str) -> str:
     return language.lower() if "-" in language else normalize_language_code(language) or language
 
 
+def _restore_replaced(batch) -> None:
+    """Put everything back that a failed upload had already moved to the trash."""
+    from services.sidecar_trash import restore_batch
+
+    batch.close()
+    if not batch.entries:
+        return
+    restored = restore_batch(batch.media_path, batch.batch_id)
+    if not restored or restored["failed"]:
+        logger.warning("Manual upload: prior subtitle retained in batch %s", batch.batch_id)
+
+
+def _record_replaced(batch, video_path: str, language: str) -> None:
+    """One undoable action-log row for the subtitles an upload replaced."""
+    from config import get_settings
+
+    if not batch.entries:
+        return
+    primary = getattr(get_settings(), "media_path", "/media")
+    if os.path.realpath(batch.media_path) != os.path.realpath(primary):
+        # The undo only knows the trash of the primary media folder.
+        logger.info("Manual upload: replaced %s, kept in %s", batch.moved, batch.batch_dir)
+        return
+    batch.record(
+        "trashed",
+        summary_key="upload_replaced",
+        status="success",
+        trigger="manual",
+        file_path=video_path,
+        language=language,
+    )
+
+
 def save_manual_subtitle(
     video_path: str,
     content: bytes,
@@ -198,33 +231,37 @@ def save_manual_subtitle(
         matches.append(path)
     if matches and not overwrite:
         raise UploadError(409, f"A {language} subtitle already exists — set overwrite to replace.")
-    if len(matches) > 1 and out_path not in matches:
-        raise UploadError(409, "Multiple subtitles match this language. Select one to replace.")
 
+    # A link at the target is replaced itself (replace_sidecar), not trashed.
+    linked = out_path in matches and os.path.islink(out_path)
     batch = TrashBatch(media_root)
-    if matches:
-        existing = out_path if out_path in matches else matches[0]
-        error = batch.move(existing)
-        batch.close()
-        if error:
+    # Every spelling (.de, .ger, .deu) goes: one left behind would compete with
+    # the uploaded file for the same language.
+    for existing in matches:
+        if linked and existing == out_path:
+            continue
+        if error := batch.move(existing):
             logger.warning("Manual upload: could not trash %s: %s", existing, error)
+            _restore_replaced(batch)
             raise UploadError(409, "Could not back up the existing subtitle. Nothing was replaced.")
+    batch.close()
 
     try:
-        # Even with overwrite consent, only the file moved above may be replaced.
-        atomic_write_bytes(out_path, content, replace=False)
-    except OSError as exc:
-        if batch.entries:
-            from services.sidecar_trash import restore_batch
+        if linked:
+            from services.subtitle_restore import replace_sidecar
 
-            restored = restore_batch(media_root, batch.batch_id)
-            if not restored or restored["failed"]:
-                logger.warning("Manual upload: prior subtitle retained in batch %s", batch.batch_id)
+            replace_sidecar(out_path, content)
+        else:
+            # Even with overwrite consent, only the files moved above may be replaced.
+            atomic_write_bytes(out_path, content, replace=False)
+    except OSError as exc:
+        _restore_replaced(batch)
         if isinstance(exc, FileExistsError):
             raise UploadError(
                 409, "The subtitle path is occupied. Nothing was overwritten."
             ) from exc
         raise UploadError(500, "Could not save the subtitle.") from exc
+    _record_replaced(batch, video_path, language)
 
     # Register the content hash exactly like download_manager does after a
     # provider download, so a manual overwrite doesn't leave a stale hash
