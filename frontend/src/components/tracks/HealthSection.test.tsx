@@ -6,7 +6,7 @@ import * as api from '@/api/subtitleHealth'
 vi.mock('@/api/subtitleHealth')
 vi.mock('react-i18next', () => ({
   useTranslation: () => ({
-    t: (k: string, o?: any) => (o?.count != null ? `${o.count} ${k}` : k),
+    t: (k: string, o?: any) => (o?.count != null ? `${o.count} ${k}` : o?.reason ? `${k}: ${o.reason}` : k),
   }),
 }))
 
@@ -142,5 +142,42 @@ describe('HealthSection', () => {
     await waitFor(() =>
       expect(api.fixHealthIssue).toHaveBeenCalledWith(5, 1, 'repair_escapes', undefined, undefined),
     )
+  })
+
+  it.each([
+    ['a 409 answer', () => Promise.reject({ response: { status: 409, data: { changed: false, reason: 'the file is a symbolic link' } } })],
+    ['an unchanged result', () => Promise.resolve({ changed: false, reason: 'the file is a symbolic link' })],
+  ])('shows why a fix was refused after %s', async (_name, answer) => {
+    vi.mocked(api.scanEpisodeHealth).mockResolvedValue({
+      episode_id: 5,
+      video_path: '/m/x.mkv',
+      healthy: false,
+      issue_count: 1,
+      issues: [
+        {
+          id: 1,
+          type: 'ass_escape_leak',
+          severity: 'confirmed',
+          episode_id: 5,
+          target_kind: 'sidecar',
+          target_path: '/m/x.de.srt',
+          stream_index: null,
+          lang: 'de',
+          count: 3,
+          snippets: [],
+          raw_hash: 'h',
+          fixable: true,
+          suggested_fix: 'repair_escapes',
+        },
+      ],
+    })
+    vi.mocked(api.fixHealthIssue).mockImplementation(answer)
+    render(<HealthSection episodeId={5} />)
+    fireEvent.click(screen.getByText('subtitle_health.scan'))
+    fireEvent.click(await screen.findByText('subtitle_health.fix'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'subtitle_health.fix_refused: the file is a symbolic link',
+    )
+    expect(screen.getByText('subtitle_health.types.ass_escape_leak')).toBeInTheDocument()
   })
 })

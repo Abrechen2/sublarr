@@ -247,14 +247,15 @@ and record one row with `undo_kind = trash_batch`:
 | Cleanup rules language filter, format upgrade, orphan files (manual and scheduled) | `cleanup_rule_applied` |
 | Orphan delete (`POST /cleanup/orphaned/delete`) | `orphans_removed` |
 | Old target of a retranslation (single, batch, wanted item) | `trashed` (`retranslate_replaced`) |
+| Subtitles replaced by a manual upload, every spelling of the language | `trashed` (`upload_replaced`) |
 
 A file the batch cannot keep (outside the primary media folder, not a
 subtitle, no room for a copy to another drive) stays where it is: a
 retranslation is then refused (409) instead of overwriting it; a cleanup rule
 falls back to the flat `.sublarr/trash/` as before (counted in
 `params.not_restorable`, not part of the undo). Undoing a
-`retranslate_replaced` row refuses with `target_occupied` while the new
-translation is in place; nothing is ever restored over a file.
+`retranslate_replaced` or `upload_replaced` row refuses with `target_occupied` while the new
+subtitle is in place; nothing is ever restored over a file.
 
 Overwrites with a version instead: a **repair** (`repaired`, `sub_bak`) and a
 **combine** that replaces an existing combined file (`combined`,

@@ -747,6 +747,8 @@
     "issue_count_other": "{{count}} issues found",
     "fix": "Fix",
     "fixing": "Fixing …",
+    "fix_refused": "Not fixed: {{reason}}",
+    "fix_failed": "Fix failed",
     "rollback": "Undo",
     "dismiss": "Dismiss",
     "open_editor": "Open in editor",

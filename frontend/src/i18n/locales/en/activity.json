@@ -199,6 +199,7 @@
         "trashed": "Moved to the trash",
         "deleted": "Deleted permanently",
         "retranslate_replaced": "Previous translation moved to the trash for a new one",
+        "upload_replaced": "Previous subtitles moved to the trash for an uploaded file",
         "combined_replaced": "Bilingual subtitles recreated, previous version kept",
         "duplicates_trashed_n": "{{count}} duplicate subtitles moved to the trash",
         "cleanup_trashed_n": "Cleanup rule: {{count}} subtitles moved to the trash",

@@ -583,7 +583,7 @@ def _video_for_sidecar(sidecar_path: str) -> str | None:
     Never walk up arbitrary dotted names (e.g. Show.S01E02 -> Show).
     Ambiguous companions are unsafe for foreign-track removal and sync.
     """
-    from subtitle_filename import parse_subtitle_filename
+    from subtitle_filename import parse_sidecar_of, parse_subtitle_filename
 
     parsed = parse_subtitle_filename(sidecar_path)
     stem = os.path.splitext(sidecar_path)[0]
@@ -593,17 +593,29 @@ def _video_for_sidecar(sidecar_path: str) -> str | None:
     folder = os.path.dirname(sidecar_path)
     names = {os.path.basename(base) for base in stems}
     hits = []
+    # Videos whose own name ends in a language code (Film.It.mkv + Film.It.hi.srt).
+    # The plain reading of the name wins when it finds a video.
+    by_stem = []
     try:
         with os.scandir(folder or ".") as entries:
             for entry in entries:
                 name, ext = os.path.splitext(entry.name)
-                if name in names and ext.lower() in _VIDEO_EXTS_FOR_SIDECAR:
-                    if entry.is_file(follow_symlinks=False):
-                        hits.append(os.path.join(folder, entry.name))
+                if ext.lower() not in _VIDEO_EXTS_FOR_SIDECAR:
+                    continue
+                if name in names:
+                    matches = hits
+                elif parse_sidecar_of(sidecar_path, name):
+                    matches = by_stem
+                else:
+                    continue
+                # A library of symlinked videos is supported: follow the link.
+                if os.path.isfile(entry.path):
+                    matches.append(os.path.join(folder, entry.name))
     except OSError as exc:
         logger.debug("Cannot check companion videos for %s: %s", sidecar_path, exc)
         return None
-    return hits[0] if len(hits) == 1 else None
+    found = hits or by_stem
+    return found[0] if len(found) == 1 else None
 
 
 def _is_same_media_file(existing_path: str, attempted_path: str) -> bool:
@@ -879,17 +891,10 @@ def save_subtitle(
 
     # Never publish over an unbacked file, including one created while
     # the download was being written to a temporary file.
-    from services.subtitle_restore import backup_before_replace
-    from utils.atomic_write import atomic_write_bytes
-    from utils.file_revision import file_sha256
+    from services.subtitle_restore import replace_sidecar
 
     try:
-        current = file_sha256(output_path) if os.path.lexists(output_path) else None
-        if current is not None:
-            backup_before_replace(output_path)
-        atomic_write_bytes(
-            output_path, result.content, replace=current is not None, expected_sha256=current
-        )
+        replace_sidecar(output_path, result.content)
     except OSError as e:
         logger.error("Failed to write subtitle to %s: %s", output_path, e)
         raise RuntimeError(f"Cannot write subtitle file: {e}") from e

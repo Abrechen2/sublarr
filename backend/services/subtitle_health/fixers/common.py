@@ -63,10 +63,33 @@ class Revision:
     changed_ns: int
 
 
-def has_link(path: str) -> bool:
-    """Reject links in the file or any directory leading to it, including broken links."""
+LINKED_FILE = "the file is a symbolic link"
+LINK_OUTSIDE_MEDIA = "a linked folder leads outside the media folder"
+
+
+def link_refusal(path: str) -> str | None:
+    """Why ``path`` must not be changed because of a link, or None.
+
+    A link in place of the file itself, broken or not, is always refused. Linked
+    folders are common (the media folder itself, a season on another drive) and
+    fine as long as the real location is still inside the media folder.
+    """
+    from config import get_settings
+    from security_utils import is_safe_path
+
     file = Path(path)
-    return file.is_symlink() or any(parent.is_symlink() for parent in file.parents)
+    if file.is_symlink():
+        return LINKED_FILE
+    if any(parent.is_symlink() for parent in file.parents) and not is_safe_path(
+        path, getattr(get_settings(), "media_path", "/media")
+    ):
+        return LINK_OUTSIDE_MEDIA
+    return None
+
+
+def has_link(path: str) -> bool:
+    """True when a link makes ``path`` unsafe to change (see ``link_refusal``)."""
+    return link_refusal(path) is not None
 
 
 def read_revision(path: str) -> Revision | None:
@@ -93,6 +116,12 @@ def read_revision(path: str) -> Revision | None:
         return None
 
 
+def _linked_below(path: str, root: str) -> bool:
+    """True when a folder between ``root`` and ``path`` is a link: our own trash never is."""
+    expected = os.path.join(os.path.realpath(root), os.path.relpath(path, root))
+    return os.path.realpath(path) != os.path.normpath(expected)
+
+
 def trash_paths(path: str) -> tuple[str, str] | None:
     from config import get_settings
     from security_utils import is_safe_path
@@ -106,7 +135,7 @@ def trash_paths(path: str) -> tuple[str, str] | None:
         or not is_safe_path(path, media)
         or not is_safe_path(batch, media)
         or has_link(path)
-        or has_link(batch)
+        or _linked_below(batch, media)
     ):
         return None
     return media, batch

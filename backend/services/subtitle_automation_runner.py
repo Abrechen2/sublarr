@@ -282,14 +282,13 @@ class SubtitleAutomationRunner:
         # stem match. The target-exists guard needs the video path.
         video = item.get("file_path")
         if video and video != file_path:
-            from subtitle_filename import parse_subtitle_filename
+            from subtitle_filename import parse_sidecar_of
 
-            sidecar = parse_subtitle_filename(file_path)
+            sidecar = parse_sidecar_of(file_path, os.path.splitext(os.path.basename(video))[0])
             if (
                 sidecar
                 and not sidecar.is_backup
                 and os.path.dirname(file_path) == os.path.dirname(video)
-                and sidecar.base == os.path.splitext(os.path.basename(video))[0]
             ):
                 file_path = video
         check_wanted_file(item, file_path)

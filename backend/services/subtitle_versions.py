@@ -168,6 +168,16 @@ def snapshot_version(active_path: str, keep: tuple[str, ...] = ()) -> str:
     return path
 
 
+def version_of_link(active_path: str, source: str) -> None:
+    """Keep the file behind a symlinked sidecar as a version of ``active_path``."""
+    versions = list_versions(active_path)
+    if versions and _same_content(versions[0], source):
+        return
+    path = _new_version_path(active_path)
+    _copy_backup(source, path)
+    prune_versions(active_path, keep=(path,))
+
+
 def backup_before_change(active_path: str, *, versions_only: bool = False) -> str | None:
     """Back up ``active_path`` before it is changed; return the backup's path.
 
