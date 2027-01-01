@@ -289,6 +289,7 @@
   "timing no longer off by a constant offset": "Das Timing ist nicht mehr gleichmäßig versetzt.",
   "titlovi.com-Account mit API-Zugang (im Profil freischalten)": "titlovi.com-Account mit API-Zugang (im Profil freischalten)",
   "trash failed": "Die Datei ließ sich nicht in den Papierkorb verschieben.",
+  "undo could not be recorded": "Das Rückgängigmachen ließ sich nicht vorbereiten. Die Datei blieb unverändert.",
   "unsafe or unsupported subtitle": "Die Datei ist zu groß, nicht lesbar oder kein unterstützter Untertitel.",
   "unsafe path": "Die Datei liegt außerhalb des Medienordners.",
   "unsafe quarantine directory": "Der Quarantäne-Ordner ist nicht sicher.",

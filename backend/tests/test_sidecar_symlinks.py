@@ -194,7 +194,7 @@ def _quarantine(path):
     }
     with (
         patch.object(store, "get_finding", return_value=finding),
-        patch.object(store, "record_fix", return_value=None),
+        patch.object(store, "record_fix", return_value=1),
         patch.object(store, "mark_finding"),
     ):
         return apply_fix(1, "quarantine_sidecar")
