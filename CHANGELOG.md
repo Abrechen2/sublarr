@@ -7,28 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Fixed
-
-- **The foreign-track cleanup no longer deletes videos whose name starts with `tmp`.** It took every
-  video older than a day with a name such as `tmp_2024.mkv` for a leftover of its own and deleted it
-  for good. It now deletes only files that carry Sublarr's own hidden prefix, and it finds its real
-  leftovers again, which it had missed since they got that prefix.
-- **A wrong-episode subtitle that stays is not blocked.** When the undo entry of a move could not be
-  saved, the file stayed in place but was already marked as wrong, so the next scan moved it to the
-  trash. It is now blocked only once the undo is saved.
-- **A move interrupted by a crash recovers in more cases.** A subtitle comes back when its empty target
-  folder is gone, another file of the same name in an unmounted folder no longer ends the recovery,
-  and old quality scores go when the moved subtitle was overwritten before the restart.
-- **A machine translation is no longer replaced by an original below the minimum score.** When the best
-  result could not be downloaded, the next one was installed without checking its score.
-- **Screen readers name settings switches and lists by their visible label.** The language picker also
-  no longer shows an English prompt in the German interface.
-- **The configuration ZIP keeps every detail of a glossary entry.** Target language, term type,
-  confidence and approval were missing from the export, so after an import a term for one language
-  applied to all of them and an unreviewed suggestion counted as approved. Entries without a series
-  are imported as global ones, and invalid entries are skipped.
-
-## [2.1.1] - 2027-01-01
+## [2.1.1] - 2027-01-02
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,
 and keep every file safe when moving, undoing or restoring subtitles.
@@ -131,6 +110,24 @@ and keep every file safe when moving, undoing or restoring subtitles.
   like.** Its row showed "Compared with" and no file; it now names the episode and both scores.
 - **A season pack without the wanted episode is no longer logged as an error.** It is a skip and no
   longer counts against the provider.
+- **The foreign-track cleanup no longer deletes videos whose name starts with `tmp`.** It took every
+  video older than a day with a name such as `tmp_2024.mkv` for a leftover of its own and deleted it
+  for good. It now deletes only files that carry Sublarr's own hidden prefix, and it finds its real
+  leftovers again, which it had missed since they got that prefix.
+- **A wrong-episode subtitle that stays is not blocked.** When the undo entry of a move could not be
+  saved, the file stayed in place but was already marked as wrong, so the next scan moved it to the
+  trash. It is now blocked only once the undo is saved.
+- **A move interrupted by a crash recovers in more cases.** A subtitle comes back when its empty target
+  folder is gone, another file of the same name in an unmounted folder no longer ends the recovery,
+  and old quality scores go when the moved subtitle was overwritten before the restart.
+- **A machine translation is no longer replaced by an original below the minimum score.** When the best
+  result could not be downloaded, the next one was installed without checking its score.
+- **Screen readers name settings switches and lists by their visible label.** The language picker also
+  no longer shows an English prompt in the German interface.
+- **The configuration ZIP keeps every detail of a glossary entry.** Target language, term type,
+  confidence and approval were missing from the export, so after an import a term for one language
+  applied to all of them and an unreviewed suggestion counted as approved. Entries without a series
+  are imported as global ones, and invalid entries are skipped.
 
 ## [2.1.0] - 2026-12-30
 
