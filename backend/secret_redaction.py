@@ -208,18 +208,29 @@ def collect_secret_values(settings) -> frozenset[str]:
 
 
 def _hub_secret_values(is_sensitive) -> set[str]:
-    """Catalog provider credentials. They live only in config_entries, not in Settings."""
-    try:
-        from db.config import get_all_config_entries
+    """Catalog provider credentials. They live only in config_entries, not in Settings.
 
-        entries = get_all_config_entries() or {}
+    Read on a connection of its own: this runs inside whatever wrote the log record. A
+    failed read through the shared session aborts the caller's transaction on PostgreSQL,
+    which stopped the first start on an empty database (the table did not exist yet).
+    """
+    try:
+        import sqlalchemy as sa
+
+        from config_crypto import decrypt
+        from db.models.core import ConfigEntry
+        from extensions import db
+
+        with db.engine.connect() as conn:
+            rows = conn.execute(
+                sa.select(ConfigEntry.key, ConfigEntry.value).where(
+                    ConfigEntry.key.startswith("hub.", autoescape=True)
+                )
+            ).all()
+        values = {decrypt(value) for key, value in rows if value and is_sensitive(key)}
     except Exception:  # noqa: BLE001 — no DB/app context: the rest of the set still counts
         return set()
-    return {
-        str(value).strip()
-        for key, value in entries.items()
-        if key.startswith("hub.") and value and str(value).strip() and is_sensitive(key)
-    }
+    return {value.strip() for value in values if value and value.strip()}
 
 
 # ─── Live value cache ─────────────────────────────────────────────────────────

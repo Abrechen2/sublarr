@@ -128,6 +128,8 @@ and keep every file safe when moving, undoing or restoring subtitles.
   confidence and approval were missing from the export, so after an import a term for one language
   applied to all of them and an unreviewed suggestion counted as approved. Entries without a series
   are imported as global ones, and invalid entries are skipped.
+- **The first start on an empty PostgreSQL database works again.** Since 2.1.0 the app exited once
+  before its tables existed and only came up when the container was started a second time.
 
 ## [2.1.0] - 2026-12-30
 
