@@ -598,7 +598,11 @@ recover_interrupted_moves()
     assert step > 3 and not crashed
 
 
-@pytest.mark.parametrize("beneath", [[], [".keep"]], ids=["empty", "with_a_file"])
+@pytest.mark.parametrize(
+    "beneath",
+    [[], [".keep"], ["a.srt"], ["b.srt"]],
+    ids=["empty", "with_a_file", "same_name_as_source", "same_name_as_target"],
+)
 @_SHARES
 def test_a_note_waits_for_a_share_that_is_not_mounted_yet(library, journal, share, beneath):
     """Without the share only its bare mount point is there, and every file looks gone."""
@@ -714,3 +718,69 @@ def test_a_note_about_files_nobody_finds_is_dropped_in_the_end(library, journal)
     long_ago = time.time() - 31 * 24 * 3600
     os.utime(note, (long_ago, long_ago))
     assert recover_interrupted_moves() == 1 and list(journal.iterdir()) == []
+
+
+@_SHARES
+def test_a_file_returns_when_its_empty_target_folder_is_gone(tmp_path, library, journal, share):
+    """The hidden file is the only copy; it must not wait for a folder nobody recreates."""
+    target = tmp_path / "target"
+    target.mkdir()
+    src = library / "a.srt"
+    src.write_bytes(_BOTH_CUES)
+    _crash_while_parked(journal, src, target / "b.srt", share=share)
+    shutil.rmtree(target)
+    _recover_later(library)
+    assert src.read_bytes() == _BOTH_CUES and _hidden(library) == []
+    recover_interrupted_moves()
+    assert list(journal.iterdir()) == []
+
+
+@_SHARES
+def test_no_note_stays_for_a_finished_move_whose_source_folder_is_gone(
+    tmp_path, library, journal, share
+):
+    source = tmp_path / "source"
+    src, dst = source / "a.srt", library / "b.srt"
+    checked = 0
+    for step in range(1, 90):
+        shutil.rmtree(source, ignore_errors=True)
+        source.mkdir()
+        for folder in (library, journal):
+            for path in folder.iterdir() if folder.exists() else ():
+                path.unlink()
+        src.write_bytes(_BOTH_CUES)
+        crashed = run_and_crash(_SINGLE_MOVE, journal, src, dst, before_call=step, share=share)
+        if not crashed:
+            break
+        if dst.exists() and dst.read_bytes() == _BOTH_CUES and not list(source.iterdir()):
+            checked += 1
+            shutil.rmtree(source)
+            recover_interrupted_moves()
+            assert list(journal.iterdir()) == [], step
+            assert dst.read_bytes() == _BOTH_CUES
+    assert checked and not crashed
+
+
+@pytest.mark.parametrize("new_scores", [False, True])
+@_SHARES
+def test_old_scores_go_when_the_moved_file_was_overwritten(library, journal, share, new_scores):
+    """Killed with both files at the target and only the hidden names left to delete."""
+    src, dst = library / "a.srt", library / "b.srt"
+    scores = Path(f"{dst}.q")
+    for step in range(1, 90):
+        for folder in (library, journal):
+            for path in folder.iterdir() if folder.exists() else ():
+                path.unlink()
+        _with_quality(src, _BOTH_CUES, b"quality")
+        assert run_and_crash(_MOVE, journal, src, dst, before_call=step, share=share)
+        if scores.exists() and scores.read_bytes() == b"quality" and len(_hidden(library)) == 2:
+            break
+    dst.write_bytes(b"another subtitle")
+    if new_scores:
+        scores.write_bytes(b"new quality")
+    _recover_later(library)
+    recover_interrupted_moves()
+    assert dst.read_bytes() == b"another subtitle"
+    assert scores.exists() == new_scores
+    assert not new_scores or scores.read_bytes() == b"new quality"
+    assert _hidden(library) == [] and list(journal.iterdir()) == []

@@ -13,6 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   video older than a day with a name such as `tmp_2024.mkv` for a leftover of its own and deleted it
   for good. It now deletes only files that carry Sublarr's own hidden prefix, and it finds its real
   leftovers again, which it had missed since they got that prefix.
+- **A wrong-episode subtitle that stays is not blocked.** When the undo entry of a move could not be
+  saved, the file stayed in place but was already marked as wrong, so the next scan moved it to the
+  trash. It is now blocked only once the undo is saved.
+- **A move interrupted by a crash recovers in more cases.** A subtitle comes back when its empty target
+  folder is gone, another file of the same name in an unmounted folder no longer ends the recovery,
+  and old quality scores go when the moved subtitle was overwritten before the restart.
 
 ## [2.1.1] - 2027-01-01
 

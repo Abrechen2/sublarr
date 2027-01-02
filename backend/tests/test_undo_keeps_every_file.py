@@ -10,6 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from db.models.activity import ActivityLog
+from db.models.core import BlacklistEntry
 from extensions import db
 from services import suspect_sidecars, wrong_episode_audit
 from services.subtitle_versions import list_versions
@@ -147,12 +148,18 @@ def test_a_subtitle_is_not_moved_when_its_undo_cannot_be_recorded(client, media,
             side_effect=OSError("database unavailable"),
         ):
             assert wrong_episode_audit.requeue_findings(findings) == 0
+        # Nothing was done, so nothing is blocked and the finding is still there.
+        assert db.session.query(BlacklistEntry).count() == 0
+        suspect_sidecars.invalidate_cache()
+        assert len(wrong_episode_audit.scan_wrong_episodes()) == 1
+    _full_scan(client)
     assert not (folder / "Show - S01E06.de.ass").exists()
     assert (folder / "Show - S01E05.de.ass").read_text() == ASS
     assert client.get("/api/v1/trash").get_json()["sidecar_batches"] == []
 
 
-def test_a_pending_move_is_not_judged_while_the_share_is_missing(client, moved):
+@pytest.mark.parametrize("beneath", [".keep", "Show - S01E05.de.ass", "Show - S01E06.de.ass"])
+def test_a_pending_move_is_not_judged_while_the_share_is_missing(client, moved, beneath):
     from services.sidecar_move import settle_pending_moves
 
     row_id, new_place, _old_place = moved
@@ -167,7 +174,7 @@ def test_a_pending_move_is_not_judged_while_the_share_is_missing(client, moved):
         away = folder.with_name("away")
         folder.rename(away)
         folder.mkdir()
-        (folder / ".keep").touch()
+        (folder / beneath).write_text("somebody else's")
         settle_pending_moves()
         db.session.expire_all()
         assert db.session.get(ActivityLog, row_id).status == "pending"

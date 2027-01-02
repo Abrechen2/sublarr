@@ -721,7 +721,8 @@ def _left_nothing(note: dict, files: list[_File]) -> bool:
     Its share may not be mounted yet; then the files look gone as well.
     """
     return (
-        any(os.path.lexists(f.src) for f in files)
+        # The contents, not the name: another file can lie in the bare mount point.
+        any(_holds(f.src, f.identity) for f in files)
         or all(f.dst is not None and _holds(f.dst, f.identity) for f in files)
         or move_journal.share_is_here(files[0].src, note.get("folder"), note["written_at"])
     )
@@ -733,9 +734,6 @@ def _recover(note: dict, claims: list[dict], in_use: set[str]) -> bool:
         _File(f["src"], f["parked"], f["identity"], f.get("dst"), f.get("inode"))
         for f in note["files"]
     ]
-    folders = {os.path.dirname(p) for f in files for p in (f.parked, f.dst) if p}
-    if not all(os.path.isdir(folder) for folder in folders):
-        return False  # the share is not mounted right now
     if any(f.parked in in_use for f in files):
         return False  # another recovery is moving it
     waiting = [f for f in files if os.path.lexists(f.parked)]
@@ -776,12 +774,19 @@ def _recover_copy(claim: dict, parked: set[str]) -> bool:
     if move_journal.has_parked_name(source):
         return source not in parked
     if not os.path.lexists(source):
-        return os.path.lexists(dst) or move_journal.share_is_here(
+        return _is_claimed(dst, claim) or move_journal.share_is_here(
             source, claim.get("folder"), claim["written_at"]
         )
     if not temp and not _same_contents(dst, source):
         _clear(dst, source, [claim])
     return True
+
+
+def _is_claimed(path: str, claim: dict) -> bool:
+    try:
+        return list(_inode(os.lstat(path))) == claim["file"]
+    except OSError:
+        return False
 
 
 def _clear(path: str, source: str, claims: list[dict]) -> None:
@@ -836,13 +841,14 @@ def _arrived(files: list[_File], waiting: list[_File]) -> bool:
     if any(f.dst is None for f in waiting):
         return False
     here = [f for f in waiting if _same_contents(f.parked, f.dst)]
+    if _was_rewritten(files[0], here):
+        _drop_old_scores(files[0], here)
+        return True  # without the scores: they describe lines that are gone
     missing = [f for f in waiting if f not in here]
     never_taken = any(
         f not in waiting and _holds(f.src, f.identity) and not _holds(f.dst or "", f.identity)
         for f in files
     )
-    if missing and _was_rewritten(files[0], here):
-        return True  # without the scores: they describe lines that are gone
     if not here or never_taken or any(os.path.lexists(f.dst) for f in missing):
         return False
     created = []
@@ -856,7 +862,21 @@ def _arrived(files: list[_File], waiting: list[_File]) -> bool:
         logger.warning("Could not complete the move to %s: %s", missing[0].dst, exc)
     for file, st in created:  # the scores describe the parked lines, not the new ones
         _take_back(file.parked, file.dst, st)
-    return _was_rewritten(files[0], here)
+    if not _was_rewritten(files[0], here):
+        return False
+    _drop_old_scores(files[0], here)
+    return True
+
+
+def _drop_old_scores(main: _File, here: list[_File]) -> None:
+    """Remove the metadata that arrived with lines overwritten since.
+
+    Only ours with its old contents; scores saved for the new lines stay.
+    """
+    for file in here:
+        if file is not main and _is_same_file(file.parked, file.dst):
+            if _holds(file.dst, file.identity):
+                _remove_ours(file.dst, file.parked, _inode(os.lstat(file.dst)))
 
 
 def _was_rewritten(main: _File, here: list[_File]) -> bool:

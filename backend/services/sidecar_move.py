@@ -132,7 +132,7 @@ def move_wrong_sidecar(finding) -> str | None:
     ``UndoNotRecordedError`` tells the caller to leave the file where it is. After any
     other failure this returns None, and the caller falls back to the trash.
     """
-    from services.suspect_sidecars import _blacklist_for, _download_vouching_for, invalidate_cache
+    from services.suspect_sidecars import _download_vouching_for
 
     try:
         destination = destination_for(finding)
@@ -141,20 +141,8 @@ def move_wrong_sidecar(finding) -> str | None:
         vouched = _download_vouching_for(finding.sidecar, finding.identity)
         if vouched is None:
             return None
-        video, language, download = vouched
-        reason = f"release {finding.release!r} {finding.reason}"
-        # Flag the file before it moves: the flag keeps its bytes.
-        _blacklist_for(
-            download.provider_name,
-            download.subtitle_id,
-            language,
-            finding.sidecar,
-            finding.video,
-            reason,
-            expected_sha256=finding.sidecar_sha,
-        )
-        invalidate_cache()
-        if not _move_recorded(finding, destination, language):
+        _video, language, download = vouched
+        if not _move_recorded(finding, destination, language, download):
             return None
         logger.warning(
             "wrong-episode audit: %s moved to %s (the release names that episode)",
@@ -169,11 +157,16 @@ def move_wrong_sidecar(finding) -> str | None:
         return None
 
 
-def _move_recorded(finding, destination: str, language: str) -> bool:
-    """Reserve the undo, move the file, confirm the row. False when nothing moved."""
+def _move_recorded(finding, destination: str, language: str, download) -> bool:
+    """Reserve the undo, block the download, move the file, confirm the row.
+
+    False when nothing moved. Without the undo nothing is blocked either: a flagged
+    file that stays would be trashed by the next wanted scan.
+    """
     from providers.download_manager import _video_for_sidecar
     from services.action_log import record_action
     from services.foreign_tracks.sidecars import record_moved_origin
+    from services.suspect_sidecars import _blacklist_for, invalidate_cache
 
     with _running_lock:
         # Held while the row is new, so settling can never see it without its id here.
@@ -202,6 +195,17 @@ def _move_recorded(finding, destination: str, language: str) -> bool:
         _running.add(row_id)
     moved = False
     try:
+        # Flag the file before it moves: the flag keeps its bytes.
+        _blacklist_for(
+            download.provider_name,
+            download.subtitle_id,
+            language,
+            finding.sidecar,
+            finding.video,
+            f"release {finding.release!r} {finding.reason}",
+            expected_sha256=finding.sidecar_sha,
+        )
+        invalidate_cache()
         target_video = _video_for_sidecar(destination)
         # A download in another format can arrive during the database writes.
         moved = (
@@ -299,8 +303,8 @@ def _outcome_of(row) -> str | None:
         return "success"
     if holds(source, digest):
         return _NOT_MOVED
-    seen = os.path.lexists(source) or os.path.lexists(destination)
-    if seen or share_is_here(source, details.get("_folder"), created.timestamp()):
+    # Another file under one of the names proves nothing: it can lie in the bare mount point.
+    if share_is_here(source, details.get("_folder"), created.timestamp()):
         return "warning"
     return None  # the share is not mounted right now
 
