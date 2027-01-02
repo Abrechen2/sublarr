@@ -735,21 +735,21 @@ def test_remux_temp_is_hidden_and_namespaced(tmp_path):
     and cannot be told apart from anything else — which is what made the
     leftovers unsafe to collect automatically.
     """
-    from remux import _TMP_PREFIX, _new_remux_temp
+    from remux import REMUX_TEMP_PREFIX, _new_remux_temp
 
     fd, tmp = _new_remux_temp(str(tmp_path), ".mkv")
     os.close(fd)
 
     name = os.path.basename(tmp)
-    assert name.startswith(_TMP_PREFIX), name
+    assert name.startswith(REMUX_TEMP_PREFIX), name
     assert name.startswith("."), "temp must be hidden from library scans"
     assert name.endswith(".mkv")
 
 
 def test_sweep_removes_stale_temp(tmp_path):
-    from remux import _TMP_PREFIX, _sweep_orphaned_temps
+    from remux import REMUX_TEMP_PREFIX, _sweep_orphaned_temps
 
-    stale = tmp_path / f"{_TMP_PREFIX}abc.mkv"
+    stale = tmp_path / f"{REMUX_TEMP_PREFIX}abc.mkv"
     stale.write_bytes(b"x" * 100)
     old = time.time() - (7 * 60 * 60)
     os.utime(stale, (old, old))
@@ -760,9 +760,9 @@ def test_sweep_removes_stale_temp(tmp_path):
 
 def test_sweep_spares_a_running_remux(tmp_path):
     """A concurrent worker's temp is young — sweeping it would corrupt its run."""
-    from remux import _TMP_PREFIX, _sweep_orphaned_temps
+    from remux import REMUX_TEMP_PREFIX, _sweep_orphaned_temps
 
-    fresh = tmp_path / f"{_TMP_PREFIX}xyz.mkv"
+    fresh = tmp_path / f"{REMUX_TEMP_PREFIX}xyz.mkv"
     fresh.write_bytes(b"x" * 100)
 
     assert _sweep_orphaned_temps(str(tmp_path)) == 0
@@ -787,9 +787,9 @@ def test_sweep_never_touches_media(tmp_path):
 
 def test_sweep_survives_undeletable_temp(tmp_path):
     """A temp we cannot remove must not abort the remux the user asked for."""
-    from remux import _TMP_PREFIX, _sweep_orphaned_temps
+    from remux import REMUX_TEMP_PREFIX, _sweep_orphaned_temps
 
-    stale = tmp_path / f"{_TMP_PREFIX}locked.mkv"
+    stale = tmp_path / f"{REMUX_TEMP_PREFIX}locked.mkv"
     stale.write_bytes(b"x" * 100)
     old = time.time() - (7 * 60 * 60)
     os.utime(stale, (old, old))
@@ -807,13 +807,13 @@ def test_sweep_tolerates_missing_directory():
 
 def test_remove_subtitle_streams_sweeps_before_remuxing(tmp_path):
     """The sweep is wired into the real entry point, not just available."""
-    from remux import _TMP_PREFIX
+    from remux import REMUX_TEMP_PREFIX
 
     video = str(tmp_path / "show.mkv")
     with open(video, "wb") as f:
         f.write(b"x" * 2000)
 
-    stale = tmp_path / f"{_TMP_PREFIX}leftover.mkv"
+    stale = tmp_path / f"{REMUX_TEMP_PREFIX}leftover.mkv"
     stale.write_bytes(b"y" * 500)
     old = time.time() - (8 * 60 * 60)
     os.utime(stale, (old, old))

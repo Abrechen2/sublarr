@@ -331,7 +331,7 @@ def _inherit_file_mode(source_path: str, target_path: str) -> None:
 # lands in the user's library rather than /tmp. The prefix makes it hidden (it
 # no longer shows up in the library or in a media-server scan) and unmistakably
 # ours, which is what lets _sweep_orphaned_temps delete by pattern safely.
-_TMP_PREFIX = ".sublarr-remux-"
+REMUX_TEMP_PREFIX = ".sublarr-remux-"
 
 # Only reclaim temps older than this. A remux finishes in minutes, so anything
 # this stale belongs to a process that is gone. The margin matters because a
@@ -342,7 +342,7 @@ _TMP_MAX_AGE_SECONDS = 6 * 60 * 60
 
 def _new_remux_temp(video_dir: str, suffix: str) -> tuple[int, str]:
     """Create the temp file a remux writes into, next to the original."""
-    return tempfile.mkstemp(suffix=suffix, prefix=_TMP_PREFIX, dir=video_dir)
+    return tempfile.mkstemp(suffix=suffix, prefix=REMUX_TEMP_PREFIX, dir=video_dir)
 
 
 def _sweep_orphaned_temps(video_dir: str) -> int:
@@ -367,7 +367,7 @@ def _sweep_orphaned_temps(video_dir: str) -> int:
 
     cutoff = _time_now() - _TMP_MAX_AGE_SECONDS
     for name in entries:
-        if not name.startswith(_TMP_PREFIX):
+        if not name.startswith(REMUX_TEMP_PREFIX):
             continue
         path = os.path.join(video_dir, name)
         try:

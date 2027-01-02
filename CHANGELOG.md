@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The foreign-track cleanup no longer deletes videos whose name starts with `tmp`.** It took every
+  video older than a day with a name such as `tmp_2024.mkv` for a leftover of its own and deleted it
+  for good. It now deletes only files that carry Sublarr's own hidden prefix, and it finds its real
+  leftovers again, which it had missed since they got that prefix.
+
 ## [2.1.1] - 2027-01-01
 
 Repair subtitles saved for the wrong episode, check a single subtitle against the episode synopsis,

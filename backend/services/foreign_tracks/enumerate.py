@@ -24,18 +24,25 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from remux import REMUX_TEMP_PREFIX
+
 logger = logging.getLogger(__name__)
 
-# tempfile.mkstemp() names its files "tmp" + 8 random chars. remux writes its
-# output there, in the media directory, with the real video suffix — so a
-# SIGKILL mid-remux leaves something that looks exactly like a video file.
-_MKSTEMP_RE = re.compile(r"^tmp[a-z0-9_]*$", re.IGNORECASE)
+# Before its work files had a prefix, a remux used a bare mkstemp: "tmp" + 8
+# random characters. Such a name is worth skipping, but it proves nothing about
+# the owner, so it is never a reason to delete the file.
+_LEGACY_MKSTEMP_RE = re.compile(r"^tmp[a-z0-9_]{8}$")
 
 
-def is_remux_temp(basename: str) -> bool:
-    """True when ``basename`` looks like an abandoned remux temp file."""
+def _is_own_remux_temp(basename: str) -> bool:
+    """True when ``basename`` carries the prefix only our remux gives a file."""
+    return basename.startswith(REMUX_TEMP_PREFIX)
+
+
+def _looks_like_remux_temp(basename: str) -> bool:
+    """True for our work files and for names an old remux could have left."""
     stem = os.path.splitext(basename)[0]
-    return bool(_MKSTEMP_RE.match(stem))
+    return _is_own_remux_temp(basename) or bool(_LEGACY_MKSTEMP_RE.match(stem))
 
 
 def _scope_root(root: str, sub: str) -> str:
@@ -138,7 +145,7 @@ def iter_video_files(
         for fname in filenames:
             if os.path.splitext(fname)[1].lower() not in VIDEO_EXTENSIONS:
                 continue
-            if is_remux_temp(fname):
+            if _looks_like_remux_temp(fname):
                 continue
             full = os.path.join(dirpath, fname)
             if not _in_scope(full, root, include_paths, exclude_paths):
@@ -160,12 +167,9 @@ def sweep_stale_temp_files(root: str, max_age_s: int, now: float) -> int:
     """Delete abandoned remux temp files older than ``max_age_s``.
 
     A remux in flight writes into one of these, so only clearly-dead ones are
-    removed. A file is deleted only when it BOTH carries a video extension
-    (the same ``VIDEO_EXTENSIONS`` check ``iter_video_files`` applies) AND
-    matches the mkstemp name pattern — ``is_remux_temp`` alone only inspects
-    the stem, so without the extension check any old ``tmp*`` file anywhere
-    under the media root (a stray ``.jpg``, a ``.log``, or a bare ``tmp``)
-    would be unlinked. Returns the number deleted.
+    removed. The walk covers the whole media root and the delete is final, so
+    only a video file with our own prefix qualifies. A ``tmp*`` name does not:
+    it can be the user's own film. Returns the number deleted.
     """
     from services.cleanup_executors import VIDEO_EXTENSIONS, _safe_walk
 
@@ -174,7 +178,7 @@ def sweep_stale_temp_files(root: str, max_age_s: int, now: float) -> int:
         for fname in filenames:
             if os.path.splitext(fname)[1].lower() not in VIDEO_EXTENSIONS:
                 continue
-            if not is_remux_temp(fname):
+            if not _is_own_remux_temp(fname):
                 continue
             full = os.path.join(dirpath, fname)
             try:

@@ -2,8 +2,9 @@
 
 import os
 
+import pytest
+
 from services.foreign_tracks.enumerate import (
-    is_remux_temp,
     iter_video_files,
     sweep_stale_temp_files,
 )
@@ -55,19 +56,20 @@ def test_exclude_beats_include(tmp_path):
 
 
 def test_remux_temp_leftovers_are_never_enumerated(tmp_path):
-    """A SIGKILL leaves mkstemp's temp file behind carrying the real video
+    """A SIGKILL leaves the remux work file behind carrying the real video
     suffix. Enumerating it would probe and possibly remux a corpse."""
-    _touch(str(tmp_path / "Show" / "tmpab12cd.mkv"))
+    _touch(str(tmp_path / "Show" / ".sublarr-remux-ab12cd34.mkv"))
+    _touch(str(tmp_path / "Show" / "tmpab12cd_4.mkv"))  # a remux before the prefix existed
     _touch(str(tmp_path / "Show" / "ep.mkv"))
     found = list(iter_video_files(str(tmp_path), [], [], min_age_s=0, now=NOW))
     assert [os.path.basename(p) for p, _, _ in found] == ["ep.mkv"]
 
 
-def test_is_remux_temp_recognises_the_mkstemp_pattern():
-    assert is_remux_temp("tmpab12cd.mkv") is True
-    assert is_remux_temp("tmp.mkv") is True
-    assert is_remux_temp("episode.mkv") is False
-    assert is_remux_temp("attempting.mkv") is False
+def test_a_video_that_only_starts_with_tmp_is_a_normal_candidate(tmp_path):
+    for name in ("tmp.mkv", "tmp_2024.mkv", "TMP2_Directors_Cut.mkv"):
+        _touch(str(tmp_path / "Films" / name))
+    found = list(iter_video_files(str(tmp_path), [], [], min_age_s=0, now=NOW))
+    assert len(found) == 3
 
 
 def test_files_younger_than_the_minimum_age_are_skipped(tmp_path):
@@ -79,31 +81,29 @@ def test_files_younger_than_the_minimum_age_are_skipped(tmp_path):
 
 
 def test_sweep_stale_temp_files_removes_only_old_corpses(tmp_path):
-    _touch(str(tmp_path / "Show" / "tmpold.mkv"), mtime=NOW - 200_000)
-    _touch(str(tmp_path / "Show" / "tmpfresh.mkv"), mtime=NOW - 60)
+    old = tmp_path / "Show" / ".sublarr-remux-old.mkv"
+    fresh = tmp_path / "Show" / ".sublarr-remux-fresh.mkv"
+    _touch(str(old), mtime=NOW - 200_000)
+    _touch(str(fresh), mtime=NOW - 60)
     assert sweep_stale_temp_files(str(tmp_path), max_age_s=86_400, now=NOW) == 1
-    assert os.path.exists(str(tmp_path / "Show" / "tmpfresh.mkv"))
-    assert not os.path.exists(str(tmp_path / "Show" / "tmpold.mkv"))
+    assert fresh.exists()
+    assert not old.exists()
 
 
-def test_sweep_stale_temp_files_ignores_non_video_tmp_files(tmp_path):
-    """is_remux_temp only inspects the stem, so an old tmpXYZ.jpg must not be
-    deleted — remux corpses are recognisable by carrying the real video
-    suffix, not just the mkstemp name pattern."""
-    _touch(str(tmp_path / "Show" / "tmpXYZ.jpg"), mtime=NOW - 200_000)
+@pytest.mark.parametrize(
+    "name",
+    [
+        "tmp_2024.mkv",
+        "tmp.mkv",
+        "TMP2.mp4",
+        "tmpab12cd_4.mkv",  # exactly what mkstemp makes, and still not provably ours
+        "episode.mkv",
+        ".sublarr-remux-notes.txt",
+    ],
+)
+def test_sweep_never_deletes_a_file_that_is_not_provably_ours(tmp_path, name):
+    """The sweep walks the whole library and its delete is final."""
+    path = tmp_path / "Show" / name
+    _touch(str(path), mtime=NOW - 200_000)
     assert sweep_stale_temp_files(str(tmp_path), max_age_s=86_400, now=NOW) == 0
-    assert os.path.exists(str(tmp_path / "Show" / "tmpXYZ.jpg"))
-
-
-def test_sweep_stale_temp_files_ignores_extensionless_tmp_file(tmp_path):
-    _touch(str(tmp_path / "Show" / "tmp"), mtime=NOW - 200_000)
-    assert sweep_stale_temp_files(str(tmp_path), max_age_s=86_400, now=NOW) == 0
-    assert os.path.exists(str(tmp_path / "Show" / "tmp"))
-
-
-def test_sweep_stale_temp_files_still_deletes_old_video_temp_and_spares_real_video(tmp_path):
-    _touch(str(tmp_path / "Show" / "tmpXYZ.mkv"), mtime=NOW - 200_000)
-    _touch(str(tmp_path / "Show" / "episode.mkv"), mtime=NOW - 200_000)
-    assert sweep_stale_temp_files(str(tmp_path), max_age_s=86_400, now=NOW) == 1
-    assert not os.path.exists(str(tmp_path / "Show" / "tmpXYZ.mkv"))
-    assert os.path.exists(str(tmp_path / "Show" / "episode.mkv"))
+    assert path.exists()
