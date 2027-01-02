@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and old quality scores go when the moved subtitle was overwritten before the restart.
 - **A machine translation is no longer replaced by an original below the minimum score.** When the best
   result could not be downloaded, the next one was installed without checking its score.
+- **Screen readers name settings switches and lists by their visible label.** The language picker also
+  no longer shows an English prompt in the German interface.
 
 ## [2.1.1] - 2027-01-01
 
