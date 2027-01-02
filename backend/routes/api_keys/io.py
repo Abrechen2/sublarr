@@ -19,6 +19,60 @@ from routes.api_keys.helpers import API_KEY_REGISTRY
 
 logger = logging.getLogger(__name__)
 
+#: Glossary columns an archive carries besides the informational ``id``.
+_GLOSSARY_FIELDS = (
+    "series_id",
+    "source_term",
+    "target_term",
+    "notes",
+    "term_type",
+    "confidence",
+    "approved",
+    "target_language",
+)
+
+
+def _text(entry: dict, field: str, default: str = "") -> str:
+    value = entry.get(field)
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise ValueError(f"{field} must be a string")
+    return value
+
+
+def _glossary_entry_args(entry: dict) -> dict:
+    """``add_glossary_entry`` arguments for one archived entry.
+
+    Older archives lack the type, confidence, approval and target
+    language; those get the defaults of a manual entry. Raises ``ValueError`` on a value
+    of the wrong type: SQLite would store it, and a guessed approval would put an
+    unreviewed suggestion into every translation.
+    """
+    series_id = entry.get("series_id")
+    if series_id is not None and type(series_id) is not int:
+        raise ValueError("series_id must be an integer")
+    confidence = entry.get("confidence")
+    if confidence is not None and type(confidence) not in (int, float):
+        raise ValueError("confidence must be a number")
+    approved = entry.get("approved", 1)
+    if approved not in (0, 1):  # also True and False
+        raise ValueError("approved must be 0 or 1")
+    source_term, target_term = _text(entry, "source_term"), _text(entry, "target_term")
+    if not source_term.strip() or not target_term.strip():
+        raise ValueError("source_term and target_term are required")
+    return {
+        # No title has the id 0; an entry without a series is a global one.
+        "series_id": series_id or None,
+        "source_term": source_term,
+        "target_term": target_term,
+        "notes": _text(entry, "notes"),
+        "term_type": _text(entry, "term_type", "other"),
+        "confidence": confidence,
+        "approved": int(approved),
+        "target_language": _text(entry, "target_language") or None,
+    }
+
 
 @bp.route("/export", methods=["POST"])
 def export_keys():
@@ -67,13 +121,7 @@ def export_keys():
             rows = session.query(GlossaryEntry).all()
             for row in rows:
                 all_glossary.append(
-                    {
-                        "id": row.id,
-                        "series_id": row.series_id,
-                        "source_term": row.source_term,
-                        "target_term": row.target_term,
-                        "notes": row.notes or "",
-                    }
+                    {"id": row.id, **{field: getattr(row, field) for field in _GLOSSARY_FIELDS}}
                 )
     except Exception as exc:
         logger.warning("Could not export glossary entries: %s", exc)
@@ -245,7 +293,7 @@ def _import_zip(uploaded) -> tuple:
     # Import glossary.json
     if "glossary.json" in zf.namelist():
         try:
-            from db.repositories import add_glossary_entry
+            from db.translation import add_glossary_entry
 
             try:
                 glossary_data = json.loads(safe_read_zip_member(zf, "glossary.json"))
@@ -258,12 +306,7 @@ def _import_zip(uploaded) -> tuple:
                 if not isinstance(g, dict):
                     continue
                 try:
-                    add_glossary_entry(
-                        series_id=g.get("series_id", 0),
-                        source_term=g.get("source_term", ""),
-                        target_term=g.get("target_term", ""),
-                        notes=g.get("notes", ""),
-                    )
+                    add_glossary_entry(**_glossary_entry_args(g))
                     result["glossary_imported"] += 1
                 except Exception as exc:
                     logger.warning("Failed to import glossary entry: %s", exc)

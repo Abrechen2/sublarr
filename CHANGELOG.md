@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   result could not be downloaded, the next one was installed without checking its score.
 - **Screen readers name settings switches and lists by their visible label.** The language picker also
   no longer shows an English prompt in the German interface.
+- **The configuration ZIP keeps every detail of a glossary entry.** Target language, term type,
+  confidence and approval were missing from the export, so after an import a term for one language
+  applied to all of them and an unreviewed suggestion counted as approved. Entries without a series
+  are imported as global ones, and invalid entries are skipped.
 
 ## [2.1.1] - 2027-01-01
 
