@@ -89,7 +89,7 @@ def _preview(ep, fmt="ass"):
 
 
 def _fake_search_installs(ep, fmt="ass"):
-    def fake(item_id, auto_translate=None, dry_run=False, bypass_existing_target_check=False):
+    def fake(item_id, **_options):
         out = ep["dir"] / f"ep.en.{fmt}"
         out.write_bytes(b"REAL-ORIGINAL")
         return {"wanted_id": item_id, "status": "found", "output_path": str(out)}
@@ -361,3 +361,69 @@ def test_replacement_does_not_overwrite_a_file_recreated_during_retirement(episo
     assert not _replace_original({"id": episode["id"], **_item(episode)}, _preview(episode, "srt"))
     assert episode["mt"].read_bytes() == b"manual"
     assert _trashed(episode, "ep.en.srt")[0].read_bytes() == b"MT-CONTENT"
+
+
+# ── The score floor holds for what is installed, not only for the preview ────
+
+
+class _Providers:
+    """Two candidates; the better one can no longer be downloaded."""
+
+    def __init__(self, ep):
+        self.ep = ep
+
+    def search_and_download_best(self, query, **kwargs):
+        from providers.base import SubtitleFormat, SubtitleResult
+        from providers.download_manager import search_and_download_best
+
+        found = [
+            SubtitleResult(
+                provider_name=name,
+                subtitle_id=name,
+                language="en",
+                format=SubtitleFormat.ASS,
+                score=score,
+            )
+            for name, score in (("gone", 252), ("weak", 60))
+        ]
+        return search_and_download_best(
+            lambda _query, **_filters: found,
+            self._download,
+            lambda *_args, **_kwargs: None,
+            query,
+            **kwargs,
+        )
+
+    @staticmethod
+    def _download(result):
+        if result.provider_name == "weak":
+            result.content = b"WEAK-MATCH"
+        return result.content
+
+    def save_subtitle(self, result, output_path, **_kwargs):
+        with open(output_path, "wb") as fh:
+            fh.write(result.content)
+        return output_path
+
+
+@pytest.mark.parametrize(
+    ("floor", "approved_score", "installed"),
+    [(200, 252, False), (50, 252, True), (200, 60, True)],
+    ids=["below_the_floor", "above_the_floor", "approved_below_the_floor"],
+)
+def test_a_weaker_candidate_has_to_meet_the_floor_too(
+    episode, monkeypatch, floor, approved_score, installed
+):
+    from services.mt_reseek import _replace_original
+
+    monkeypatch.setattr(
+        "services.mt_provisional._resolve_profile_for_item",
+        lambda item: {"mt_min_original_score": floor},
+    )
+    monkeypatch.setattr("wanted_search.process.get_provider_manager", lambda: _Providers(episode))
+    monkeypatch.setattr("wanted_search.process._try_auto_sync", lambda *a, **kw: None)
+    preview = {**_preview(episode), "score": approved_score}
+
+    assert _replace_original({"id": episode["id"], **_item(episode)}, preview) is installed
+    assert (episode["dir"] / "ep.en.ass").exists() is installed
+    assert episode["mt"].exists() is not installed

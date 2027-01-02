@@ -350,7 +350,7 @@ def test_on_original_found_below_min_score_is_treated_as_miss(monkeypatch):
 def test_replace_original_retires_mt_then_reruns_for_real(monkeypatch):
     from services.mt_reseek import _replace_original
 
-    order = []
+    order, floors = [], []
     monkeypatch.setattr(
         "services.mt_sidecars.mt_sidecar_paths",
         lambda item, fallback: ["/media/show/ep.de.ass"],
@@ -360,9 +360,19 @@ def test_replace_original_retires_mt_then_reruns_for_real(monkeypatch):
         lambda paths: order.append(("retire", paths)) or [],
     )
 
+    monkeypatch.setattr(
+        "services.mt_provisional._resolve_profile_for_item",
+        lambda item: {"mt_min_original_score": 200},
+    )
+
     def fake_process(
-        item_id, auto_translate=None, dry_run=False, bypass_existing_target_check=False
+        item_id,
+        auto_translate=None,
+        dry_run=False,
+        bypass_existing_target_check=False,
+        min_target_score=0,
     ):
+        floors.append(min_target_score)
         order.append(("process", item_id, auto_translate, dry_run, bypass_existing_target_check))
         return {"wanted_id": item_id, "status": "found", "provider": "real_provider"}
 
@@ -376,6 +386,7 @@ def test_replace_original_retires_mt_then_reruns_for_real(monkeypatch):
         ("retire", ["/media/show/ep.de.ass"]),
         ("process", 11, False, False, True),
     ]
+    assert floors == [min(200, preview["score"])]
 
 
 def test_replace_original_miss_on_second_pass_marks_reseek_miss(monkeypatch):
@@ -383,6 +394,7 @@ def test_replace_original_miss_on_second_pass_marks_reseek_miss(monkeypatch):
     empty. The MT is put back and the item is treated as a miss."""
     from services.mt_reseek import _replace_original
 
+    monkeypatch.setattr("services.mt_provisional._resolve_profile_for_item", lambda item: None)
     monkeypatch.setattr("services.mt_sidecars.mt_sidecar_paths", lambda item, fallback: [])
     monkeypatch.setattr("services.mt_sidecars.target_sidecars", lambda item: set())
     restored = []

@@ -104,6 +104,20 @@ def _quality_floor(profile: dict | None, item: dict) -> int:
     return -(-reference * min(percent, 100) // 100)
 
 
+def _required_score(profile: dict | None, item: dict) -> int:
+    """The stricter of the absolute and the quality floor."""
+    return max(_resolve_min_original_score(profile), _quality_floor(profile, item))
+
+
+def _install_floor(item: dict, preview: dict) -> int:
+    """The score an install needs: the profile's floor, or what was approved if that is lower."""
+    from services.mt_provisional import _resolve_profile_for_item
+
+    required = _required_score(_resolve_profile_for_item(item), item)
+    score = preview.get("score")
+    return required if score is None else min(required, int(score))
+
+
 def _replace_original(item: dict, preview: dict) -> bool:
     """Install the genuine original in place of the machine translation.
 
@@ -115,6 +129,8 @@ def _replace_original(item: dict, preview: dict) -> bool:
     clobber the MT with no way back — and the search is re-run for real
     (``dry_run=False``) so the unmodified success path (download -> save ->
     record -> delete the wanted item) runs exactly as for any other search.
+    It can end up with another candidate than the preview (the first one fails
+    to download), so the score floor goes along with it.
 
     Success is judged by the disk, not the status alone (see
     ``mt_sidecars.original_installed``). Anything else puts the MT back: a
@@ -126,6 +142,7 @@ def _replace_original(item: dict, preview: dict) -> bool:
     from wanted_search import process_wanted_item
 
     item_id = item.get("id")
+    floor = _install_floor(item, preview)
     if wanted_item_path_refusal(item):
         # Never move sidecars next to a standalone file outside the media folder.
         return False
@@ -139,7 +156,11 @@ def _replace_original(item: dict, preview: dict) -> bool:
 
     try:
         result = process_wanted_item(
-            item_id, auto_translate=False, dry_run=False, bypass_existing_target_check=True
+            item_id,
+            auto_translate=False,
+            dry_run=False,
+            bypass_existing_target_check=True,
+            min_target_score=floor,
         )
     except Exception:
         logger.exception("mt_reseek: install for wanted %s raised — checking the disk", item_id)
@@ -222,7 +243,7 @@ def _on_original_found(item: dict, preview: dict) -> None:
     item_id = item.get("id")
     profile = _resolve_profile_for_item(item)
     mode = (profile or {}).get("mt_on_original_found", "notify")
-    min_score = max(_resolve_min_original_score(profile), _quality_floor(profile, item))
+    min_score = _required_score(profile, item)
     score = preview.get("score")
 
     if score is not None and score < min_score:

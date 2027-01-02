@@ -416,6 +416,7 @@ def _try_target_ass_direct(ctx: dict) -> dict | None:
         result = manager.search_and_download_best(
             query,
             format_filter=SubtitleFormat.ASS,
+            min_score=ctx.get("min_target_score", 0),
             must_contain=_pf["must_contain"] or None,
             must_not_contain=_pf["must_not_contain"] or None,
         )
@@ -990,6 +991,7 @@ def _try_target_srt_direct(ctx: dict) -> dict | None:
         result = manager.search_and_download_best(
             query,
             format_filter=SubtitleFormat.SRT,
+            min_score=ctx.get("min_target_score", 0),
             must_contain=_pf["must_contain"] or None,
             must_not_contain=_pf["must_not_contain"] or None,
         )
@@ -1525,6 +1527,7 @@ def process_wanted_item(
     bypass_existing_target_check: bool = False,
     allow_translate_fallback: bool = True,
     defer_translation: bool = False,
+    min_target_score: int = 0,
 ) -> dict:
     """Full pipeline for one item: search -> download best -> translate.
 
@@ -1589,6 +1592,10 @@ def process_wanted_item(
             ``services.mt_reseek`` on both the preview and (for
             ``auto_replace``) the real write call. Default ``False``
             preserves the exact prior behaviour.
+        min_target_score: Lowest score a target-language provider result may
+            have (Steps 1 and 3). The best result can fail to download, and the
+            next one is taken instead: a floor checked on a preview alone does
+            not hold for what is installed. Default ``0``: no floor.
 
     Returns:
         dict: {wanted_id, status, output_path, provider, error}
@@ -1655,6 +1662,7 @@ def process_wanted_item(
                 allow_translate_fallback=allow_translate_fallback,
                 defer_translation=defer_translation,
                 target_on_disk_is_mt=bypass_existing_target_check,
+                min_target_score=min_target_score,
             )
     finally:
         provider_reach.finish(reach_token)
@@ -1673,6 +1681,7 @@ def _search_flipped_item(
     allow_translate_fallback: bool,
     defer_translation: bool = False,
     target_on_disk_is_mt: bool = False,
+    min_target_score: int = 0,
 ) -> dict:
     """Body of ``process_wanted_item`` after the flip to ``searching``.
 
@@ -1766,6 +1775,7 @@ def _search_flipped_item(
         # mt_reseek: the target sidecar on disk is the machine translation
         # being re-sought against, not a real subtitle to protect.
         "target_on_disk_is_mt": target_on_disk_is_mt,
+        "min_target_score": min_target_score,
     }
 
     # Decision log: record the whole selection pipeline for this item so the

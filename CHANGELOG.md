@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A move interrupted by a crash recovers in more cases.** A subtitle comes back when its empty target
   folder is gone, another file of the same name in an unmounted folder no longer ends the recovery,
   and old quality scores go when the moved subtitle was overwritten before the restart.
+- **A machine translation is no longer replaced by an original below the minimum score.** When the best
+  result could not be downloaded, the next one was installed without checking its score.
 
 ## [2.1.1] - 2027-01-01
 

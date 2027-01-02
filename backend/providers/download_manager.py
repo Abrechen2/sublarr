@@ -334,13 +334,13 @@ def search_and_download_best(
     """Search providers, pick the best result, and download it.
 
     Args:
-        search_fn: Callable that accepts (query, format_filter, min_score,
-                   must_contain, must_not_contain) and returns [SubtitleResult].
+        search_fn: Callable that accepts (query, format_filter, must_contain,
+                   must_not_contain) and returns [SubtitleResult].
         download_fn: Callable that accepts (result) and returns bytes | None.
         update_stats_fn: Callable that accepts (provider_name, success, score).
         query: VideoQuery to search for.
         format_filter: Optional format constraint.
-        min_score: Minimum acceptable score.
+        min_score: Lowest final score a downloaded result may have.
         must_contain: Release title must contain all of these strings.
         must_not_contain: Release title must not contain any of these strings.
 
@@ -350,10 +350,16 @@ def search_and_download_best(
     results = search_fn(
         query,
         format_filter=format_filter,
-        min_score=min_score,
         must_contain=must_contain,
         must_not_contain=must_not_contain,
     )
+    if min_score > 0:
+        # Here and not in the search: its cache is shared by callers with other
+        # floors, and it filters before the release-group bonus is added.
+        good = [r for r in results if r.score >= min_score]
+        if len(good) < len(results):
+            logger.info("%d result(s) below score %d left out", len(results) - len(good), min_score)
+        results = good
     if not results:
         return None
 

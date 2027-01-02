@@ -222,10 +222,21 @@ class TestSearchAndDownloadBest:
         search_fn.assert_called_once_with(
             "query",
             format_filter=None,
-            min_score=50,
             must_contain=["720p"],
             must_not_contain=["hardcoded"],
         )
+
+    def test_the_next_candidate_has_to_meet_the_minimum_score_too(self):
+        good = MagicMock(provider_name="p1", score=300, subtitle_id="gone")
+        weak = MagicMock(provider_name="p2", score=50, subtitle_id="weak")
+        download_fn = MagicMock(side_effect=[None, b"content"])
+
+        ret = search_and_download_best(
+            MagicMock(return_value=[good, weak]), download_fn, MagicMock(), "query", min_score=200
+        )
+
+        assert ret is None
+        assert [c.args[0] for c in download_fn.call_args_list] == [good]
 
     def test_reranking_exception_ignored(self):
         """apply_auto_reranking failure doesn't break the flow."""
